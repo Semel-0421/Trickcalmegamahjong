@@ -9,3 +9,4 @@ target/
 Thumbs.db
 __pycache__/
 .superpowers/sdd/**/scratch/
+client/src/wasm/
