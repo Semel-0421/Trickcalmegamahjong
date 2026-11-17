@@ -24,3 +24,21 @@
 
 - Claude Code가 기획과 검토, Codex가 구현을 맡습니다. 자세한 역할은 [AGENTS.md](AGENTS.md)에 있습니다.
 - 사도 능력은 `data/abilities.csv` 한 곳에서 관리합니다. 고친 뒤 `python tools/gen_ability_doc.py`를 실행하면 04_사도능력 문서가 다시 만들어집니다.
+
+## 개발 환경
+
+필요한 도구:
+
+- Rust: [rustup](https://rustup.rs)으로 설치합니다. `rust-toolchain.toml`이 버전 1.99.1과 필요한 타깃을 자동으로 맞춥니다.
+- wasm-bindgen CLI (crate와 같은 버전 0.2.130): `cargo install wasm-bindgen-cli --version 0.2.130 --locked`
+- Node.js 24 와 npm
+- Python 3
+
+명령:
+
+```
+python tools/check.py        # 포맷, 린트, 테스트, wasm 빌드, 클라이언트 검사와 빌드를 순서대로 실행
+cd client && npm run dev     # 개발 서버 실행
+```
+
+`check.py`는 첫 실패 단계에서 멈추고 그 단계의 종료 코드로 끝납니다. 모든 단계가 통과하면 `OK`를 출력합니다.
