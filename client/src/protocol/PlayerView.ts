@@ -35,4 +35,8 @@ uses_left: [number | null, number | null, number | null, number | null],
 /**
  * Public ability effects still in force (seals, and later the visible ones).
  */
-effects: Array<VisibleEffect>, };
+effects: Array<VisibleEffect>, 
+/**
+ * Tiles this seat may pick as its next draw. Absent for every other seat.
+ */
+wall_choice?: Array<TileId>, };

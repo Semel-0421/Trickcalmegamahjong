@@ -36,6 +36,10 @@ pub struct AbilityCtx {
     /// 1-based standing before this win. Ties go to the lower seat index, the same
     /// rule as the final ranking (closer to the first dealer).
     pub rank: u8,
+    /// This seat's discards that are still in the river (not taken by a call), in order.
+    pub river: Vec<TileId>,
+    /// Last live-wall tile. `None` when the live wall is empty.
+    pub live_back: Option<TileId>,
 }
 
 /// Typed result of a hook. The round is the only code that applies these.
@@ -61,6 +65,12 @@ pub trait Ability: Sync {
         Vec::new()
     }
     fn on_draw(&self, _ctx: &AbilityCtx) -> Vec<Effect> {
+        Vec::new()
+    }
+
+    /// Called before a normal draw is taken. Default does nothing.
+    /// Used when the effect has to change the wall the draw will come from.
+    fn before_draw(&self, _ctx: &AbilityCtx) -> Vec<Effect> {
         Vec::new()
     }
     fn on_discard(&self, _ctx: &AbilityCtx) -> Vec<Effect> {

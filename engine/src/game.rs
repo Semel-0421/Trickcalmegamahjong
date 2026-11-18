@@ -95,6 +95,8 @@ impl Game {
             0,
             &apostles,
             opening_ability(&rules, &apostles),
+            &seed,
+            0,
         );
         Game {
             rules,
@@ -270,6 +272,8 @@ impl Game {
             deposits,
             &self.apostles,
             ability,
+            &self.seed,
+            self.round_index,
         );
         self.round = round;
         events

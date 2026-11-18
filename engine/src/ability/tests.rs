@@ -229,6 +229,8 @@ fn sp_uses_and_seal_carry() {
         0,
         &apostles,
         ability,
+        &7.into(),
+        0,
     );
     assert_eq!(round.ability_sp()[1], 40);
     assert_eq!(round.ability_uses()[1], Some(2));

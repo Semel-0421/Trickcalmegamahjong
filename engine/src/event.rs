@@ -37,6 +37,19 @@ pub enum Event {
         tile: TileId,
         tsumogiri: bool,
         riichi: bool,
+        /// `Some(true)` when this discard is face down for other seats.
+        /// Absent on an ordinary discard so older logs still deserialize.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        face_down: Option<bool>,
+    },
+    /// A live-wall swap made by an ability. Kept in the server log only;
+    /// `Game::events_for` drops it, so no player is told which tiles moved.
+    WallSwapped {
+        seat: Seat,
+        /// Index in the live wall the winning tile was taken from (0 is the next draw).
+        index: u16,
+        tile: TileId,
     },
     Called {
         seat: Seat,

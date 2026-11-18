@@ -55,6 +55,7 @@ pub fn empty_view(seat: u8) -> PlayerView {
         sp: [0; 4],
         uses_left: [None; 4],
         effects: Vec::new(),
+        wall_choice: None,
     }
 }
 
@@ -78,6 +79,7 @@ pub fn river_tile(tile: TileId) -> RiverTile {
         tsumogiri: false,
         riichi_declare: false,
         called_by: None,
+        face_down: None,
     }
 }
 

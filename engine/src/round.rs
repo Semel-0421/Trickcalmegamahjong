@@ -17,10 +17,13 @@ use crate::fu::WinContext;
 use crate::hand::{Counts, Meld, is_pure_karaten, waits};
 use crate::points::base_points;
 use crate::rules::{Rules, consts};
+use crate::seed::{GameSeed, STREAM_ABILITY, round_rng};
 use crate::settle::PersonalityCtx;
 use crate::tile::{Seat, TileId, TileKind};
 use crate::wall::Wall;
 use crate::win::{WinResult, evaluate};
+use rand::RngExt;
+use rand_chacha::ChaCha20Rng;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,7 +33,16 @@ pub struct RiverTile {
     pub tsumogiri: bool,
     pub riichi_declare: bool,
     pub called_by: Option<Seat>,
+    /// `Some(true)` while the discard is face down to the other seats.
+    /// Omitted from JSON when it is not, so a normal river tile stays the old shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub face_down: Option<bool>,
 }
+
+/// Tile id written into another seat's view in place of a face-down discard.
+/// Not a real tile (real ids are 0..136), so the hidden id cannot be read off the view.
+pub const FACE_DOWN_TILE: TileId = TileId(255);
 
 /// What the seat to act holds and may do.
 #[derive(Clone, Debug)]
@@ -94,6 +106,11 @@ struct Pending {
 enum Phase {
     Turn(Turn),
     Pending(Pending),
+    /// This seat must pick one of `tiles` (the front of the live wall) as its draw.
+    WallChoice {
+        seat: Seat,
+        tiles: Vec<TileId>,
+    },
     Ended,
 }
 
@@ -131,6 +148,8 @@ pub struct Round {
     trigger: Trigger,
     /// Seat whose current turn is sealed, kept after the `Turn` value is dropped.
     force_block: Option<Seat>,
+    /// Ability-stream RNG. Independent of the wall shuffle.
+    ability_rng: ChaCha20Rng,
 }
 
 impl Opts {
@@ -195,6 +214,8 @@ impl Round {
         deposits: i64,
         apostles: &[Option<SeatApostle>; 4],
         mut ability: [AbilityState; 4],
+        seed: &GameSeed,
+        round_index: u32,
     ) -> (Round, Vec<Event>) {
         let (apostle_names, personalities) = if rules.abilities {
             for st in &mut ability {
@@ -209,6 +230,7 @@ impl Round {
             (std::array::from_fn(|_| None), std::array::from_fn(|_| None))
         };
         let mut r = Round::blank(rules, wall, dealer, round_wind, honba, scores, deposits);
+        r.ability_rng = round_rng(seed, STREAM_ABILITY, round_index);
         r.apostles = apostle_names;
         r.personalities = personalities;
         r.ability = ability;
@@ -267,6 +289,7 @@ impl Round {
             mods: AbilityMods::default(),
             trigger: Trigger::default(),
             force_block: None,
+            ability_rng: round_rng(&GameSeed::from(0), STREAM_ABILITY, 0),
         }
     }
 
@@ -373,6 +396,7 @@ impl Round {
     pub fn turn_seat(&self) -> Option<Seat> {
         match &self.phase {
             Phase::Turn(t) => Some(t.seat),
+            Phase::WallChoice { seat, .. } => Some(*seat),
             _ => None,
         }
     }
@@ -500,6 +524,12 @@ impl Round {
 
     pub fn legal_actions(&self, seat: Seat) -> Vec<Action> {
         match &self.phase {
+            Phase::WallChoice { seat: s, tiles } if *s == seat => (0..tiles.len() as u8)
+                .map(|i| Action::UseAbility {
+                    target: None,
+                    choice: Some(i),
+                })
+                .collect(),
             Phase::Turn(t) if t.seat == seat => self.turn_actions(t),
             Phase::Pending(p) if p.resp[ix(seat)] == Resp::Waiting => {
                 let o = &p.opts[ix(seat)];
@@ -616,6 +646,7 @@ impl Round {
             let can_act = match &self.phase {
                 Phase::Turn(t) => t.seat == seat,
                 Phase::Pending(p) => p.resp[ix(seat)] == Resp::Waiting,
+                Phase::WallChoice { seat: s, .. } => *s == seat,
                 Phase::Ended => false,
             };
             return Err(if can_act {
@@ -633,7 +664,13 @@ impl Round {
             }
             Action::Ankan(k) => Ok(self.do_ankan(seat, k)),
             Action::Kakan(t) => Ok(self.do_kakan(seat, t)),
-            Action::UseAbility { target, choice } => Ok(self.do_use(seat, target, choice)),
+            Action::UseAbility { target, choice } => {
+                if matches!(self.phase, Phase::WallChoice { .. }) {
+                    Ok(self.do_wall_choice(seat, choice))
+                } else {
+                    Ok(self.do_use(seat, target, choice))
+                }
+            }
         }
     }
 
@@ -662,6 +699,9 @@ impl Round {
         result: WinResult,
     ) -> Vec<Event> {
         let mut events = self.win_ability_events(winner, from, win_tile);
+        if let Some(from) = from {
+            self.reveal_discard(from, win_tile);
+        }
         let i = ix(winner);
         let mut hand = self.hands[i].clone();
         if from.is_some() {
@@ -713,17 +753,20 @@ impl Round {
         self.ippatsu[i] = false;
         self.furiten_temp[i] = false;
         let declare = riichi.then(|| self.rivers[i].is_empty() && !self.any_call);
+        let face_down = (tsumogiri && self.riichi[i] && self.mods.hide_discards[i]).then_some(true);
         self.rivers[i].push(RiverTile {
             tile,
             tsumogiri,
             riichi_declare: riichi,
             called_by: None,
+            face_down,
         });
         let mut events = vec![Event::Discarded {
             seat,
             tile,
             tsumogiri,
             riichi,
+            face_down,
         }];
         if turn.sealed {
             self.force_block = Some(seat);
@@ -888,10 +931,13 @@ impl Round {
     /// Execute a pon, daiminkan or chi on the last discard of `from`.
     fn claim(&mut self, seat: Seat, from: Seat, tile: TileId, resp: Resp) -> Vec<Event> {
         let i = ix(seat);
-        self.rivers[ix(from)]
-            .last_mut()
-            .expect("the claimed discard is in the river")
-            .called_by = Some(seat);
+        {
+            let river = self.rivers[ix(from)]
+                .last_mut()
+                .expect("the claimed discard is in the river");
+            river.called_by = Some(seat);
+            river.face_down = None;
+        }
         self.note_call();
         let k = tile.kind();
         let (meld, forbidden) = match resp {
@@ -1127,9 +1173,21 @@ impl Round {
     }
 
     fn start_draw(&mut self, seat: Seat) -> Vec<Event> {
+        if self.offer_wall_choice(seat) {
+            return Vec::new();
+        }
+        let mut events = self.fire_before_draw(seat);
+        events.extend(self.boost_draw(seat));
         let Some(tile) = self.wall.draw() else {
-            return self.end_draw();
+            events.extend(self.end_draw());
+            return events;
         };
+        events.extend(self.complete_draw(seat, tile, false));
+        events
+    }
+
+    /// Push a known tile into the hand and open the turn. Shared by a normal draw and a wall pick.
+    fn complete_draw(&mut self, seat: Seat, tile: TileId, rinshan: bool) -> Vec<Event> {
         let i = ix(seat);
         self.hands[i].push(tile);
         self.hands[i].sort();
@@ -1137,13 +1195,42 @@ impl Round {
         self.phase = Phase::Turn(Turn {
             seat,
             drawn: Some(tile),
-            rinshan: false,
+            rinshan,
             forbidden: Vec::new(),
             sealed: false,
         });
         let mut events = vec![Event::Drew { seat, tile }];
-        events.extend(self.on_drawn(seat, tile, false));
+        events.extend(self.on_drawn(seat, tile, rinshan));
         events
+    }
+
+    /// The first draw after a wall-choice effect: show the front tiles and wait for a pick.
+    /// Returns true when the seat is now choosing instead of drawing.
+    fn offer_wall_choice(&mut self, seat: Seat) -> bool {
+        let Some(n) = self.mods.wall_choice[ix(seat)].filter(|n| *n > 0) else {
+            return false;
+        };
+        let tiles = self.wall.peek_front(n as usize);
+        if tiles.is_empty() {
+            return false;
+        }
+        self.mods.wall_choice[ix(seat)] = None;
+        self.phase = Phase::WallChoice { seat, tiles };
+        true
+    }
+
+    fn do_wall_choice(&mut self, seat: Seat, choice: Option<u8>) -> Vec<Event> {
+        let Phase::WallChoice { tiles, .. } = std::mem::replace(&mut self.phase, Phase::Ended)
+        else {
+            unreachable!("a wall pick is only legal while choosing")
+        };
+        let index = choice.map(|c| c as usize).unwrap_or(0);
+        let index = index.min(tiles.len().saturating_sub(1));
+        let tile = self
+            .wall
+            .take_at(index)
+            .expect("the chosen index is inside the live wall");
+        self.complete_draw(seat, tile, false)
     }
 
     /// Exhaustive draw after the last tile.
@@ -1258,6 +1345,12 @@ impl Round {
             wall_remaining: self.wall.remaining(),
             calls: self.open_calls(),
             rank: self.rank_of(seat),
+            river: self.rivers[i]
+                .iter()
+                .filter(|r| r.called_by.is_none())
+                .map(|r| r.tile)
+                .collect(),
+            live_back: self.wall.live_back(),
         }
     }
 
@@ -1309,6 +1402,111 @@ impl Round {
         let han = gross.saturating_sub(reduce);
         result.han = han;
         result.base = base_points(result.fu, han);
+    }
+
+    /// A face-down discard is shown once it is the winning tile.
+    fn reveal_discard(&mut self, seat: Seat, tile: TileId) {
+        if let Some(river) = self.rivers[ix(seat)]
+            .iter_mut()
+            .rev()
+            .find(|r| r.tile == tile && r.called_by.is_none())
+        {
+            river.face_down = None;
+        }
+    }
+
+    /// River as `viewer` may see it. Another seat's face-down discard is replaced.
+    pub(crate) fn river_for(&self, viewer: Seat, owner: Seat) -> Vec<RiverTile> {
+        self.rivers[ix(owner)]
+            .iter()
+            .map(|r| {
+                let hidden = r.face_down == Some(true) && viewer != owner && r.called_by.is_none();
+                RiverTile {
+                    tile: if hidden { FACE_DOWN_TILE } else { r.tile },
+                    tsumogiri: r.tsumogiri,
+                    riichi_declare: r.riichi_declare,
+                    called_by: r.called_by,
+                    face_down: r.face_down.filter(|_| hidden || viewer == owner),
+                }
+            })
+            .collect()
+    }
+
+    /// Tiles offered as this seat's next draw. Empty for everyone else.
+    pub(crate) fn wall_choice_for(&self, seat: Seat) -> Option<Vec<TileId>> {
+        match &self.phase {
+            Phase::WallChoice { seat: s, tiles } if *s == seat => Some(tiles.clone()),
+            _ => None,
+        }
+    }
+
+    /// `before_draw` for a reactive ability, before the tile is taken.
+    fn fire_before_draw(&mut self, seat: Seat) -> Vec<Event> {
+        self.fire_effects(seat, |ability, ctx| ability.before_draw(ctx))
+    }
+
+    fn fire_effects(
+        &mut self,
+        seat: Seat,
+        call: impl FnOnce(&dyn crate::ability::Ability, &AbilityCtx) -> Vec<Effect>,
+    ) -> Vec<Event> {
+        if !self.can_spend(seat) {
+            return Vec::new();
+        }
+        let Some(name) = self.apostles[ix(seat)].clone() else {
+            return Vec::new();
+        };
+        if activation_of(&name) != ActivationKind::Reactive {
+            return Vec::new();
+        }
+        let Some(ability) = implementation(&name) else {
+            return Vec::new();
+        };
+        let effects = call(ability, &self.ability_ctx(seat));
+        if effects.is_empty() {
+            return Vec::new();
+        }
+        self.spend(seat);
+        let target = effects.iter().find_map(effect_target);
+        let ability_name = ability_label(&name, ability);
+        let events = vec![Event::AbilityUsed {
+            seat,
+            apostle: name,
+            ability: ability_name,
+            target,
+        }];
+        for effect in effects {
+            self.apply_effect(seat, effect);
+        }
+        events
+    }
+
+    /// One tick of an odds boost: with probability 1/3, bring the nearest winning tile to the front.
+    fn boost_draw(&mut self, seat: Seat) -> Vec<Event> {
+        if self.wall.remaining() == 0 {
+            return Vec::new();
+        }
+        let i = ix(seat);
+        if self.mods.odds_left[i] == 0 {
+            return Vec::new();
+        }
+        self.mods.odds_left[i] -= 1;
+        let roll = self.ability_rng.random_range(0..3u8);
+        if roll != 0 {
+            return Vec::new();
+        }
+        let wins = self.hand_waits(seat);
+        let Some(index) = self.wall.nearest_ahead(&wins) else {
+            return Vec::new();
+        };
+        let Some(tile) = self.wall.swap_with_front(index) else {
+            return Vec::new();
+        };
+        vec![Event::WallSwapped {
+            seat,
+            index: index as u16,
+            tile,
+        }]
     }
 
     /// Reactive hooks. Empty effects do not spend SP. Active apostles never fire here.
@@ -1501,6 +1699,7 @@ impl Round {
                 self.ability[i].round_flags |= FLAG_WALL_CHOICE;
             }
             Effect::MoveTileToDeadWall(id) => {
+                self.wall.move_to_dead(id);
                 self.mods.dead_wall.push((source, id));
                 self.ability[i].round_flags |= FLAG_DEAD_WALL;
             }
@@ -1521,6 +1720,26 @@ impl Round {
                 self.ability[i].sp = sp;
             }
         }
+    }
+
+    #[cfg(test)]
+    fn test_odds(&self, seat: Seat) -> u8 {
+        self.mods.odds_left[ix(seat)]
+    }
+
+    #[cfg(test)]
+    fn test_boost(&mut self, seat: Seat, draws: u8) {
+        self.mods.odds_left[ix(seat)] = draws;
+    }
+
+    #[cfg(test)]
+    fn reseed_ability(&mut self, seed: GameSeed, round_index: u32) {
+        self.ability_rng = round_rng(&seed, STREAM_ABILITY, round_index);
+    }
+
+    #[cfg(test)]
+    fn dead_tiles(&self) -> usize {
+        self.wall.dead_len()
     }
 }
 
