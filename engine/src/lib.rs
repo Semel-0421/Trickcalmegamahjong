@@ -1,8 +1,11 @@
 #![forbid(unsafe_code)]
 
+pub mod action;
+pub mod event;
 pub mod fu;
 pub mod hand;
 pub mod points;
+pub mod round;
 pub mod rules;
 pub mod tile;
 pub mod wall;

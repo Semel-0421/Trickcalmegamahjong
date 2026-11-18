@@ -1,0 +1,12 @@
+# Task 8 report
+Round core: draw, discard, riichi, tsumo, ron, furiten. Files: engine/src/{round.rs,round/tests.rs,action.rs,event.rs} (+ lib.rs mods, `Wall::set_live` cfg(test) helper in wall.rs).
+Tests (13, all failed against todo!() stubs first): riichi_refused_on_last_tile, riichi_deposit_paid_after_pass, riichi_void_if_declaration_ronned, riichi_allowed_with_negative_score, discard_furiten_blocks_ron_allows_tsumo, temporary_furiten_clears_after_own_discard, riichi_furiten_persists, ippatsu_lost_after_any_call, double_riichi_only_first_discard_without_calls, tenhou_chiihou_renhou_flags, exhaustive_draw_after_last_tile + extras houtei_and_haitei_flags, not_your_turn_and_illegal.
+Interfaces:
+- `Round::new(rules, wall, dealer, round_wind, honba, scores, deposits) -> (Round, Vec<Event>)`; `legal_actions(seat)`, `apply(seat, action)`, getters (scores, deposits, hand, melds, river, in_riichi, dora_indicators, wall_remaining, turn_seat, outcome, is_over). The round only changes scores for riichi sticks.
+- Round ends with `Event::Win{winner, from (None=tsumo), win_tile, hand, melds, result: WinResult, ura_indicators (only if winner in riichi), dealer, honba, deposits (all sticks on table), pao: Vec<(PaoYaku, Seat)>}` or `Event::Draw{tenpai:[bool;4], hands}` (tenpai hands revealed). One winner only (atamahane resolved in the round: first claimant after the discarder). `deposits` excludes a riichi stick whose declaration tile was ronned.
+- `Action`/`ActionError` in action.rs (all Task 9 variants already present; calls return Illegal until Task 9). `RiverTile` serde-derived; `Event` is not serde (WinResult has no serde yet).
+- Only seats with a legal choice are asked (ron available, later calls); others are skipped. `Pass` is legal only for a seat that is asked.
+- Passing on a winning tile (legal or not due to furiten) sets temporary furiten (cleared at own discard) or, if in riichi, permanent riichi furiten. Furiten blocks Ron only.
+- Riichi accepted (stick paid) when the declaration discard is not ronned (also if it is later called). Riichi needs a live tile left after the draw (remaining > 0), menzen, tenpai after the discard (formal tenpai, pure karaten excluded).
+- Ura/ippatsu/double riichi/tenhou/chiihou/renhou/haitei/houtei/rinshan/chankan flags are filled into WinContext. Renhou = ron before own first draw with no call so far.
+Open questions: none for this task.

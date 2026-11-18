@@ -1,0 +1,65 @@
+//! Events a round emits. Views (Task 12) hide other seats' concealed tiles.
+
+use crate::hand::Meld;
+use crate::tile::{Seat, TileId};
+use crate::win::WinResult;
+
+/// A yakuman that can make one seat pay for another (09 section 9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaoYaku {
+    Daisangen,
+    Daisuushii,
+    Suukantsu,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Dealt {
+        dealer: Seat,
+        hands: [Vec<TileId>; 4],
+        dora_indicator: TileId,
+    },
+    /// Hidden from the other seats in views.
+    Drew {
+        seat: Seat,
+        tile: TileId,
+    },
+    Discarded {
+        seat: Seat,
+        tile: TileId,
+        tsumogiri: bool,
+        riichi: bool,
+    },
+    Called {
+        seat: Seat,
+        meld: Meld,
+    },
+    DoraRevealed(TileId),
+    RiichiAccepted {
+        seat: Seat,
+    },
+    /// The round ends with one winner (atamahane: the first claimant after the discarder).
+    Win {
+        winner: Seat,
+        /// `None` for tsumo, else the discarder (or the kakan player on chankan).
+        from: Option<Seat>,
+        win_tile: TileId,
+        /// The winner's concealed tiles including the winning tile.
+        hand: Vec<TileId>,
+        melds: Vec<Meld>,
+        result: WinResult,
+        /// Revealed only when the winner is in riichi.
+        ura_indicators: Vec<TileId>,
+        dealer: Seat,
+        honba: u32,
+        /// Every riichi stick on the table (carried in plus this round), taken by the winner.
+        deposits: i64,
+        /// Liabilities incurred by the winner's calls; settlement checks the matching yakuman.
+        pao: Vec<(PaoYaku, Seat)>,
+    },
+    /// Exhaustive draw. Tenpai hands are revealed (other seats' vectors are empty).
+    Draw {
+        tenpai: [bool; 4],
+        hands: [Vec<TileId>; 4],
+    },
+}

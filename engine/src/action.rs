@@ -1,0 +1,32 @@
+//! Player actions and the error returned for a refused one.
+
+use crate::tile::{TileId, TileKind};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Action {
+    /// Discard a tile from the hand.
+    Discard(TileId),
+    /// Declare riichi and discard the given tile.
+    Riichi(TileId),
+    Tsumo,
+    Ron,
+    /// Decline every call (ron, pon, daiminkan, chi) on the last discard or kakan.
+    Pass,
+    /// The two hand tiles that make the sequence with the discard.
+    Chi([TileId; 2]),
+    /// The two hand tiles that make the triplet with the discard.
+    Pon([TileId; 2]),
+    Daiminkan,
+    Ankan(TileKind),
+    /// Upgrade a pon with the given hand tile.
+    Kakan(TileId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionError {
+    /// The seat has nothing to decide right now.
+    NotYourTurn,
+    /// The seat may act, but not with this action.
+    Illegal,
+}

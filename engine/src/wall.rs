@@ -70,6 +70,12 @@ impl Wall {
         }
     }
 
+    /// Test helper: replace the live wall with a chosen draw order.
+    #[cfg(test)]
+    pub(crate) fn set_live(&mut self, tiles: Vec<TileId>) {
+        self.live = tiles.into_iter().collect();
+    }
+
     pub fn dora_indicators(&self) -> &[TileId] {
         &self.indicators[..self.revealed]
     }
