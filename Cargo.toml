@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine", "engine-wasm", "bot", "sim", "protocol"]
+members = ["engine", "engine-wasm", "bot", "sim", "protocol", "server"]
 
 [workspace.package]
 edition = "2024"

@@ -11,3 +11,4 @@ Pre-flight interfaces:
 
 Task 1: in progress. Tests first against untagged message scaffolding and missing exporter.
 Task 1: complete — all 3 RED -> GREEN; python tools/check.py -> OK (11 steps).
+Task 2: complete — config and both endpoint tests RED -> GREEN; python tools/check.py -> OK.
