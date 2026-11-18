@@ -177,7 +177,7 @@ Decisions: `docs/design/05_결정기록.md` 2026-11-19. Reference set (CC0, layo
 - Create: `client/public/tiles/atlas.png` (fallback font build, committed), `client/assets-private/tiles/atlas.png` (Hungeul build, gitignored)
 - Modify: `client/src/scene/tileMesh.ts` (prefer `assets-private` atlas in dev when present)
 
-Faces: man = number kanji in Hungeul (private) or a free rounded font (public, license checked) over red 萬; pin = gold coins in standard pin layouts; sou = elif stalks in standard sou layouts, 1-sou = elif bundle; winds = element background (東 wind, 南 fire, 西 water, 北 earth) with large centered glyph; haku = sugar cube, hatsu = world-tree sprout (green), chun = red cult seal. Red fives keep a red accent.
+Faces: man = Arabic numeral 1-9 in Hungeul over a red "만" in Hungeul (user decision 2026-11-19: Hungeul has no CJK glyphs; private test build uses Hungeul only, no kanji, no fallback font for man); pin = gold coins in standard pin layouts; sou = elif stalks in standard sou layouts, 1-sou = elif bundle; winds = element background (wind, fire, water, earth) with a large centered Hungeul 동/남/서/북; haku = sugar cube, hatsu = world-tree sprout (green), chun = red cult seal. Red fives keep a red accent.
 
 - [ ] **Step 1:** Test: `atlas has 38 cells of 128x172` (Python, `tools/tiles/test_build_faces.py`).
 - [ ] **Step 2:** Implement, render both builds, eyeball readability at 48 px tile width. Commit only the public atlas.
