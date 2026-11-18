@@ -1,7 +1,7 @@
 //! Events a round emits. Views (Task 12) hide other seats' concealed tiles.
 
 use crate::hand::Meld;
-use crate::settle::{settle_draw, settle_win};
+use crate::settle::{PersonalityCtx, settle_draw, settle_win_with};
 use crate::tile::{Seat, TileId};
 use crate::win::WinResult;
 use serde::{Deserialize, Serialize};
@@ -86,6 +86,10 @@ pub enum Event {
 
 impl Event {
     pub(crate) fn settle(&mut self, scores: [i64; 4]) {
+        self.settle_with(scores, PersonalityCtx::off());
+    }
+
+    pub(crate) fn settle_with(&mut self, scores: [i64; 4], personalities: PersonalityCtx) {
         let (delta, deltas, scores_after) = match self {
             Self::Win {
                 winner,
@@ -98,7 +102,16 @@ impl Event {
                 scores_after,
                 ..
             } => (
-                settle_win(*winner, *from, *dealer, result, *deposits, pao).delta,
+                settle_win_with(
+                    *winner,
+                    *from,
+                    *dealer,
+                    result,
+                    *deposits,
+                    pao,
+                    personalities,
+                )
+                .delta,
                 deltas,
                 scores_after,
             ),

@@ -2,10 +2,12 @@
 
 pub mod hooks;
 pub mod meta;
+pub mod personality;
 pub mod registry;
 pub mod state;
 
 pub use hooks::{Ability, AbilityCtx, Effect, UseOption};
+pub use personality::multiplier;
 pub use registry::implementation;
 pub use state::{AbilityState, VisibleEffect};
 

@@ -10,12 +10,13 @@ use crate::ability::state::{
     FLAG_HIDE_DISCARDS, FLAG_ODDS_BOOST, FLAG_REDUCE_PAYMENT, FLAG_REPLACE_YAKU, FLAG_WALL_CHOICE,
     VisibleEffect,
 };
-use crate::ability::{SeatApostle, UseOption};
+use crate::ability::{Personality, SeatApostle, UseOption};
 use crate::action::{Action, ActionError};
 use crate::event::{Event, PaoYaku};
 use crate::fu::WinContext;
 use crate::hand::{Counts, Meld, is_pure_karaten, waits};
 use crate::rules::{Rules, consts};
+use crate::settle::PersonalityCtx;
 use crate::tile::{Seat, TileId, TileKind};
 use crate::wall::Wall;
 use crate::win::{WinResult, evaluate};
@@ -122,6 +123,8 @@ pub struct Round {
     phase: Phase,
     outcome: Option<Event>,
     apostles: [Option<String>; 4],
+    /// Lobby personality. Filled only when abilities are on and the seat has an apostle.
+    personalities: [Option<Personality>; 4],
     ability: [AbilityState; 4],
     mods: AbilityMods,
     trigger: Trigger,
@@ -192,17 +195,21 @@ impl Round {
         apostles: &[Option<SeatApostle>; 4],
         mut ability: [AbilityState; 4],
     ) -> (Round, Vec<Event>) {
-        let apostle_names = if rules.abilities {
+        let (apostle_names, personalities) = if rules.abilities {
             for st in &mut ability {
                 st.round_flags = 0;
             }
-            std::array::from_fn(|i| apostles[i].as_ref().map(|a| a.apostle.clone()))
+            (
+                std::array::from_fn(|i| apostles[i].as_ref().map(|a| a.apostle.clone())),
+                std::array::from_fn(|i| apostles[i].as_ref().map(|a| a.personality)),
+            )
         } else {
             ability = [AbilityState::default(); 4];
-            std::array::from_fn(|_| None)
+            (std::array::from_fn(|_| None), std::array::from_fn(|_| None))
         };
         let mut r = Round::blank(rules, wall, dealer, round_wind, honba, scores, deposits);
         r.apostles = apostle_names;
+        r.personalities = personalities;
         r.ability = ability;
         for _ in 0..13 {
             for i in 0..4 {
@@ -254,10 +261,18 @@ impl Round {
             phase: Phase::Ended,
             outcome: None,
             apostles: std::array::from_fn(|_| None),
+            personalities: std::array::from_fn(|_| None),
             ability: [AbilityState::default(); 4],
             mods: AbilityMods::default(),
             trigger: Trigger::default(),
             force_block: None,
+        }
+    }
+
+    fn personality_ctx(&self) -> PersonalityCtx {
+        PersonalityCtx {
+            abilities: self.rules.abilities,
+            seats: self.personalities,
         }
     }
 
@@ -672,7 +687,7 @@ impl Round {
             deposits: self.deposits,
             pao: self.pao[i].clone(),
         };
-        ev.settle(self.scores);
+        ev.settle_with(self.scores, self.personality_ctx());
         self.phase = Phase::Ended;
         self.outcome = Some(ev.clone());
         events.push(ev);
