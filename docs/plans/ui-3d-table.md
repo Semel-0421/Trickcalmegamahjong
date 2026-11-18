@@ -44,6 +44,8 @@
 - [x] **Step 2:** Change default to `30_000`. Run `cargo test -p server` → PASS.
 - [x] **Step 3:** Commit `feat(server): wait up to 30s for win presentations` (done 2026-11-19; report `.superpowers/sdd/ui-3d-table/task-0-report.md`).
 
+Planner review 2026-11-19: uncommitted `tween.ts` matches this task (see `.superpowers/sdd/ui-3d-table/task-1-planner-review.md`). Codex still runs tests, build, commit, report.
+
 ### Task 1: three.js dependency and scene scaffolding
 
 **Files:**

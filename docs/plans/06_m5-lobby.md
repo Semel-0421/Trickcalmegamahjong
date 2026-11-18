@@ -36,6 +36,12 @@
 
 ---
 
+### Builder preflight (2026-11-19, Planner)
+
+See `.superpowers/sdd/06_m5-lobby/preflight-2026-11-19.md`. **Task 1 must extend `bot::ability::AbilityMeta`** to retain CSV `성격` and `효과`, map resonance rows (`우로스`, `비비(신성)`), and build `Catalog` from `all_abilities()`. Do not ship `ApostleInfo` without `effect` and a displayable limit string.
+
+---
+
 ### Task 1: Protocol and room apostle choice
 
 **Files:** `protocol/src/lib.rs` (+ regenerated TS), `server/src/{room,rooms,play}.rs`, tests.
