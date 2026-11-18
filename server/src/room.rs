@@ -1,3 +1,4 @@
+use crate::apostle::{SeatApostle, catalog};
 use crate::play::{Delivery, Play};
 use crate::timer::Clocks;
 use crate::{
@@ -8,7 +9,10 @@ use bot::{BotProfile, choose};
 use engine::action::Action;
 use engine::{rules::GameLength, seed::GameSeed, tile::Seat};
 use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatInfo, SeatKind, ServerMsg};
-use rand::{TryRng, rngs::SysRng};
+use rand::{
+    SeedableRng, TryRng,
+    rngs::{StdRng, SysRng},
+};
 use std::{sync::Weak, time::Duration};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
@@ -108,7 +112,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 pub(crate) fn spawn_room(
     code: String,
-    length: GameLength,
+    (length, public, apostle): (GameLength, bool, Option<SeatApostle>),
     host: String,
     out: Outbox,
     timer: TimerConfig,
@@ -125,8 +129,12 @@ pub(crate) fn spawn_room(
             seats: std::array::from_fn(|_| SeatInfo {
                 nickname: None,
                 kind: SeatKind::Empty,
+                apostle: None,
+                personality: None,
             }),
             started: false,
+            public,
+            locked: false,
         },
         players: std::array::from_fn(|_| None),
         timer,
@@ -141,7 +149,7 @@ pub(crate) fn spawn_room(
         disconnected_deadline: None,
         game_over_deadline: None,
     };
-    room.add(Seat(0), host, out, token);
+    room.add(Seat(0), host, out, token, apostle);
     let mut idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
     tokio::spawn(async move {
         loop {
@@ -227,11 +235,20 @@ impl Room {
         }
     }
 
-    fn add(&mut self, seat: Seat, nickname: String, out: Outbox, token: String) {
+    fn add(
+        &mut self,
+        seat: Seat,
+        nickname: String,
+        out: Outbox,
+        token: String,
+        apostle: Option<SeatApostle>,
+    ) {
         let i = seat.0 as usize;
         self.info.seats[i] = SeatInfo {
             nickname: Some(nickname),
             kind: SeatKind::Human,
+            apostle: apostle.as_ref().map(|choice| choice.name.clone()),
+            personality: apostle.map(|choice| choice.personality),
         };
         self.watch(seat, out.clone());
         self.disconnected_deadline = None;
@@ -250,6 +267,7 @@ impl Room {
             },
         );
         self.broadcast(ServerMsg::Room(self.info.clone()));
+        self.send(seat, catalog());
     }
 
     fn watch(&self, seat: Seat, out: Outbox) {
@@ -305,6 +323,7 @@ impl Room {
         self.info.seats[i].kind = SeatKind::Human;
         self.disconnected_deadline = None;
         self.broadcast(ServerMsg::Room(self.info.clone()));
+        self.send(seat, catalog());
         for msg in self.wall_history.clone() {
             self.send(seat, msg);
         }
@@ -331,7 +350,7 @@ impl Room {
             .ok_or(ErrorCode::RoomFull)?;
         let token = hex(&random_bytes::<16>()?);
         let seat = Seat(index as u8);
-        self.add(seat, nickname, out, token);
+        self.add(seat, nickname, out, token, None);
         Ok(seat)
     }
 
@@ -340,6 +359,20 @@ impl Room {
             ClientMsg::StartGame if seat != self.info.host => Err(ErrorCode::NotHost),
             ClientMsg::StartGame if self.info.started => Err(ErrorCode::AlreadyStarted),
             ClientMsg::StartGame => self.start(),
+            ClientMsg::ChooseApostle { .. } if self.info.locked => Err(ErrorCode::Locked),
+            ClientMsg::ChooseApostle {
+                apostle,
+                personality,
+            } => SeatApostle::validate(protocol::ApostleChoice {
+                apostle,
+                personality,
+            })
+            .map(|choice| {
+                let info = &mut self.info.seats[seat.0 as usize];
+                info.apostle = Some(choice.name);
+                info.personality = Some(choice.personality);
+                self.broadcast(ServerMsg::Room(self.info.clone()));
+            }),
             ClientMsg::NextRound => {
                 if self.result_deadline.is_some() {
                     self.ready[seat.0 as usize] = true;
@@ -404,14 +437,37 @@ impl Room {
     }
 
     fn start(&mut self) -> Result<(), ErrorCode> {
+        for seat in &self.info.seats {
+            if seat.kind == SeatKind::Human && seat.apostle.is_none() {
+                return Err(ErrorCode::ApostleMissing);
+            }
+            if seat.apostle.is_some() && seat.personality.is_none() {
+                return Err(ErrorCode::NeedPersonality);
+            }
+        }
+        let mut rng = StdRng::try_from_rng(&mut SysRng).map_err(|_| ErrorCode::BadMessage)?;
+        let choices = std::array::from_fn(|i| {
+            let seat = &self.info.seats[i];
+            if let Some((name, personality)) = seat.apostle.as_ref().zip(seat.personality) {
+                SeatApostle {
+                    name: name.clone(),
+                    personality,
+                }
+            } else {
+                SeatApostle::random(&mut rng)
+            }
+        });
         let seed = GameSeed(random_bytes()?);
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
-        let play = Play::new(self.info.length, seed)?;
+        let play = Play::new(self.info.length, seed, choices.clone())?;
         let opening = play.opening();
         self.play = Some(play);
         self.info.started = true;
-        for seat in &mut self.info.seats {
+        self.info.locked = true;
+        for (seat, choice) in self.info.seats.iter_mut().zip(choices) {
+            seat.apostle = Some(choice.name);
+            seat.personality = Some(choice.personality);
             if seat.kind == SeatKind::Empty {
                 seat.kind = SeatKind::Bot;
             }

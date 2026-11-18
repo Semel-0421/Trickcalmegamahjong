@@ -7,10 +7,10 @@ import type { PlayerView } from "./protocol/PlayerView";
 import type { RoomInfo } from "./protocol/RoomInfo";
 import type { ServerMsg } from "./protocol/ServerMsg";
 
-const empty = { nickname: null, kind: "empty" } as const;
+const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
 const room: RoomInfo = {
-  code: "ABCDEF", length: "Tonpuu", host: 0, started: false,
-  seats: [{ nickname: "호스트", kind: "human" }, empty, empty, empty],
+  code: "ABCDEF", length: "Tonpuu", host: 0, started: false, public: false, locked: false,
+  seats: [{ nickname: "호스트", kind: "human", apostle: null, personality: null }, empty, empty, empty],
 };
 const joined = { type: "joined", code: room.code, token: "token", seat: 0, room } as const;
 const view: PlayerView = {

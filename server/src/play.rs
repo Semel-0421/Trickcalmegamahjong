@@ -1,3 +1,4 @@
+use crate::apostle::SeatApostle;
 use crate::room::{hex, random_bytes};
 use engine::{
     action::{Action, ActionError},
@@ -15,12 +16,17 @@ pub(crate) type Delivery = (Option<Seat>, ServerMsg);
 
 pub(crate) struct Play {
     pub game: Game,
+    _apostles: [SeatApostle; 4],
     seed: GameSeed,
     salt: [u8; 16],
 }
 
 impl Play {
-    pub fn new(length: GameLength, seed: GameSeed) -> Result<Self, ErrorCode> {
+    pub fn new(
+        length: GameLength,
+        seed: GameSeed,
+        apostles: [SeatApostle; 4],
+    ) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
         Ok(Self {
             game: Game::new(
@@ -32,6 +38,7 @@ impl Play {
             ),
             seed,
             salt,
+            _apostles: apostles,
         })
     }
 
@@ -125,6 +132,10 @@ mod tests {
             game: Game::new(Rules::default(), seed),
             seed,
             salt: [3; 16],
+            _apostles: std::array::from_fn(|_| SeatApostle {
+                name: "test".into(),
+                personality: protocol::Personality::Pure,
+            }),
         };
         for _ in 0..10_000 {
             let seat = (0..4)

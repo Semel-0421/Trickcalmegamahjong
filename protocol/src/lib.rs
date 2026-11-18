@@ -11,10 +11,17 @@ pub enum ClientMsg {
     CreateRoom {
         nickname: String,
         length: GameLength,
+        #[serde(default)]
+        public: bool,
+        apostle: Option<ApostleChoice>,
     },
     JoinRoom {
         code: String,
         nickname: String,
+    },
+    ChooseApostle {
+        apostle: String,
+        personality: Option<Personality>,
     },
     StartGame,
     NextRound,
@@ -38,6 +45,9 @@ pub enum ServerMsg {
         room: RoomInfo,
     },
     Room(RoomInfo),
+    Catalog {
+        apostles: Vec<ApostleInfo>,
+    },
     Started,
     Update {
         view: PlayerView,
@@ -71,12 +81,16 @@ pub struct RoomInfo {
     pub host: Seat,
     pub seats: [SeatInfo; 4],
     pub started: bool,
+    pub public: bool,
+    pub locked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct SeatInfo {
     pub nickname: Option<String>,
     pub kind: SeatKind,
+    pub apostle: Option<String>,
+    pub personality: Option<Personality>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -108,6 +122,40 @@ pub enum ErrorCode {
     NotYourTurn,
     BadNickname,
     BadToken,
+    UnknownApostle,
+    NeedPersonality,
+    Locked,
+    ApostleMissing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Personality {
+    Pure,
+    Cool,
+    Mad,
+    Cheerful,
+    Gloomy,
+    Resonance,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct ApostleChoice {
+    pub apostle: String,
+    pub personality: Option<Personality>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct ApostleInfo {
+    pub name: String,
+    pub race: String,
+    pub personality: Personality,
+    pub eldain: bool,
+    pub ability_name: String,
+    pub trigger: String,
+    pub limit: String,
+    pub effect: String,
+    pub kind: String,
 }
 
 #[cfg(test)]
@@ -122,8 +170,10 @@ mod tests {
                 ClientMsg::CreateRoom {
                     nickname: "host".into(),
                     length: GameLength::Tonpuu,
+                    public: false,
+                    apostle: None,
                 },
-                json!({"type":"create_room","nickname":"host","length":"Tonpuu"}),
+                json!({"type":"create_room","nickname":"host","length":"Tonpuu","public":false,"apostle":null}),
             ),
             (
                 ClientMsg::JoinRoom {
@@ -173,8 +223,12 @@ mod tests {
             seats: std::array::from_fn(|_| SeatInfo {
                 nickname: None,
                 kind: SeatKind::Empty,
+                apostle: None,
+                personality: None,
             }),
             started: false,
+            public: false,
+            locked: false,
         };
         let msg = ServerMsg::Room(room.clone());
         let value = serde_json::to_value(&msg).unwrap();

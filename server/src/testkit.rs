@@ -48,6 +48,11 @@ pub(crate) async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         })
         .await;
     let ServerMsg::Joined { code, .. } = host.next().await else {
@@ -63,6 +68,12 @@ pub(crate) async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
             })
             .await;
         assert!(matches!(p.next().await, ServerMsg::Joined { .. }));
+        p.session
+            .send(ClientMsg::ChooseApostle {
+                apostle: "클로에".into(),
+                personality: None,
+            })
+            .await;
         peers.push(p);
     }
     (peers, code)
@@ -303,6 +314,11 @@ async fn reconnect_restores_control_and_view() {
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         })
         .await;
     let ServerMsg::Joined { code, token, .. } = host.next().await else {
@@ -317,6 +333,13 @@ async fn reconnect_restores_control_and_view() {
         })
         .await;
     other.next().await;
+    other
+        .session
+        .send(ClientMsg::ChooseApostle {
+            apostle: "클로에".into(),
+            personality: None,
+        })
+        .await;
     host.session.send(ClientMsg::StartGame).await;
     let draw = host.update().await.0.my_draw.unwrap();
     other.update().await;
@@ -393,6 +416,11 @@ async fn reconnect_mid_response_window() {
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         })
         .await;
     let ServerMsg::Joined { code, token, .. } = host.next().await else {
@@ -411,6 +439,12 @@ async fn reconnect_mid_response_window() {
         let ServerMsg::Joined { token, .. } = peer.next().await else {
             panic!("joined")
         };
+        peer.session
+            .send(ClientMsg::ChooseApostle {
+                apostle: "클로에".into(),
+                personality: None,
+            })
+            .await;
         tokens.push(token);
         peers.push(peer);
     }
@@ -537,6 +571,11 @@ async fn reconnect_resends_wall_history() {
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         })
         .await;
     let ServerMsg::Joined { code, token, .. } = host.next().await else {
@@ -551,6 +590,10 @@ async fn reconnect_resends_wall_history() {
     assert!(matches!(replacement.next().await, ServerMsg::Room(_)));
     assert!(matches!(
         replacement.next().await,
+        ServerMsg::Catalog { .. }
+    ));
+    assert!(matches!(
+        replacement.next().await,
         ServerMsg::WallCommit { round_index: 0, .. }
     ));
     assert!(matches!(
@@ -558,4 +601,244 @@ async fn reconnect_resends_wall_history() {
         ServerMsg::WallReveal { round_index: 0, .. }
     ));
     assert!(matches!(replacement.next().await, ServerMsg::Update { .. }));
+}
+#[tokio::test]
+async fn disconnected_unchosen_gets_random_on_start() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, code) = lobby(&rooms, 1).await;
+    let host = &mut peers[0];
+    let mut guest = Peer::new(&rooms);
+    guest
+        .session
+        .send(ClientMsg::JoinRoom {
+            code: code.clone(),
+            nickname: "guest".into(),
+        })
+        .await;
+    let ServerMsg::Joined { token, .. } = guest.next().await else {
+        panic!("joined")
+    };
+    drop(guest);
+    loop {
+        if let ServerMsg::Room(room) = host.next().await
+            && room.seats[1].kind == protocol::SeatKind::Disconnected
+        {
+            break;
+        }
+    }
+    host.session.send(ClientMsg::StartGame).await;
+    let assigned = loop {
+        if let ServerMsg::Room(room) = host.next().await
+            && room.started
+        {
+            let value = serde_json::to_value(room).unwrap();
+            let assigned = value["seats"][1]["apostle"]
+                .as_str()
+                .expect("random apostle");
+            assert!(!assigned.is_empty());
+            break assigned.to_owned();
+        }
+    };
+    let mut returned = Peer::new(&rooms);
+    returned
+        .session
+        .send(ClientMsg::Reconnect { code, token })
+        .await;
+    let ServerMsg::Room(room) = returned.next().await else {
+        panic!("reconnected room")
+    };
+    assert_eq!(
+        serde_json::to_value(room).unwrap()["seats"][1]["apostle"],
+        assigned
+    );
+}
+
+async fn select_wire(peer: &mut Peer, apostle: &str, personality: Option<&str>) {
+    peer.session
+        .send(
+            serde_json::from_value(serde_json::json!({
+                "type": "choose_apostle", "apostle": apostle, "personality": personality
+            }))
+            .unwrap(),
+        )
+        .await;
+}
+
+async fn until(
+    peer: &mut Peer,
+    predicate: impl Fn(&serde_json::Value) -> bool,
+) -> serde_json::Value {
+    loop {
+        let value = serde_json::to_value(peer.next().await).unwrap();
+        if predicate(&value) {
+            return value;
+        }
+        assert_ne!(value["type"], "error", "{value}");
+    }
+}
+
+#[tokio::test]
+async fn catalog_has_137() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    let msg = until(&mut peers[0], |msg| msg["type"] == "catalog").await;
+    assert_eq!(msg["apostles"].as_array().unwrap().len(), 137);
+}
+
+#[tokio::test]
+async fn choose_updates_room() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    select_wire(&mut peers[0], "클로에", None).await;
+    let msg = until(&mut peers[0], |msg| msg["seats"][0]["apostle"] == "클로에").await;
+    assert_eq!(msg["seats"][0]["personality"], "mad");
+}
+
+#[tokio::test]
+async fn duplicate_apostles_allowed() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 2).await;
+    select_wire(&mut peers[0], "클로에", None).await;
+    select_wire(&mut peers[1], "클로에", None).await;
+    until(&mut peers[0], |msg| {
+        msg["seats"][0]["apostle"] == "클로에" && msg["seats"][1]["apostle"] == "클로에"
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn unknown_apostle_rejected() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    select_wire(&mut peers[0], "absent", None).await;
+    let msg = until(&mut peers[0], |msg| msg["type"] == "error").await;
+    assert_eq!(msg["code"], "unknown_apostle");
+}
+
+#[tokio::test]
+async fn resonance_needs_personality() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    select_wire(&mut peers[0], "우로스", None).await;
+    let msg = until(&mut peers[0], |msg| msg["type"] == "error").await;
+    assert_eq!(msg["code"], "need_personality");
+}
+
+#[tokio::test]
+async fn switch_from_resonance_clears_personality() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    select_wire(&mut peers[0], "우로스", Some("pure")).await;
+    until(&mut peers[0], |msg| {
+        msg["seats"][0]["personality"] == "pure"
+    })
+    .await;
+    select_wire(&mut peers[0], "클로에", Some("pure")).await;
+    let msg = until(&mut peers[0], |msg| msg["seats"][0]["apostle"] == "클로에").await;
+    assert_eq!(msg["seats"][0]["personality"], "mad");
+}
+
+#[tokio::test]
+async fn fourth_human_can_still_choose() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 4).await;
+    select_wire(&mut peers[3], "우로스", Some("cool")).await;
+    let msg = until(&mut peers[3], |msg| msg["seats"][3]["apostle"] == "우로스").await;
+    assert_eq!(msg["locked"], false);
+}
+
+#[tokio::test]
+async fn locks_on_start() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    peers[0].session.send(ClientMsg::StartGame).await;
+    let msg = until(&mut peers[0], |msg| msg["started"] == true).await;
+    assert_eq!(msg["locked"], true);
+}
+
+#[tokio::test]
+async fn create_room_with_apostle() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(
+            serde_json::from_value(serde_json::json!({
+                "type":"create_room", "nickname":"host", "length":"Tonpuu", "public":false,
+                "apostle":{"apostle":"우로스","personality":"cool"}
+            }))
+            .unwrap(),
+        )
+        .await;
+    let msg = until(&mut host, |msg| msg["type"] == "joined").await;
+    assert_eq!(msg["room"]["seats"][0]["personality"], "cool");
+}
+
+#[tokio::test]
+async fn choose_after_lock_rejected() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    peers[0].session.send(ClientMsg::StartGame).await;
+    select_wire(&mut peers[0], "클로에", None).await;
+    let msg = until(&mut peers[0], |msg| msg["type"] == "error").await;
+    assert_eq!(msg["code"], "locked");
+}
+
+#[tokio::test]
+async fn start_requires_all_humans_chosen() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, code) = lobby(&rooms, 1).await;
+    let mut guest = Peer::new(&rooms);
+    guest
+        .session
+        .send(ClientMsg::JoinRoom {
+            code,
+            nickname: "guest".into(),
+        })
+        .await;
+    peers[0].session.send(ClientMsg::StartGame).await;
+    let msg = until(&mut peers[0], |msg| {
+        msg["type"] == "error" || msg["type"] == "started"
+    })
+    .await;
+    assert_eq!(msg["code"], "apostle_missing");
+}
+
+#[tokio::test]
+async fn bots_get_random_apostles() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    peers[0].session.send(ClientMsg::StartGame).await;
+    let msg = until(&mut peers[0], |msg| msg["started"] == true).await;
+    for seat in &msg["seats"].as_array().unwrap()[1..] {
+        assert_eq!(seat["kind"], "bot");
+        assert!(seat["apostle"].is_string());
+        assert!(seat["personality"].is_string());
+        assert_ne!(seat["personality"], "resonance");
+    }
+}
+
+#[tokio::test]
+async fn reconnect_gets_catalog_and_choices() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(
+            serde_json::from_value(serde_json::json!({
+                "type":"create_room", "nickname":"host", "length":"Tonpuu", "public":false,
+                "apostle":{"apostle":"우로스","personality":"cool"}
+            }))
+            .unwrap(),
+        )
+        .await;
+    let ServerMsg::Joined { code, token, .. } = host.next().await else {
+        panic!("joined")
+    };
+    let mut returned = Peer::new(&rooms);
+    returned
+        .session
+        .send(ClientMsg::Reconnect { code, token })
+        .await;
+    let msg = until(&mut returned, |msg| msg["type"] == "room").await;
+    assert_eq!(msg["seats"][0]["apostle"], "우로스");
+    until(&mut returned, |msg| msg["type"] == "catalog").await;
 }

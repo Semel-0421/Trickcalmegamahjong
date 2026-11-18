@@ -36,7 +36,7 @@ impl Peer {
                     assert_eq!(code, expected);
                     return;
                 }
-                ServerMsg::Room(_) => {}
+                ServerMsg::Room(_) | ServerMsg::Catalog { .. } => {}
                 msg => panic!("expected error, got {msg:?}"),
             }
         }
@@ -49,6 +49,11 @@ async fn create(rooms: &Rooms) -> (Peer, String) {
         .send(ClientMsg::CreateRoom {
             nickname: "  host  ".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         })
         .await;
     let (seat, token, info) = host.joined().await;
@@ -81,7 +86,11 @@ async fn join_fills_seats_in_order() {
     }
     // Every membership change was also broadcast to the host.
     for count in 1..=4 {
-        let ServerMsg::Room(info) = host.next().await else {
+        let mut msg = host.next().await;
+        if matches!(msg, ServerMsg::Catalog { .. }) {
+            msg = host.next().await;
+        }
+        let ServerMsg::Room(info) = msg else {
             panic!("room broadcast")
         };
         assert_eq!(
@@ -173,6 +182,11 @@ async fn bad_nickname_rejected() {
                 ClientMsg::CreateRoom {
                     nickname: nickname.into(),
                     length: GameLength::Tonpuu,
+                    public: false,
+                    apostle: Some(protocol::ApostleChoice {
+                        apostle: "클로에".into(),
+                        personality: None,
+                    }),
                 }
             } else {
                 ClientMsg::JoinRoom {
