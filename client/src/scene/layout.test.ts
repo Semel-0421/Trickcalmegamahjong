@@ -35,6 +35,19 @@ describe("layout", () => {
     expect(l.get("w60")!.scale).toBe(1);
   });
 
+  it("river tiles clear each other and the center panel", () => {
+    const rivers = [[], [], [], []] as const;
+    const mine = Array.from({ length: 7 }, (_, i) => ({
+      tile: 100 + i, tsumogiri: false, riichi_declare: i === 0, called_by: null,
+    }));
+    const view = dealtView({ rivers: [mine, ...rivers.slice(1)] });
+    const l = layout(view);
+    const a = l.get("t100")!.pos;
+    const b = l.get("t101")!.pos;
+    expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeGreaterThanOrEqual(1.5);
+    expect(a[2] - 0.7).toBeGreaterThan(5.25);
+  });
+
   it("riichi river tile is sideways", () => {
     const view = dealtView({
       rivers: [[
