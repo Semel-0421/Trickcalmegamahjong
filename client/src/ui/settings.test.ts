@@ -3,7 +3,7 @@ import type { Action } from "../protocol/Action";
 import { dealtView } from "../scene/fixtures";
 import { autoActionFor, defaultSettings, loadSettings, saveSettings } from "./settings";
 
-const on = { autoWin: true, noCalls: true, autoDiscard: true };
+const on = { autoWin: true, noCalls: true, autoDiscard: true, soundOff: true };
 const view = (legal: Action[], draw: number | null = 13) => dealtView({ legal_actions: legal, my_draw: draw });
 
 describe("quick settings", () => {

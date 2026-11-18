@@ -1,14 +1,17 @@
 import {
-  AmbientLight, Camera, CanvasTexture, Color, DirectionalLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera,
-  PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer,
+  AmbientLight, BufferGeometry, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Texture,
+  Vector2, Vector3, WebGLRenderer,
 } from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { TileId } from "../protocol/TileId";
 import type { SceneSink, Step } from "./director";
 import type { Slot } from "./layout";
 import { drawPanel, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
+import { Sfx, type SfxKind } from "./sfx";
 import { createAtlas, TileFactory } from "./tileMesh";
-import { Tweens } from "./tween";
+import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 
 /** The part of `WebGLRenderer` the scene uses; tests inject a fake. */
 export interface RendererLike {
@@ -28,14 +31,28 @@ export interface TableScene {
   setPanel(info: PanelInfo): void;
   /** Which Blender assets replaced the procedural stand-ins (for tests and debugging). */
   usingModels(): { tile: boolean; table: boolean };
-  /** Number of tile meshes currently on the table (for tests and debugging). */
+  /** Number of meshes currently on the table (for tests and debugging). */
   meshCount(): number;
   /** Canvas pixel position of a world point (for tests and debugging). */
   project(world: Vector3): { x: number; y: number };
+  /** Advances tweens and draws one frame; the rAF loop calls it (tests call it with a fake clock). */
+  tick(nowMs: number): void;
   dispose(): void;
 }
 
-type Options = { renderer?: RendererLike; lowSpec: boolean; models?: ModelLoader };
+/** Duration of each step at speed 1 (ms), from the plan. `drawMine` is a draw of my own tile (adds the hop). */
+export const STEP_MS = {
+  deal: 1200, draw: 250, drawMine: 330, discard: 280, tsumogiri: 200, riichi: 280, riichiStick: 300, call: 300, dora: 300,
+} as const;
+
+type Options = {
+  renderer?: RendererLike;
+  lowSpec: boolean;
+  models?: ModelLoader;
+  sfx?: Pick<Sfx, "play">;
+  /** Tests drive `tick` themselves. Default true: run on requestAnimationFrame. */
+  autoRun?: boolean;
+};
 
 function makeRenderer(canvas: HTMLCanvasElement): RendererLike | null {
   try {
@@ -50,8 +67,13 @@ export function createTableScene(
 ): (TableScene & SceneSink) | null {
   const renderer = opts.renderer ?? makeRenderer(canvas);
   if (!renderer) return null;
-  return new Table3D(canvas, renderer, opts.lowSpec, opts.models ?? loadModels);
+  return new Table3D(canvas, renderer, opts.lowSpec, opts.models ?? loadModels, opts.sfx ?? new Sfx(), opts.autoRun ?? true);
 }
+
+type Pose = { x: number; y: number; z: number; rx: number; ry: number; s: number };
+type Move = { mesh: Mesh; from: Pose; to: Pose; delay: number };
+
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 class Table3D implements TableScene, SceneSink {
   private scene = new Scene();
@@ -65,6 +87,8 @@ class Table3D implements TableScene, SceneSink {
   private lastLayout: Map<string, Slot> = new Map();
   private tableModel: Object3D | null = null;
   private meshes = new Map<string, Mesh>();
+  private stickGeometry: BufferGeometry | null = null;
+  private stickMaterials: Material | Material[] | null = null;
   private light = new DirectionalLight(0xffffff, 2.0);
   private raycaster = new Raycaster();
   private felt: Mesh;
@@ -72,10 +96,12 @@ class Table3D implements TableScene, SceneSink {
   private height: number;
   private frame = 0;
   private disposed = false;
+  /** Bumped by flush() and snap(): an animation that sees a newer epoch stops without touching the scene. */
+  private epoch = 0;
 
   constructor(
     private canvas: HTMLCanvasElement, private renderer: RendererLike, private lowSpec: boolean,
-    loader: ModelLoader,
+    loader: ModelLoader, private sfx: Pick<Sfx, "play">, autoRun: boolean,
   ) {
     this.width = canvas.clientWidth || canvas.width || 640;
     this.height = canvas.clientHeight || canvas.height || 360;
@@ -92,7 +118,6 @@ class Table3D implements TableScene, SceneSink {
     this.felt.rotation.x = -Math.PI / 2;
     this.felt.receiveShadow = true;
     this.scene.add(this.felt);
-    // fixed camera behind my seat (+z), looking at the middle of the table
     this.panelTexture = new CanvasTexture(canvas.ownerDocument.createElement("canvas"));
     this.panelTexture.colorSpace = SRGBColorSpace;
     this.panelMesh = new Mesh(
@@ -107,7 +132,7 @@ class Table3D implements TableScene, SceneSink {
     this.camera.lookAt(0, 0, 6);
     this.setLowSpec(lowSpec);
     this.resize(this.width, this.height);
-    this.loop();
+    if (autoRun) this.loop();
     // Blender assets arrive later; if they fail the procedural table and tiles stay
     loader().then(models => this.useModels(models), () => undefined);
   }
@@ -128,7 +153,8 @@ class Table3D implements TableScene, SceneSink {
       this.meshes.clear();
       this.tiles.dispose();
       this.tiles = new TileFactory(this.atlas, models.tile);
-      this.snap(this.lastLayout);
+      this.stickGeometry = null;
+      this.applyLayout(this.lastLayout);
     }
   }
 
@@ -159,7 +185,16 @@ class Table3D implements TableScene, SceneSink {
     this.camera.updateProjectionMatrix();
   }
 
+  // ---- layout ----------------------------------------------------------------------------
+
+  /** Jump to a layout. Any animation still running is abandoned so it cannot overwrite this. */
   snap(layout: Map<string, Slot>): void {
+    this.epoch++;
+    this.tweens.finishAll();
+    this.applyLayout(layout);
+  }
+
+  private applyLayout(layout: Map<string, Slot>): void {
     this.lastLayout = layout;
     for (const [key, mesh] of this.meshes) {
       if (!layout.has(key)) {
@@ -168,21 +203,191 @@ class Table3D implements TableScene, SceneSink {
       }
     }
     for (const [key, slot] of layout) {
-      let mesh = this.meshes.get(key);
-      if (!mesh) {
-        mesh = this.tiles.create(slot.tile, slot.dim);
-        mesh.castShadow = !this.lowSpec;
-        this.meshes.set(key, mesh);
-        this.scene.add(mesh);
-      }
-      this.place(mesh, slot);
+      const mesh = this.meshes.get(key) ?? this.addMesh(key, slot);
+      this.setPose(mesh, this.pose(slot));
     }
   }
 
-  /** Task 4: no motion yet, jump to the end layout. Task 5 adds the per-kind animations. */
-  animate(step: Step): Promise<void> {
-    if ("to" in step) this.snap(step.to);
-    return Promise.resolve();
+  private makeStick(): Mesh {
+    if (!this.stickGeometry) {
+      this.stickGeometry = this.models.stick ?? new RoundedBoxGeometry(4, 0.42, 0.42, 1, 0.06);
+      this.stickMaterials = this.models.stick
+        ? [
+          new MeshStandardMaterial({ color: "#f5e6c2", roughness: 0.4 }),
+          new MeshStandardMaterial({ color: "#d9a93a", roughness: 0.4, metalness: 0.3 }),
+          new MeshStandardMaterial({ color: "#c81f28", roughness: 0.4 }),
+        ]
+        : new MeshStandardMaterial({ color: "#f5e6c2", roughness: 0.4 });
+    }
+    const mesh = new Mesh(this.stickGeometry, this.stickMaterials!);
+    mesh.userData.tile = null;
+    return mesh;
+  }
+
+  private addMesh(key: string, slot: Slot): Mesh {
+    const mesh = key.startsWith("s") ? this.makeStick() : this.tiles.create(slot.tile, slot.dim);
+    mesh.castShadow = !this.lowSpec;
+    this.meshes.set(key, mesh);
+    this.scene.add(mesh);
+    return mesh;
+  }
+
+  private pose(slot: Slot): Pose {
+    const standing = slot.zone === "hand" || slot.zone === "draw";
+    const rx = standing || slot.zone === "stick" ? 0 : slot.faceUp ? -Math.PI / 2 : Math.PI / 2;
+    return {
+      x: slot.pos[0], y: slot.pos[1], z: slot.pos[2], rx,
+      ry: slot.rotY + (slot.sideways ? Math.PI / 2 : 0), s: slot.scale,
+    };
+  }
+
+  private setPose(mesh: Mesh, p: Pose): void {
+    mesh.position.set(p.x, p.y, p.z);
+    mesh.scale.setScalar(p.s);
+    mesh.rotation.order = "YXZ";
+    mesh.rotation.set(p.rx, p.ry, 0);
+  }
+
+  private readPose(mesh: Mesh): Pose {
+    return {
+      x: mesh.position.x, y: mesh.position.y, z: mesh.position.z,
+      rx: mesh.rotation.x, ry: mesh.rotation.y, s: mesh.scale.x,
+    };
+  }
+
+  // ---- animation -------------------------------------------------------------------------
+
+  async animate(step: Step): Promise<void> {
+    if (!("to" in step)) return;
+    const epoch = this.epoch;
+    const alive = () => !this.disposed && epoch === this.epoch;
+    const { kind } = step;
+    if (kind === "deal") this.applyLayout(step.from);
+    const moves = this.plan(step.from, step.to);
+    const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
+      ? `t${step.event.Drew.tile}` : null;
+
+    const run = (ms: number, apply: (k: number) => void, ease: Ease = easeOutCubic) => this.tweens.add(ms, apply, ease);
+    const fly = (ms: number, arc: number, perTile: number, ease: Ease = easeOutCubic) => run(ms, k => {
+      for (const m of moves) {
+        const span = Math.max(1, ms - m.delay);
+        const kk = Math.min(1, Math.max(0, (k * ms - m.delay) / Math.min(perTile, span)));
+        const e = ease(kk);
+        this.setPose(m.mesh, {
+          x: lerp(m.from.x, m.to.x, e), y: lerp(m.from.y, m.to.y, e) + Math.sin(Math.PI * kk) * arc,
+          z: lerp(m.from.z, m.to.z, e), rx: lerp(m.from.rx, m.to.rx, e), ry: lerp(m.from.ry, m.to.ry, e),
+          s: lerp(m.from.s, m.to.s, e),
+        });
+      }
+    }, (t) => t);
+
+    const play = (name: SfxKind) => { if (alive()) this.sfx.play(name); };
+    switch (kind) {
+      case "deal": {
+        play("deal");
+        const n = moves.length;
+        moves.forEach((m, i) => { m.delay = n > 1 ? (i / (n - 1)) * (STEP_MS.deal - 400) : 0; });
+        await fly(STEP_MS.deal, 0.8, 400);
+        break;
+      }
+      case "draw":
+        await fly(STEP_MS.draw, 0, STEP_MS.draw);
+        play("draw");
+        if (myDraw && alive()) {
+          // my own draw hops a little when it lands
+          const hop = moves.find(m => m.mesh === this.meshes.get(myDraw));
+          if (hop) await run(STEP_MS.drawMine - STEP_MS.draw, k => {
+            hop.mesh.position.y = hop.to.y + Math.sin(Math.PI * k) * 0.6;
+          }, (t) => t);
+        }
+        break;
+      case "discard":
+      case "riichi":
+        await fly(220, 1.6, 220);
+        if (alive()) {
+          play(kind === "riichi" ? "riichi" : "discard");
+          await this.shake(moves, 60);
+        }
+        break;
+      case "tsumogiri":
+        await fly(STEP_MS.tsumogiri, 0, STEP_MS.tsumogiri);
+        play("tsumogiri");
+        break;
+      case "riichiStick":
+        await fly(STEP_MS.riichiStick, 0, STEP_MS.riichiStick, easeInOutQuad);
+        play("stick");
+        break;
+      case "call":
+        await fly(STEP_MS.call, 1.2, STEP_MS.call, easeInOutQuad);
+        play("call");
+        break;
+      case "dora":
+        await fly(STEP_MS.dora, 1.4, STEP_MS.dora, easeInOutQuad);
+        play("dora");
+        break;
+    }
+    if (alive()) this.applyLayout(step.to);
+  }
+
+  /** Tiny jitter of the landed tiles: the "tap" of a discard. */
+  private shake(moves: Move[], ms: number): Promise<void> {
+    return this.tweens.add(ms, k => {
+      const jitter = Math.sin(k * Math.PI * 4) * 0.07 * (1 - k);
+      for (const m of moves) m.mesh.position.x = m.to.x + jitter;
+    });
+  }
+
+  /**
+   * Pair the keys that appear with the ones that vanish (a hidden hand tile becomes a river tile,
+   * a wall tile becomes a hand tile, a dead-wall tile flips into a dora) and return every mesh that has to move.
+   */
+  private plan(from: Map<string, Slot>, to: Map<string, Slot>): Move[] {
+    const removed = [...from.keys()].filter(k => !to.has(k));
+    const added = [...to.keys()].filter(k => !from.has(k));
+    const takeSource = (seat: number, key: string): Mesh | null => {
+      const prefixes = key.startsWith("s") ? [] : [`h${seat}-`, "w", "d"];
+      for (const prefix of prefixes) {
+        const candidates = removed.filter(k => k.startsWith(prefix)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        const pick = prefix.startsWith("h") ? candidates[candidates.length - 1] : candidates[0];
+        if (pick !== undefined) {
+          removed.splice(removed.indexOf(pick), 1);
+          return this.meshes.get(pick) ?? null;
+        }
+      }
+      return null;
+    };
+    const moves: Move[] = [];
+    const sources = new Map<string, Mesh | null>();
+    for (const key of added) sources.set(key, takeSource(to.get(key)!.seat, key));
+    for (const key of removed) {
+      const mesh = this.meshes.get(key);
+      if (mesh) this.scene.remove(mesh);
+      this.meshes.delete(key);
+    }
+    for (const [key, source] of sources) {
+      const slot = to.get(key)!;
+      const mesh = this.addMesh(key, slot);
+      const target = this.pose(slot);
+      if (source) {
+        this.setPose(mesh, this.readPose(source));
+        this.scene.remove(source);
+      } else if (key.startsWith("s")) {
+        this.setPose(mesh, { ...target, x: target.x * 1.3, z: target.z * 1.3 });
+      } else {
+        this.setPose(mesh, target);
+      }
+    }
+    for (const [key, slot] of to) {
+      const mesh = this.meshes.get(key);
+      if (!mesh) continue;
+      const target = this.pose(slot);
+      const start = this.readPose(mesh);
+      if (Math.abs(start.x - target.x) + Math.abs(start.y - target.y) + Math.abs(start.z - target.z)
+        + Math.abs(start.rx - target.rx) + Math.abs(start.ry - target.ry) > 1e-4) {
+        moves.push({ mesh, from: start, to: target, delay: 0 });
+      }
+    }
+    return moves;
   }
 
   setSpeed(speed: number): void {
@@ -190,17 +395,11 @@ class Table3D implements TableScene, SceneSink {
   }
 
   flush(): void {
+    this.epoch++;
     this.tweens.finishAll();
   }
 
-  private place(mesh: Mesh, slot: Slot): void {
-    const standing = slot.zone === "hand" || slot.zone === "draw";
-    mesh.position.set(...slot.pos);
-    mesh.scale.setScalar(slot.scale);
-    mesh.rotation.order = "YXZ";
-    const rx = standing ? 0 : slot.faceUp ? -Math.PI / 2 : Math.PI / 2;
-    mesh.rotation.set(rx, slot.rotY + (slot.sideways ? Math.PI / 2 : 0), 0);
-  }
+  // ---- picking and frame loop ------------------------------------------------------------
 
   meshCount(): number {
     return this.meshes.size;
@@ -222,11 +421,15 @@ class Table3D implements TableScene, SceneSink {
     return hit ? (hit.object.userData.tile as TileId) : null;
   }
 
+  tick(nowMs: number): void {
+    this.tweens.update(nowMs);
+    if (this.canvas.isConnected) this.renderer.render(this.scene, this.camera);
+  }
+
   private loop = (): void => {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(now => {
-      this.tweens.update(now);
-      if (this.canvas.isConnected) this.renderer.render(this.scene, this.camera);
+      this.tick(now);
       this.loop();
     });
   };

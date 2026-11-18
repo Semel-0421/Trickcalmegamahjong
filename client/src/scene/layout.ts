@@ -6,7 +6,7 @@ import type { Seat } from "../protocol/Seat";
 import type { TileId } from "../protocol/TileId";
 import { tileKind } from "../tiles";
 
-export type Zone = "wall" | "hand" | "draw" | "river" | "meld" | "dora" | "dead";
+export type Zone = "wall" | "hand" | "draw" | "river" | "meld" | "dora" | "dead" | "stick";
 
 /**
  * One tile on the table. Table units: 1.0 = one tile width, y is up, my seat is at +z.
@@ -121,6 +121,9 @@ export function layout(view: PlayerView): Layout {
           { sideways: r.riichi_declare, dim: r.tsumogiri }),
       );
     });
+
+    // a riichi stick lies in the groove of the seat's stick tray (see tools/blender/build_assets.py)
+    if (view.riichi[seat]) out.set(`s${seat}`, slot(me, seat, "stick", null, 0, 0.22, 14.7, true));
 
     // hand
     if (seat === me) {

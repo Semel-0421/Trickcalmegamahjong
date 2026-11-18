@@ -354,3 +354,25 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .quick-settings { display: flex; flex-wrap: wrap; gap: .4rem; padding: .5rem .2rem 0; }
 .quick-settings .quick-toggle { padding: .25rem .7rem; border: 1px solid #245547; border-radius: 999px; background: #fffdf5; color: #245547; font-size: .8rem; }
 .quick-settings .quick-toggle[aria-pressed="true"] { background: #245547; color: #fff9e7; }
+
+/* popups over the 3D table: riichi and calls */
+.table-popup {
+  position: fixed;
+  z-index: 2;
+  text-align: center;
+  padding: .1em .6em;
+  box-sizing: border-box;
+  font: 800 clamp(2rem, 7vw, 4.2rem) system-ui, sans-serif;
+  color: #fff3d6;
+  text-shadow: 0 0 .4em #000, 0 .06em .12em #000;
+  pointer-events: none;
+  animation: popup-in var(--popup-ms, 600ms) ease-out both;
+}
+.table-popup.popup-riichi { color: #ff9a90; }
+@keyframes popup-in {
+  0% { opacity: 0; transform: scale(calc(var(--popup-scale, 1) * .6)); }
+  18% { opacity: 1; transform: scale(calc(var(--popup-scale, 1) * 1.15)); }
+  30% { transform: scale(var(--popup-scale, 1)); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: scale(var(--popup-scale, 1)); }
+}

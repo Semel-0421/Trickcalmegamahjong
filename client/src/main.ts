@@ -4,6 +4,7 @@ import { initialState, reduce, verifyReveal } from "./state";
 import type { AppState } from "./state";
 import { showToast } from "./toast";
 import { render } from "./ui/render";
+import { feedStage, resetStage } from "./ui/table";
 import { showNoticeModal } from "./ui/notice-modal";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import "./style.css";
@@ -28,6 +29,7 @@ const net = new Net(msg => {
       net.send({ type: "start_game" });
     }
     if (msg.type === "error") autoStart = false;
+    if (msg.type === "update") feedStage({ view: msg.view, events: msg.events });
     if (state.error && (msg.type === "error" || state.error !== previousError)) showToast(state.error);
     if (["board", "catalog", "joined", "room", "started", "update", "game_over"].includes(msg.type)
       || (msg.type === "error" && state.screen === "table")) draw();
@@ -54,6 +56,7 @@ function back(): void {
   connection++;
   autoStart = false;
   state = { ...initialState, nickname: state.nickname };
+  resetStage();
   net.connect(url.href);
   draw();
 }

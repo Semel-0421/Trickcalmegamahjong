@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Event } from "../protocol/Event";
+import type { PlayerView } from "../protocol/PlayerView";
 import { Director, type OverlaySink, type SceneSink, type Step } from "./director";
 import { dealtEvent, dealtView, winEvent } from "./fixtures";
 import { applyEvent, layout, type Slot } from "./layout";
@@ -95,6 +96,15 @@ describe("director", () => {
     expect(sink.steps).toHaveLength(1);
     expect(sink.flushed).toBeGreaterThan(0);
     expect(sink.current).toEqual(layout(mine.view));
+  });
+
+  it("my turn still plays the deal and snaps to the latest layout afterwards", async () => {
+    const { sink, director } = setup();
+    const view = { ...dealtView(), legal_actions: [{ Discard: 13 }] as PlayerView["legal_actions"] };
+    director.push({ view, events: [dealtEvent, { Drew: { seat: 0, tile: 13 } }] });
+    await director.idle();
+    expect(sink.steps.map(s => s.kind)).toEqual(["deal"]);
+    expect(sink.current).toEqual(layout(view));
   });
 
   it("win never fast-forwarded", async () => {

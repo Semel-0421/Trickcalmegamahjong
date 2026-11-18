@@ -4,11 +4,14 @@ import type { Meld } from "../protocol/Meld";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
 import type { SceneSink } from "../scene/director";
-import { layout } from "../scene/layout";
+import { Director } from "../scene/director";
+import { Sfx } from "../scene/sfx";
+import type { Event } from "../protocol/Event";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileLabel, tileSvg } from "../tiles";
 import { ownActions } from "./actions";
 import { hud3d } from "./hud3d";
+import { domOverlay } from "./overlay";
 import { autoActionFor, loadSettings, saveSettings, type QuickSettings } from "./settings";
 import { seatName } from "./room";
 
@@ -97,24 +100,51 @@ function clock(turnMs: number, reserveMs: number): HTMLElement {
   return element;
 }
 
-type Stage = { canvas: HTMLCanvasElement; scene: TableScene & SceneSink; observer?: ResizeObserver };
+type Stage = {
+  canvas: HTMLCanvasElement; scene: TableScene & SceneSink; sfx: Sfx; director: Director; fed: boolean;
+  observer?: ResizeObserver;
+};
 let stage: Stage | null | undefined; // undefined: WebGL not tried yet; null: unavailable, DOM board
+let mySeat = 0;
+
+function makeDirector(scene: SceneSink): Director {
+  return new Director(scene, domOverlay(() => document.querySelector<HTMLElement>(".table-stage")), () => mySeat);
+}
 
 /** The 3D scene lives outside the screen DOM, which render() rebuilds on every update. */
 function getStage(): Stage | null {
   if (stage === undefined) {
     const canvas = document.createElement("canvas");
     canvas.className = "table-canvas";
-    const scene = createTableScene(canvas, { lowSpec: false });
-    stage = scene ? { canvas, scene } : null;
+    const sfx = new Sfx(() => loadSettings().soundOff);
+    const scene = createTableScene(canvas, { lowSpec: false, sfx });
+    stage = scene ? { canvas, scene, sfx, director: makeDirector(scene), fed: false } : null;
   }
   return stage;
+}
+
+/** Every server `update` goes through here: the Director animates its events on the 3D table. */
+export function feedStage(update: { view: PlayerView; events: Event[] }): void {
+  const gl = getStage();
+  if (!gl) return;
+  mySeat = update.view.seat;
+  gl.fed = true;
+  gl.director.push(update);
+}
+
+/** Back to the lobby: forget the old game so the next one starts on an empty table. */
+export function resetStage(): void {
+  if (!stage) return;
+  stage.director = makeDirector(stage.scene);
+  stage.scene.snap(new Map());
+  stage.fed = false;
 }
 
 const quickLabels: [keyof QuickSettings, string, string][] = [
   ["autoWin", "자동화료", "화료할 수 있게 되면 확인 없이 바로 론이나 쯔모를 합니다. 점수와 역은 따지지 않습니다"],
   ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
   ["autoDiscard", "자동버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
+  ["soundOff", "효과음끔", "패 소리와 리치·울기 효과음을 끕니다"],
 ];
 
 /** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
@@ -181,7 +211,8 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     const wrap = document.createElement("div");
     wrap.className = "table-stage";
     wrap.append(gl.canvas, ...hud3d(view, state, clock));
-    gl.scene.snap(layout(view));
+    // a screen built before any update was fed (reload mid-hand) still has to show the table
+    if (!gl.fed) feedStage({ view, events: [] });
     gl.scene.setPanel({
       round: `${tileLabel(view.round[0])}${view.round[1]}국`,
       wallRemaining: view.wall_remaining,
@@ -193,6 +224,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       me: view.seat,
     });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
+    gl.canvas.onpointerdown = () => gl.sfx.resume();
     gl.canvas.onclick = event => {
       const rect = gl.canvas.getBoundingClientRect();
       const id = gl.scene.pick(event.clientX - rect.left, event.clientY - rect.top);

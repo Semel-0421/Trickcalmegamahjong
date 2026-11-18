@@ -2,10 +2,10 @@ import type { Action } from "../protocol/Action";
 import type { PlayerView } from "../protocol/PlayerView";
 
 /** Quick play settings, kept per browser. All off by default. */
-export type QuickSettings = { autoWin: boolean; noCalls: boolean; autoDiscard: boolean };
+export type QuickSettings = { autoWin: boolean; noCalls: boolean; autoDiscard: boolean; soundOff: boolean };
 
 const KEY = "trickcal.quickSettings";
-export const defaultSettings: QuickSettings = { autoWin: false, noCalls: false, autoDiscard: false };
+export const defaultSettings: QuickSettings = { autoWin: false, noCalls: false, autoDiscard: false, soundOff: false };
 
 export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = safeStorage()): QuickSettings {
   try {
@@ -14,6 +14,7 @@ export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = saf
     const parsed = JSON.parse(raw) as Partial<QuickSettings>;
     return {
       autoWin: parsed.autoWin === true, noCalls: parsed.noCalls === true, autoDiscard: parsed.autoDiscard === true,
+      soundOff: parsed.soundOff === true,
     };
   } catch {
     return { ...defaultSettings };
