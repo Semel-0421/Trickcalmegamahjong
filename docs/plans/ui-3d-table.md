@@ -29,7 +29,7 @@
 1. Reconnect mid-hand: first `update` after reconnect must place everything instantly from `view` with no replayed animations (Task 3 test `reconnect snaps without animation`).
 2. Burst of events (bots acting fast, several `update`s in < 100 ms): queue must speed up and the scene must end exactly on the last `view` layout (Task 3 test `burst ends on latest layout`).
 3. My turn arrives while discards are still animating: pending non-win animations complete instantly and hand clicks work (Task 3 test `my turn flushes queue`).
-4. Double ron (two `Win` events in one update): both play in order, second shorter; `next_round` sent once, after both (Task 7 test `double ron plays both then readies once`).
+4. One `Win` per update (atamahane, no double ron); `next_round` sent once after the presentation (Task 7 test `single win per update readies once`).
 5. WebGL unavailable (old device / context lost): client falls back to the existing DOM board instead of a blank screen (Task 4 test `falls back to DOM board without WebGL`).
 
 ---
@@ -139,9 +139,9 @@ Durations (ms, at speed 1): deal 1200 total; draw 250 (my draw: +80 hop); discar
 - Create: `client/src/overlay/winScreen.ts`, test
 - Modify: `client/src/ui/render.ts:30` and `client/src/main.ts` (send `next_round` from `Director.onPresentationDone` + result overlay confirm, not before)
 
-Tiers (cumulative): 1 text "론"/"쯔모" + hand reveal + score; 2 + standing cut-in, light shake; 3 + 0.5 s slow-mo, flash, particles; 4 + camera zoom, strong shake, background dim; 5 + two-stage cut-in, full-screen effect, layered sfx. Draw: "유국" text + tenpai hands revealed (tier 1). Double ron: second win at 0.6× durations. Result overlay (existing `handOverlay`) appears after presentation; its confirm button sends `next_round`; if the user does nothing, auto-send 4 s after the overlay appears.
+Tiers (cumulative): 1 text "론"/"쯔모" + hand reveal + score; 2 + standing cut-in, light shake; 3 + 0.5 s slow-mo, flash, particles; 4 + camera zoom, strong shake, background dim; 5 + two-stage cut-in, full-screen effect, layered sfx. Draw: "유국" text + tenpai hands revealed (tier 1). Result overlay (existing `handOverlay`) appears after presentation; its confirm button sends `next_round`; if the user does nothing, auto-send 4 s after the overlay appears.
 
-- [ ] **Step 1:** Tests: `double ron plays both then readies once`, `next_round not sent before presentation done`, `draw shows tenpai hands`.
+- [ ] **Step 1:** Tests: `next_round not sent before presentation done`, `draw shows tenpai hands`.
 - [ ] **Step 2:** Implement → PASS. Manual: force tiers via `?debug=win<1-5>`; GIF in report. Commit.
 
 ### Task 8: Blender assets
