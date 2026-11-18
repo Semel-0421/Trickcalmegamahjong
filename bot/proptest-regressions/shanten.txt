@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2f10e300d41afe9401fa42d5b553bc7e2f9460dcdd7960d2b7e9a5434f861a5d # shrinks to meld_count = 0, tiles = [0, 0, 0, 0, 1, 9, 1, 1, 1, 9, 2, 2, 2]
