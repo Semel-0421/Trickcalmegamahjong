@@ -1,5 +1,5 @@
 import {
-  CanvasTexture, Color, Material, Mesh, MeshStandardMaterial, SRGBColorSpace, Texture,
+  BufferGeometry, CanvasTexture, Color, Material, Mesh, MeshStandardMaterial, SRGBColorSpace, Texture,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { isRed, tileKind, tileLabel } from "../tiles";
@@ -69,14 +69,19 @@ export function createAtlas(doc: Document = document): CanvasTexture {
 
 /** Shared resources for all tile meshes. Disposed once with the scene. */
 export class TileFactory {
-  readonly geometry = new RoundedBoxGeometry(TILE_W, TILE_H, TILE_T, 1, 0.08);
-  private side = new MeshStandardMaterial({ color: "#f1e6c8", roughness: 0.6 });
-  private back = new MeshStandardMaterial({ color: "#2f6b57", roughness: 0.55 });
+  readonly geometry: BufferGeometry;
+  private fromModel: boolean;
+  private side = new MeshStandardMaterial({ color: "#f5e6c2", roughness: 0.5 });
+  private back = new MeshStandardMaterial({ color: "#1a6b4c", roughness: 0.4 });
   private blank = new MeshStandardMaterial({ color: "#f1e6c8", roughness: 0.6 });
   private faces = new Map<number, Texture>();
   private owned: Material[] = [];
 
-  constructor(private atlas: Texture | null) {}
+  /** `model` is the Blender tile (groups: face, ivory, back); without it a rounded box stands in. The atlas is owned by the caller. */
+  constructor(private atlas: Texture | null, model?: BufferGeometry) {
+    this.fromModel = model !== undefined;
+    this.geometry = model ?? new RoundedBoxGeometry(TILE_W, TILE_H, TILE_T, 1, 0.08);
+  }
 
   private faceTexture(id: number): Texture | null {
     if (!this.atlas) return null;
@@ -103,7 +108,10 @@ export class TileFactory {
       this.owned.push(own);
       face = own;
     }
-    const mesh = new Mesh(this.geometry, [this.side, this.side, this.side, this.side, face, this.back]);
+    const materials = this.fromModel
+      ? [face, this.side, this.back]
+      : [this.side, this.side, this.side, this.side, face, this.back];
+    const mesh = new Mesh(this.geometry, materials);
     mesh.userData.tile = tile;
     mesh.userData.red = tile !== null && isRed(tile);
     return mesh;
@@ -113,6 +121,5 @@ export class TileFactory {
     this.geometry.dispose();
     for (const m of [this.side, this.back, this.blank, ...this.owned]) m.dispose();
     for (const t of this.faces.values()) t.dispose();
-    this.atlas?.dispose();
   }
 }

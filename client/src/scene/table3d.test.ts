@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Vector3 } from "three";
+import { BoxGeometry, Group, Vector3 } from "three";
 import { dealtView } from "./fixtures";
 import { layout } from "./layout";
 import { createTableScene, type RendererLike } from "./table3d";
@@ -19,7 +19,49 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+/** A stand-in for the merged Blender tile: three material groups, here all covering the same box. */
+function modelTile(): BoxGeometry {
+  const geometry = new BoxGeometry(1, 1.4, 0.7);
+  const count = geometry.getIndex()!.count;
+  geometry.clearGroups();
+  geometry.addGroup(0, count, 0);
+  return geometry;
+}
+
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
 describe("table3d", () => {
+  it("falls back to procedural tile when glb fails", async () => {
+    const failing = createTableScene(document.createElement("canvas"), {
+      renderer: fakeRenderer(), lowSpec: true, models: () => Promise.reject(new Error("404")),
+    })!;
+    const partial = createTableScene(document.createElement("canvas"), {
+      renderer: fakeRenderer(), lowSpec: true, models: async () => ({}),
+    })!;
+    for (const scene of [failing, partial]) {
+      scene.snap(layout(dealtView()));
+      await flush();
+      expect(scene.usingModels()).toEqual({ tile: false, table: false });
+      expect(scene.meshCount()).toBe(136);
+      scene.dispose();
+    }
+  });
+
+  it("swaps in the Blender tile and table when they load", async () => {
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer: fakeRenderer(), lowSpec: true,
+      models: async () => ({ tile: modelTile(), table: new Group() }),
+    })!;
+    scene.resize(800, 450);
+    scene.snap(layout(dealtView()));
+    await flush();
+    expect(scene.usingModels()).toEqual({ tile: true, table: true });
+    expect(scene.meshCount()).toBe(136);
+    const p = scene.project(new Vector3(...layout(dealtView()).get("t3")!.pos));
+    expect(scene.pick(p.x, p.y)).toBe(3);
+    scene.dispose();
+  });
+
   it("snap places one mesh per slot", () => {
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
     const l = layout(dealtView());
