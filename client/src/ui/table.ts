@@ -151,6 +151,17 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     wrap.className = "table-stage";
     wrap.append(gl.canvas, center);
     gl.scene.snap(layout(view));
+    gl.scene.setPanel({
+      round: `${tileLabel(view.round[0])}${view.round[1]}국`,
+      wallRemaining: view.wall_remaining,
+      honba: view.honba,
+      sticks: view.deposits / 1_000_000,
+      // scores arrive in thousandths of a point (see the HUD list); the panel shows plain points
+      scores: view.scores.map(v => v / 1000) as [number, number, number, number],
+      winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.round[1] - 1))) as [string, string, string, string],
+      riichi: view.riichi,
+      me: view.seat,
+    });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
     gl.canvas.onclick = event => {
       const rect = gl.canvas.getBoundingClientRect();

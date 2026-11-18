@@ -89,6 +89,15 @@ describe("table3d", () => {
     expect(createTableScene(document.createElement("canvas"), { lowSpec: false })).toBeNull();
   });
 
+  it("setPanel redraws without a 2D canvas", () => {
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
+    expect(() => scene.setPanel({
+      round: "동1국", wallRemaining: 69, honba: 0, sticks: 0, scores: [25000, 25000, 25000, 25000],
+      winds: ["동", "남", "서", "북"], riichi: [false, false, false, false], me: 0,
+    })).not.toThrow();
+    scene.dispose();
+  });
+
   it("low spec turns shadows off", () => {
     const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
     const scene = createTableScene(document.createElement("canvas"), { renderer, lowSpec: true })!;

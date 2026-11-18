@@ -1,10 +1,11 @@
 import {
-  AmbientLight, Camera, Color, DirectionalLight, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera,
-  PlaneGeometry, Raycaster, Scene, Texture, Vector2, Vector3, WebGLRenderer,
+  AmbientLight, Camera, CanvasTexture, Color, DirectionalLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera,
+  PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import type { TileId } from "../protocol/TileId";
 import type { SceneSink, Step } from "./director";
 import type { Slot } from "./layout";
+import { drawPanel, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { createAtlas, TileFactory } from "./tileMesh";
 import { Tweens } from "./tween";
@@ -23,6 +24,8 @@ export interface TableScene {
   pick(x: number, y: number): TileId | null;
   resize(width: number, height: number): void;
   setLowSpec(lowSpec: boolean): void;
+  /** Redraws the table's center score panel (round, wall count, honba, sticks, scores per seat). */
+  setPanel(info: PanelInfo): void;
   /** Which Blender assets replaced the procedural stand-ins (for tests and debugging). */
   usingModels(): { tile: boolean; table: boolean };
   /** Number of tile meshes currently on the table (for tests and debugging). */
@@ -54,13 +57,15 @@ class Table3D implements TableScene, SceneSink {
   private scene = new Scene();
   private camera = new PerspectiveCamera(38, 16 / 9, 1, 200);
   private tweens = new Tweens();
+  private panelTexture: CanvasTexture;
+  private panelMesh: Mesh;
   private atlas: Texture | null;
   private tiles: TileFactory;
   private models: Models = {};
   private lastLayout: Map<string, Slot> = new Map();
   private tableModel: Object3D | null = null;
   private meshes = new Map<string, Mesh>();
-  private light = new DirectionalLight(0xffffff, 2.2);
+  private light = new DirectionalLight(0xffffff, 2.0);
   private raycaster = new Raycaster();
   private felt: Mesh;
   private width: number;
@@ -76,20 +81,30 @@ class Table3D implements TableScene, SceneSink {
     this.height = canvas.clientHeight || canvas.height || 360;
     this.atlas = createAtlas(canvas.ownerDocument);
     this.tiles = new TileFactory(this.atlas);
-    this.scene.background = new Color("#10251f");
-    this.scene.add(new AmbientLight(0xffffff, 1.1));
+    this.scene.background = new Color("#0a1a17");
+    this.scene.add(new AmbientLight(0xffffff, 1.0));
     this.light.position.set(6, 30, 10);
     this.scene.add(this.light);
     this.felt = new Mesh(
       new PlaneGeometry(90, 90),
-      new MeshStandardMaterial({ color: "#245547", roughness: 0.95 }),
+      new MeshStandardMaterial({ color: "#143d35", roughness: 0.95 }),
     );
     this.felt.rotation.x = -Math.PI / 2;
     this.felt.receiveShadow = true;
     this.scene.add(this.felt);
     // fixed camera behind my seat (+z), looking at the middle of the table
-    this.camera.position.set(0, 24, 25);
-    this.camera.lookAt(0, 0, 3);
+    this.panelTexture = new CanvasTexture(canvas.ownerDocument.createElement("canvas"));
+    this.panelTexture.colorSpace = SRGBColorSpace;
+    this.panelMesh = new Mesh(
+      new PlaneGeometry(4.5, 4.5),
+      new MeshBasicMaterial({ map: this.panelTexture, transparent: true }),
+    );
+    this.panelMesh.rotation.x = -Math.PI / 2;
+    this.panelMesh.position.y = 0.1;
+    this.scene.add(this.panelMesh);
+    // steep, tight view like Mahjong Soul / Tenhou: walls fill the screen, my hand is large at the bottom
+    this.camera.position.set(0, 30, 21);
+    this.camera.lookAt(0, 0, 3.6);
     this.setLowSpec(lowSpec);
     this.resize(this.width, this.height);
     this.loop();
@@ -117,6 +132,11 @@ class Table3D implements TableScene, SceneSink {
     }
   }
 
+  setPanel(info: PanelInfo): void {
+    drawPanel(this.panelTexture.image as HTMLCanvasElement, info);
+    this.panelTexture.needsUpdate = true;
+  }
+
   usingModels(): { tile: boolean; table: boolean } {
     return { tile: this.models.tile !== undefined, table: this.tableModel !== null };
   }
@@ -135,7 +155,7 @@ class Table3D implements TableScene, SceneSink {
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     // keep the whole table in view on narrow canvases
-    this.camera.fov = this.camera.aspect < 1.5 ? 52 : 38;
+    this.camera.fov = this.camera.aspect < 1.5 ? 52 : 34;
     this.camera.updateProjectionMatrix();
   }
 
@@ -215,6 +235,9 @@ class Table3D implements TableScene, SceneSink {
     cancelAnimationFrame(this.frame);
     this.tiles.dispose();
     this.atlas?.dispose();
+    this.panelTexture.dispose();
+    this.panelMesh.geometry.dispose();
+    (this.panelMesh.material as MeshBasicMaterial).dispose();
     this.felt.geometry.dispose();
     (this.felt.material as MeshStandardMaterial).dispose();
     this.meshes.clear();
