@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. One commit per task, report in `.superpowers/sdd/ui-3d-table/task-N-report.md`.
 
-**Status (2026-11-19):** Task 0 complete. Task 1 (three.js + tween) has uncommitted work in the tree. Parallel with M5; no priority set — see [master plan](00_master-plan.md).
+**Status (2026-11-19):** Tasks 0–4 and 8 done (plus HUD/reference passes, see `.superpowers/sdd/ui-3d-table/`). Remaining: 5, 6, 7, 9 (Builder: Codex, worktree `ui3d-presentation`) and 8a (Builder: Codex, worktree `ui3d-tile-faces`).
 
 **Goal:** Replace the DOM table board with a three.js 3D table that animates every server event (deal, draw, discard, tsumogiri, riichi, calls, dora) and plays tiered win presentations with 2D cut-ins, without ever delaying player input.
 
