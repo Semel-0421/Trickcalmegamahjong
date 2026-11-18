@@ -3,6 +3,7 @@
 pub mod action;
 pub mod event;
 pub mod fu;
+pub mod game;
 pub mod hand;
 pub mod points;
 pub mod round;

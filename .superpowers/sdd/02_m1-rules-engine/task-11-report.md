@@ -1,0 +1,6 @@
+# Task 11 report
+Game progression and final result. Files: engine/src/game.rs (new), lib.rs.
+Tests (8; all failed against todo!() bodies first): dealer_renchan_on_tenpai_draw, child_win_resets_honba, tonpuu_ends_after_east4, hanchan_no_west, all_last_dealer_win_continues, placement_points, tie_goes_to_seat_closer_to_first_dealer, leftover_deposits_to_first. Progression tests feed synthetic Win/Draw events to the private `advance`; whole-game flow is covered by the Task 12 random-play test.
+Interfaces: as planned. Additions: `Game::opening_events()` (the first deal's events, since `new` returns only the Game), `Game::dealer()`, free fn `finalize(scores, deposits) -> GameResult`. `GameResult.ranks[seat]` is that seat's placement 1..=4. `apply` returns the next deal's `Dealt`/`Drew` events appended to the round-ending event; after the game ends `apply` gives `NotYourTurn`, `legal_actions` is empty, `scores()` are the final scores (leftover deposits already paid to 1st) and `deposits()` is 0.
+Rules: dealer renchan on win or own tenpai at a draw; honba +1 on renchan and every draw, 0 on a child win; the game ends after South 4 (hanchan) / East 4 (tonpuu) unless the dealer continues. Scores = round scores (riichi sticks already paid) + settlement delta.
+Open questions: none.
