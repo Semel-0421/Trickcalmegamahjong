@@ -278,6 +278,14 @@ impl Round {
         }
     }
 
+    /// The tile the seat just drew (also in its hand), while it is that seat's turn.
+    pub fn drawn(&self, seat: Seat) -> Option<TileId> {
+        match &self.phase {
+            Phase::Turn(t) if t.seat == seat => t.drawn,
+            _ => None,
+        }
+    }
+
     // ---- evaluation helpers ----
 
     fn seat_wind(&self, seat: Seat) -> TileKind {

@@ -10,6 +10,7 @@ pub mod round;
 pub mod rules;
 pub mod settle;
 pub mod tile;
+pub mod view;
 pub mod wall;
 pub mod win;
 pub mod yaku;

@@ -20,10 +20,14 @@ pub enum Event {
         hands: [Vec<TileId>; 4],
         dora_indicator: TileId,
     },
-    /// Hidden from the other seats in views.
+    /// Hidden from the other seats in views (they get `DrewHidden`).
     Drew {
         seat: Seat,
         tile: TileId,
+    },
+    /// Another seat's draw as seen in a filtered log (`Game::events_for`).
+    DrewHidden {
+        seat: Seat,
     },
     Discarded {
         seat: Seat,
