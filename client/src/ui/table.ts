@@ -1,0 +1,127 @@
+import type { ClientMsg } from "../protocol/ClientMsg";
+import type { Meld } from "../protocol/Meld";
+import type { PlayerView } from "../protocol/PlayerView";
+import type { AppState } from "../state";
+import { tileLabel, tileSvg } from "../tiles";
+import { ownActions } from "./actions";
+import { seatName } from "./room";
+
+const relative = (seat: number, base: number) => (seat - base + 4) % 4;
+const positions = ["bottom", "right", "top", "left"];
+const directions = ["", "오른쪽", "맞은편", "왼쪽"];
+const points = new Intl.NumberFormat("ko-KR");
+
+export function meldTiles(meld: Meld, seat: number): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "meld";
+  if ("Ankan" in meld) {
+    group.append(...meld.Ankan.tiles.map((id, index) => tileSvg(id, { back: index === 0 || index === 3 })));
+    return group;
+  }
+  const { from, tiles, called } = "Chi" in meld ? meld.Chi
+    : "Pon" in meld ? meld.Pon : "Kakan" in meld ? meld.Kakan : meld.Daiminkan;
+  const source = relative(from, seat);
+  const order = tiles.filter(id => id !== called);
+  order.splice(source === 3 ? 0 : source === 2 ? 1 : order.length, 0, called);
+  group.title = `${directions[source]}에서 가져온 패`;
+  group.append(...order.map(id => tileSvg(id, { sideways: id === called })));
+  return group;
+}
+
+function seatArea(view: PlayerView, seat: number): HTMLElement {
+  const area = document.createElement("section");
+  area.className = "seat-area";
+  area.dataset.seat = String(seat);
+  area.dataset.position = positions[relative(seat, view.seat)];
+  const river = document.createElement("div");
+  river.className = "river";
+  river.setAttribute("aria-label", "버림패");
+  for (const entry of view.rivers[seat]) {
+    const item = document.createElement("span");
+    item.dataset.tile = String(entry.tile);
+    item.append(tileSvg(entry.tile, { dim: entry.tsumogiri, sideways: entry.riichi_declare }));
+    if (entry.called_by !== null) {
+      const direction = relative(entry.called_by, seat);
+      item.classList.add("called-away");
+      item.title = `${directions[direction]} 좌석에서 가져감`;
+      const mark = document.createElement("span");
+      mark.className = "call-direction";
+      mark.textContent = ["", "→", "↑", "←"][direction];
+      mark.setAttribute("aria-label", item.title);
+      item.append(mark);
+    }
+    river.append(item);
+  }
+  const hand = document.createElement("div");
+  hand.className = "seat-hand";
+  if (seat !== view.seat) {
+    const backs = document.createElement("div");
+    backs.className = "backs";
+    backs.setAttribute("aria-label", `손패 ${view.others_hand_sizes[seat]}장`);
+    for (let i = 0; i < view.others_hand_sizes[seat]; i++) backs.append(tileSvg(0, { back: true }));
+    hand.append(backs);
+    hand.append(...view.melds[seat].map(meld => meldTiles(meld, seat)));
+  }
+  if (area.dataset.position === "top") area.append(hand, river);
+  else area.append(river, hand);
+  return area;
+}
+
+function clock(turnMs: number, reserveMs: number): HTMLElement {
+  const element = document.createElement("div");
+  element.className = "clock";
+  const label = document.createElement("span");
+  const bar = document.createElement("progress");
+  const total = turnMs + reserveMs;
+  bar.max = Math.max(total, 1);
+  bar.setAttribute("aria-label", "행동 잔여 시간");
+  element.append(label, bar);
+  const start = performance.now();
+  const tick = () => {
+    const elapsed = performance.now() - start;
+    const turn = Math.max(0, turnMs - elapsed);
+    const reserve = Math.max(0, reserveMs - Math.max(0, elapsed - turnMs));
+    label.textContent = `${Math.ceil(turn / 1000)}초 + ${Math.ceil(reserve / 1000)}초`;
+    bar.value = turn + reserve;
+    if (element.isConnected && bar.value > 0) requestAnimationFrame(tick);
+  };
+  bar.value = total;
+  label.textContent = `${Math.ceil(turnMs / 1000)}초 + ${Math.ceil(reserveMs / 1000)}초`;
+  requestAnimationFrame(tick);
+  return element;
+}
+
+export function tableScreen(view: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
+  const screen = document.createElement("section");
+  screen.className = "table-screen";
+  const board = document.createElement("div");
+  board.className = "board";
+  const center = document.createElement("section");
+  center.className = "table-center";
+  const round = document.createElement("h1");
+  round.textContent = `${tileLabel(view.round[0])}${view.round[1]}국`;
+  const counts = document.createElement("p");
+  counts.textContent = `본장 ${view.honba} · 공탁 ${view.deposits / 1_000_000} · 남은 패 ${view.wall_remaining}`;
+  const dora = document.createElement("div");
+  dora.className = "dora";
+  dora.append("도라 표시패 ", ...view.dora_indicators.map(id => tileSvg(id)));
+  const scores = document.createElement("ul");
+  scores.className = "table-scores";
+  for (let seat = 0; seat < 4; seat++) {
+    const row = document.createElement("li");
+    const wind = tileLabel(27 + relative(seat, view.round[1] - 1));
+    row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""} · ${points.format(view.scores[seat])}`;
+    if (view.riichi[seat]) row.append(" · 리치");
+    if (state.timer?.acting.includes(seat)) {
+      row.classList.add("acting");
+      row.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
+    }
+    scores.append(row);
+    board.append(seatArea(view, seat));
+  }
+  center.append(round, counts, dora, scores);
+  board.append(center);
+  const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
+  screen.append(board, ownActions(view, state.pending, send, ownMelds));
+  return screen;
+}

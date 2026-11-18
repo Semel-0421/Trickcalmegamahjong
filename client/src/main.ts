@@ -17,14 +17,22 @@ const net = new Net(msg => {
     const previousError = state.error;
     state = msg.type === "wall_reveal" ? await verifyReveal(state, msg) : reduce(state, msg);
     if (state.error && (msg.type === "error" || state.error !== previousError)) showToast(state.error);
-    if (["joined", "room", "started", "update", "game_over"].includes(msg.type)) draw();
+    if (["joined", "room", "started", "update", "game_over"].includes(msg.type)
+      || (msg.type === "error" && state.screen === "table")) draw();
   });
 });
-function send(msg: ClientMsg): void {
-  if (!net.send(msg)) showToast("서버에 연결하는 중입니다. 잠시 후 다시 시도해 주세요.");
+function send(msg: ClientMsg): boolean {
+  if (msg.type === "act" && state.pending) return false;
+  if (!net.send(msg)) {
+    showToast("서버에 연결하는 중입니다. 잠시 후 다시 시도해 주세요.");
+    return false;
+  }
+  if (msg.type === "act") state = { ...state, pending: true };
+  return true;
 }
 function draw(): void {
-  render(state, app, send, engine_version());
+  const snapshot = state.view;
+  render(state, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg), engine_version());
 }
 draw();
 const url = new URL("/ws", location.href);
