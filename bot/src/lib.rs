@@ -1,4 +1,12 @@
 //! Rule-based mahjong bot: reads only a `PlayerView` and returns a legal action.
 #![forbid(unsafe_code)]
 
+pub mod danger;
+pub mod decide;
+pub mod profile;
 pub mod shanten;
+#[cfg(test)]
+mod testkit;
+
+pub use decide::choose;
+pub use profile::BotProfile;
