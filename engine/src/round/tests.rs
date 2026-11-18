@@ -775,3 +775,403 @@ fn simultaneous_dealer_first() {
     assert_eq!(ability_order(0), vec![Seat(1), Seat(3)]);
     assert_eq!(ability_order(3), vec![Seat(3), Seat(1)]);
 }
+
+/// North indicator: dora and ura are east. These winning hands contain no east.
+fn no_dora(r: &mut Round) {
+    r.wall.set_indicators(TileId(120), TileId(120));
+}
+
+fn expect_win(events: &[Event]) -> ([i64; 4], WinResult) {
+    events
+        .iter()
+        .find_map(|e| match e {
+            Event::Win { deltas, result, .. } => Some((*deltas, result.clone())),
+            _ => None,
+        })
+        .expect("a win")
+}
+
+fn ability_fired(events: &[Event], seat: Seat, apostle: &str) -> bool {
+    events.iter().any(|e| match e {
+        Event::AbilityUsed {
+            seat: s,
+            apostle: name,
+            ..
+        } => *s == seat && name == apostle,
+        _ => false,
+    })
+}
+
+/// Like `fresh`, but the dealer has not drawn yet, so a first-draw ability can be armed.
+fn prepared(hands: [&str; 4], live: &str, dealer: u8) -> (Round, Alloc) {
+    let mut a = Alloc { used: [0; 34] };
+    let mut r = Round::blank(
+        Rules::default(),
+        Wall::shuffled(&mut round_rng(&GameSeed::from(7), STREAM_WALL, 0)),
+        Seat(dealer),
+        TileKind(27),
+        0,
+        [consts::START_SCORE; 4],
+        0,
+    );
+    for (i, h) in hands.iter().enumerate() {
+        r.hands[i] = a.tiles(h);
+    }
+    let chars: Vec<char> = live.chars().collect();
+    let live_ids: Vec<TileId> = chars
+        .chunks(2)
+        .map(|c| a.tiles(&c.iter().collect::<String>())[0])
+        .collect();
+    r.wall.set_live(live_ids);
+    (r, a)
+}
+
+fn shupang_ron(hand: &str, sp: u8) -> (Round, Vec<Event>) {
+    // Winner is pinfu + tanyao on 2s. A prior draw is recorded so the ron is not renhou.
+    let (mut r, _) = fresh([hand, "234m456p678s34s55p", IDLE, IDLE], "6z1z", 0);
+    no_dora(&mut r);
+    r.honba = 1;
+    r.draws[1] = 1;
+    r.test_arm([Some("슈팡"), None, None, None], sp);
+    let two = tile(&r, 0, "2s");
+    act(&mut r, 0, Action::Discard(two));
+    let ev = act(&mut r, 1, Action::Ron);
+    (r, ev)
+}
+
+#[test]
+fn shupang_two_shuntsu_reduces_payment_with_honba() {
+    // Closed pinfu + tanyao, 30 fu. Honba +1, then the deal-in seat's −2.
+    // Payment han 1: base 240, child ron 1,000.
+    let (r, ev) = shupang_ron("234m567m147p2s123z", 100);
+    assert!(ability_fired(&ev, Seat(0), "슈팡"));
+    assert_eq!(r.ability[0].sp, 0);
+    assert_eq!(r.ability[0].uses_left, Some(0));
+    let (deltas, result) = expect_win(&ev);
+    assert!(result.yaku.contains(&(Yaku::Pinfu, 1)));
+    assert!(result.yaku.contains(&(Yaku::Tanyao, 1)));
+    assert_eq!(result.honba_han, 1);
+    assert_eq!(result.dora, 0);
+    assert_eq!((result.fu, result.han, result.base), (30, 1, 240));
+    assert_eq!(deltas, [-1_000, 1_000, 0, 0]);
+}
+
+#[test]
+fn shupang_fewer_than_two_shuntsu_no_reduction() {
+    let (r, ev) = shupang_ron("147m269p369s2s123z", 100);
+    assert!(!ability_fired(&ev, Seat(0), "슈팡"));
+    assert_eq!(r.ability[0].sp, 100);
+    let (deltas, result) = expect_win(&ev);
+    assert_eq!((result.fu, result.han, result.base), (30, 3, 960));
+    assert_eq!(deltas, [-3_900, 3_900, 0, 0]);
+}
+
+#[test]
+fn shupang_sp_not_full_no_reduction() {
+    let (r, ev) = shupang_ron("234m567m147p2s123z", 50);
+    assert!(!ability_fired(&ev, Seat(0), "슈팡"));
+    assert_eq!(r.ability[0].sp, 50);
+    let (deltas, result) = expect_win(&ev);
+    assert_eq!((result.han, result.base), (3, 960));
+    assert_eq!(deltas, [-3_900, 3_900, 0, 0]);
+}
+
+fn open_tanyao(a: &mut Alloc) -> (Vec<TileId>, TileId, Meld) {
+    let chi = a.tiles("234p");
+    let mut tiles = [chi[0], chi[1], chi[2]];
+    tiles.sort();
+    let meld = Meld::Chi {
+        tiles,
+        called: chi[1],
+        from: Seat(0),
+    };
+    let hand = a.tiles("567m222s678p44p");
+    let win = *hand.iter().find(|t| t.kind() == kind("7p")).expect("7p");
+    (hand, win, meld)
+}
+
+fn komi_then_tsumo(prior_calls: bool, sp: u8) -> (Round, Vec<Event>, Vec<Event>) {
+    let (mut r, mut a) = fresh(
+        [
+            "37m258p369s12345z",
+            CHI45,
+            "246m369m147s1234z",
+            "246m369m147s1234z",
+        ],
+        "6z7z",
+        0,
+    );
+    if prior_calls {
+        r.melds[2] = vec![pon_meld(&mut a, "9p", 0)];
+        r.melds[3] = vec![pon_meld(&mut a, "9s", 0)];
+    }
+    no_dora(&mut r);
+    r.honba = 1;
+    r.test_arm([None, Some("코미"), None, None], sp);
+    let three = tile(&r, 0, "3m");
+    act(&mut r, 0, Action::Discard(three));
+    let four = of_kind(&r, 1, "4m")[0];
+    let five = of_kind(&r, 1, "5m")[0];
+    let called = act(&mut r, 1, Action::Chi([four, five]));
+    let (hand, win, meld) = open_tanyao(&mut a);
+    r.hands[1] = hand;
+    r.melds[1] = vec![meld];
+    r.phase = Phase::Turn(Turn {
+        seat: Seat(1),
+        drawn: Some(win),
+        rinshan: false,
+        forbidden: Vec::new(),
+        sealed: false,
+    });
+    let won = act(&mut r, 1, Action::Tsumo);
+    (r, called, won)
+}
+
+#[test]
+fn komi_third_call_adds_two_han_with_honba() {
+    // Open tanyao 1 han 30 fu, ability +2, honba +1 → 4 han.
+    // Child tsumo: dealer 3,840, children 1,920.
+    let (r, called, won) = komi_then_tsumo(true, 100);
+    assert!(ability_fired(&called, Seat(1), "코미"));
+    assert_eq!(r.ability[1].sp, 0);
+    assert_eq!(r.ability[1].uses_left, Some(0));
+    let (deltas, result) = expect_win(&won);
+    assert_eq!(result.yaku, vec![(Yaku::Tanyao, 1)]);
+    assert_eq!(result.honba_han, 1);
+    assert_eq!((result.fu, result.han, result.base), (30, 4, 1_920));
+    assert_eq!(deltas, [-3_900, 7_900, -2_000, -2_000]);
+}
+
+#[test]
+fn komi_not_third_call_no_bonus() {
+    let (r, called, won) = komi_then_tsumo(false, 100);
+    assert!(!ability_fired(&called, Seat(1), "코미"));
+    assert_eq!(r.ability[1].sp, 100);
+    let (deltas, result) = expect_win(&won);
+    assert_eq!((result.fu, result.han, result.base), (30, 2, 480));
+    assert_eq!(deltas, [-1_000, 2_000, -500, -500]);
+}
+
+#[test]
+fn komi_sp_not_full_no_bonus() {
+    let (r, called, won) = komi_then_tsumo(true, 40);
+    assert!(!ability_fired(&called, Seat(1), "코미"));
+    assert_eq!(r.ability[1].sp, 40);
+    let (_, result) = expect_win(&won);
+    assert_eq!((result.han, result.base), (2, 480));
+}
+
+fn kanna_ron(sp: u8, declare: bool) -> (Round, Vec<Event>, Vec<Event>) {
+    let (mut r, _) = fresh([IDLE, TENPAI, IDLE, IDLE], "2z9s3p6z", 0);
+    no_dora(&mut r);
+    r.honba = 1;
+    r.test_arm([None, Some("칸나"), None, None], sp);
+    let first = drawn(&r);
+    act(&mut r, 0, Action::Discard(first));
+    let second = drawn(&r);
+    let declared = if declare {
+        act(&mut r, 1, Action::Riichi(second))
+    } else {
+        act(&mut r, 1, Action::Discard(second))
+    };
+    let three = tile(&r, 2, "3p");
+    act(&mut r, 2, Action::Discard(three));
+    let ev = act(&mut r, 1, Action::Ron);
+    (r, declared, ev)
+}
+
+#[test]
+fn kanna_riichi_counts_as_four_with_honba() {
+    // First discard is a double riichi. Ittsu 2 + ippatsu 1 + honba 1 + riichi 4 = 8 han, 40 fu.
+    // Child ron 163,840, plus the riichi stick.
+    let (r, declared, ev) = kanna_ron(100, true);
+    assert!(ability_fired(&declared, Seat(1), "칸나"));
+    assert_eq!(r.ability[1].sp, 0);
+    let (deltas, result) = expect_win(&ev);
+    assert!(result.yaku.contains(&(Yaku::DoubleRiichi, 4)));
+    assert!(!result.yaku.iter().any(|(y, _)| *y == Yaku::Riichi));
+    assert!(result.yaku.contains(&(Yaku::Ippatsu, 1)));
+    assert!(result.yaku.contains(&(Yaku::Ittsu, 2)));
+    assert_eq!(result.honba_han, 1);
+    assert_eq!((result.fu, result.han, result.base), (40, 8, 40_960));
+    assert_eq!(deltas, [0, 163_900 + consts::RIICHI_DEPOSIT, -163_900, 0]);
+}
+
+#[test]
+fn kanna_win_without_riichi_unchanged() {
+    let (r, declared, ev) = kanna_ron(100, false);
+    assert!(!ability_fired(&declared, Seat(1), "칸나"));
+    assert!(!ability_fired(&ev, Seat(1), "칸나"));
+    assert_eq!(r.ability[1].sp, 100);
+    let (deltas, result) = expect_win(&ev);
+    assert_eq!(result.yaku, vec![(Yaku::Ittsu, 2)]);
+    assert_eq!((result.fu, result.han, result.base), (40, 3, 1_280));
+    assert_eq!(deltas, [0, 5_200, -5_200, 0]);
+}
+
+#[test]
+fn kanna_sp_not_full_riichi_stays_two() {
+    // The draw that reaches her adds 10, which does not fill a gauge that started at 0.
+    let (r, declared, ev) = kanna_ron(0, true);
+    assert!(!ability_fired(&declared, Seat(1), "칸나"));
+    assert_eq!(r.ability[1].sp, 10);
+    let (deltas, result) = expect_win(&ev);
+    assert!(result.yaku.contains(&(Yaku::DoubleRiichi, 2)));
+    assert_eq!((result.han, result.base), (6, 10_240));
+    assert_eq!(deltas[2], -41_000);
+}
+
+fn daya_ron(sp: u8) -> (Round, Vec<Event>, Vec<Event>) {
+    let (mut r, _) = prepared(
+        ["123m456p789s555z9s", "147m147p147s9s123z", IDLE, IDLE],
+        "2z6z1z",
+        0,
+    );
+    no_dora(&mut r);
+    r.honba = 1;
+    r.test_arm([Some("다야(퓨어샤인)"), None, None, None], sp);
+    let opening = r.start_draw(Seat(0));
+    let drawn = drawn(&r);
+    act(&mut r, 0, Action::Discard(drawn));
+    let nine = tile(&r, 1, "9s");
+    act(&mut r, 1, Action::Discard(nine));
+    let ev = act(&mut r, 0, Action::Ron);
+    (r, opening, ev)
+}
+
+#[test]
+fn daya_first_draw_haku_is_dora_with_honba() {
+    // Haku triplet is a 1-han yaku and 3 ability dora. Honba +1 → 5 han, 40 fu.
+    // Dealer ron ×6 = 30,720.
+    let (r, opening, ev) = daya_ron(100);
+    assert!(ability_fired(&opening, Seat(0), "다야(퓨어샤인)"));
+    assert_eq!(r.ability[0].sp, 0);
+    assert_eq!(r.ability[0].uses_left, Some(1));
+    let (deltas, result) = expect_win(&ev);
+    assert!(result.yaku.contains(&(Yaku::Haku, 1)));
+    assert_eq!(result.dora, 3);
+    assert_eq!(result.honba_han, 1);
+    assert_eq!((result.fu, result.han, result.base), (40, 5, 5_120));
+    assert_eq!(deltas, [30_800, -30_800, 0, 0]);
+}
+
+#[test]
+fn daya_other_seat_haku_is_not_her_dora() {
+    let (mut r, _) = prepared(
+        ["147m147p147s9s123z", "123m456p789s555z9s", IDLE, IDLE],
+        "2z6z1z",
+        0,
+    );
+    no_dora(&mut r);
+    r.honba = 1;
+    r.draws[1] = 1;
+    r.test_arm([Some("다야(퓨어샤인)"), None, None, None], 100);
+    let opening = r.start_draw(Seat(0));
+    assert!(ability_fired(&opening, Seat(0), "다야(퓨어샤인)"));
+    let nine = tile(&r, 0, "9s");
+    act(&mut r, 0, Action::Discard(nine));
+    let ev = act(&mut r, 1, Action::Ron);
+    let (deltas, result) = expect_win(&ev);
+    assert_eq!(result.dora, 0);
+    assert_eq!((result.han, result.base), (2, 640));
+    assert_eq!(deltas, [-2_600, 2_600, 0, 0]);
+}
+
+#[test]
+fn daya_sp_not_full_no_extra_dora() {
+    let (r, opening, ev) = daya_ron(0);
+    assert!(!ability_fired(&opening, Seat(0), "다야(퓨어샤인)"));
+    assert_eq!(r.ability[0].sp, 10);
+    let (deltas, result) = expect_win(&ev);
+    assert_eq!(result.dora, 0);
+    assert_eq!((result.han, result.base), (2, 640));
+    assert_eq!(deltas, [3_900, -3_900, 0, 0]);
+}
+
+fn belita_ron(sp: u8, first: bool) -> (Round, Vec<Event>) {
+    let (mut r, _) = fresh(
+        ["147m147p147s9s123z", "123m456p789s555z9s", IDLE, IDLE],
+        "2z6z",
+        0,
+    );
+    no_dora(&mut r);
+    r.honba = 1;
+    r.draws[1] = 1;
+    if first {
+        r.scores[1] = consts::START_SCORE + 1_000;
+    }
+    r.test_arm([None, Some("벨리타"), None, None], sp);
+    let nine = tile(&r, 0, "9s");
+    act(&mut r, 0, Action::Discard(nine));
+    let ev = act(&mut r, 1, Action::Ron);
+    (r, ev)
+}
+
+#[test]
+fn belita_first_place_menzen_adds_three_with_honba() {
+    // Haku 1 + ability 3 + honba 1 = 5 han, 40 fu. Child ron 20,480.
+    let (r, ev) = belita_ron(100, true);
+    assert!(ability_fired(&ev, Seat(1), "벨리타"));
+    assert_eq!(r.ability[1].sp, 0);
+    let (deltas, result) = expect_win(&ev);
+    assert!(result.yaku.contains(&(Yaku::Haku, 1)));
+    assert_eq!(result.honba_han, 1);
+    assert_eq!((result.fu, result.han, result.base), (40, 5, 5_120));
+    assert_eq!(deltas, [-20_500, 20_500, 0, 0]);
+}
+
+#[test]
+fn belita_not_first_menzen_adds_two_with_honba() {
+    // Equal scores: seat 0 wins the tie, so seat 1 is not first. +2, han 4, child ron 10,240.
+    let (r, ev) = belita_ron(100, false);
+    assert!(ability_fired(&ev, Seat(1), "벨리타"));
+    assert_eq!(r.rank_of(Seat(1)), 2);
+    let (deltas, result) = expect_win(&ev);
+    assert_eq!((result.han, result.base), (4, 2_560));
+    assert_eq!(deltas, [-10_300, 10_300, 0, 0]);
+}
+
+#[test]
+fn belita_open_hand_no_bonus() {
+    let (mut r, mut a) = fresh(
+        [
+            "147m258p369s7p123z",
+            "567m222s68p44p",
+            "246m369m147s1234z",
+            "246m369m147s1234z",
+        ],
+        "2z6z",
+        0,
+    );
+    let chi = a.tiles("234p");
+    let mut tiles = [chi[0], chi[1], chi[2]];
+    tiles.sort();
+    r.melds[1] = vec![Meld::Chi {
+        tiles,
+        called: chi[1],
+        from: Seat(0),
+    }];
+    no_dora(&mut r);
+    r.honba = 1;
+    r.draws[1] = 1;
+    r.test_arm([None, Some("벨리타"), None, None], 100);
+    let seven = tile(&r, 0, "7p");
+    act(&mut r, 0, Action::Discard(seven));
+    let ev = act(&mut r, 1, Action::Ron);
+    assert!(!ability_fired(&ev, Seat(1), "벨리타"));
+    assert_eq!(r.ability[1].sp, 100);
+    let (deltas, result) = expect_win(&ev);
+    assert_eq!(result.yaku, vec![(Yaku::Tanyao, 1)]);
+    assert_eq!((result.fu, result.han, result.base), (30, 2, 480));
+    assert_eq!(deltas, [-2_000, 2_000, 0, 0]);
+}
+
+#[test]
+fn belita_sp_not_full_no_bonus() {
+    let (r, ev) = belita_ron(0, true);
+    assert!(!ability_fired(&ev, Seat(1), "벨리타"));
+    assert_eq!(r.ability[1].sp, 0);
+    let (deltas, result) = expect_win(&ev);
+    assert_eq!((result.han, result.base), (2, 640));
+    assert_eq!(deltas, [-2_600, 2_600, 0, 0]);
+}

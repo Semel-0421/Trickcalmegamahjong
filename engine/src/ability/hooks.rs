@@ -30,6 +30,12 @@ pub struct AbilityCtx {
     pub sealed_draws: u8,
     pub round_flags: u32,
     pub wall_remaining: usize,
+    /// Open calls (chi, pon, daiminkan, kakan) already on the table, including the one
+    /// that just resolved. Ankan is not a call.
+    pub calls: u8,
+    /// 1-based standing before this win. Ties go to the lower seat index, the same
+    /// rule as the final ranking (closer to the first dealer).
+    pub rank: u8,
 }
 
 /// Typed result of a hook. The round is the only code that applies these.

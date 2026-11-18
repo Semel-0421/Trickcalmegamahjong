@@ -1,5 +1,6 @@
 //! Apostle ability metadata, seat assignments, and runtime hooks.
 
+mod apostles;
 pub mod hooks;
 pub mod meta;
 pub mod personality;

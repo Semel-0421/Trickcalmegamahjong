@@ -15,8 +15,7 @@ pub fn implementation(apostle: &str) -> Option<&'static dyn Ability> {
     if let Some(ability) = test_ability(apostle) {
         return Some(ability);
     }
-    let _ = apostle;
-    None
+    super::apostles::by_name(apostle)
 }
 
 /// `Some(uses)` when this name's cap is fixed here (test dummies). `None` falls through to CSV.

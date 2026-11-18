@@ -15,6 +15,7 @@ use crate::action::{Action, ActionError};
 use crate::event::{Event, PaoYaku};
 use crate::fu::WinContext;
 use crate::hand::{Counts, Meld, is_pure_karaten, waits};
+use crate::points::base_points;
 use crate::rules::{Rules, consts};
 use crate::settle::PersonalityCtx;
 use crate::tile::{Seat, TileId, TileKind};
@@ -667,6 +668,10 @@ impl Round {
             hand.push(win_tile);
         }
         hand.sort();
+        let mut result = result;
+        // Score order 01 §2: replaced yaku, dora (ability kinds stack), ability bonus,
+        // honba, then the deal-in seat's payment reduction, then points.
+        self.apply_score_mods(winner, from, &mut result, &hand);
         let in_riichi = self.riichi[i] || self.double_riichi[i];
         let mut ev = Event::Win {
             deltas: [0; 4],
@@ -1251,7 +1256,59 @@ impl Round {
             sealed_draws: st.sealed_draws,
             round_flags: st.round_flags,
             wall_remaining: self.wall.remaining(),
+            calls: self.open_calls(),
+            rank: self.rank_of(seat),
         }
+    }
+
+    /// Chi, pon, daiminkan and kakan already on the table. Ankan is not a call.
+    fn open_calls(&self) -> u8 {
+        self.melds.iter().flatten().filter(|m| m.is_open()).count() as u8
+    }
+
+    /// Higher score first. An equal score goes to the lower seat index.
+    fn rank_of(&self, seat: Seat) -> u8 {
+        let mut order = [0usize, 1, 2, 3];
+        order.sort_by_key(|&i| (std::cmp::Reverse(self.scores[i]), i));
+        (order.iter().position(|&i| i == ix(seat)).unwrap() as u8) + 1
+    }
+
+    /// Fold stored ability mods into a win that was evaluated before the score hooks.
+    fn apply_score_mods(
+        &self,
+        winner: Seat,
+        from: Option<Seat>,
+        result: &mut WinResult,
+        closed: &[TileId],
+    ) {
+        let i = ix(winner);
+        for (yaku, han) in &mut result.yaku {
+            if let Some(&(_, replaced)) =
+                self.mods.yaku_han[i].iter().rev().find(|(y, _)| y == yaku)
+            {
+                *han = replaced;
+            }
+        }
+        let mut tiles = closed.to_vec();
+        for meld in &self.melds[i] {
+            tiles.extend(meld.tiles().iter().copied());
+        }
+        let extra: u32 = self.mods.extra_dora[i]
+            .iter()
+            .map(|kind| tiles.iter().filter(|t| t.kind() == *kind).count() as u32)
+            .sum();
+        result.dora = result.dora.saturating_add(extra);
+        let yaku_total: u32 = result.yaku.iter().map(|(_, han)| *han).sum();
+        let gross = yaku_total
+            .saturating_add(result.dora)
+            .saturating_add(result.red)
+            .saturating_add(result.ura)
+            .saturating_add(self.mods.bonus_han[i])
+            .saturating_add(result.honba_han);
+        let reduce = from.map(|seat| self.mods.reduce_han[ix(seat)]).unwrap_or(0);
+        let han = gross.saturating_sub(reduce);
+        result.han = han;
+        result.base = base_points(result.fu, han);
     }
 
     /// Reactive hooks. Empty effects do not spend SP. Active apostles never fire here.

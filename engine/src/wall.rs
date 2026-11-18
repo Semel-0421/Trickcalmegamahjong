@@ -108,6 +108,13 @@ impl Wall {
         self.rinshan = tiles.into_iter().collect();
     }
 
+    /// Test helper: pin the first dora indicator and its ura indicator.
+    #[cfg(test)]
+    pub(crate) fn set_indicators(&mut self, dora: TileId, ura: TileId) {
+        self.indicators[0] = dora;
+        self.ura[0] = ura;
+    }
+
     pub fn dora_indicators(&self) -> &[TileId] {
         &self.indicators[..self.revealed]
     }
