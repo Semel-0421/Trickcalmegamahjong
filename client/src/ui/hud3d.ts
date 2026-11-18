@@ -8,9 +8,6 @@ const points = new Intl.NumberFormat("ko-KR");
 const slots = ["bl", "br", "tr", "tl"]; // relative seat 0..3: me bottom-left, then counter-clockwise
 const rel = (seat: number, base: number) => (seat - base + 4) % 4;
 
-/** Scores arrive in thousandths of a point (25,000 points = 25_000_000); shown as whole points. */
-export const toPoints = (score: number) => Math.round(score / 1000);
-
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   node.className = className;
@@ -50,7 +47,7 @@ export function hud3d(
       el("span", "seat-name", seatName(state.room, seat) + (seat === view.seat ? " (나)" : "")),
       el("span", "seat-rank", `${order.indexOf(seat) + 1}위`),
     );
-    const score = el("div", "seat-score", points.format(toPoints(view.scores[seat])));
+    const score = el("div", "seat-score", points.format(view.scores[seat]));
     if (view.riichi[seat]) score.append(el("span", "seat-riichi", "리치"));
     card.append(head, score);
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);

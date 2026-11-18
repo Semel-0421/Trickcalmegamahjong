@@ -8,7 +8,8 @@ import { layout } from "../scene/layout";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileLabel, tileSvg } from "../tiles";
 import { ownActions } from "./actions";
-import { hud3d, toPoints } from "./hud3d";
+import { hud3d } from "./hud3d";
+import { autoActionFor, loadSettings, saveSettings, type QuickSettings } from "./settings";
 import { seatName } from "./room";
 
 const relative = (seat: number, base: number) => (seat - base + 4) % 4;
@@ -110,6 +111,36 @@ function getStage(): Stage | null {
   return stage;
 }
 
+const quickLabels: [keyof QuickSettings, string, string][] = [
+  ["autoWin", "자동화료", "화료할 수 있게 되면 확인 없이 바로 론이나 쯔모를 합니다. 점수와 역은 따지지 않습니다"],
+  ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
+  ["autoDiscard", "자동버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
+];
+
+/** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
+function quickBar(settings: QuickSettings, changed: () => void): HTMLElement {
+  const bar = document.createElement("div");
+  bar.className = "quick-settings";
+  bar.setAttribute("aria-label", "빠른 설정");
+  for (const [key, label, help] of quickLabels) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quick-toggle";
+    button.dataset.setting = key;
+    button.textContent = label;
+    button.title = help;
+    button.setAttribute("aria-pressed", String(settings[key]));
+    button.addEventListener("click", () => {
+      settings[key] = !settings[key];
+      button.setAttribute("aria-pressed", String(settings[key]));
+      saveSettings(settings);
+      changed();
+    });
+    bar.append(button);
+  }
+  return bar;
+}
+
 export function tableScreen(view: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
   const screen = document.createElement("section");
   screen.className = "table-screen";
@@ -133,7 +164,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) row.append(" ", portrait(apostle), ` ${apostle.name}`);
-    row.append(` · ${points.format(toPoints(view.scores[seat]))}`);
+    row.append(` · ${points.format(view.scores[seat])}`);
     if (view.riichi[seat]) row.append(" · 리치");
     if (state.timer?.acting.includes(seat)) {
       row.classList.add("acting");
@@ -156,7 +187,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       wallRemaining: view.wall_remaining,
       honba: view.honba,
       sticks: view.deposits / 1_000_000,
-      scores: view.scores.map(toPoints) as [number, number, number, number],
+      scores: view.scores,
       winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.round[1] - 1))) as [string, string, string, string],
       riichi: view.riichi,
       me: view.seat,
@@ -179,6 +210,17 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     board.append(center);
     screen.append(board, actions);
   }
+  const settings = loadSettings();
+  let scheduled = false;
+  const autoPlay = () => {
+    const action = autoActionFor(view, settings);
+    if (!action || state.pending || scheduled) return;
+    scheduled = true;
+    // a short beat so the draw is visible; main.ts drops the send if a newer view arrived meanwhile
+    setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
+  };
+  screen.append(quickBar(settings, autoPlay));
+  autoPlay();
   if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
     const details = document.createElement("details");
     details.className = "table-abilities panel";

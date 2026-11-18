@@ -100,3 +100,18 @@ test("falls_back_to_dom_board_without_webgl", () => {
   expect(screen.querySelector(".board")).not.toBeNull();
   expect(screen.querySelector("canvas")).toBeNull();
 });
+
+test("quick_toggle_auto_discards_the_drawn_tile_once", async () => {
+  vi.useFakeTimers();
+  try {
+    const { screen, send } = setup([{ Discard: 12 }, { Discard: 0 }]);
+    screen.querySelector<HTMLButtonElement>('[data-setting="autoDiscard"]')!.click();
+    expect(screen.querySelector('[data-setting="autoDiscard"]')!.getAttribute("aria-pressed")).toBe("true");
+    document.body.append(screen);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
+  } finally {
+    vi.useRealTimers();
+    localStorage.clear();
+  }
+});

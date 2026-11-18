@@ -5,7 +5,7 @@ export type PanelInfo = {
   honba: number;
   /** Riichi sticks on the table. */
   sticks: number;
-  /** Absolute seat order. Points, already divided for display. */
+  /** Absolute seat order. Game scores as sent by the server (25,000,000 at the start by design). */
   scores: [number, number, number, number];
   /** Seat wind labels (동 남 서 북) per absolute seat. */
   winds: [string, string, string, string];
@@ -50,7 +50,7 @@ export function drawPanel(canvas: HTMLCanvasElement, info: PanelInfo): void {
     ctx.rotate(-(rel * Math.PI) / 2);
     ctx.translate(0, SIZE / 2 - 48);
     ctx.fillStyle = info.riichi[seat] ? "#ff8a80" : IVORY;
-    ctx.font = "700 40px system-ui, sans-serif";
+    ctx.font = "700 34px system-ui, sans-serif";
     ctx.fillText(`${info.winds[seat]} ${info.scores[seat].toLocaleString("ko-KR")}`, 0, 0);
     ctx.restore();
   }

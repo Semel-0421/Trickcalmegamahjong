@@ -350,3 +350,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .seat-ability, .table-stage .dora-card { display: none; }
   .table-stage .table-hint { font-size: .65rem; top: .3rem; }
 }
+
+.quick-settings { display: flex; flex-wrap: wrap; gap: .4rem; padding: .5rem .2rem 0; }
+.quick-settings .quick-toggle { padding: .25rem .7rem; border: 1px solid #245547; border-radius: 999px; background: #fffdf5; color: #245547; font-size: .8rem; }
+.quick-settings .quick-toggle[aria-pressed="true"] { background: #245547; color: #fff9e7; }

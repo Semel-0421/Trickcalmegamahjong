@@ -92,7 +92,7 @@ describe("table3d", () => {
   it("setPanel redraws without a 2D canvas", () => {
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
     expect(() => scene.setPanel({
-      round: "동1국", wallRemaining: 69, honba: 0, sticks: 0, scores: [25000, 25000, 25000, 25000],
+      round: "동1국", wallRemaining: 69, honba: 0, sticks: 0, scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
       winds: ["동", "남", "서", "북"], riichi: [false, false, false, false], me: 0,
     })).not.toThrow();
     scene.dispose();
