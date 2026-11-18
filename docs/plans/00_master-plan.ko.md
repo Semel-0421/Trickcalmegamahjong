@@ -2,7 +2,7 @@
 
 상태: 방향 확정 (2026-11-18). 마일스톤 진행 상황 동기화 (2026-11-19). 각 단계는 시작 전에 Claude가 세부 계획(`docs/plans/NN_이름.md`와 한국어 `.ko.md`)을 쓰고, 계획에 적힌 구현자(Codex 또는 Cursor)가 오르카 워크트리에서 구현합니다.
 
-세부 계획: [M0](01_m0-scaffold.ko.md), [M1](02_m1-rules-engine.ko.md), [M2](03_m2-bot-sim.ko.md), [M3](04_m3-server.ko.md), [M4](05_m4-web-client.ko.md), [M5](06_m5-lobby.ko.md), [M6](07_m6-ability-core.ko.md). 번호 밖 병행: [ui-3d-table](ui-3d-table.ko.md) (3D 연출).
+세부 계획: [M0](01_m0-scaffold.ko.md), [M1](02_m1-rules-engine.ko.md), [M2](03_m2-bot-sim.ko.md), [M3](04_m3-server.ko.md), [M4](05_m4-web-client.ko.md), [M5](06_m5-lobby.ko.md), [M6](07_m6-ability-core.ko.md). 병렬: [CI](08_ci-github-actions.ko.md), [M7 준비](09_m7-prep-ability-classification.ko.md). 번호 밖 병행: [ui-3d-table](ui-3d-table.ko.md) (3D 연출).
 
 ## 단계별 진행 (2026-11-19)
 
