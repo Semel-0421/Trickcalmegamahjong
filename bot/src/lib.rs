@@ -9,5 +9,5 @@ pub mod shanten;
 #[cfg(test)]
 mod testkit;
 
-pub use decide::choose;
+pub use decide::{choose, choose_with};
 pub use profile::BotProfile;

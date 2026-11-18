@@ -166,6 +166,19 @@ footer {
 .clock { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .45rem; font-size: .72rem; }
 .clock progress { max-width: 100%; width: 4rem; height: .55rem; accent-color: #ffd677; }
 .own-actions { min-width: 0; padding: .65rem 0 0; }
+.sp-bar { width: 4.5rem; height: .55rem; vertical-align: middle; accent-color: #f0c75e; }
+.ability-cutin {
+  position: fixed; left: 50%; top: 18%; transform: translateX(-50%);
+  margin: 0; padding: .6rem 1.2rem; border-radius: .5rem;
+  background: #1a0f2e; color: #ffe27a; font-size: 1.15rem; font-weight: 700;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 45%); z-index: 20;
+  animation: ability-cutin-fade 1.5s ease-out forwards;
+}
+@keyframes ability-cutin-fade {
+  0%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.river-face-down .tile-back { filter: brightness(0.85); }
 .own-hand {
   display: flex;
   align-items: center;

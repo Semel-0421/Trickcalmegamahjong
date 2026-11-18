@@ -1,16 +1,12 @@
 use crate::{
+    apostle::SeatApostle,
     config::TimerConfig,
+    play::Play,
     rooms::{Rooms, Session},
 };
 use bot::{BotProfile, choose};
 use engine::{
-    action::Action,
-    event::Event,
-    game::Game,
-    rules::{GameLength, Rules},
-    seed::GameSeed,
-    tile::Seat,
-    view::PlayerView,
+    action::Action, event::Event, rules::GameLength, seed::GameSeed, tile::Seat, view::PlayerView,
 };
 use protocol::{ClientMsg, ServerMsg};
 use std::time::Duration;
@@ -89,13 +85,12 @@ async fn simultaneous_responses_serialized() {
     for p in &mut peers {
         views.push(p.update().await.0);
     }
-    let game = Game::new(
-        Rules {
-            length: GameLength::Tonpuu,
-            ..Rules::default()
-        },
-        seed,
-    );
+    let apostles: [SeatApostle; 4] = std::array::from_fn(|_| SeatApostle {
+        name: "클로에".into(),
+        personality: protocol::Personality::Mad,
+    });
+    let play = Play::new(GameLength::Tonpuu, seed, apostles).unwrap();
+    let game = &play.game;
     for (i, view) in views.iter().enumerate() {
         assert_eq!(
             view,

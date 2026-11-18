@@ -55,7 +55,9 @@ fn base(view: &PlayerView, tile: TileKind) -> f32 {
 }
 
 fn discarded(view: &PlayerView, opp: usize, kind: TileKind) -> bool {
-    view.rivers[opp].iter().any(|r| r.tile.kind() == kind)
+    view.rivers[opp]
+        .iter()
+        .any(|r| r.face_down != Some(true) && r.tile.kind() == kind)
 }
 
 /// Suji against a riichi opponent: 1-3 need the tile three above discarded, 7-9 three below,

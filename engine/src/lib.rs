@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod ability;
 pub mod action;
 pub mod event;
 pub mod fu;

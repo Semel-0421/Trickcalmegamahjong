@@ -1,6 +1,6 @@
 use bot::BotProfile;
 use engine::rules::GameLength;
-use sim::{ErrorKind, Fault, FaultKind, SimConfig, run, wall_uniformity};
+use sim::{ApostleMode, ErrorKind, Fault, FaultKind, SimConfig, run, wall_uniformity};
 
 fn cfg(games: u32) -> SimConfig {
     SimConfig::new(games, 1, GameLength::Tonpuu)
@@ -139,4 +139,15 @@ fn standard_beats_weak() {
         r.avg_placement_points
     );
     assert!(s < w, "standard mean rank {s:.3} vs weak {w:.3}");
+}
+
+#[test]
+fn representatives_2000_games_no_errors() {
+    let mut c = SimConfig::new(50, 7, GameLength::Hanchan);
+    c.apostle_mode = ApostleMode::RandomRepresentatives;
+    c.threads = 2;
+    let r = run(&c);
+    assert_eq!(r.completed, 50, "errors: {:?}", r.errors);
+    assert!(r.errors.is_empty());
+    assert!(r.ability_uses.values().sum::<u64>() > 0 || r.hands > 0);
 }

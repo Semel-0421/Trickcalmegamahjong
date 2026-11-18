@@ -1,5 +1,6 @@
 ﻿//! A whole game: rounds in sequence, dealer rotation, honba, final result (09 sections 1, 11, 12).
 
+use crate::ability::{AbilityState, SeatApostle};
 use crate::action::{Action, ActionError};
 use crate::event::Event;
 use crate::round::Round;
@@ -49,6 +50,8 @@ pub fn finalize(scores: [i64; 4], deposits: i64) -> GameResult {
 pub struct Game {
     rules: Rules,
     seed: GameSeed,
+    /// Apostle per seat; `None` means no ability for that seat.
+    apostles: [Option<SeatApostle>; 4],
     /// Rounds dealt so far minus one: 0 for the first round, +1 per round (renchan and draws too).
     round_index: u32,
     /// Notation of the current round's wall as dealt, for the commitment.
@@ -72,6 +75,14 @@ struct SettledRound {
 
 impl Game {
     pub fn new(rules: Rules, seed: GameSeed) -> Game {
+        Self::new_with_apostles(rules, seed, std::array::from_fn(|_| None))
+    }
+
+    pub fn new_with_apostles(
+        rules: Rules,
+        seed: GameSeed,
+        apostles: [Option<SeatApostle>; 4],
+    ) -> Game {
         let wall = Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 0));
         let wall_notation = wall.notation();
         let (round, opening) = Round::new(
@@ -82,10 +93,15 @@ impl Game {
             0,
             [consts::START_SCORE; 4],
             0,
+            &apostles,
+            opening_ability(&rules, &apostles),
+            &seed,
+            0,
         );
         Game {
             rules,
             seed,
+            apostles,
             round_index: 0,
             wall_notation,
             round,
@@ -95,6 +111,14 @@ impl Game {
             settled: None,
             opening,
         }
+    }
+
+    pub fn apostles(&self) -> &[Option<SeatApostle>; 4] {
+        &self.apostles
+    }
+
+    pub fn rules(&self) -> Rules {
+        self.rules
     }
 
     /// Server-only inputs of the current round's wall commitment: the round index and the
@@ -237,6 +261,7 @@ impl Game {
         self.round_index += 1;
         let wall = Wall::shuffled(&mut round_rng(&self.seed, STREAM_WALL, self.round_index));
         self.wall_notation = wall.notation();
+        let ability = self.round.carried_ability();
         let (round, events) = Round::new(
             self.rules,
             wall,
@@ -245,10 +270,23 @@ impl Game {
             self.honba,
             scores,
             deposits,
+            &self.apostles,
+            ability,
+            &self.seed,
+            self.round_index,
         );
         self.round = round;
         events
     }
+}
+
+fn opening_ability(rules: &Rules, apostles: &[Option<SeatApostle>; 4]) -> [AbilityState; 4] {
+    if !rules.abilities {
+        return [AbilityState::default(); 4];
+    }
+    std::array::from_fn(|i| {
+        AbilityState::from_apostle(apostles[i].as_ref().map(|a| a.apostle.as_str()))
+    })
 }
 
 #[cfg(test)]
@@ -563,5 +601,21 @@ mod tests {
         let g = game(GameLength::Hanchan);
         let (idx, notation) = g.wall_commitment_inputs();
         assert_eq!((idx, notation.len()), (0, 272));
+    }
+
+    #[test]
+    fn game_new_without_apostles_unchanged() {
+        let a = Game::new(Rules::default(), 42.into());
+        let b = Game::new_with_apostles(Rules::default(), 42.into(), std::array::from_fn(|_| None));
+        assert_eq!(a.apostles(), &std::array::from_fn(|_| None));
+        assert_eq!(b.apostles(), &std::array::from_fn(|_| None));
+        assert_eq!(a.wall_commitment_inputs(), b.wall_commitment_inputs());
+        assert_eq!(a.scores(), [consts::START_SCORE; 4]);
+        assert_eq!(a.deposits(), 0);
+        assert_eq!(a.honba(), 0);
+        assert_eq!(a.round_label(), (TileKind(27), 1));
+        assert!(!a.rules().abilities);
+        assert_eq!(a.rules().ability.sp_max, 100);
+        assert_eq!(a.rules().ability.sp_per_draw, 10);
     }
 }

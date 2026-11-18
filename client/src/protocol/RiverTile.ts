@@ -2,4 +2,9 @@
 import type { Seat } from "./Seat";
 import type { TileId } from "./TileId";
 
-export type RiverTile = { tile: TileId, tsumogiri: boolean, riichi_declare: boolean, called_by: Seat | null, };
+export type RiverTile = { tile: TileId, tsumogiri: boolean, riichi_declare: boolean, called_by: Seat | null, 
+/**
+ * `Some(true)` while the discard is face down to the other seats.
+ * Omitted from JSON when it is not, so a normal river tile stays the old shape.
+ */
+face_down?: boolean, };

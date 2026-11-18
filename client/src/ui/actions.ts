@@ -7,6 +7,12 @@ function actionLabel(action: Action): string {
   if (typeof action === "string") {
     return { Tsumo: "쯔모", Ron: "론", Pass: "통과", Daiminkan: "대명깡" }[action];
   }
+  if ("UseAbility" in action) {
+    const { target, choice } = action.UseAbility;
+    if (target !== null) return `능력 → ${target + 1}번`;
+    if (choice !== null) return `능력 · 패 ${choice + 1}`;
+    return "능력 발동";
+  }
   if ("Chi" in action) return `치 · ${action.Chi.map(id => tileLabel(tileKind(id))).join(" ")}`;
   if ("Pon" in action) return `퐁 · ${action.Pon.map(id => tileLabel(tileKind(id))).join(" ")}`;
   if ("Ankan" in action) return `안깡 · ${tileLabel(action.Ankan)}`;
@@ -87,6 +93,15 @@ export function ownActions(
       return;
     }
 
+    const abilities = legal.filter(
+      (action): action is Extract<Action, { UseAbility: unknown }> =>
+        typeof action === "object" && action !== null && "UseAbility" in action,
+    );
+    if (abilities.length === 1) {
+      bar.append(button("UseAbility", actionLabel(abilities[0]), () => submit(abilities[0])));
+    } else if (abilities.length > 1) {
+      bar.append(button("UseAbility", "능력", () => { choices = abilities; render(); }));
+    }
     for (const [action, label] of [["Tsumo", "쯔모"], ["Ron", "론"]] as const) {
       if (legal.includes(action)) bar.append(button(action, label, () => submit(action)));
     }

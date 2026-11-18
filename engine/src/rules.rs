@@ -58,10 +58,29 @@ impl Default for LocalYakumanSet {
     }
 }
 
+/// Placeholder SP numbers (tuned in M8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbilityConfig {
+    pub sp_max: u8,
+    pub sp_per_draw: u8,
+}
+
+impl Default for AbilityConfig {
+    fn default() -> Self {
+        AbilityConfig {
+            sp_max: 100,
+            sp_per_draw: 10,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rules {
     pub length: GameLength,
     pub local_yakuman: LocalYakumanSet,
+    /// When false, no SP and no ability hooks (plain M4 table).
+    pub abilities: bool,
+    pub ability: AbilityConfig,
 }
 
 impl Default for Rules {
@@ -69,6 +88,8 @@ impl Default for Rules {
         Rules {
             length: GameLength::Hanchan,
             local_yakuman: LocalYakumanSet::default(),
+            abilities: false,
+            ability: AbilityConfig::default(),
         }
     }
 }
@@ -110,5 +131,15 @@ mod tests {
         needs_serde::<Rules>();
         needs_serde::<GameLength>();
         needs_serde::<LocalYakumanSet>();
+        needs_serde::<AbilityConfig>();
+    }
+
+    #[test]
+    fn default_abilities_off_with_placeholder_sp() {
+        let r = Rules::default();
+        assert!(!r.abilities);
+        assert_eq!(r.ability, AbilityConfig::default());
+        assert_eq!(r.ability.sp_max, 100);
+        assert_eq!(r.ability.sp_per_draw, 10);
     }
 }
