@@ -1,0 +1,80 @@
+import { expect, test, vi } from "vitest";
+import { gameOver, handOverlay, verificationNote, yakuName } from "./result";
+import type { AppState, HandResult } from "../state";
+import { initialState } from "../state";
+import type { GameResult } from "../protocol/GameResult";
+import type { Yaku } from "../protocol/Yaku";
+import yakuType from "../protocol/Yaku.ts?raw";
+
+const win: HandResult = {
+  event: { Win: {
+    winner: 1, from: 2, win_tile: 0, hand: [0, 4, 8], melds: [], ura_indicators: [16],
+    dealer: 0, honba: 1, deposits: 0, pao: [], deltas: [0, 1_234_500, -1_234_500, 0],
+    scores_after: [25_000_000, 26_234_500, 23_765_500, 25_000_000],
+    result: { yaku: [["Riichi", 1]], dora: 1, red: 0, ura: 1, honba_han: 1,
+      han: 4, fu: 30, base: 1_920 },
+  } },
+  before: [0, 0, 0, 0],
+  after: [0, 0, 0, 0],
+};
+const standings: GameResult = {
+  final_scores: [22_000_000, 34_000_000, 20_000_000, 24_000_000],
+  ranks: [3, 1, 4, 2], placement_points: [-16, 48, -40, 8], leftover_deposits: 1_000_000,
+};
+
+test("yaku_names_cover_all_variants", () => {
+  const variants = [...yakuType.matchAll(/"([A-Za-z0-9]+)"/g)].map(match => match[1] as Yaku);
+  expect(variants.length).toBeGreaterThan(50);
+  variants.forEach(name => expect(yakuName(name)).toMatch(/[가-힣]/));
+});
+
+test("win_overlay_shows_han_fu_points", () => {
+  const next = vi.fn();
+  const overlay = handOverlay(win, initialState, next);
+  expect(overlay.textContent).toContain("론");
+  expect(overlay.textContent).toContain("4판 30부");
+  expect(overlay.textContent).toContain("1,234,500점");
+  expect(overlay.querySelector(".winning-tile")).not.toBeNull();
+  overlay.querySelector("button")!.click();
+  expect(next).toHaveBeenCalledOnce();
+});
+
+test("deltas_from_server_event", () => {
+  const result = handOverlay(win, initialState, vi.fn());
+  expect(result.textContent).toContain("+1,234,500");
+  expect(result.textContent).toContain("−1,234,500");
+});
+
+test("draw_overlay_lists_tenpai", () => {
+  const draw: HandResult = { event: { Draw: {
+    tenpai: [false, true, false, false], hands: [[], [12, 20], [], []],
+    deltas: [-1_000_000, 3_000_000, -1_000_000, -1_000_000],
+    scores_after: [24_000_000, 28_000_000, 24_000_000, 24_000_000],
+  } }, after: [24_000_000, 28_000_000, 24_000_000, 24_000_000] };
+  const result = handOverlay(draw, initialState, vi.fn());
+  expect(result.textContent).toContain("유국");
+  expect(result.querySelectorAll(".tenpai-hand .tile")).toHaveLength(2);
+  expect(result.textContent).toContain("+3,000,000");
+});
+
+test("gameover_ranking_and_points", () => {
+  const back = vi.fn();
+  const state: AppState = { ...initialState, game: { result: standings, seedHex: "abcd" } };
+  const result = gameOver(state, state.game!, back);
+  const first = result.querySelector("tbody tr")!;
+  expect(first.textContent).toContain("1위");
+  expect(first.textContent).toContain("34,000,000");
+  expect(first.textContent).toContain("+48.0");
+  expect(first.textContent).toContain("+30");
+  expect(result.textContent).toContain("abcd");
+  result.querySelector("button")!.click();
+  expect(back).toHaveBeenCalledOnce();
+});
+
+test("verification_note requires all matching reveals", () => {
+  expect(verificationNote(initialState)).toBe("패산 검증: 일부 국 확인 불가");
+  const known: AppState = { ...initialState, commits: { 0: "a", 1: "b" }, verification: { 0: "matched" } };
+  expect(verificationNote(known)).toBe("패산 검증: 일부 국 확인 불가");
+  expect(verificationNote({ ...known, verification: { 0: "matched", 1: "matched" } })).toBe("패산 검증: 모든 국 일치");
+  expect(verificationNote({ ...known, verification: { 0: "matched", 1: "mismatch" } })).toContain("불일치");
+});

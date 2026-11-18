@@ -1,5 +1,5 @@
 import init, { engine_version } from "./wasm/engine_wasm.js";
-import { Net, savedSession } from "./net";
+import { Net, savedSession, SESSION_KEY } from "./net";
 import { initialState, reduce, verifyReveal } from "./state";
 import type { AppState } from "./state";
 import { showToast } from "./toast";
@@ -12,10 +12,15 @@ const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();
 let state: AppState = { ...initialState, seat: saved?.seat, token: saved?.token };
 let incoming = Promise.resolve();
+let connection = 0;
 const net = new Net(msg => {
+  const source = connection;
   incoming = incoming.then(async () => {
+    if (source !== connection) return;
     const previousError = state.error;
-    state = msg.type === "wall_reveal" ? await verifyReveal(state, msg) : reduce(state, msg);
+    const next = msg.type === "wall_reveal" ? await verifyReveal(state, msg) : reduce(state, msg);
+    if (source !== connection) return;
+    state = next;
     if (state.error && (msg.type === "error" || state.error !== previousError)) showToast(state.error);
     if (["joined", "room", "started", "update", "game_over"].includes(msg.type)
       || (msg.type === "error" && state.screen === "table")) draw();
@@ -28,13 +33,24 @@ function send(msg: ClientMsg): boolean {
     return false;
   }
   if (msg.type === "act") state = { ...state, pending: true };
+  if (msg.type === "next_round") {
+    state = { ...state, handResult: undefined };
+    draw();
+  }
   return true;
+}
+function back(): void {
+  sessionStorage.removeItem(SESSION_KEY);
+  connection++;
+  state = { ...initialState, nickname: state.nickname };
+  net.connect(url.href);
+  draw();
 }
 function draw(): void {
   const snapshot = state.view;
-  render(state, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg), engine_version());
+  render(state, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg), engine_version(), back);
 }
-draw();
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+draw();
 net.connect(url.href);

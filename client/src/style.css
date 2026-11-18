@@ -188,3 +188,36 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .table-scores { grid-template-columns: 1fr; }
   .river { gap: 1px; }
 }
+
+.result-layer {
+  position: fixed;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: .7rem;
+  background: #16271ab5;
+}
+.hand-result {
+  width: min(100%, 39rem);
+  max-height: 88dvh;
+  overflow: auto;
+  box-shadow: 0 1rem 3rem #152e2359;
+}
+.hand-result h2 { margin-bottom: .55rem; font-size: 1.4rem; }
+.hand-result p { margin: .35rem 0; }
+.result-tiles { display: flex; align-items: center; flex-wrap: wrap; gap: .15rem; margin-block: .4rem; }
+.result-tiles .tile { width: 1.6rem; height: auto; }
+.result-tiles .meld { margin-inline-start: .35rem; }
+.winning-tile { outline: 2px solid #a74523; border-radius: .2rem; margin-inline: .22rem; }
+.yaku-lines, .result-scores { padding-left: 1.2rem; }
+.yaku-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); }
+.result-scores { border-top: 1px solid var(--line); padding-top: .55rem; }
+.game-over { width: min(100%, 40rem); margin-inline: auto; }
+.game-over table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.game-over th, .game-over td { padding: .5rem .23rem; border-bottom: 1px solid var(--line); text-align: right; }
+.game-over th:nth-child(2), .game-over td:nth-child(2) { overflow-wrap: anywhere; text-align: left; }
+.game-over code { overflow-wrap: anywhere; }
+@media (max-width: 430px) {
+  .game-over table { font-size: .76rem; }
+}
