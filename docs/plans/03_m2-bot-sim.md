@@ -2,106 +2,109 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. One commit per task, report in `.superpowers/sdd/03_m2-bot-sim/task-N-report.md`.
 
-**Goal:** A rule-based bot that plays any seat from its `PlayerView` alone, and a simulator that runs 10,000 bot games with zero errors and reports statistics.
+**Goal:** Verifiable per-round walls, a rule-based bot (split into decision modules, with push/fold and an ability-use decision framework) that plays any seat from its `PlayerView` alone, and a simulator that runs 10,000 bot games with zero errors and reports statistics.
 
-**Architecture:** Two new crates. `bot` (library) depends on `engine` and decides one `Action` from a `PlayerView`; it never sees `Game`, so it is fair and reusable by the server (M3) for empty and disconnected seats. `sim` (binary + library) owns `Game`s, asks the bot for every seat that has legal actions, catches panics per game, and aggregates stats in seed order so results are deterministic.
+**Architecture:** Task 1 changes the engine's seeding (256-bit game seed, per-round wall derived by SHA-256 → ChaCha20, wall commitment hash). New crate `bot` (library): decision modules — win, riichi, call, kan, discard, ability — each scoring candidate actions; `BotProfile` holds the coefficients. The ability module works on `AbilityMeta` parsed from `data/abilities.csv` and an `AbilityContext`; the engine has no ability action until M6, which wires it. New crate `sim` (binary + library) runs games, catches panics per game, aggregates stats in seed order, and checks wall uniformity.
 
-**Tech Stack:** Rust 1.99.1, `engine` crate, `serde`/`serde_json` (report output), std only for CLI parsing and threads (`std::thread::scope`).
+**Tech Stack:** Rust 1.99.1, `engine`, `sha2`, `rand_chacha` (ChaCha20Rng), `serde`/`serde_json`, `csv` (or a small hand parser) for `abilities.csv`, std threads in `sim` only.
 
-**Spec:** `docs/plans/00_master-plan.ko.md` (M2 row: "봇끼리 1만 판을 오류 없이 완주"), `docs/design/08_기술설계.md` §5, `docs/design/09_구현규칙.md`, M1 reports in `.superpowers/sdd/02_m1-rules-engine/`.
+**Spec:** `docs/design/10_참고분석.md` (analysis and adopted approach — §1.3 wall, §2.2 bot, §3 abilities), `docs/plans/00_master-plan.ko.md` (M2 row), `docs/design/09_구현규칙.md`, `docs/design/02_능력시스템.md`, M1 reports.
 
 ## Global Constraints
 
-- The bot reads only `PlayerView` (`seat, my_hand, my_draw, others_hand_sizes, melds, rivers, riichi, dora_indicators, scores, deposits, honba, round, wall_remaining, legal_actions`). It must return an action contained in `view.legal_actions`.
-- The bot is deterministic: same view → same action. No RNG inside the bot.
-- Engine changes are allowed only as bug fixes found by the simulator: separate `fix(engine): ...` commit with a regression test reproducing the seed.
-- No abilities, no personality (M6).
-- `bot` and `sim` must not break the wasm build (`bot` must compile for wasm32: no threads, no I/O; threads only in `sim`).
+- The bot reads only `PlayerView` (plus `AbilityContext` for ability decisions) and must return an action contained in `view.legal_actions`. Deterministic: same input → same output, no RNG inside the bot.
+- Engine changes beyond Task 1 only as bug fixes found by the simulator: separate `fix(engine): ...` commit with a seed-reproducing regression test.
+- `engine` and `bot` must keep building for wasm32 (no threads, no file I/O at runtime; `abilities.csv` is embedded with `include_str!`).
+- No abilities in the engine and no personality (M6).
 - Add `bot` and `sim` to the workspace `members`.
 
 ## Review Focus
 
-1. Response windows: when another seat discards, the bot is asked with `Ron/Pon/Chi/Daiminkan/Pass` options — it must pick `Pass` unless a rule below says otherwise (Task 2 test).
-2. Stuck games: a game exceeding 50,000 applied actions counts as an error with its seed, not an infinite loop (Task 3 test with a tiny limit).
-3. Panics inside the engine are caught per game and reported with the seed; the run continues (Task 3 test using an injected panicking step).
-4. Determinism across thread counts: the report for `--threads 1` and `--threads 4` is byte-identical (Task 3 test).
-5. Point conservation and `result().is_some()` checked after every game in the simulator, counted as errors when violated (Task 3).
+1. Changing the seed scheme must not break M1 tests: tests that relied on specific `u64` seeds are updated to the new derivation, and the random-play property test still passes (Task 1).
+2. Response windows: the bot passes unless a rule says otherwise; it never returns an action outside `legal_actions` (Task 3 50-game test).
+3. Stuck games (> 50,000 actions) and engine panics are recorded with the seed; the run continues (Task 5).
+4. Report identical for `--threads 1` and `--threads 4` (Task 5).
+5. Ability decision on the last round uses every remaining charge when the gain is positive (Task 4).
 
 ---
 
-### Task 1: `bot` crate and shanten
+### Task 1: Engine seeding and wall commitment
+
+**Files:** Modify `engine/src/wall.rs`, `engine/src/game.rs`, `engine/Cargo.toml`, affected tests. Create `engine/src/seed.rs`.
+
+**Interfaces — Produces:**
+- `pub struct GameSeed(pub [u8; 32])` with `impl From<u64>` (little-endian u64 in the first 8 bytes, rest zero) and serde.
+- `Game::new(rules: Rules, seed: GameSeed)` (call sites with `u64` use `.into()`).
+- `pub fn round_rng(seed: &GameSeed, stream: &str, round_index: u32) -> ChaCha20Rng` = `ChaCha20Rng::from_seed(SHA-256(seed ‖ stream bytes ‖ round_index as u32 LE))`. Streams: `"wall"` now, `"ability"` reserved for M6.
+- `round_index`: 0 for the first round, +1 for every round played (renchan and draws included).
+- `Wall::shuffled(rng)` unchanged (Fisher–Yates over sorted ids 0..136).
+- `Wall::notation(&self) -> String` — all 136 tiles in draw order (live wall first, then dead wall), as kind notation with red fives as `0` (e.g. `"1m0p5s..."`, two characters per tile).
+- `pub fn wall_commitment(salt: &[u8; 16], wall: &Wall) -> [u8; 32]` = `SHA-256(salt ‖ notation bytes)`.
+- `Game::wall_commitment_inputs(&self) -> (u32 /*round_index*/, String /*notation*/)` for the current round (server-only; not in `PlayerView`).
+
+**Tests (first):** `same_seed_same_walls_every_round`; `round_walls_independent_of_play` (two games, same seed, different legal action choices in round 0 → round 1 walls equal); `different_round_index_different_wall`; `commitment_known_vector` (fixed seed + zero salt → hex value recorded in the test after first computing it, plus check it changes when one byte of salt changes); `notation_is_272_chars`. Update existing seed-based tests; random-play test still green.
+
+Commit `feat(engine): per-round wall derivation and commitment`.
+
+### Task 2: `bot` crate and shanten
 
 **Files:** Create `bot/Cargo.toml`, `bot/src/lib.rs`, `bot/src/shanten.rs`; modify root `Cargo.toml`.
 
-**Interfaces — Produces:**
-- `pub fn shanten(counts: &engine::hand::Counts, meld_count: usize) -> i8` — minimum of standard, chiitoi (only when `meld_count == 0`), kokushi (only when `meld_count == 0`). Complete hand = −1, tenpai = 0. Input is the 13- or 14-tile closed part (14 − 3×melds or 13 − 3×melds).
+**Produces:** `pub fn shanten(counts: &Counts, meld_count: usize) -> i8` (min of standard, chiitoi and kokushi — the last two only with `meld_count == 0`; complete −1, tenpai 0) and `pub fn ukeire(counts: &Counts, meld_count: usize, visible: &Counts) -> Vec<(TileKind, u8)>` (kinds that lower shanten, with remaining copies = 4 − own − visible).
 
-**Tests (first):** use `counts_from_notation`:
-- `123456789m1234p` → 0; `123456789m123p44s` (14 tiles) → −1.
-- `19m19p19s1234567z` → 0 (kokushi 13-wait); `19m19p19s123456z1m` → 0.
-- `1122m3344p5566s7z` → 0 (chiitoi).
-- `147m258p369s1234z` → 6 (standard 8, chiitoi 6, kokushi 7).
-- `123m456p789s2z` with `meld_count = 1` (10 tiles) → 0.
-- `proptest`: for random 13-tile hands, `shanten == 0` ⇔ `!engine::hand::waits(..).is_empty()` (ignoring karaten).
+**Tests (first):** `123456789m1234p` → 0; `123456789m123p44s` → −1; `19m19p19s1234567z` → 0; `19m19p19s123456z1m` → 0; `1122m3344p5566s7z` → 0; `147m258p369s1234z` → 6; `123m456p789s2z` with `meld_count = 1` → 0; ukeire of `23m` part with visible 1m×3 → `[(1m,1),(4m,4)]` in a full-hand fixture; proptest: `shanten == 0` ⇔ `!engine::hand::waits(..).is_empty()`.
 
-Commit `feat(bot): add bot crate and shanten`.
+Commit `feat(bot): shanten and ukeire`.
 
-### Task 2: Bot decision
+### Task 3: Decision modules, push/fold, profile
 
-**Files:** Create `bot/src/decide.rs`; modify `bot/src/lib.rs`.
+**Files:** Create `bot/src/profile.rs`, `bot/src/danger.rs`, `bot/src/decide/{mod,win,riichi,call,kan,discard}.rs`.
 
-**Interfaces — Produces:** `pub fn choose(view: &engine::view::PlayerView) -> engine::action::Action`.
+**Produces:**
+- `pub struct BotProfile { pub fold_threshold: f32, pub call_yakuhai: bool, pub riichi_min_waits: u8, pub defend: bool }`, `BotProfile::standard()` and `BotProfile::weak()` (`defend: false`, `riichi_min_waits: 0`).
+- `pub fn danger(view: &PlayerView, tile: TileKind) -> f32` in 0.0..=1.0 against the most threatening opponent: 0 if genbutsu for every riichi opponent; suji of a riichi opponent's discards ×0.4; honor with 3 visible ×0.1, 2 visible ×0.3; otherwise 1.0 for 4–6, 0.7 for 2–3/7–8, 0.5 terminals. Threat = 1.0 for riichi, 0.6 for 3+ open melds, else 0.
+- `pub fn choose(view: &PlayerView, profile: &BotProfile) -> Action` — modules in order: win (Tsumo/Ron always) → riichi (tenpai, menzen, ukeire ≥ `riichi_min_waits`; pick the riichi tile with most remaining waits, tie lowest `TileId`) → call (Pon of own yakuhai only, when `call_yakuhai` and not riichi; never Chi) → kan (Ankan only when not riichi and shanten unchanged; never Daiminkan/Kakan) → discard. Discard score: if `defend` and max threat > 0 and own shanten ≥ 2 (or hand value estimate < `fold_threshold`) → minimize `danger`; else minimize resulting shanten, then maximize ukeire, then lower danger, then honors (non-yakuhai) → terminals → farther from 5, then tsumogiri, then lowest `TileId`. Fallback: first legal action.
 
-Rules, in order (first match wins):
-1. `Tsumo` or `Ron` in legal actions → take it.
-2. Own turn, `Riichi(t)` legal for a tile `t` that keeps shanten 0 → riichi with the `t` that leaves the most remaining wait tiles (count visible tiles from hand, melds, rivers, dora indicators); tie → lowest `TileId`.
-3. Response window: `Pon` only when the tile is a yakuhai for this seat (haku, hatsu, chun, seat wind, round wind) and the hand is not riichi; everything else `Pass`. Never `Chi`, `Daiminkan`, `Ankan`, `Kakan`.
-4. Defense: if any opponent is in riichi and own shanten after the best discard is ≥ 2, discard a tile that is in every riichi opponent's river (genbutsu); if none, fall through.
-5. Discard: among legal `Discard(t)`, minimize resulting shanten; tie → maximize count of useful tiles (tiles that lower shanten, minus visible copies); tie → prefer honors that are not yakuhai, then terminals, then the tile kind farther from 5; final tie → `my_draw` first (tsumogiri), then lowest `TileId`.
-6. Fallback: first legal action (should be unreachable; count it in a debug counter test).
+**Tests (first):** `takes_tsumo`, `takes_ron`, `riichi_when_tenpai_menzen`, `pons_dragon`, `passes_non_yakuhai_pon`, `never_chis`, `folds_with_genbutsu_against_riichi`, `pushes_when_tenpai_against_riichi`, `weak_profile_does_not_fold`, `danger_ordering` (genbutsu < suji < middle tile), `discards_isolated_honor_first`, `always_legal_50_games`, `deterministic`.
 
-**Tests (first):** build views by driving `Game::new(Rules::default(), seed)` to a target state, or construct `PlayerView` directly:
-- `takes_tsumo_when_legal`, `takes_ron_when_legal`.
-- `riichi_when_tenpai_menzen`.
-- `pons_dragon`, `passes_on_non_yakuhai_pon`, `never_chis`.
-- `defends_with_genbutsu_against_riichi`.
-- `discards_isolated_honor_first` (hand with one lone non-yakuhai wind and connected shapes).
-- `always_legal`: run 50 seeded games where every seat uses `choose`; assert each returned action is in `legal_actions` (the engine would reject otherwise).
-- `deterministic`: same view twice → same action.
+Commit `feat(bot): decision modules with push/fold`.
 
-Commit `feat(bot): rule-based decision`.
+### Task 4: Ability use decision framework
 
-### Task 3: `sim` crate: runner, stats, CLI
+**Files:** Create `bot/src/ability.rs`.
 
-**Files:** Create `sim/Cargo.toml`, `sim/src/lib.rs`, `sim/src/stats.rs`, `sim/src/main.rs`, `sim/tests/run.rs`.
+**Produces:**
+- `pub struct AbilityMeta { pub apostle: String, pub race: String, pub eldain: bool, pub name: String, pub trigger: String, pub limit: Limit, pub kind: AbilityKind }` parsed from `include_str!("../../data/abilities.csv")` (columns `종족,사도,성격,엘다인,능력명,발동시점,제한,효과,유형`). `pub enum Limit { PerGame(u8), Stack(String) }`. `pub enum AbilityKind` with one variant per value of the `유형` column (가산 Bonus, 치환 Replace, 방어 Defense, 패산 Wall, 봉인 Seal, 확률 Odds, 완화 Relax, 역전 Reversal, 후리텐 Furiten, SP Sp, 특수 Special, 랜덤 Random, 정보 Info, 교란 Disrupt, 도라 Dora, 양날 DoubleEdged, 해제 Release, 반격 Counter, 점수 Score, 예측 Predict, 지연 Delay, 비용 Cost); unknown value → parse error in a test.
+- `pub fn all_abilities() -> &'static [AbilityMeta]` (137 entries).
+- `pub struct AbilityContext { pub gain_now: f64 /* points, estimated by the caller */, pub uses_left: u8, pub rounds_left: u32, pub base_gain: f64, pub threat: f32, pub shanten: i8, pub draws_left: u8, pub cannot_win_without: bool }`.
+- `pub fn should_use(meta: &AbilityMeta, ctx: &AbilityContext) -> bool` per `docs/design/10_참고분석.md` §3.2: keep value = `base_gain × rounds_left / uses_left` (if `uses_left == 0` → false; if `rounds_left <= 1` → `gain_now > 0`); Bonus/Replace/Dora/Score/Defense/Counter → `gain_now >= keep value`; Wall/Odds/Predict → `eldain && shanten <= 2 && draws_left >= 6`; Seal/Disrupt/Info/Delay → `threat >= 0.6`; Relax/Furiten/Release → `cannot_win_without`; everything else → `rounds_left <= 2`.
+- `pub fn base_gain_default() -> f64` = 3,932,200 × 0.25 (a quarter of a 13-han child ron; documented placeholder, tuned in M8).
 
-**Interfaces — Produces:**
-- `pub struct SimConfig { pub games: u32, pub first_seed: u64, pub length: GameLength, pub threads: usize, pub max_actions: u32 /* default 50_000 */ }`.
-- `pub fn run(config: &SimConfig) -> SimReport` — game `i` uses seed `first_seed + i`; each game in `std::panic::catch_unwind`; results merged in seed order.
-- `pub struct SimReport { games, completed, errors: Vec<GameError>, hands, wins, tsumo_wins, ron_wins, draws, deal_ins_by_seat: [u64;4], wins_by_seat: [u64;4], rank_counts: [[u64;4];4] /* seat × rank */, avg_placement_points: [f64;4], han_histogram: BTreeMap<u32,u64>, yaku_counts: BTreeMap<String,u64>, yakuman_count: u64, max_han: u32, max_han_seed: u64 }` (serde).
-- `pub struct GameError { seed: u64, kind: ErrorKind /* Panic(String), Stuck, Conservation, NoResult */ }`.
-- CLI: `cargo run -p sim --release -- --games 10000 --seed 1 --length hanchan|tonpuu --threads N --json out.json` → prints a Korean summary table to stdout; `--json` writes `SimReport`. Exit code 1 if `errors` is non-empty.
-- Driver loop per game: while `result().is_none()`: for seats 0..4 in order, if `legal_actions(seat)` non-empty → `apply(seat, bot::choose(&game.view(seat)))`. Stats come from `Event::Win` / `Event::Draw`.
+**Tests (first):** `parses_137_abilities`; `all_kind_values_known`; `bonus_used_when_gain_exceeds_keep_value`; `bonus_saved_early_small_gain`; `last_round_uses_any_positive_gain`; `no_uses_left_never`; `wall_only_for_eldain_near_tenpai`; `seal_on_riichi_threat`; `relax_when_cannot_win_without`.
 
-**Tests (first):**
-- `twenty_games_complete` (seeds 0..20, hanchan, no errors).
-- `same_report_any_threads` (`threads 1` vs `4`, 40 games, `serde_json` strings equal).
-- `stuck_detected` (`max_actions = 10` → every game is `Stuck`).
-- `panic_captured`: add `#[cfg(test)]` hook `run_with(config, step: impl Fn(&mut Game) ...)` or a feature flag that panics on seed 3 → report has exactly one `Panic` error with seed 3 and 19 completed.
-- `conservation_checked`.
+Commit `feat(bot): ability use decision framework`.
+
+### Task 5: `sim` crate
+
+**Files:** Create `sim/Cargo.toml`, `sim/src/{lib,stats,main}.rs`, `sim/tests/run.rs`.
+
+**Produces:**
+- `SimConfig { games: u32, first_seed: u64, length: GameLength, threads: usize, max_actions: u32 /*50_000*/, profile: [BotProfile; 4] }`; `run(&SimConfig) -> SimReport`; game `i` uses `GameSeed::from(first_seed + i)`; each game inside `catch_unwind`; merge in seed order.
+- `SimReport` (serde): `games, completed, errors: Vec<GameError{seed, kind: Panic(String)|Stuck|Conservation|NoResult}>, hands, wins, tsumo_wins, ron_wins, draws, deal_ins_by_seat, wins_by_seat, rank_counts [[u64;4];4], avg_placement_points [f64;4], han_histogram, yaku_counts, yakuman_count, max_han, max_han_seed, riichi_rate, call_rate`.
+- `pub fn wall_uniformity(walls: u32, first_seed: u64) -> f64` — chi-square p-value over (position 0..136 × kind 0..34) counts from round-0 walls; reported in the CLI.
+- CLI: `cargo run -p sim --release -- --games 10000 --seed 1 --length hanchan|tonpuu --threads N --profile standard|weak --json out.json`; Korean summary table on stdout; exit 1 when errors exist.
+
+**Tests (first):** `twenty_games_complete`; `same_report_any_threads`; `stuck_detected` (`max_actions = 10`); `panic_captured` (test-only hook panics on seed 3 → one `Panic` error, 19 completed); `conservation_checked`; `wall_uniformity_passes` (20,000 walls, p > 0.001); `standard_beats_weak` (400 games, seats 0/2 standard vs 1/3 weak → standard average placement points higher; report the numbers).
 
 Commit `feat(sim): simulator runner and report`.
 
-### Task 4: 10,000-game run and report
+### Task 6: 10,000-game run and report
 
-**Files:** Create `docs/reports/m2-sim.ko.md`; engine fixes as needed.
-
-- [ ] Run `cargo run -p sim --release -- --games 10000 --seed 1 --length hanchan --threads <cores> --json target/m2-hanchan.json` and the same for `tonpuu` with 2,000 games.
-- [ ] For every error: reproduce with `--seed <s> --games 1`, add a regression test in `engine` (or `bot`), fix, commit `fix(engine): ...` separately, rerun the full 10,000.
-- [ ] Write `docs/reports/m2-sim.ko.md` (Korean): run commands, run time, error count (must be 0), win/tsumo/ron/draw rates, deal-in rate by seat, rank distribution by seat, han histogram summary, top 15 yaku by frequency, yakuman count, max han with seed. Add one paragraph "봇 수준의 한계" (no chi, no kan, simple defense).
-- [ ] Add a link to the report in `README.md` docs table.
-- [ ] Commit `docs: M2 simulation report`.
+- [ ] `cargo run -p sim --release -- --games 10000 --seed 1 --length hanchan --threads <cores> --json target/m2-hanchan.json`, then `tonpuu` 2,000 games.
+- [ ] Every error: reproduce with `--seed <s> --games 1`, regression test, fix in a separate `fix(...)` commit, rerun the full 10,000.
+- [ ] Write `docs/reports/m2-sim.ko.md` (Korean): commands, run time, error count (0), wall uniformity p-value, win/tsumo/ron/draw/riichi/call rates, deal-in by seat, rank distribution, han histogram summary, top 15 yaku, yakuman count, max han + seed, standard vs weak result, and "봇 수준의 한계".
+- [ ] Link the report in the README docs table. Commit `docs: M2 simulation report`.
 
 ## Done when
 
-`python tools/check.py` prints OK, and the 10,000-game hanchan run reports 0 errors (report committed).
+`python tools/check.py` prints OK and the committed report shows 0 errors over 10,000 hanchan games.
