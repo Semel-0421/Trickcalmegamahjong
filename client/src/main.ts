@@ -28,7 +28,7 @@ const net = new Net(msg => {
     }
     if (msg.type === "error") autoStart = false;
     if (state.error && (msg.type === "error" || state.error !== previousError)) showToast(state.error);
-    if (["joined", "room", "started", "update", "game_over"].includes(msg.type)
+    if (["board", "catalog", "joined", "room", "started", "update", "game_over"].includes(msg.type)
       || (msg.type === "error" && state.screen === "table")) draw();
   });
 });
@@ -51,6 +51,7 @@ function practice(msg: ClientMsg): void {
 function back(): void {
   sessionStorage.removeItem(SESSION_KEY);
   connection++;
+  autoStart = false;
   state = { ...initialState, nickname: state.nickname };
   net.connect(url.href);
   draw();

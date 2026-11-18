@@ -36,6 +36,7 @@ export class Net {
       this.backoff = 1_000;
       const saved = savedSession();
       if (saved) reconnecting = this.send({ type: "reconnect", code: saved.code, token: saved.token });
+      if (!reconnecting) this.send({ type: "subscribe" });
       this.ping = window.setInterval(() => this.send({ type: "ping" }), 20_000);
     };
     socket.onmessage = ({ data }) => {
@@ -50,10 +51,12 @@ export class Net {
       if (msg.type === "joined") {
         const { code, token, seat } = msg;
         sessionStorage.setItem(SESSION_KEY, JSON.stringify({ code, token, seat }));
+        this.send({ type: "unsubscribe" });
       }
       if (reconnecting && msg.type === "error" && (msg.code === "bad_token" || msg.code === "room_not_found")) {
         sessionStorage.removeItem(SESSION_KEY);
         reconnecting = false;
+        this.send({ type: "subscribe" });
       }
       if (msg.type === "room") reconnecting = false;
       this.receive(msg);

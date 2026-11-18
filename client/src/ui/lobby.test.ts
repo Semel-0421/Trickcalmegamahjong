@@ -34,7 +34,7 @@ test("create_sends_create_room", () => {
   document.body.append(screen);
   screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: false, apostle: null });
+  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: true, apostle: null });
 });
 
 test("join_sends_join_room", () => {
@@ -50,7 +50,7 @@ test("only_host_sees_start", () => {
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
   const room: RoomInfo = {
     code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu",
-    seats: [{ nickname: "방장", kind: "human", apostle: null, personality: null }, empty, empty, empty],
+    seats: [{ nickname: "방장", kind: "human", apostle: "클로에", personality: "mad" }, empty, empty, empty],
   };
   const send = vi.fn();
   const host = roomScreen(room, 0, send);
@@ -58,17 +58,6 @@ test("only_host_sees_start", () => {
   expect(send).toHaveBeenCalledWith({ type: "start_game" });
   expect(roomScreen(room, 1, send).querySelector("[data-start]")).toBeNull();
   expect(roomScreen(room, 1, send).textContent).toContain("방장이 시작하기를 기다리는 중");
-});
-
-test("practice_sends_create_room_via_practice", () => {
-  const send = vi.fn();
-  const practice = vi.fn();
-  const screen = lobby("손님", send, practice);
-  document.body.append(screen);
-  screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
-  screen.querySelector<HTMLButtonElement>("[data-practice]")!.click();
-  expect(practice).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: false, apostle: null });
-  expect(send).not.toHaveBeenCalled();
 });
 
 test("practice_disabled_without_nickname", () => {

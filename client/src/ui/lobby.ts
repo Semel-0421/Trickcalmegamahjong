@@ -1,9 +1,12 @@
+import { apostlePicker } from "./apostle";
+import type { ApostleInfo } from "../protocol/ApostleInfo";
+import type { BoardRoom } from "../protocol/BoardRoom";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { GameLength } from "../protocol/GameLength";
 
 export function lobby(
   name: string, send: (msg: ClientMsg) => void, practice: (msg: ClientMsg) => void = send,
-): HTMLElement {
+) {
   const screen = document.createElement("section");
   screen.className = "lobby";
   screen.innerHTML = `
@@ -18,9 +21,9 @@ export function lobby(
             <label><input type="radio" name="length" value="Hanchan" checked> 반장전</label>
             <label><input type="radio" name="length" value="Tonpuu"> 동풍전</label>
           </fieldset>
+          <label><input type="checkbox" name="public" checked> 공개 방</label>
           <button data-create>방 만들기</button>
           <button type="button" data-practice>봇과 바로 대국</button>
-          <p class="hint">방 코드 없이 봇 3명과 바로 시작합니다.</p>
         </form>
         <form>
           <h2>방 참가</h2>
@@ -29,19 +32,29 @@ export function lobby(
           <button data-join>참가</button>
         </form>
       </div>
-    </div>`;
+    </div>
+    <section class="panel board-panel" aria-label="공개 방 목록">
+      <h2>공개 방</h2>
+      <ul class="board-list"></ul>
+    </section>
+    <div class="practice-picker"></div>`;
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
   const join = screen.querySelector<HTMLButtonElement>("[data-join]")!;
   const practiceButton = screen.querySelector<HTMLButtonElement>("[data-practice]")!;
+  const publicRoom = screen.querySelector<HTMLInputElement>("[name=public]")!;
+  const list = screen.querySelector(".board-list")!;
+  const practicePicker = screen.querySelector(".practice-picker")!;
+  let catalog: ApostleInfo[] = [];
   nickname.value = name;
 
   const validate = () => {
     const size = Array.from(nickname.value.trim()).length;
     const valid = size >= 1 && size <= 12 && !/\p{Cc}/u.test(nickname.value);
     create.disabled = !valid;
-    practiceButton.disabled = !valid;
+    practiceButton.disabled = !valid || !catalog.length;
+    for (const button of list.querySelectorAll<HTMLButtonElement>("button")) button.disabled = !valid;
     join.disabled = !valid || !/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(code.value);
   };
   nickname.addEventListener("input", validate);
@@ -52,18 +65,57 @@ export function lobby(
   create.form!.addEventListener("submit", event => {
     event.preventDefault();
     if (create.disabled) return;
-    const length = create.form!.querySelector<HTMLInputElement>("input:checked")!.value as GameLength;
-    send({ type: "create_room", nickname: nickname.value.trim(), length, public: false, apostle: null });
+    const length = create.form!.querySelector<HTMLInputElement>("input[name=length]:checked")!.value as GameLength;
+    send({ type: "create_room", nickname: nickname.value.trim(), length, public: publicRoom.checked, apostle: null });
   });
   practiceButton.addEventListener("click", () => {
     if (practiceButton.disabled) return;
-    const length = create.form!.querySelector<HTMLInputElement>("input:checked")!.value as GameLength;
-    practice({ type: "create_room", nickname: nickname.value.trim(), length, public: false, apostle: null });
+    const length = create.form!.querySelector<HTMLInputElement>("input[name=length]:checked")!.value as GameLength;
+    if (practicePicker.childElementCount) {
+      practicePicker.replaceChildren();
+      practiceButton.setAttribute("aria-expanded", "false");
+      return;
+    }
+    const picker = apostlePicker(catalog, apostle => {
+      validate();
+      if (practiceButton.disabled) return;
+      practice({ type: "create_room", nickname: nickname.value.trim(), length, public: false, apostle });
+      practicePicker.replaceChildren();
+      practiceButton.setAttribute("aria-expanded", "false");
+    });
+    picker.classList.add("panel");
+    practicePicker.replaceChildren(picker);
+    practiceButton.setAttribute("aria-expanded", "true");
+    picker.querySelector("input")?.focus();
   });
   join.form!.addEventListener("submit", event => {
     event.preventDefault();
     if (!join.disabled) send({ type: "join_room", nickname: nickname.value.trim(), code: code.value });
   });
-  validate();
-  return screen;
+  function refresh(rooms: BoardRoom[], apostles: ApostleInfo[]): void {
+    catalog = apostles;
+    const rows = rooms.map(room => {
+      const row = document.createElement("li");
+      const summary = document.createElement("span");
+      summary.textContent = `${room.code} · ${room.host} · ${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.humans}/4`;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "참가";
+      button.dataset.boardCode = room.code;
+      button.setAttribute("aria-label", `${room.code} 방 참가`);
+      button.addEventListener("click", () => {
+        send({ type: "join_room", nickname: nickname.value.trim(), code: room.code });
+      });
+      row.append(summary, button);
+      return row;
+    });
+    const empty = document.createElement("li");
+    empty.textContent = "열린 방이 없습니다";
+    list.replaceChildren(...(rows.length ? rows : [empty]));
+    validate();
+  }
+
+  practiceButton.setAttribute("aria-expanded", "false");
+  refresh([], []);
+  return Object.assign(screen, { refresh });
 }

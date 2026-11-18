@@ -45,7 +45,7 @@ button {
 }
 button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 3px solid #b25327; outline-offset: 3px; }
-input:not([type="radio"]) {
+input:not([type="radio"]):not([type="checkbox"]) {
   min-width: 0;
   width: 100%;
   border: 1px solid var(--line);
@@ -54,7 +54,7 @@ input:not([type="radio"]) {
   background: #fff;
   color: var(--ink);
 }
-input[type="radio"] { accent-color: var(--green); }
+input[type="radio"], input[type="checkbox"] { accent-color: var(--green); }
 footer {
   padding: .8rem 1rem;
   border-top: 1px solid var(--line);
@@ -221,3 +221,24 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 @media (max-width: 430px) {
   .game-over table { font-size: .76rem; }
 }
+
+.board-panel, .practice-picker:not(:empty), .room-picker, .table-abilities { margin-top: 1rem; }
+.board-list { margin: .65rem 0 0; padding: 0; list-style: none; }
+.board-list li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .5rem 0; }
+.board-list li + li { border-top: 1px solid var(--line); }
+.board-list span { overflow-wrap: anywhere; }
+.board-list button { flex: none; }
+.apostle-picker > *, .apostle-selection > * { margin-bottom: .55rem; }
+.apostle-picker label { display: block; }
+.race-filters { display: flex; flex-wrap: wrap; gap: .3rem; }
+.apostle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .3rem; max-height: 16rem; overflow: auto; padding: .2rem; }
+.apostle-grid button, .race-filters button { background: var(--paper); color: var(--ink); padding: .35rem; }
+.apostle-grid [aria-pressed="true"], .race-filters [aria-pressed="true"] { background: var(--green); color: var(--paper); }
+.apostle-portrait { display: inline-grid; place-items: center; vertical-align: middle; width: 1.5rem; height: 1.5rem; border-radius: 50%; color: white; font-weight: 700; }
+.ability-card { padding: .55rem; background: #f4efe3; border-radius: .4rem; }
+.ability-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .5rem; margin: .4rem 0 0; }
+.ability-card dd { margin: 0; overflow-wrap: anywhere; }
+.eldain-badge { font-size: .8em; font-weight: 700; color: #694430; }
+.seat-apostle { margin: .35rem 0; }
+.table-abilities { grid-column: 1 / -1; min-width: 0; }
+.table-abilities summary { cursor: pointer; }

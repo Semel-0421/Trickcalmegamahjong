@@ -1,3 +1,5 @@
+import type { ApostleInfo } from "./protocol/ApostleInfo";
+import type { BoardRoom } from "./protocol/BoardRoom";
 import type { Event } from "./protocol/Event";
 import type { GameResult } from "./protocol/GameResult";
 import type { PlayerView } from "./protocol/PlayerView";
@@ -14,6 +16,8 @@ export type HandResult = {
 };
 
 export type AppState = {
+  board: BoardRoom[];
+  catalog: ApostleInfo[];
   screen: "lobby" | "room" | "table" | "gameover";
   nickname: string;
   room?: RoomInfo;
@@ -31,6 +35,7 @@ export type AppState = {
 };
 
 export const initialState: AppState = {
+  board: [], catalog: [],
   screen: "lobby", nickname: "", log: [], commits: {}, verification: {}, pending: false,
 };
 
@@ -38,7 +43,7 @@ export function reduce(state: AppState, msg: ServerMsg): AppState {
   switch (msg.type) {
     case "joined":
       return {
-        ...initialState, room: msg.room, seat: msg.seat, token: msg.token,
+        ...initialState, catalog: state.catalog, room: msg.room, seat: msg.seat, token: msg.token,
         nickname: msg.room.seats[msg.seat].nickname ?? "", screen: "room",
       };
     case "room": {
@@ -74,7 +79,9 @@ export function reduce(state: AppState, msg: ServerMsg): AppState {
     case "game_over":
       return { ...state, screen: "gameover", game: { result: msg.result, seedHex: msg.seed_hex } };
     case "board":
+      return { ...state, board: msg.rooms };
     case "catalog":
+      return { ...state, catalog: msg.apostles };
     case "pong":
       return state;
   }
