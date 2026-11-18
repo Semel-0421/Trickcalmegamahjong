@@ -115,8 +115,12 @@ mod tests {
     use engine::rules::{GameLength, Rules};
     use engine::tile::{Seat, TileId};
 
+    /// The standard profile with defence on: the tests below exercise the fold logic.
     fn std() -> BotProfile {
-        BotProfile::standard()
+        BotProfile {
+            defend: true,
+            ..BotProfile::standard()
+        }
     }
 
     #[test]

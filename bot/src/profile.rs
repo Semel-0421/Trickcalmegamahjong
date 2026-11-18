@@ -19,7 +19,9 @@ impl BotProfile {
             fold_threshold: 0.7,
             call_yakuhai: true,
             riichi_min_waits: 2,
-            defend: true,
+            // Folding lost to the weak profile in the 4,000-hanchan sweep
+            // (docs/reports/m2-sim.ko.md): aotenjou rewards tempo over safety.
+            defend: false,
         }
     }
 
