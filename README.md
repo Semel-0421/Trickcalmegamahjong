@@ -45,6 +45,12 @@ cd client && npm run dev     # 개발 서버 실행
 
 `check.py`는 첫 실패 단계에서 멈추고 그 단계의 종료 코드로 끝납니다. 모든 단계가 통과하면 `OK`를 출력합니다.
 
+## CI
+
+푸시와 풀 리퀘스트마다 GitHub Actions가 Ubuntu와 Windows에서 `python tools/check.py`를 실행합니다.
+실행 결과와 실패 로그는 저장소의 **Actions** 탭에서 확인할 수 있습니다.
+**Check** 워크플로의 **Run workflow**에서 수동으로 실행할 수도 있습니다.
+
 ## 서버 실행
 
 저장소 루트에서 다음 명령을 실행합니다.

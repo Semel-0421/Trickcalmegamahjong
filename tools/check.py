@@ -9,7 +9,7 @@ CLIENT = ROOT / "client"
 
 
 def npm_cmd() -> str:
-    npm = shutil.which("npm")
+    npm = shutil.which("npm.cmd" if sys.platform == "win32" else "npm")
     if npm is None:
         print("npm not found on PATH: install Node 24")
         sys.exit(1)
