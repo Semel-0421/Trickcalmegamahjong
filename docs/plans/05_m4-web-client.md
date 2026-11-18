@@ -14,7 +14,7 @@
 
 - UI text in Korean. No ripped assets or the 헌글 font; placeholder SVG tiles, system fonts. Fan notice (`FAN_NOTICE`) stays visible in the footer of every screen.
 - The client never computes legality or scores; buttons come only from `view.legal_actions`.
-- Point deltas on the result screen = difference of `view.scores` between the update before the `Win`/`Draw` event and the one after it (the event carries no deltas).
+- Point deltas on the result screen come from the `deltas` field of `Win`/`Draw` events (added in Task 0).
 - Works at 1280×720 and at 375 px phone width (hand scrolls horizontally on phones; no page horizontal scroll).
 - Do not edit generated `client/src/protocol/*.ts` by hand; protocol changes go through the `protocol` crate.
 - No lobby board, apostle selection, accounts (M5/M9), no abilities (M6).
@@ -29,6 +29,23 @@
 5. Server error messages (`Error{code}`) show a Korean toast and never break the table state (Task 2 test).
 
 ---
+
+### Task 0: Server/engine/protocol additions the UI needs (added 2026-11-18 after Builder preflight)
+
+The preflight found four gaps. Decisions:
+
+1. **Pause between rounds.** The engine no longer deals the next round inside the action that ends a round. After `Win`/`Draw` the game is in a between-rounds state: `legal_actions` is empty for every seat and `Game::is_between_rounds() -> bool` is true until `Game::start_next_round() -> Vec<Event>` is called (returns the next deal's events; at game end it is never needed). `sim` and engine tests call it immediately. The server waits until every connected human sent `ClientMsg::NextRound` or 10 s passed (`TimerConfig.result_ms = 10_000`; paused-time test), then starts the next round and sends the new `WallCommit` + `Update`. Bots wait too.
+2. **Settled points in events.** `Event::Win` and `Event::Draw` gain `deltas: [i64; 4]` (everything that hand moved, riichi sticks taken included) and `scores_after: [i64; 4]`. `GameResult` gains `leftover_deposits: i64` (given to 1st place at game end). The client uses these, not snapshot differences.
+3. **Wall history on reconnect.** The room keeps every `WallCommit`/`WallReveal` of the game; on `Reconnect` it resends them in order before the current `Update`. The client marks verification "모든 국 일치" only when it holds a commit and a matching reveal for every finished round; otherwise "일부 국 확인 불가".
+4. **Timer for all seats.** `TimerInfo` becomes `{ acting: Vec<Seat>, turn_ms_left: [u32; 4], reserve_ms_left: [u32; 4] }` filled for every seat (0 for seats not acting).
+
+**Files:** `engine/src/{game,event,settle}.rs`, `sim/src/lib.rs`, `protocol/src/lib.rs` (+ regenerated `client/src/protocol/*.ts`), `server/src/{play,room,timer}.rs`, their tests; append these four decisions to `docs/design/05_결정기록.md`.
+
+**Tests (first):** engine `round_end_waits_for_start_next_round`, `win_event_deltas_sum_zero_except_deposits` (sum of deltas = deposits taken from the table), `draw_event_deltas_match_noten`, `leftover_deposits_in_result`; server `next_round_after_all_ready`, `next_round_after_10s` (paused time), `reconnect_resends_wall_history`, `timer_info_all_seats`; existing random-play, sim and e2e tests stay green.
+
+Commit `feat: round pause, settled deltas, wall history and full timer info`.
+
+Task 5's overlay now closes on `다음` (sends `NextRound`) or when the next round's `Update` arrives.
 
 ### Task 1: Tile rendering and labels
 
