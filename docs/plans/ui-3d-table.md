@@ -161,3 +161,17 @@ Auto-enable low-spec when average frame time > 40 ms over the first 3 s.
 
 - [ ] **Step 1:** Test: `low spec disables shadows and particles`.
 - [ ] **Step 2:** Implement → PASS. Manual: Chrome DevTools 4× CPU throttle, phone landscape; record fps in report. Commit.
+
+### Task 8a: Trickcal-style tile faces (added 2026-11-19)
+
+Decisions: `docs/design/05_결정기록.md` 2026-11-19. Reference set (CC0, layout only): FluffyStuff riichi-mahjong-tiles. Draw new art; never paste official icons.
+
+**Files:**
+- Create: `tools/tiles/build_faces.py` (renders 38 cells: 34 kinds + 3 red fives + back → one atlas PNG, 128×172 px per face)
+- Create: `client/public/tiles/atlas.png` (fallback font build, committed), `client/assets-private/tiles/atlas.png` (Hungeul build, gitignored)
+- Modify: `client/src/scene/tileMesh.ts` (prefer `assets-private` atlas in dev when present)
+
+Faces: man = number kanji in Hungeul (private) or a free rounded font (public, license checked) over red 萬; pin = gold coins in standard pin layouts; sou = elif stalks in standard sou layouts, 1-sou = elif bundle; winds = element background (東 wind, 南 fire, 西 water, 北 earth) with large centered glyph; haku = sugar cube, hatsu = world-tree sprout (green), chun = red cult seal. Red fives keep a red accent.
+
+- [ ] **Step 1:** Test: `atlas has 38 cells of 128x172` (Python, `tools/tiles/test_build_faces.py`).
+- [ ] **Step 2:** Implement, render both builds, eyeball readability at 48 px tile width. Commit only the public atlas.
