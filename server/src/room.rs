@@ -1,4 +1,5 @@
 use crate::play::{Delivery, Play};
+use crate::timer::Clocks;
 use crate::{
     config::TimerConfig,
     rooms::{Outbox, Registry, error},
@@ -10,6 +11,7 @@ use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatInfo, SeatKind, ServerMsg};
 use rand::{TryRng, rngs::SysRng};
 use std::{sync::Weak, time::Duration};
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
 
 #[derive(Clone)]
 pub struct RoomHandle {
@@ -63,6 +65,7 @@ struct Room {
     info: RoomInfo,
     players: [Option<Player>; 4],
     timer: TimerConfig,
+    clocks: Clocks,
     #[cfg(test)]
     seed: Option<GameSeed>,
     play: Option<Play>,
@@ -105,6 +108,7 @@ pub(crate) fn spawn_room(
         },
         players: std::array::from_fn(|_| None),
         timer,
+        clocks: Clocks::new(timer),
         #[cfg(test)]
         seed,
         play: None,
@@ -115,8 +119,21 @@ pub(crate) fn spawn_room(
     tokio::spawn(async move {
         loop {
             let deadline = room.game_over_deadline.unwrap_or(idle_deadline);
-            let Ok(Some(command)) = tokio::time::timeout_at(deadline, rx.recv()).await else {
-                break;
+            let decision = room.clocks.next().filter(|(at, _)| *at < deadline);
+            let wake = decision.map_or(deadline, |(at, _)| at);
+            if Instant::now() >= wake {
+                let Some((_, seat)) = decision else { break };
+                if room.expire(seat).is_err() {
+                    break;
+                }
+                idle_deadline = Instant::now() + Duration::from_secs(30 * 60);
+                continue;
+            }
+            let Ok(Some(command)) = tokio::time::timeout_at(wake, rx.recv()).await else {
+                if rx.is_closed() {
+                    break;
+                }
+                continue;
             };
             if tokio::time::Instant::now() > deadline {
                 break;
@@ -216,7 +233,27 @@ impl Room {
     }
 
     fn deliver(&mut self, messages: Vec<Delivery>) {
-        for (seat, msg) in messages {
+        if messages
+            .iter()
+            .any(|(_, msg)| matches!(msg, ServerMsg::WallCommit { .. }))
+        {
+            self.clocks = Clocks::new(self.timer);
+        }
+        let now = Instant::now();
+        self.clocks.sync(
+            std::array::from_fn(|i| {
+                self.info.seats[i].kind == SeatKind::Human
+                    && self
+                        .play
+                        .as_ref()
+                        .is_some_and(|play| !play.game.legal_actions(Seat(i as u8)).is_empty())
+            }),
+            now,
+        );
+        for (seat, mut msg) in messages {
+            if let (Some(seat), ServerMsg::Update { timer, .. }) = (seat, &mut msg) {
+                *timer = self.clocks.info(seat, now);
+            }
             if matches!(msg, ServerMsg::GameOver { .. }) {
                 self.game_over_deadline =
                     Some(tokio::time::Instant::now() + Duration::from_secs(5 * 60));
@@ -254,8 +291,30 @@ impl Room {
                 .as_mut()
                 .ok_or(ErrorCode::NotStarted)?
                 .apply(seat, action, random_bytes)?;
+        self.clocks.finish(seat, Instant::now());
         self.deliver(messages);
         Ok(())
+    }
+
+    fn expire(&mut self, seat: Seat) -> Result<(), ErrorCode> {
+        let view = self
+            .play
+            .as_ref()
+            .ok_or(ErrorCode::NotStarted)?
+            .game
+            .view(seat);
+        let action = if view.legal_actions.contains(&Action::Pass) {
+            Action::Pass
+        } else {
+            view.my_draw
+                .into_iter()
+                .chain(view.my_hand.into_iter().rev())
+                .map(Action::Discard)
+                .find(|action| view.legal_actions.contains(action))
+                .ok_or(ErrorCode::IllegalAction)?
+        };
+        self.apply(seat, action)?;
+        self.drive_bots()
     }
 
     fn drive_bots(&mut self) -> Result<(), ErrorCode> {

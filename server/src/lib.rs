@@ -5,6 +5,7 @@ pub mod config;
 mod play;
 mod room;
 pub mod rooms;
+mod timer;
 
 use axum::{
     extract::{

@@ -136,3 +136,163 @@ async fn simultaneous_responses_serialized() {
         }
     }
 }
+
+async fn timed_room() -> Vec<Peer> {
+    let rooms = Rooms::with_seed(TimerConfig::default(), GameSeed::from(1));
+    let (mut peers, _) = lobby(&rooms, 4).await;
+    peers[0].session.send(ClientMsg::StartGame).await;
+    peers
+}
+
+#[tokio::test(start_paused = true)]
+async fn auto_tsumogiri_after_25s() {
+    let mut peers = timed_room().await;
+    let host = &mut peers[0];
+    let draw = host.update().await.0.my_draw.unwrap();
+    tokio::time::advance(Duration::from_millis(24_999)).await;
+    tokio::task::yield_now().await;
+    assert!(host.rx.try_recv().is_err());
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(
+        host.update()
+            .await
+            .1
+            .iter()
+            .any(|e| matches!(e, Event::Discarded {tile, tsumogiri: true, ..} if *tile == draw))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn reserve_used_only_after_5s() {
+    let mut peers = timed_room().await;
+    let host = &mut peers[0];
+    let draw = host.update().await.0.my_draw.unwrap();
+    tokio::time::advance(Duration::from_secs(7)).await;
+    host.session
+        .send(ClientMsg::Act {
+            action: Action::Discard(draw),
+        })
+        .await;
+    let ServerMsg::Update { timer, .. } = host.next().await else {
+        panic!("update")
+    };
+    assert_eq!(timer.reserve_ms_left[0], 18_000);
+}
+
+#[tokio::test(start_paused = true)]
+async fn response_window_auto_pass() {
+    let mut peers = timed_room().await;
+    let mut views = Vec::new();
+    for p in &mut peers {
+        views.push(p.update().await.0);
+    }
+    for _ in 0..100 {
+        if let Some(i) = views
+            .iter()
+            .position(|v| v.legal_actions.contains(&Action::Pass))
+        {
+            tokio::time::advance(Duration::from_secs(25)).await;
+            assert!(
+                !peers[i]
+                    .update()
+                    .await
+                    .0
+                    .legal_actions
+                    .contains(&Action::Pass)
+                    || !peers[i]
+                        .update()
+                        .await
+                        .0
+                        .legal_actions
+                        .contains(&Action::Pass)
+            );
+            return;
+        }
+        let i = views
+            .iter()
+            .position(|v| !v.legal_actions.is_empty())
+            .unwrap();
+        let action = choose(&views[i], &BotProfile::standard());
+        peers[i].session.send(ClientMsg::Act { action }).await;
+        for (i, p) in peers.iter_mut().enumerate() {
+            views[i] = p.update().await.0;
+        }
+    }
+    panic!("response window");
+}
+
+#[tokio::test(start_paused = true)]
+async fn reserve_resets_each_round() {
+    let mut peers = timed_room().await;
+    let mut views = Vec::new();
+    for p in &mut peers {
+        views.push(p.update().await.0);
+    }
+    tokio::time::advance(Duration::from_secs(7)).await;
+    for step in 0..1000 {
+        let i = views
+            .iter()
+            .position(|v| !v.legal_actions.is_empty())
+            .unwrap();
+        let action = choose(&views[i], &BotProfile::standard());
+        peers[i].session.send(ClientMsg::Act { action }).await;
+        let mut reset = false;
+        for (i, p) in peers.iter_mut().enumerate() {
+            loop {
+                if let ServerMsg::Update {
+                    view,
+                    events,
+                    timer,
+                } = p.next().await
+                {
+                    if step == 0 {
+                        assert_eq!(timer.reserve_ms_left[0], 18_000);
+                    }
+                    if events.iter().any(|e| matches!(e, Event::Dealt { .. })) {
+                        assert_eq!(timer.reserve_ms_left, [20_000; 4]);
+                        reset = true;
+                    }
+                    views[i] = view;
+                    break;
+                }
+            }
+        }
+        if reset {
+            return;
+        }
+    }
+    panic!("round did not reset");
+}
+
+#[tokio::test(start_paused = true)]
+async fn bots_have_no_timer() {
+    let rooms = Rooms::with_seed(TimerConfig::default(), GameSeed::from(1));
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    let host = &mut peers[0];
+    host.session.send(ClientMsg::StartGame).await;
+    let draw = host.update().await.0.my_draw.unwrap();
+    let now = tokio::time::Instant::now();
+    host.session
+        .send(ClientMsg::Act {
+            action: Action::Discard(draw),
+        })
+        .await;
+    for _ in 0..100 {
+        let (view, events) = host.update().await;
+        if events
+            .iter()
+            .any(|e| matches!(e, Event::Discarded { seat, .. } if *seat != Seat(0)))
+        {
+            assert_eq!(tokio::time::Instant::now(), now);
+            return;
+        }
+        if view.legal_actions.contains(&Action::Pass) {
+            host.session
+                .send(ClientMsg::Act {
+                    action: Action::Pass,
+                })
+                .await;
+        }
+    }
+    panic!("bot did not discard");
+}
