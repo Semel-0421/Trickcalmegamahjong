@@ -33,11 +33,12 @@ const HAND_Z = 16.2;
 const HAND_X0 = -8;
 const MELD_X0 = 10.5;
 const WALL_Z = 12.6;
-// 1 unit = 21 mm (AMOS automatic-tile width). Centers stay 1.5 apart so a
-// sideways riichi tile (1.4 long) does not touch its neighbors.
-const RIVER_PITCH = 1.5;
-const RIVER_ROW = 1.55;
-const RIVER_Z = 6.4;
+/** Flat discards, large enough to read beside the 10.5-wide center panel. */
+const RIVER_SCALE = 1.7;
+/** Left and right edges meet. A sideways tile is 1.4 wide and uses that length. */
+const RIVER_GAP = 0;
+const RIVER_ROW = 1.4 * RIVER_SCALE + 0.04;
+const RIVER_Z = 6.5;
 const FLAT_Y = 0.35;
 const STAND_Y = 0.7;
 /** My concealed hand is drawn bigger, like the reference games, so it stays readable. */
@@ -116,15 +117,22 @@ export function layout(view: PlayerView): Layout {
       cursor -= 0.4;
     }
 
-    // river: called tiles moved to a meld
+    // river: called tiles moved to a meld. Each row is packed from the left,
+    // so a sideways riichi tile takes its real length and the next tile starts at its edge.
     const river: RiverTile[] = view.rivers[seat].filter(r => r.called_by === null);
-    river.forEach((r, i) => {
-      out.set(
-        `t${r.tile}`,
-        slot(me, seat, "river", r.tile, (i % 6 - 2.5) * RIVER_PITCH, FLAT_Y, RIVER_Z + Math.floor(i / 6) * RIVER_ROW, true,
-          { sideways: r.riichi_declare, dim: r.tsumogiri }),
-      );
-    });
+    for (let row = 0; row < Math.ceil(river.length / 6); row++) {
+      const tiles = river.slice(row * 6, row * 6 + 6);
+      let x = -(6 * RIVER_SCALE) / 2;
+      for (const r of tiles) {
+        const w = (r.riichi_declare ? 1.4 : 1) * RIVER_SCALE;
+        out.set(
+          `t${r.tile}`,
+          slot(me, seat, "river", r.tile, x + w / 2, FLAT_Y, RIVER_Z + row * RIVER_ROW, true,
+            { sideways: r.riichi_declare, dim: r.tsumogiri, scale: RIVER_SCALE }),
+        );
+        x += w + RIVER_GAP;
+      }
+    }
 
     // hand
     if (seat === me) {

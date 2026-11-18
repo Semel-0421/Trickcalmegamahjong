@@ -94,6 +94,8 @@ struct Room {
     play: Option<Play>,
     wall_history: Vec<ServerMsg>,
     result_deadline: Option<Instant>,
+    /// Next bot action. Live games wait so a person can follow each discard.
+    bot_deadline: Option<Instant>,
     ready: [bool; 4],
     tx: mpsc::WeakSender<Command>,
     disconnected_deadline: Option<Instant>,
@@ -147,6 +149,7 @@ pub(crate) fn spawn_room(
         play: None,
         wall_history: Vec::new(),
         result_deadline: None,
+        bot_deadline: None,
         ready: [false; 4],
         tx: tx.downgrade(),
         disconnected_deadline: None,
@@ -163,12 +166,15 @@ pub(crate) fn spawn_room(
             let decision = room.clocks.next().filter(|(at, _)| *at < deadline);
             let wake = decision
                 .map_or(deadline, |(at, _)| at)
-                .min(room.result_deadline.unwrap_or(deadline));
+                .min(room.result_deadline.unwrap_or(deadline))
+                .min(room.bot_deadline.unwrap_or(deadline));
             if Instant::now() >= wake {
                 if wake == deadline {
                     break;
                 }
-                let result = if room.result_deadline == Some(wake) {
+                let result = if room.bot_deadline == Some(wake) {
+                    room.drive_bots()
+                } else if room.result_deadline == Some(wake) {
                     room.next_round()
                 } else {
                     room.expire(decision.expect("decision deadline").1)
@@ -548,6 +554,8 @@ impl Room {
     }
 
     fn drive_bots(&mut self) -> Result<(), ErrorCode> {
+        // Tests resolve a whole bot chain at once. A live game pauses 300ms
+        // between actions, the same beat Tenhou and Mahjong Soul leave to read a discard.
         loop {
             let play = self.play.as_ref().ok_or(ErrorCode::NotStarted)?;
             let Some(seat) = (0..4).map(Seat).find(|s| {
@@ -556,10 +564,16 @@ impl Room {
                     SeatKind::Bot | SeatKind::Disconnected
                 ) && !play.game.legal_actions(*s).is_empty()
             }) else {
+                self.bot_deadline = None;
                 break;
             };
             let action = choose(&play.game.view(seat), &BotProfile::standard());
             self.apply(seat, action)?;
+            #[cfg(not(test))]
+            {
+                self.bot_deadline = Some(Instant::now() + Duration::from_millis(300));
+                break;
+            }
         }
         Ok(())
     }

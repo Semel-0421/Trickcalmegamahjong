@@ -1,11 +1,11 @@
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
-import { tileLabel, tileSvg } from "../tiles";
+import { tileFace, tileLabel } from "../tiles";
 import { portrait } from "./apostle";
 import { seatName } from "./room";
 
 const points = new Intl.NumberFormat("ko-KR");
-const slots = ["bl", "br", "tr", "tl"]; // relative seat 0..3: me bottom-left, then counter-clockwise
+const slots = ["bottom", "right", "top", "left"]; // relative seat 0..3, centered on each edge
 const rel = (seat: number, base: number) => (seat - base + 4) % 4;
 
 /** Scores arrive in thousandths of a point (25,000 points = 25_000_000); shown as whole points. */
@@ -42,12 +42,15 @@ export function hud3d(
     const card = el("section", "seat-card");
     card.dataset.slot = slots[rel(seat, view.seat)];
     card.dataset.seat = String(seat);
+    const dealer = seat === view.round[1] - 1;
     if (seat === view.seat) card.classList.add("me");
+    if (dealer) card.classList.add("dealer");
     if (view.riichi[seat]) card.classList.add("riichi");
     const head = el("div", "seat-card-head");
     head.append(
       el("span", "seat-wind", tileLabel(27 + rel(seat, view.round[1] - 1))),
       el("span", "seat-name", seatName(state.room, seat) + (seat === view.seat ? " (나)" : "")),
+      ...(dealer ? [el("span", "seat-oya", "친")] : []),
       el("span", "seat-rank", `${order.indexOf(seat) + 1}위`),
     );
     const score = el("div", "seat-score", points.format(toPoints(view.scores[seat])));
@@ -61,12 +64,13 @@ export function hud3d(
     }
     if (state.timer?.acting.includes(seat)) {
       card.classList.add("acting");
-      card.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
+      // My countdown sits above the hand, not on the corner card.
+      if (seat !== view.seat) card.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
     }
     out.push(card);
   }
   const dora = el("section", "dora-card");
-  dora.append(el("span", "dora-label", "도라"), ...view.dora_indicators.map(id => tileSvg(id)));
+  dora.append(el("span", "dora-label", "도라"), ...view.dora_indicators.map(id => tileFace(id)));
   out.push(dora, el("p", "table-hint", hintText(view)));
   return out;
 }

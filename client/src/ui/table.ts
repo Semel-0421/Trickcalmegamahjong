@@ -6,7 +6,7 @@ import type { AppState } from "../state";
 import type { SceneSink } from "../scene/director";
 import { layout } from "../scene/layout";
 import { createTableScene, type TableScene } from "../scene/table3d";
-import { tileLabel, tileSvg } from "../tiles";
+import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { ownActions } from "./actions";
 import { hud3d, toPoints } from "./hud3d";
 import { seatName } from "./room";
@@ -20,7 +20,7 @@ export function meldTiles(meld: Meld, seat: number): HTMLElement {
   const group = document.createElement("div");
   group.className = "meld";
   if ("Ankan" in meld) {
-    group.append(...meld.Ankan.tiles.map((id, index) => tileSvg(id, { back: index === 0 || index === 3 })));
+    group.append(...meld.Ankan.tiles.map((id, index) => tileFace(id, { back: index === 0 || index === 3 })));
     return group;
   }
   const { from, tiles, called } = "Chi" in meld ? meld.Chi
@@ -29,7 +29,7 @@ export function meldTiles(meld: Meld, seat: number): HTMLElement {
   const order = tiles.filter(id => id !== called);
   order.splice(source === 3 ? 0 : source === 2 ? 1 : order.length, 0, called);
   group.title = `${directions[source]}에서 가져온 패`;
-  group.append(...order.map(id => tileSvg(id, { sideways: id === called })));
+  group.append(...order.map(id => tileFace(id, { sideways: id === called })));
   return group;
 }
 
@@ -72,26 +72,35 @@ function seatArea(view: PlayerView, seat: number): HTMLElement {
   return area;
 }
 
-function clock(turnMs: number, reserveMs: number): HTMLElement {
+function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement {
   const element = document.createElement("div");
-  element.className = "clock";
-  const label = document.createElement("span");
+  element.className = numeric ? "clock hand-clock" : "clock";
+  const turnLabel = document.createElement("span");
+  turnLabel.className = "turn";
+  const reserveLabel = document.createElement("span");
+  reserveLabel.className = "reserve";
   const bar = document.createElement("progress");
   const total = turnMs + reserveMs;
   bar.max = Math.max(total, 1);
   bar.setAttribute("aria-label", "행동 잔여 시간");
-  element.append(label, bar);
+  element.append(turnLabel, reserveLabel, bar);
+  const write = (turn: number, reserve: number) => {
+    const turnSec = Math.ceil(turn / 1000);
+    const reserveSec = Math.ceil(reserve / 1000);
+    turnLabel.textContent = numeric ? String(turnSec) : `${turnSec}초`;
+    reserveLabel.textContent = numeric ? `+${reserveSec}` : ` + ${reserveSec}초`;
+  };
   const start = performance.now();
   const tick = () => {
     const elapsed = performance.now() - start;
     const turn = Math.max(0, turnMs - elapsed);
     const reserve = Math.max(0, reserveMs - Math.max(0, elapsed - turnMs));
-    label.textContent = `${Math.ceil(turn / 1000)}초 + ${Math.ceil(reserve / 1000)}초`;
+    write(turn, reserve);
     bar.value = turn + reserve;
     if (element.isConnected && bar.value > 0) requestAnimationFrame(tick);
   };
   bar.value = total;
-  label.textContent = `${Math.ceil(turnMs / 1000)}초 + ${Math.ceil(reserveMs / 1000)}초`;
+  write(turnMs, reserveMs);
   requestAnimationFrame(tick);
   return element;
 }
@@ -124,7 +133,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   counts.textContent = `본장 ${view.honba} · 공탁 ${view.deposits / 1_000_000} · 남은 패 ${view.wall_remaining}`;
   const dora = document.createElement("div");
   dora.className = "dora";
-  dora.append("도라 표시패 ", ...view.dora_indicators.map(id => tileSvg(id)));
+  dora.append("도라 표시패 ", ...view.dora_indicators.map(id => tileFace(id)));
   const scores = document.createElement("ul");
   scores.className = "table-scores";
   for (let seat = 0; seat < 4; seat++) {
@@ -144,13 +153,41 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   }
   center.append(round, counts, dora, scores);
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
-  const actions = ownActions(view, state.pending, send, ownMelds);
+  const preview = (kind: number | null) => {
+    screen.querySelectorAll<HTMLElement>(".river [data-tile], .meld [data-tile]").forEach(node => {
+      const id = Number(node.dataset.tile);
+      node.classList.toggle("kind-match", kind !== null && tileKind(id) === kind);
+    });
+    getStage()?.scene.highlightKind(kind);
+  };
+  const actions = ownActions(view, state.pending, send, ownMelds, preview);
   if (gl) {
     screen.classList.add("is3d");
     const wrap = document.createElement("div");
     wrap.className = "table-stage";
-    wrap.append(gl.canvas, ...hud3d(view, state, clock));
+    const row = document.createElement("div");
+    row.className = "hand-row";
+    const hand = actions.querySelector(".own-hand");
+    if (hand) {
+      hand.before(row);
+      row.append(hand);
+      if (state.timer?.acting.includes(view.seat)) {
+        row.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
+      }
+    }
+    const openMelds = document.createElement("div");
+    openMelds.className = "open-melds";
+    openMelds.append(...ownMelds);
+    wrap.append(gl.canvas, ...hud3d(view, state, clock), actions, openMelds);
     gl.scene.snap(layout(view));
+    let latest: number | null = null;
+    for (let i = state.log.length - 1; i >= 0 && latest === null; i--) {
+      const event = state.log[i];
+      if (!("Discarded" in event)) continue;
+      const id = event.Discarded.tile;
+      if (view.rivers.some(river => river.some(tile => tile.tile === id && tile.called_by === null))) latest = id;
+    }
+    gl.scene.setLatestDiscard(latest);
     gl.scene.setPanel({
       round: `${tileLabel(view.round[0])}${view.round[1]}국`,
       wallRemaining: view.wall_remaining,
@@ -159,7 +196,9 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       scores: view.scores.map(toPoints) as [number, number, number, number],
       winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.round[1] - 1))) as [string, string, string, string],
       riichi: view.riichi,
+      dealer: view.round[1] - 1,
       me: view.seat,
+      acting: state.timer?.acting ?? [],
     });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
     gl.canvas.onclick = event => {
@@ -174,7 +213,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       gl.observer.disconnect();
       gl.observer.observe(wrap);
     }
-    screen.append(wrap, actions);
+    screen.append(wrap);
   } else {
     board.append(center);
     screen.append(board, actions);
