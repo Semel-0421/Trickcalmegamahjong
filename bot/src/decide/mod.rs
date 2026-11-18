@@ -311,6 +311,7 @@ mod tests {
             }
             log.push(a);
             g.apply(seat, a).expect("legal action");
+            g.start_next_round();
         }
         panic!("seed {seed}: game did not finish");
     }

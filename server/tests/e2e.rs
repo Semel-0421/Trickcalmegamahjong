@@ -56,6 +56,12 @@ async fn play(mut ws: Socket, seat: Seat) {
             }
             ServerMsg::Update { view, events, .. } => {
                 assert_eq!(view.seat, seat);
+                if events
+                    .iter()
+                    .any(|event| matches!(event, Event::Win { .. } | Event::Draw { .. }))
+                {
+                    send(&mut ws, ClientMsg::NextRound).await;
+                }
                 for event in events {
                     match event {
                         Event::Dealt { hands, .. } => assert!(

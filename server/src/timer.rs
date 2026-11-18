@@ -51,21 +51,53 @@ impl Clocks {
             .min()
     }
 
-    pub fn info(&self, seat: Seat, now: Instant) -> TimerInfo {
-        let start = self.started[seat.0 as usize];
+    pub fn info(&self, now: Instant) -> TimerInfo {
         TimerInfo {
-            seat: start.map(|_| seat),
-            turn_ms_left: start.map_or(0, |s| {
-                self.turn().saturating_sub(now - s).as_millis() as u32
+            acting: self
+                .started
+                .iter()
+                .enumerate()
+                .filter_map(|(i, start)| start.map(|_| Seat(i as u8)))
+                .collect(),
+            turn_ms_left: self.started.map(|start| {
+                start.map_or(0, |s| {
+                    self.turn().saturating_sub(now - s).as_millis() as u32
+                })
             }),
             reserve_ms_left: std::array::from_fn(|i| {
-                self.reserve[i]
-                    .saturating_sub(
-                        self.started[i]
-                            .map_or(Duration::ZERO, |s| (now - s).saturating_sub(self.turn())),
-                    )
-                    .as_millis() as u32
+                self.started[i].map_or(0, |start| {
+                    self.reserve[i]
+                        .saturating_sub((now - start).saturating_sub(self.turn()))
+                        .as_millis() as u32
+                })
             }),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reserve_used_only_after_5s() {
+        let mut clocks = Clocks::new(TimerConfig::default());
+        let start = Instant::now();
+        clocks.sync([true, false, false, false], start);
+        let now = start + Duration::from_secs(7);
+        clocks.finish(Seat(0), now);
+        assert_eq!(clocks.info(now).reserve_ms_left[0], 0);
+        clocks.sync([true, false, false, false], now);
+        assert_eq!(clocks.info(now).reserve_ms_left[0], 18_000);
+    }
+
+    #[test]
+    fn timer_info_all_seats() {
+        let mut clocks = Clocks::new(TimerConfig::default());
+        let start = Instant::now();
+        clocks.sync([false, true, false, true], start);
+        let info = clocks.info(start + Duration::from_secs(1));
+        assert_eq!(info.acting, [Seat(1), Seat(3)]);
+        assert_eq!(info.turn_ms_left, [0, 4_000, 0, 4_000]);
     }
 }

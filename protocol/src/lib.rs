@@ -17,6 +17,7 @@ pub enum ClientMsg {
         nickname: String,
     },
     StartGame,
+    NextRound,
     Act {
         action: Action,
     },
@@ -41,7 +42,7 @@ pub enum ServerMsg {
     Update {
         view: PlayerView,
         events: Vec<Event>,
-        timer: TimerInfo,
+        timer: Box<TimerInfo>,
     },
     WallCommit {
         round_index: u32,
@@ -87,10 +88,10 @@ pub enum SeatKind {
     Empty,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct TimerInfo {
-    pub seat: Option<Seat>,
-    pub turn_ms_left: u32,
+    pub acting: Vec<Seat>,
+    pub turn_ms_left: [u32; 4],
     pub reserve_ms_left: [u32; 4],
 }
 
@@ -132,6 +133,7 @@ mod tests {
                 json!({"type":"join_room","code":"ABC234","nickname":"guest"}),
             ),
             (ClientMsg::StartGame, json!({"type":"start_game"})),
+            (ClientMsg::NextRound, json!({"type":"next_round"})),
             (
                 ClientMsg::Act {
                     action: Action::Discard(engine::tile::TileId(7)),

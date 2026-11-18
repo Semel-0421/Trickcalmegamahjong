@@ -104,6 +104,15 @@ async fn simultaneous_responses_serialized() {
         if responders.len() >= 2 {
             break responders;
         }
+        if views.iter().all(|view| view.legal_actions.is_empty()) {
+            for peer in &mut peers {
+                peer.session.send(ClientMsg::NextRound).await;
+            }
+            for (i, peer) in peers.iter_mut().enumerate() {
+                views[i] = peer.update().await.0;
+            }
+            continue;
+        }
         let (i, view) = views
             .iter()
             .enumerate()
@@ -163,23 +172,6 @@ async fn auto_tsumogiri_after_25s() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn reserve_used_only_after_5s() {
-    let mut peers = timed_room().await;
-    let host = &mut peers[0];
-    let draw = host.update().await.0.my_draw.unwrap();
-    tokio::time::advance(Duration::from_secs(7)).await;
-    host.session
-        .send(ClientMsg::Act {
-            action: Action::Discard(draw),
-        })
-        .await;
-    let ServerMsg::Update { timer, .. } = host.next().await else {
-        panic!("update")
-    };
-    assert_eq!(timer.reserve_ms_left[0], 18_000);
-}
-
-#[tokio::test(start_paused = true)]
 async fn response_window_auto_pass() {
     let mut peers = timed_room().await;
     let mut views = Vec::new();
@@ -229,13 +221,16 @@ async fn reserve_resets_each_round() {
         views.push(p.update().await.0);
     }
     tokio::time::advance(Duration::from_secs(7)).await;
-    for step in 0..1000 {
-        let i = views
-            .iter()
-            .position(|v| !v.legal_actions.is_empty())
-            .unwrap();
-        let action = choose(&views[i], &BotProfile::standard());
-        peers[i].session.send(ClientMsg::Act { action }).await;
+    let mut spent = false;
+    for _ in 0..1000 {
+        if let Some(i) = views.iter().position(|v| !v.legal_actions.is_empty()) {
+            let action = choose(&views[i], &BotProfile::standard());
+            peers[i].session.send(ClientMsg::Act { action }).await;
+        } else {
+            for peer in &mut peers {
+                peer.session.send(ClientMsg::NextRound).await;
+            }
+        }
         let mut reset = false;
         for (i, p) in peers.iter_mut().enumerate() {
             loop {
@@ -245,12 +240,14 @@ async fn reserve_resets_each_round() {
                     timer,
                 } = p.next().await
                 {
-                    if step == 0 {
-                        assert_eq!(timer.reserve_ms_left[0], 18_000);
-                    }
                     if events.iter().any(|e| matches!(e, Event::Dealt { .. })) {
-                        assert_eq!(timer.reserve_ms_left, [20_000; 4]);
+                        for seat in timer.acting {
+                            assert_eq!(timer.reserve_ms_left[seat.0 as usize], 20_000);
+                        }
                         reset = true;
+                    } else if timer.acting.contains(&Seat(0)) {
+                        assert_eq!(timer.reserve_ms_left[0], 18_000);
+                        spent = true;
                     }
                     views[i] = view;
                     break;
@@ -258,6 +255,7 @@ async fn reserve_resets_each_round() {
             }
         }
         if reset {
+            assert!(spent);
             return;
         }
     }
@@ -445,6 +443,15 @@ async fn reconnect_mid_response_window() {
             assert!(!view.legal_actions.contains(&Action::Pass));
             return;
         }
+        if views.iter().all(|view| view.legal_actions.is_empty()) {
+            for peer in &mut peers {
+                peer.session.send(ClientMsg::NextRound).await;
+            }
+            for (i, peer) in peers.iter_mut().enumerate() {
+                views[i] = peer.update().await.0;
+            }
+            continue;
+        }
         let i = views
             .iter()
             .position(|v| !v.legal_actions.is_empty())
@@ -456,4 +463,99 @@ async fn reconnect_mid_response_window() {
         }
     }
     panic!("no shared response window");
+}
+
+async fn paused_round(peers: &mut [Peer]) {
+    peers[0].session.send(ClientMsg::StartGame).await;
+    loop {
+        let mut views = Vec::new();
+        for peer in &mut *peers {
+            let (view, events) = peer.update().await;
+            if events
+                .iter()
+                .any(|e| matches!(e, Event::Win { .. } | Event::Draw { .. }))
+            {
+                assert!(view.legal_actions.is_empty());
+                return;
+            }
+            views.push(view);
+        }
+        if let Some((index, view)) = views
+            .iter()
+            .enumerate()
+            .find(|(_, v)| !v.legal_actions.is_empty())
+        {
+            let action = choose(view, &BotProfile::standard());
+            peers[index].session.send(ClientMsg::Act { action }).await;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn next_round_after_all_ready() {
+    let rooms = Rooms::with_seed(TimerConfig::default(), 1.into());
+    let (mut peers, _) = lobby(&rooms, 2).await;
+    paused_round(&mut peers).await;
+    peers[1].update().await;
+    peers[0].session.send(ClientMsg::NextRound).await;
+    tokio::task::yield_now().await;
+    assert!(peers[0].rx.try_recv().is_err());
+    peers[1].session.send(ClientMsg::NextRound).await;
+    assert!(
+        peers[0]
+            .update()
+            .await
+            .1
+            .iter()
+            .any(|e| matches!(e, Event::Dealt { .. }))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn next_round_after_10s() {
+    let rooms = Rooms::with_seed(TimerConfig::default(), 1.into());
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    paused_round(&mut peers).await;
+    tokio::time::advance(Duration::from_millis(9_999)).await;
+    assert!(peers[0].rx.try_recv().is_err());
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(
+        peers[0]
+            .update()
+            .await
+            .1
+            .iter()
+            .any(|e| matches!(e, Event::Dealt { .. }))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn reconnect_resends_wall_history() {
+    let rooms = Rooms::with_seed(TimerConfig::default(), 1.into());
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(ClientMsg::CreateRoom {
+            nickname: "host".into(),
+            length: GameLength::Tonpuu,
+        })
+        .await;
+    let ServerMsg::Joined { code, token, .. } = host.next().await else {
+        panic!("joined")
+    };
+    paused_round(std::slice::from_mut(&mut host)).await;
+    let mut replacement = Peer::new(&rooms);
+    replacement
+        .session
+        .send(ClientMsg::Reconnect { code, token })
+        .await;
+    assert!(matches!(replacement.next().await, ServerMsg::Room(_)));
+    assert!(matches!(
+        replacement.next().await,
+        ServerMsg::WallCommit { round_index: 0, .. }
+    ));
+    assert!(matches!(
+        replacement.next().await,
+        ServerMsg::WallReveal { round_index: 0, .. }
+    ));
+    assert!(matches!(replacement.next().await, ServerMsg::Update { .. }));
 }

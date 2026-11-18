@@ -6,6 +6,10 @@ export type GameResult = {
  */
 final_scores: [number, number, number, number], 
 /**
+ * Unclaimed riichi deposits awarded to first place at game end.
+ */
+leftover_deposits: number, 
+/**
  * Placement per seat, 1..=4.
  */
 ranks: [number, number, number, number], 

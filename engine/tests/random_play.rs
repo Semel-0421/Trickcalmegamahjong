@@ -62,6 +62,7 @@ fn play(game_seed: u64, choice_seed: u64, length: GameLength) -> Vec<Event> {
             }
         }
         log.extend(events);
+        log.extend(game.start_next_round());
     }
     let result = game
         .result()

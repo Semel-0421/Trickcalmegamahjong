@@ -306,7 +306,7 @@ fn exhaustive_draw_after_last_tile() {
     let ev = act(&mut r, 0, Action::Discard(nine));
     assert!(r.is_over());
     match ev.last() {
-        Some(Event::Draw { tenpai, hands }) => {
+        Some(Event::Draw { tenpai, hands, .. }) => {
             assert_eq!(*tenpai, [true, false, false, false]);
             assert_eq!(hands[0].len(), 13);
             assert!(hands[1].is_empty());

@@ -2,4 +2,4 @@
 import type { Action } from "./Action";
 import type { GameLength } from "./GameLength";
 
-export type ClientMsg = { "type": "create_room", nickname: string, length: GameLength, } | { "type": "join_room", code: string, nickname: string, } | { "type": "start_game" } | { "type": "act", action: Action, } | { "type": "reconnect", code: string, token: string, } | { "type": "ping" };
+export type ClientMsg = { "type": "create_room", nickname: string, length: GameLength, } | { "type": "join_room", code: string, nickname: string, } | { "type": "start_game" } | { "type": "next_round" } | { "type": "act", action: Action, } | { "type": "reconnect", code: string, token: string, } | { "type": "ping" };

@@ -86,6 +86,9 @@ struct Room {
     #[cfg(test)]
     seed: Option<GameSeed>,
     play: Option<Play>,
+    wall_history: Vec<ServerMsg>,
+    result_deadline: Option<Instant>,
+    ready: [bool; 4],
     tx: mpsc::WeakSender<Command>,
     disconnected_deadline: Option<Instant>,
     game_over_deadline: Option<tokio::time::Instant>,
@@ -131,6 +134,9 @@ pub(crate) fn spawn_room(
         #[cfg(test)]
         seed,
         play: None,
+        wall_history: Vec::new(),
+        result_deadline: None,
+        ready: [false; 4],
         tx: tx.downgrade(),
         disconnected_deadline: None,
         game_over_deadline: None,
@@ -144,10 +150,19 @@ pub(crate) fn spawn_room(
                 .unwrap_or(idle_deadline)
                 .min(room.disconnected_deadline.unwrap_or(idle_deadline));
             let decision = room.clocks.next().filter(|(at, _)| *at < deadline);
-            let wake = decision.map_or(deadline, |(at, _)| at);
+            let wake = decision
+                .map_or(deadline, |(at, _)| at)
+                .min(room.result_deadline.unwrap_or(deadline));
             if Instant::now() >= wake {
-                let Some((_, seat)) = decision else { break };
-                if room.expire(seat).is_err() {
+                if wake == deadline {
+                    break;
+                }
+                let result = if room.result_deadline == Some(wake) {
+                    room.next_round()
+                } else {
+                    room.expire(decision.expect("decision deadline").1)
+                };
+                if result.is_err() {
                     break;
                 }
                 idle_deadline = Instant::now() + Duration::from_secs(30 * 60);
@@ -272,7 +287,7 @@ impl Room {
         }
         self.broadcast(ServerMsg::Room(self.info.clone()));
         if self.play.is_some() {
-            let _ = self.drive_bots();
+            let _ = self.advance_if_ready().and_then(|_| self.drive_bots());
         }
     }
 
@@ -290,11 +305,14 @@ impl Room {
         self.info.seats[i].kind = SeatKind::Human;
         self.disconnected_deadline = None;
         self.broadcast(ServerMsg::Room(self.info.clone()));
+        for msg in self.wall_history.clone() {
+            self.send(seat, msg);
+        }
         if let Some(play) = &self.play {
             let msg = ServerMsg::Update {
                 view: play.game.view(seat),
                 events: Vec::new(),
-                timer: self.clocks.info(seat, Instant::now()),
+                timer: Box::new(self.clocks.info(Instant::now())),
             };
             self.deliver(vec![(Some(seat), msg)]);
         }
@@ -322,6 +340,12 @@ impl Room {
             ClientMsg::StartGame if seat != self.info.host => Err(ErrorCode::NotHost),
             ClientMsg::StartGame if self.info.started => Err(ErrorCode::AlreadyStarted),
             ClientMsg::StartGame => self.start(),
+            ClientMsg::NextRound => {
+                if self.result_deadline.is_some() {
+                    self.ready[seat.0 as usize] = true;
+                }
+                self.advance_if_ready()
+            }
             ClientMsg::Act { action } => self.apply(seat, action).and_then(|_| self.drive_bots()),
             _ => Err(ErrorCode::BadMessage),
         };
@@ -338,6 +362,15 @@ impl Room {
             self.clocks = Clocks::new(self.timer);
         }
         let now = Instant::now();
+        if self.result_deadline.is_none()
+            && self
+                .play
+                .as_ref()
+                .is_some_and(|play| play.game.is_between_rounds())
+        {
+            self.result_deadline = Some(now + Duration::from_millis(self.timer.result_ms.into()));
+            self.ready = [false; 4];
+        }
         self.clocks.sync(
             std::array::from_fn(|i| {
                 self.info.seats[i].kind == SeatKind::Human
@@ -349,8 +382,14 @@ impl Room {
             now,
         );
         for (seat, mut msg) in messages {
-            if let (Some(seat), ServerMsg::Update { timer, .. }) = (seat, &mut msg) {
-                *timer = self.clocks.info(seat, now);
+            if let ServerMsg::Update { timer, .. } = &mut msg {
+                **timer = self.clocks.info(now);
+            }
+            if matches!(
+                msg,
+                ServerMsg::WallCommit { .. } | ServerMsg::WallReveal { .. }
+            ) {
+                self.wall_history.push(msg.clone());
             }
             if matches!(msg, ServerMsg::GameOver { .. }) {
                 self.game_over_deadline =
@@ -368,7 +407,7 @@ impl Room {
         let seed = GameSeed(random_bytes()?);
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
-        let play = Play::new(self.info.length, self.timer, seed)?;
+        let play = Play::new(self.info.length, seed)?;
         let opening = play.opening();
         self.play = Some(play);
         self.info.started = true;
@@ -384,14 +423,39 @@ impl Room {
     }
 
     fn apply(&mut self, seat: Seat, action: Action) -> Result<(), ErrorCode> {
-        let messages =
-            self.play
-                .as_mut()
-                .ok_or(ErrorCode::NotStarted)?
-                .apply(seat, action, random_bytes)?;
+        let messages = self
+            .play
+            .as_mut()
+            .ok_or(ErrorCode::NotStarted)?
+            .apply(seat, action)?;
         self.clocks.finish(seat, Instant::now());
         self.deliver(messages);
         Ok(())
+    }
+
+    fn advance_if_ready(&mut self) -> Result<(), ErrorCode> {
+        if self.result_deadline.is_some()
+            && self
+                .info
+                .seats
+                .iter()
+                .zip(self.ready)
+                .all(|(seat, ready)| seat.kind != SeatKind::Human || ready)
+        {
+            self.next_round()?;
+        }
+        Ok(())
+    }
+
+    fn next_round(&mut self) -> Result<(), ErrorCode> {
+        let messages = self
+            .play
+            .as_mut()
+            .ok_or(ErrorCode::NotStarted)?
+            .start_next_round(random_bytes)?;
+        self.result_deadline = None;
+        self.deliver(messages);
+        self.drive_bots()
     }
 
     fn expire(&mut self, seat: Seat) -> Result<(), ErrorCode> {

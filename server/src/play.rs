@@ -1,7 +1,4 @@
-use crate::{
-    config::TimerConfig,
-    room::{hex, random_bytes},
-};
+use crate::room::{hex, random_bytes};
 use engine::{
     action::{Action, ActionError},
     event::Event,
@@ -10,7 +7,7 @@ use engine::{
     seed::GameSeed,
     tile::Seat,
 };
-use protocol::{ErrorCode, ServerMsg, TimerInfo};
+use protocol::{ErrorCode, ServerMsg};
 use sha2::{Digest, Sha256};
 
 // None broadcasts public data; Some(seat) carries that seat's filtered snapshot.
@@ -20,11 +17,10 @@ pub(crate) struct Play {
     pub game: Game,
     seed: GameSeed,
     salt: [u8; 16],
-    timer: TimerConfig,
 }
 
 impl Play {
-    pub fn new(length: GameLength, timer: TimerConfig, seed: GameSeed) -> Result<Self, ErrorCode> {
+    pub fn new(length: GameLength, seed: GameSeed) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
         Ok(Self {
             game: Game::new(
@@ -36,7 +32,6 @@ impl Play {
             ),
             seed,
             salt,
-            timer,
         })
     }
 
@@ -55,14 +50,7 @@ impl Play {
         messages
     }
 
-    pub fn apply(
-        &mut self,
-        seat: Seat,
-        action: Action,
-        entropy: impl FnOnce() -> Result<[u8; 16], ErrorCode>,
-    ) -> Result<Vec<Delivery>, ErrorCode> {
-        // Obtain entropy before the engine can advance or consume the action.
-        let next_salt = entropy()?;
+    pub fn apply(&mut self, seat: Seat, action: Action) -> Result<Vec<Delivery>, ErrorCode> {
         let (round_index, notation) = self.game.wall_commitment_inputs();
         let events = self.game.apply(seat, action).map_err(|e| match e {
             ActionError::NotYourTurn => ErrorCode::NotYourTurn,
@@ -81,10 +69,6 @@ impl Play {
                     salt_hex: hex(&self.salt),
                 },
             ));
-            if self.game.result().is_none() {
-                self.salt = next_salt;
-                messages.push((None, self.commitment()));
-            }
         }
         self.updates(&events, &mut messages);
         if let Some(result) = self.game.result() {
@@ -99,23 +83,30 @@ impl Play {
         Ok(messages)
     }
 
+    pub fn start_next_round(
+        &mut self,
+        entropy: impl FnOnce() -> Result<[u8; 16], ErrorCode>,
+    ) -> Result<Vec<Delivery>, ErrorCode> {
+        if !self.game.is_between_rounds() {
+            return Ok(Vec::new());
+        }
+        self.salt = entropy()?;
+        let events = self.game.start_next_round();
+        let mut messages = vec![(None, self.commitment())];
+        self.updates(&events, &mut messages);
+        Ok(messages)
+    }
+
     fn updates(&self, events: &[Event], messages: &mut Vec<Delivery>) {
         for i in 0..4 {
             let seat = Seat(i);
             let view = self.game.view(seat);
-            let deciding = !view.legal_actions.is_empty();
-            // shortcut: initial clock values only; Task 5 adds running turn/reserve clocks.
-            let timer = TimerInfo {
-                seat: deciding.then_some(seat),
-                turn_ms_left: if deciding { self.timer.turn_ms } else { 0 },
-                reserve_ms_left: [self.timer.reserve_ms; 4],
-            };
             messages.push((
                 Some(seat),
                 ServerMsg::Update {
                     view,
                     events: Game::events_for(seat, events),
-                    timer,
+                    timer: Box::default(),
                 },
             ));
         }
@@ -134,7 +125,6 @@ mod tests {
             game: Game::new(Rules::default(), seed),
             seed,
             salt: [3; 16],
-            timer: TimerConfig::default(),
         };
         for _ in 0..10_000 {
             let seat = (0..4)
@@ -148,13 +138,19 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::Win { .. } | Event::Draw { .. }))
             {
+                let messages = play.apply(seat, action).unwrap();
+                assert!(
+                    messages
+                        .iter()
+                        .any(|(_, msg)| matches!(msg, ServerMsg::WallReveal { .. }))
+                );
                 let before = (
                     play.game.wall_commitment_inputs(),
                     play.game.view(seat),
                     play.commitment(),
                 );
                 assert_eq!(
-                    play.apply(seat, action, || Err(ErrorCode::BadMessage))
+                    play.start_next_round(|| Err(ErrorCode::BadMessage))
                         .unwrap_err(),
                     ErrorCode::BadMessage
                 );
@@ -166,11 +162,11 @@ mod tests {
                     ),
                     before
                 );
-                let messages = play.apply(seat, action, || Ok([7; 16])).unwrap();
+                let messages = play.start_next_round(|| Ok([7; 16])).unwrap();
                 assert!(
                     messages
                         .iter()
-                        .any(|(_, msg)| matches!(msg, ServerMsg::WallReveal { .. }))
+                        .any(|(_, msg)| matches!(msg, ServerMsg::WallCommit { .. }))
                 );
                 assert_eq!(play.salt, [7; 16]);
                 return;

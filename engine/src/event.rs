@@ -1,6 +1,7 @@
 //! Events a round emits. Views (Task 12) hide other seats' concealed tiles.
 
 use crate::hand::Meld;
+use crate::settle::{settle_draw, settle_win};
 use crate::tile::{Seat, TileId};
 use crate::win::WinResult;
 use serde::{Deserialize, Serialize};
@@ -63,10 +64,46 @@ pub enum Event {
         deposits: i64,
         /// Liabilities incurred by the winner's calls; settlement checks the matching yakuman.
         pao: Vec<(PaoYaku, Seat)>,
+        /// Settled transfers, including deposits taken from the table.
+        deltas: [i64; 4],
+        scores_after: [i64; 4],
     },
     /// Exhaustive draw. Tenpai hands are revealed (other seats' vectors are empty).
     Draw {
         tenpai: [bool; 4],
         hands: [Vec<TileId>; 4],
+        deltas: [i64; 4],
+        scores_after: [i64; 4],
     },
+}
+
+impl Event {
+    pub(crate) fn settle(&mut self, scores: [i64; 4]) {
+        let (delta, deltas, scores_after) = match self {
+            Self::Win {
+                winner,
+                from,
+                dealer,
+                result,
+                deposits,
+                pao,
+                deltas,
+                scores_after,
+                ..
+            } => (
+                settle_win(*winner, *from, *dealer, result, *deposits, pao).delta,
+                deltas,
+                scores_after,
+            ),
+            Self::Draw {
+                tenpai,
+                deltas,
+                scores_after,
+                ..
+            } => (settle_draw(*tenpai).delta, deltas, scores_after),
+            _ => unreachable!("only round outcomes are settled"),
+        };
+        *deltas = delta;
+        *scores_after = std::array::from_fn(|i| scores[i] + delta[i]);
+    }
 }

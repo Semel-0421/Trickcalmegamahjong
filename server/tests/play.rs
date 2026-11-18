@@ -128,7 +128,13 @@ async fn one_human_three_bots_progress() {
                 assert!(salts.insert(salt_hex));
                 assert!(revealed.insert(round_index));
             }
-            ServerMsg::Update { view, .. } => {
+            ServerMsg::Update { view, events, .. } => {
+                if events
+                    .iter()
+                    .any(|event| matches!(event, Event::Win { .. } | Event::Draw { .. }))
+                {
+                    host.session.send(ClientMsg::NextRound).await;
+                }
                 assert!(commits.contains_key(&round));
                 updates += 1;
                 assert!(updates < 20_000, "game must make bounded progress");
@@ -227,7 +233,7 @@ async fn views_never_leak() {
     peers[0].session.send(ClientMsg::StartGame).await;
     let mut snapshots = Vec::new();
     let mut actions = Vec::new();
-    loop {
+    let first_end = loop {
         let mut group = Vec::new();
         for p in &mut peers {
             group.push(p.update().await);
@@ -239,16 +245,27 @@ async fn views_never_leak() {
             .map(|(i, (v, _))| (i, choose(v, &BotProfile::standard())));
         snapshots.push(group);
         if let Some((i, action)) = decision {
-            actions.push((Seat(i as u8), action));
+            actions.push(Some((Seat(i as u8), action)));
             assert!(actions.len() < 20_000);
             peers[i].session.send(ClientMsg::Act { action }).await;
         } else {
-            break;
+            for peer in &mut peers {
+                peer.session.send(ClientMsg::NextRound).await;
+            }
+            match peers[0].next().await {
+                ServerMsg::WallCommit { .. } => actions.push(None),
+                msg @ ServerMsg::GameOver { .. } => break msg,
+                msg => panic!("unexpected transition: {msg:?}"),
+            }
         }
-    }
+    };
+    let mut first_end = Some(first_end);
     let mut seed = None;
     for peer in &mut peers {
-        let ServerMsg::GameOver { seed_hex, .. } = peer.next().await else {
+        let ServerMsg::GameOver { seed_hex, .. } = (match first_end.take() {
+            Some(msg) => msg,
+            None => peer.next().await,
+        }) else {
             panic!("game over")
         };
         let bytes = unhex::<32>(&seed_hex);
@@ -289,8 +306,10 @@ async fn views_never_leak() {
                 assert!(!matches!(event, Event::Drew { seat: other, .. } if *other != seat));
             }
         }
-        if let Some(&(seat, action)) = actions.get(step) {
-            events = game.apply(seat, action).unwrap();
+        match actions.get(step) {
+            Some(Some((seat, action))) => events = game.apply(*seat, *action).unwrap(),
+            Some(None) => events = game.start_next_round(),
+            None => {}
         }
     }
     assert!(game.result().is_some());

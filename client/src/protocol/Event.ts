@@ -25,4 +25,8 @@ deposits: number,
 /**
  * Liabilities incurred by the winner's calls; settlement checks the matching yakuman.
  */
-pao: Array<[PaoYaku, Seat]>, } } | { "Draw": { tenpai: [boolean, boolean, boolean, boolean], hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], } };
+pao: Array<[PaoYaku, Seat]>, 
+/**
+ * Settled transfers, including deposits taken from the table.
+ */
+deltas: [number, number, number, number], scores_after: [number, number, number, number], } } | { "Draw": { tenpai: [boolean, boolean, boolean, boolean], hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], deltas: [number, number, number, number], scores_after: [number, number, number, number], } };

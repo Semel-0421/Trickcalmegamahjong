@@ -1,11 +1,10 @@
-//! A whole game: rounds in sequence, dealer rotation, honba, final result (09 sections 1, 11, 12).
+﻿//! A whole game: rounds in sequence, dealer rotation, honba, final result (09 sections 1, 11, 12).
 
 use crate::action::{Action, ActionError};
 use crate::event::Event;
 use crate::round::Round;
 use crate::rules::{GameLength, Rules, consts};
 use crate::seed::{GameSeed, STREAM_WALL, round_rng};
-use crate::settle::{settle_draw, settle_win};
 use crate::tile::{Seat, TileKind};
 use crate::wall::Wall;
 use serde::{Deserialize, Serialize};
@@ -15,6 +14,8 @@ use serde::{Deserialize, Serialize};
 pub struct GameResult {
     /// Scores after leftover deposits went to 1st.
     pub final_scores: [i64; 4],
+    /// Unclaimed riichi deposits awarded to first place at game end.
+    pub leftover_deposits: i64,
     /// Placement per seat, 1..=4.
     pub ranks: [u8; 4],
     /// `(score - 25,000,000) / 500,000 + uma`.
@@ -38,6 +39,7 @@ pub fn finalize(scores: [i64; 4], deposits: i64) -> GameResult {
     }
     GameResult {
         final_scores,
+        leftover_deposits: deposits,
         ranks,
         placement_points,
     }
@@ -56,7 +58,16 @@ pub struct Game {
     index: u8,
     honba: u32,
     result: Option<GameResult>,
+    settled: Option<SettledRound>,
     opening: Vec<Event>,
+}
+
+#[derive(Clone, Debug)]
+struct SettledRound {
+    scores: [i64; 4],
+    deposits: i64,
+    renchan: bool,
+    next_honba: u32,
 }
 
 impl Game {
@@ -81,6 +92,7 @@ impl Game {
             index: 0,
             honba: 0,
             result: None,
+            settled: None,
             opening,
         }
     }
@@ -91,27 +103,29 @@ impl Game {
         (self.round_index, self.wall_notation.clone())
     }
 
-    /// The events of the first deal (later deals are returned by `apply`).
+    /// The events of the first deal (later deals are returned by `start_next_round`).
     pub fn opening_events(&self) -> &[Event] {
         &self.opening
     }
 
     pub fn legal_actions(&self, seat: Seat) -> Vec<Action> {
-        if self.result.is_some() {
+        if self.result.is_some() || self.is_between_rounds() {
             return Vec::new();
         }
         self.round.legal_actions(seat)
     }
 
-    /// Apply an action. When it ends the round, the events include the next deal
-    /// (`Dealt`, `Drew`) unless the game is over.
+    /// Apply an action and settle any outcome before returning its events.
     pub fn apply(&mut self, seat: Seat, action: Action) -> Result<Vec<Event>, ActionError> {
-        if self.result.is_some() {
+        if self.result.is_some() || self.is_between_rounds() {
             return Err(ActionError::NotYourTurn);
         }
-        let mut events = self.round.apply(seat, action)?;
-        if let Some(outcome) = self.round.outcome().cloned() {
-            events.extend(self.advance(&outcome));
+        let events = self.round.apply(seat, action)?;
+        if let Some(outcome) = events
+            .iter()
+            .find(|e| matches!(e, Event::Win { .. } | Event::Draw { .. }))
+        {
+            self.settle(outcome);
         }
         Ok(events)
     }
@@ -119,7 +133,10 @@ impl Game {
     pub fn scores(&self) -> [i64; 4] {
         match &self.result {
             Some(r) => r.final_scores,
-            None => self.round.scores(),
+            None => self
+                .settled
+                .as_ref()
+                .map_or_else(|| self.round.scores(), |round| round.scores),
         }
     }
 
@@ -127,7 +144,10 @@ impl Game {
     pub fn deposits(&self) -> i64 {
         match self.result {
             Some(_) => 0,
-            None => self.round.deposits(),
+            None => self
+                .settled
+                .as_ref()
+                .map_or_else(|| self.round.deposits(), |round| round.deposits),
         }
     }
 
@@ -155,41 +175,63 @@ impl Game {
         }
     }
 
-    /// Settle the finished round and start the next one, or end the game.
-    /// Returns the events of the next deal.
-    fn advance(&mut self, outcome: &Event) -> Vec<Event> {
+    fn settle(&mut self, outcome: &Event) {
         let dealer = self.dealer();
-        let base = self.round.scores();
-        let (delta, deposits, renchan) = match outcome {
+        let (scores, deposits, renchan, next_honba) = match outcome {
             Event::Win {
                 winner,
-                from,
-                result,
-                deposits,
-                pao,
+                scores_after,
                 ..
             } => {
-                let s = settle_win(*winner, *from, dealer, result, *deposits, pao);
-                (s.delta, *deposits - s.deposits_taken, *winner == dealer)
+                let renchan = *winner == dealer;
+                (
+                    *scores_after,
+                    0,
+                    renchan,
+                    if renchan { self.honba + 1 } else { 0 },
+                )
             }
-            Event::Draw { tenpai, .. } => (
-                settle_draw(*tenpai).delta,
+            Event::Draw {
+                tenpai,
+                scores_after,
+                ..
+            } => (
+                *scores_after,
                 self.round.deposits(),
                 tenpai[dealer.0 as usize],
+                self.honba + 1,
             ),
             _ => unreachable!("a round ends with a win or a draw"),
         };
-        let mut scores = base;
-        for (s, d) in scores.iter_mut().zip(delta) {
-            *s += d;
+        if !renchan && self.index >= self.last_index() {
+            self.result = Some(finalize(scores, deposits));
+        } else {
+            self.settled = Some(SettledRound {
+                scores,
+                deposits,
+                renchan,
+                next_honba,
+            });
         }
-        let won_by_child = matches!(outcome, Event::Win { .. }) && !renchan;
-        self.honba = if won_by_child { 0 } else { self.honba + 1 };
+    }
+
+    pub fn is_between_rounds(&self) -> bool {
+        self.settled.is_some()
+    }
+
+    /// Start and return the next deal when a finished round has been settled.
+    pub fn start_next_round(&mut self) -> Vec<Event> {
+        let Some(SettledRound {
+            scores,
+            deposits,
+            renchan,
+            next_honba,
+        }) = self.settled.take()
+        else {
+            return Vec::new();
+        };
+        self.honba = next_honba;
         if !renchan {
-            if self.index >= self.last_index() {
-                self.result = Some(finalize(scores, deposits));
-                return Vec::new();
-            }
             self.index += 1;
         }
         self.round_index += 1;
@@ -212,6 +254,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settle::settle_draw;
     use crate::tile::TileId;
     use crate::win::WinResult;
     use crate::yaku::Yaku;
@@ -248,6 +291,8 @@ mod tests {
             honba: 0,
             deposits,
             pao: Vec::new(),
+            deltas: [0; 4],
+            scores_after: [0; 4],
         }
     }
 
@@ -255,7 +300,102 @@ mod tests {
         Event::Draw {
             tenpai,
             hands: Default::default(),
+            deltas: [0; 4],
+            scores_after: [0; 4],
         }
+    }
+
+    #[test]
+    fn round_end_waits_for_start_next_round() {
+        let mut g = game(GameLength::Tonpuu);
+        let events = loop {
+            let (seat, action) = (0..4)
+                .map(Seat)
+                .find_map(|seat| {
+                    g.legal_actions(seat)
+                        .into_iter()
+                        .find(|action| matches!(action, Action::Discard(_) | Action::Pass))
+                        .map(|action| (seat, action))
+                })
+                .expect("a discard or pass");
+            let events = g.apply(seat, action).unwrap();
+            if events
+                .iter()
+                .any(|event| matches!(event, Event::Draw { .. }))
+            {
+                break events;
+            }
+        };
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, Event::Dealt { .. }))
+        );
+        assert!(g.is_between_rounds());
+        assert!((0..4).all(|seat| g.legal_actions(Seat(seat)).is_empty()));
+        assert_eq!(g.wall_commitment_inputs().0, 0);
+        assert!(matches!(
+            g.start_next_round().first(),
+            Some(Event::Dealt { .. })
+        ));
+        assert!(!g.is_between_rounds());
+        assert_eq!(g.wall_commitment_inputs().0, 1);
+    }
+
+    #[test]
+    fn win_event_deltas_sum_zero_except_deposits() {
+        let mut g = game(GameLength::Tonpuu);
+        let mut event = win(1, Some(0), 500_000);
+        event.settle(g.scores());
+        g.settle(&event);
+        let Event::Win {
+            deltas,
+            scores_after,
+            ..
+        } = event
+        else {
+            unreachable!()
+        };
+        assert_eq!(deltas.iter().sum::<i64>(), 500_000);
+        assert_eq!(
+            scores_after,
+            deltas.map(|delta| consts::START_SCORE + delta)
+        );
+    }
+
+    #[test]
+    fn draw_event_deltas_match_noten() {
+        let mut g = game(GameLength::Tonpuu);
+        let mut event = draw([false, true, false, false]);
+        event.settle(g.scores());
+        g.settle(&event);
+        let Event::Draw {
+            deltas,
+            scores_after,
+            ..
+        } = event
+        else {
+            unreachable!()
+        };
+        assert_eq!(deltas, settle_draw([false, true, false, false]).delta);
+        assert_eq!(g.scores(), scores_after);
+    }
+
+    #[test]
+    fn leftover_deposits_in_result() {
+        assert_eq!(
+            finalize([24_000_000; 4], 4_000_000).leftover_deposits,
+            4_000_000
+        );
+    }
+
+    fn advance(g: &mut Game, mut outcome: Event) {
+        if let Event::Win { dealer, .. } = &mut outcome {
+            *dealer = g.dealer();
+        }
+        outcome.settle(g.scores());
+        g.settle(&outcome);
+        g.start_next_round();
     }
 
     /// Force the game to round `index` (the live round object is irrelevant to progression).
@@ -267,11 +407,11 @@ mod tests {
     #[test]
     fn dealer_renchan_on_tenpai_draw() {
         let mut g = game(GameLength::Hanchan);
-        g.advance(&draw([true, false, false, false]));
+        advance(&mut g, draw([true, false, false, false]));
         assert_eq!(g.round_label(), (TileKind(27), 1));
         assert_eq!(g.honba(), 1);
         // dealer noten: the deal passes on, honba still grows
-        g.advance(&draw([false, true, false, false]));
+        advance(&mut g, draw([false, true, false, false]));
         assert_eq!(g.round_label(), (TileKind(27), 2));
         assert_eq!(g.honba(), 2);
         assert_eq!(g.dealer(), Seat(1));
@@ -280,14 +420,14 @@ mod tests {
     #[test]
     fn child_win_resets_honba() {
         let mut g = game(GameLength::Hanchan);
-        g.advance(&draw([true, false, false, false]));
+        advance(&mut g, draw([true, false, false, false]));
         assert_eq!(g.honba(), 1);
-        g.advance(&win(1, Some(2), 0));
+        advance(&mut g, win(1, Some(2), 0));
         assert_eq!(g.round_label(), (TileKind(27), 2));
         assert_eq!(g.honba(), 0);
         assert_eq!(g.scores().iter().sum::<i64>() + g.deposits(), 100_000_000);
         // dealer win keeps the deal and adds honba
-        g.advance(&win(1, None, 0));
+        advance(&mut g, win(1, None, 0));
         assert_eq!(g.round_label(), (TileKind(27), 2));
         assert_eq!(g.honba(), 1);
     }
@@ -295,25 +435,25 @@ mod tests {
     #[test]
     fn tonpuu_ends_after_east4() {
         let mut g = at(game(GameLength::Tonpuu), 3);
-        g.advance(&win(3, Some(0), 0));
+        advance(&mut g, win(3, Some(0), 0));
         assert!(g.result().is_none(), "dealer win continues");
-        g.advance(&win(0, Some(3), 0));
+        advance(&mut g, win(0, Some(3), 0));
         assert!(g.result().is_some());
         let mut g = at(game(GameLength::Tonpuu), 2);
-        g.advance(&draw([false; 4]));
+        advance(&mut g, draw([false; 4]));
         assert_eq!(g.round_label(), (TileKind(27), 4));
-        g.advance(&draw([false; 4]));
+        advance(&mut g, draw([false; 4]));
         assert!(g.result().is_some());
     }
 
     #[test]
     fn hanchan_no_west() {
         let mut g = at(game(GameLength::Hanchan), 3);
-        g.advance(&draw([false; 4]));
+        advance(&mut g, draw([false; 4]));
         assert_eq!(g.round_label(), (TileKind(28), 1));
         let mut g = at(game(GameLength::Hanchan), 7);
         assert_eq!(g.round_label(), (TileKind(28), 4));
-        g.advance(&draw([false; 4]));
+        advance(&mut g, draw([false; 4]));
         assert!(g.result().is_some());
         assert!(g.legal_actions(Seat(0)).is_empty());
         assert_eq!(
@@ -325,16 +465,16 @@ mod tests {
     #[test]
     fn all_last_dealer_win_continues() {
         let mut g = at(game(GameLength::Hanchan), 7);
-        g.advance(&win(3, Some(0), 0));
+        advance(&mut g, win(3, Some(0), 0));
         assert!(g.result().is_none());
         assert_eq!(g.round_label(), (TileKind(28), 4));
         assert_eq!(g.honba(), 1);
         // dealer tenpai at the draw also continues
-        g.advance(&draw([false, false, false, true]));
+        advance(&mut g, draw([false, false, false, true]));
         assert!(g.result().is_none());
         assert_eq!(g.honba(), 2);
         // a child win ends it
-        g.advance(&win(0, Some(1), 0));
+        advance(&mut g, win(0, Some(1), 0));
         assert!(g.result().is_some());
     }
 
@@ -362,7 +502,7 @@ mod tests {
         assert_eq!(r.final_scores.iter().sum::<i64>(), 100_000_000);
         // through the game: deposits left on the table at the end are paid out too
         let mut g = at(game(GameLength::Tonpuu), 3);
-        g.advance(&draw([false; 4]));
+        advance(&mut g, draw([false; 4]));
         assert!(g.result().is_some());
         assert_eq!(g.deposits(), 0);
         assert_eq!(g.scores().iter().sum::<i64>(), 100_000_000);
@@ -392,6 +532,7 @@ mod tests {
             .expect("a legal action");
             let before = g.wall_commitment_inputs().0;
             g.apply(seat, action).expect("legal");
+            g.start_next_round();
             if g.wall_commitment_inputs().0 != before {
                 walls.push(g.wall_commitment_inputs().1);
             }

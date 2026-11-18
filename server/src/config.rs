@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 pub struct TimerConfig {
     pub turn_ms: u32,
     pub reserve_ms: u32,
+    pub result_ms: u32,
 }
 
 impl Default for TimerConfig {
@@ -11,6 +12,7 @@ impl Default for TimerConfig {
         Self {
             turn_ms: 5_000,
             reserve_ms: 20_000,
+            result_ms: 10_000,
         }
     }
 }

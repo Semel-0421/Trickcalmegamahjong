@@ -560,7 +560,9 @@ impl Round {
         }
         hand.sort();
         let in_riichi = self.riichi[i] || self.double_riichi[i];
-        let ev = Event::Win {
+        let mut ev = Event::Win {
+            deltas: [0; 4],
+            scores_after: [0; 4],
             winner,
             from,
             win_tile,
@@ -577,6 +579,7 @@ impl Round {
             deposits: self.deposits,
             pao: self.pao[i].clone(),
         };
+        ev.settle(self.scores);
         self.phase = Phase::Ended;
         self.outcome = Some(ev.clone());
         vec![ev]
@@ -999,7 +1002,13 @@ impl Round {
                 hands[i] = self.hands[i].clone();
             }
         }
-        let ev = Event::Draw { tenpai, hands };
+        let mut ev = Event::Draw {
+            tenpai,
+            hands,
+            deltas: [0; 4],
+            scores_after: [0; 4],
+        };
+        ev.settle(self.scores);
         self.phase = Phase::Ended;
         self.outcome = Some(ev.clone());
         vec![ev]
