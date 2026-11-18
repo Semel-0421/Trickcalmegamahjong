@@ -73,6 +73,7 @@ export function reduce(state: AppState, msg: ServerMsg): AppState {
       return { ...state, error: errorText[msg.code], pending: false };
     case "game_over":
       return { ...state, screen: "gameover", game: { result: msg.result, seedHex: msg.seed_hex } };
+    case "board":
     case "catalog":
     case "pong":
       return state;

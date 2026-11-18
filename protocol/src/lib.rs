@@ -32,6 +32,8 @@ pub enum ClientMsg {
         code: String,
         token: String,
     },
+    Subscribe,
+    Unsubscribe,
     Ping,
 }
 
@@ -45,6 +47,9 @@ pub enum ServerMsg {
         room: RoomInfo,
     },
     Room(RoomInfo),
+    Board {
+        rooms: Vec<BoardRoom>,
+    },
     Catalog {
         apostles: Vec<ApostleInfo>,
     },
@@ -72,6 +77,14 @@ pub enum ServerMsg {
         message: String,
     },
     Pong,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+pub struct BoardRoom {
+    pub code: String,
+    pub host: String,
+    pub length: GameLength,
+    pub humans: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -197,6 +210,8 @@ mod tests {
                 },
                 json!({"type":"reconnect","code":"ABC234","token":"token"}),
             ),
+            (ClientMsg::Subscribe, json!({"type":"subscribe"})),
+            (ClientMsg::Unsubscribe, json!({"type":"unsubscribe"})),
             (ClientMsg::Ping, json!({"type":"ping"})),
         ];
         for (msg, expected) in cases {

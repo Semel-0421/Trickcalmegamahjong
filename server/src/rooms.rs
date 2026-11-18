@@ -1,5 +1,6 @@
 use crate::{
     apostle::SeatApostle,
+    board::Lobby,
     code::new_code,
     config::TimerConfig,
     room::{RoomHandle, spawn_room},
@@ -12,7 +13,7 @@ use rand::{
 };
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 use tokio::sync::{mpsc, watch};
 
@@ -61,6 +62,7 @@ pub(crate) async fn run_until_closed<T>(
 #[derive(Clone)]
 pub struct Rooms {
     registry: Arc<Registry>,
+    lobby: Arc<OnceLock<Lobby>>,
     timer: TimerConfig,
     #[cfg(test)]
     seed: Option<engine::seed::GameSeed>,
@@ -70,6 +72,7 @@ impl Rooms {
     pub fn new(timer: TimerConfig) -> Self {
         Self {
             registry: Arc::default(),
+            lobby: Arc::default(),
             timer,
             #[cfg(test)]
             seed: None,
@@ -82,6 +85,10 @@ impl Rooms {
             seed: Some(seed),
             ..Self::new(timer)
         }
+    }
+
+    fn lobby(&self) -> &Lobby {
+        self.lobby.get_or_init(Lobby::spawn)
     }
 
     fn create(
@@ -104,7 +111,10 @@ impl Rooms {
             self.timer,
             #[cfg(test)]
             self.seed,
-            Arc::downgrade(&self.registry),
+            (
+                Arc::downgrade(&self.registry),
+                public.then(|| self.lobby().clone()),
+            ),
         )?;
         registry.insert(code, handle.clone());
         Ok((handle, Seat(0)))
@@ -125,12 +135,16 @@ pub struct Session {
     rooms: Rooms,
     out: Outbox,
     joined: Option<(RoomHandle, Seat)>,
+    subscribed: bool,
     pub(crate) shutdown: watch::Receiver<bool>,
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
         self.out.close();
+        if self.subscribed {
+            self.rooms.lobby().unsubscribe(self.out.clone());
+        }
     }
 }
 
@@ -146,6 +160,7 @@ impl Session {
                     shutdown: shutdown_tx,
                 },
                 joined: None,
+                subscribed: false,
                 shutdown,
             },
             rx,
@@ -164,6 +179,18 @@ impl Session {
 
     async fn dispatch(&mut self, msg: ClientMsg) -> Result<(), ErrorCode> {
         match msg {
+            ClientMsg::Subscribe => {
+                if !self.subscribed {
+                    self.rooms.lobby().subscribe(self.out.clone());
+                    self.subscribed = true;
+                }
+            }
+            ClientMsg::Unsubscribe => {
+                if self.subscribed {
+                    self.rooms.lobby().unsubscribe(self.out.clone());
+                    self.subscribed = false;
+                }
+            }
             ClientMsg::Ping => {
                 let _ = self.out.try_send(ServerMsg::Pong);
             }

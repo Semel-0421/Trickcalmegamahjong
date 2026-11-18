@@ -842,3 +842,125 @@ async fn reconnect_gets_catalog_and_choices() {
     assert_eq!(msg["seats"][0]["apostle"], "우로스");
     until(&mut returned, |msg| msg["type"] == "catalog").await;
 }
+
+async fn subscribe(rooms: &Rooms) -> Peer {
+    let mut watcher = Peer::new(rooms);
+    watcher
+        .session
+        .send(serde_json::from_value(serde_json::json!({"type":"subscribe"})).unwrap())
+        .await;
+    let board = board_next(&mut watcher).await;
+    assert_eq!(board, serde_json::json!([]));
+    watcher
+}
+
+async fn board_next(watcher: &mut Peer) -> serde_json::Value {
+    until(watcher, |msg| msg["type"] == "board").await["rooms"].clone()
+}
+
+async fn make_board_room(rooms: &Rooms, public: bool, nickname: &str) -> (Peer, String) {
+    let mut host = Peer::new(rooms);
+    host.session
+        .send(ClientMsg::CreateRoom {
+            nickname: nickname.into(),
+            length: GameLength::Tonpuu,
+            public,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
+        })
+        .await;
+    let ServerMsg::Joined { code, .. } = host.next().await else {
+        panic!("joined")
+    };
+    (host, code)
+}
+
+#[tokio::test(start_paused = true)]
+async fn public_room_listed() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut watcher = subscribe(&rooms).await;
+    let (_host, code) = make_board_room(&rooms, true, "host").await;
+    let board = board_next(&mut watcher).await;
+    assert_eq!(
+        board,
+        serde_json::json!([{"code":code,"host":"host","length":"Tonpuu","humans":1}])
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn private_room_not_listed() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (_host, _) = make_board_room(&rooms, false, "private").await;
+    let _watcher = subscribe(&rooms).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn started_room_removed() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut watcher = subscribe(&rooms).await;
+    let (mut host, _) = make_board_room(&rooms, true, "host").await;
+    assert_eq!(board_next(&mut watcher).await.as_array().unwrap().len(), 1);
+    host.session.send(ClientMsg::StartGame).await;
+    assert_eq!(board_next(&mut watcher).await, serde_json::json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn full_room_removed() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut watcher = subscribe(&rooms).await;
+    let (_host, code) = make_board_room(&rooms, true, "host").await;
+    board_next(&mut watcher).await;
+    let mut guests = Vec::new();
+    for _ in 0..3 {
+        let mut guest = Peer::new(&rooms);
+        guest
+            .session
+            .send(ClientMsg::JoinRoom {
+                code: code.clone(),
+                nickname: "guest".into(),
+            })
+            .await;
+        assert!(matches!(guest.next().await, ServerMsg::Joined { .. }));
+        guests.push(guest);
+    }
+    assert_eq!(board_next(&mut watcher).await, serde_json::json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn closed_room_removed() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut watcher = subscribe(&rooms).await;
+    let (host, _) = make_board_room(&rooms, true, "host").await;
+    board_next(&mut watcher).await;
+    drop(host);
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(121)).await;
+    assert_eq!(board_next(&mut watcher).await, serde_json::json!([]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn slow_subscriber_does_not_block() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut slow = subscribe(&rooms).await;
+    let mut fast = subscribe(&rooms).await;
+    for _ in 0..256 {
+        slow.session.send(ClientMsg::Ping).await;
+    }
+    let (_host, code) = make_board_room(&rooms, true, "host").await;
+    assert_eq!(board_next(&mut fast).await[0]["code"], code);
+}
+
+#[tokio::test(start_paused = true)]
+async fn debounce_coalesces_changes() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut watcher = subscribe(&rooms).await;
+    let (_first, first) = make_board_room(&rooms, true, "first").await;
+    let (_second, second) = make_board_room(&rooms, true, "second").await;
+    let started = tokio::time::Instant::now();
+    let reply = board_next(&mut watcher).await;
+    assert!(started.elapsed() >= Duration::from_millis(250));
+    assert_eq!(reply[0]["code"], second);
+    assert_eq!(reply[1]["code"], first);
+}

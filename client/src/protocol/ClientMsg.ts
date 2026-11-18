@@ -4,4 +4,4 @@ import type { ApostleChoice } from "./ApostleChoice";
 import type { GameLength } from "./GameLength";
 import type { Personality } from "./Personality";
 
-export type ClientMsg = { "type": "create_room", nickname: string, length: GameLength, public: boolean, apostle: ApostleChoice | null, } | { "type": "join_room", code: string, nickname: string, } | { "type": "choose_apostle", apostle: string, personality: Personality | null, } | { "type": "start_game" } | { "type": "next_round" } | { "type": "act", action: Action, } | { "type": "reconnect", code: string, token: string, } | { "type": "ping" };
+export type ClientMsg = { "type": "create_room", nickname: string, length: GameLength, public: boolean, apostle: ApostleChoice | null, } | { "type": "join_room", code: string, nickname: string, } | { "type": "choose_apostle", apostle: string, personality: Personality | null, } | { "type": "start_game" } | { "type": "next_round" } | { "type": "act", action: Action, } | { "type": "reconnect", code: string, token: string, } | { "type": "subscribe" } | { "type": "unsubscribe" } | { "type": "ping" };

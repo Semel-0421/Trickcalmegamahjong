@@ -1,4 +1,5 @@
 use crate::apostle::{SeatApostle, catalog};
+use crate::board::Lobby;
 use crate::play::{Delivery, Play};
 use crate::timer::Clocks;
 use crate::{
@@ -85,6 +86,7 @@ struct Player {
 struct Room {
     info: RoomInfo,
     players: [Option<Player>; 4],
+    lobby: Option<Lobby>,
     timer: TimerConfig,
     clocks: Clocks,
     #[cfg(test)]
@@ -117,7 +119,7 @@ pub(crate) fn spawn_room(
     out: Outbox,
     timer: TimerConfig,
     #[cfg(test)] seed: Option<GameSeed>,
-    registry: Weak<Registry>,
+    (registry, lobby): (Weak<Registry>, Option<Lobby>),
 ) -> Result<RoomHandle, ErrorCode> {
     let token = hex(&random_bytes::<16>()?);
     let (tx, mut rx) = mpsc::channel(64);
@@ -136,6 +138,7 @@ pub(crate) fn spawn_room(
             public,
             locked: false,
         },
+        lobby,
         players: std::array::from_fn(|_| None),
         timer,
         clocks: Clocks::new(timer),
@@ -207,16 +210,23 @@ pub(crate) fn spawn_room(
             }
         }
         if let Some(registry) = registry.upgrade() {
-            registry
-                .lock()
-                .expect("registry lock")
-                .remove(&room.info.code);
+            let mut registry = registry.lock().expect("registry lock");
+            if let Some(lobby) = &room.lobby {
+                lobby.remove(room.info.code.clone());
+            }
+            registry.remove(&room.info.code);
         }
     });
     Ok(RoomHandle { tx })
 }
 
 impl Room {
+    fn update_board(&self) {
+        if let Some(lobby) = &self.lobby {
+            lobby.update(&self.info);
+        }
+    }
+
     fn send(&mut self, seat: Seat, msg: ServerMsg) {
         if let Some(player) = &mut self.players[seat.0 as usize]
             && player
@@ -256,6 +266,7 @@ impl Room {
             token,
             out: Some(out),
         });
+        self.update_board();
         let token = self.players[i].as_ref().expect("just joined").token.clone();
         self.send(
             seat,
@@ -472,6 +483,7 @@ impl Room {
                 seat.kind = SeatKind::Bot;
             }
         }
+        self.update_board();
         self.broadcast(ServerMsg::Room(self.info.clone()));
         self.broadcast(ServerMsg::Started);
         self.deliver(opening);
