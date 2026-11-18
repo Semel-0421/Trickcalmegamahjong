@@ -1,8 +1,8 @@
 # 마스터 계획 — 트릭컬 판타지 마작 대전
 
-상태: 방향 확정 (2026-11-18). 마일스톤 진행 상황 동기화 (2026-11-19). 각 단계는 시작 전에 Claude가 세부 계획(`docs/plans/NN_이름.md`와 한국어 `.ko.md`)을 쓰고, Codex가 구현합니다.
+상태: 방향 확정 (2026-11-18). 마일스톤 진행 상황 동기화 (2026-11-19). 각 단계는 시작 전에 Claude가 세부 계획(`docs/plans/NN_이름.md`와 한국어 `.ko.md`)을 쓰고, 계획에 적힌 구현자(Codex 또는 Cursor)가 오르카 워크트리에서 구현합니다.
 
-세부 계획: [M0](01_m0-scaffold.ko.md), [M1](02_m1-rules-engine.ko.md), [M2](03_m2-bot-sim.ko.md), [M3](04_m3-server.ko.md), [M4](05_m4-web-client.ko.md), [M5](06_m5-lobby.ko.md). 번호 밖 병행: [ui-3d-table](ui-3d-table.ko.md) (3D 연출).
+세부 계획: [M0](01_m0-scaffold.ko.md), [M1](02_m1-rules-engine.ko.md), [M2](03_m2-bot-sim.ko.md), [M3](04_m3-server.ko.md), [M4](05_m4-web-client.ko.md), [M5](06_m5-lobby.ko.md), [M6](07_m6-ability-core.ko.md). 번호 밖 병행: [ui-3d-table](ui-3d-table.ko.md) (3D 연출).
 
 ## 단계별 진행 (2026-11-19)
 
@@ -10,8 +10,9 @@
 |---|---|
 | M0–M3 | **완료** (보고: `.superpowers/sdd/01_m0-scaffold/` … `04_m3-server/`) |
 | M4 | **완료** (2026-11-18, `.superpowers/sdd/05_m4-web-client/`) |
-| M5 | **계획만** — Codex 미착수 |
-| M6–M9 | 미착수 |
+| M5 | **완료** (2026-11-19, Codex, `.superpowers/sdd/06_m5-lobby/`) |
+| M6 | **진행 중** — Cursor 구현 (`.superpowers/sdd/07_m6-ability-core/`) |
+| M7–M9 | 미착수 |
 | ui-3d-table | **진행 중** — 작업 0 완료, 작업 1 이후 대기 (M5와 우선순위 미정) |
 
 ## 구조

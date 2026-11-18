@@ -1,18 +1,19 @@
 # Agent roles — Trickcal Fantasy Mahjong (트릭컬 판타지 마작 대전)
 
 A non-commercial fan game: online web riichi mahjong set in the Trickcal Revive world.
-Two AI agents work here. The design source of truth is `docs/design/` (Korean) and `data/abilities.csv`.
+Several AI agents work here. The design source of truth is `docs/design/` (Korean) and `data/abilities.csv`.
 
 | Role | Agent | Does | Does not |
 |---|---|---|---|
 | Planner | Claude Code | Writes and reviews design docs and plans; checks finished work against them; settles rule questions | Implement plan tasks unless the user asks |
-| Builder | Codex | Executes plan tasks: code, tests, one commit per task, a report per task | Change a plan's scope or a design rule; push |
+| Builder | Codex or Cursor (one per plan, named in the plan header; launched through Orca worktrees) | Executes plan tasks: code, tests, one commit per task, a report per task | Change a plan's scope or a design rule; push |
+| Helper | Claude subagents (Haiku/Sonnet) | Small, well-specified tasks the Planner delegates | Same limits as Builder |
 
 ## Flow
 
 1. Claude writes a plan in `docs/plans/<name>.md` (English) with a Korean copy `<name>.ko.md` for the user.
-2. Codex implements one task at a time, runs the tests, commits locally, and writes `.superpowers/sdd/<plan>/task-N-report.md`.
-3. Claude checks the report against the plan; gaps go back to Codex.
+2. The plan's Builder (Codex or Cursor) implements one task at a time, runs the tests, commits locally, and writes `.superpowers/sdd/<plan>/task-N-report.md`.
+3. Claude checks the report against the plan; gaps go back to the Builder. Claude merges a finished Builder branch into master only after the user's yes.
 4. A push happens only after the user's yes.
 
 ## Rules
@@ -23,4 +24,5 @@ Two AI agents work here. The design source of truth is `docs/design/` (Korean) a
 - Mahjong rules follow `docs/design/01_대국규칙.md`; anything not written there follows the M리그 official rules.
 - Commit by path (`git commit -- <paths>`), never `git add -A`. No secrets, no build output, no files over 5 MB.
 - Fan-game limits (see `docs/design/07_2차창작가이드라인.md`): never use assets ripped from the game (art, sprites, voices, BGM, logos, 헌글 font); no ads, donations or sales; show an unofficial fan-work notice. Use placeholders.
-- Token efficiency: the cheapest model and lowest effort that do the task well.
+- Token efficiency: the cheapest model and lowest effort that do the task well. Pick the Builder and model by task difficulty.
+- Builders work in their own Orca worktree branch and never commit to master directly. Parallel plans must not edit the same files; a plan names the folders it may touch.
