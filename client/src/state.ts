@@ -1,0 +1,103 @@
+import type { Event } from "./protocol/Event";
+import type { GameResult } from "./protocol/GameResult";
+import type { PlayerView } from "./protocol/PlayerView";
+import type { RoomInfo } from "./protocol/RoomInfo";
+import type { Seat } from "./protocol/Seat";
+import type { ServerMsg } from "./protocol/ServerMsg";
+import type { TimerInfo } from "./protocol/TimerInfo";
+import { errorText } from "./toast";
+
+export type HandResult = {
+  event: Extract<Event, { Win: unknown } | { Draw: unknown }>;
+  before?: number[];
+  after: number[];
+};
+
+export type AppState = {
+  screen: "lobby" | "room" | "table" | "gameover";
+  nickname: string;
+  room?: RoomInfo;
+  seat?: Seat;
+  token?: string;
+  view?: PlayerView;
+  timer?: TimerInfo;
+  log: Event[];
+  handResult?: HandResult;
+  game?: { result: GameResult; seedHex: string };
+  commits: Record<number, string>;
+  verification: Record<number, "matched" | "mismatch" | "unavailable">;
+  pending: boolean;
+  error?: string;
+};
+
+export const initialState: AppState = {
+  screen: "lobby", nickname: "", log: [], commits: {}, verification: {}, pending: false,
+};
+
+export function reduce(state: AppState, msg: ServerMsg): AppState {
+  switch (msg.type) {
+    case "joined":
+      return {
+        ...initialState, room: msg.room, seat: msg.seat, token: msg.token,
+        nickname: msg.room.seats[msg.seat].nickname ?? "", screen: "room",
+      };
+    case "room": {
+      const { type, ...room } = msg;
+      return { ...state, room, screen: state.game ? "gameover" : room.started ? "table" : "room" };
+    }
+    case "started":
+      return { ...state, screen: "table", pending: false };
+    case "update": {
+      let handResult = state.handResult;
+      for (const event of msg.events) {
+        if ("Dealt" in event) handResult = undefined;
+        if ("Win" in event || "Draw" in event) {
+          handResult = {
+            event, before: state.view?.scores,
+            after: ("Win" in event ? event.Win : event.Draw).scores_after,
+          };
+        }
+      }
+      return {
+        ...state, screen: state.game ? "gameover" : "table",
+        seat: msg.view.seat, view: msg.view, timer: msg.timer, pending: false,
+        nickname: state.room?.seats[msg.view.seat].nickname ?? state.nickname,
+        log: state.log.concat(msg.events).slice(-200), handResult,
+      };
+    }
+    case "wall_commit":
+      return { ...state, commits: { ...state.commits, [msg.round_index]: msg.hash_hex } };
+    case "wall_reveal":
+      return { ...state, verification: { ...state.verification, [msg.round_index]: "unavailable" } };
+    case "error":
+      return { ...state, error: errorText[msg.code], pending: false };
+    case "game_over":
+      return { ...state, screen: "gameover", game: { result: msg.result, seedHex: msg.seed_hex } };
+    case "pong":
+      return state;
+  }
+}
+
+export async function verifyReveal(
+  state: AppState,
+  msg: Extract<ServerMsg, { type: "wall_reveal" }>,
+  subtle = globalThis.crypto?.subtle,
+): Promise<AppState> {
+  const next = reduce(state, msg);
+  const expected = state.commits[msg.round_index];
+  if (!subtle || !expected || !/^(?:[0-9a-f]{2})+$/i.test(msg.salt_hex)) return next;
+
+  const salt = msg.salt_hex.match(/../g)!.map(pair => Number.parseInt(pair, 16));
+  const notation = new TextEncoder().encode(msg.notation);
+  const input = new Uint8Array(salt.length + notation.length);
+  input.set(salt);
+  input.set(notation, salt.length);
+  const digest = await subtle.digest("SHA-256", input).catch(() => undefined);
+  if (!digest) return next;
+  const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const matched = actual === expected;
+  return {
+    ...next, error: matched ? next.error : "패산 검증에 실패했습니다.",
+    verification: { ...next.verification, [msg.round_index]: matched ? "matched" : "mismatch" },
+  };
+}
