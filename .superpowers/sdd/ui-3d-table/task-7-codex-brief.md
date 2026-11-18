@@ -2,7 +2,7 @@
 
 Plan: `docs/plans/ui-3d-table.md` Task 7 (read it first, plus the spec `docs/superpowers/specs/2026-11-18-3d-table-presentation-design.md` section 6 and the Korean decision notes in `docs/design/05_결정기록.md`). Rules from `AGENTS.md` apply: English code and commits, Korean UI text, commit by path, one commit, no push, no `git add -A`, report in `.superpowers/sdd/ui-3d-table/task-7-report.md`. Do not touch `client/assets-private/` or the untracked `Trickcalmegamahjong/` folder. If the plan and the code disagree, stop and write the question in the report instead of guessing.
 
-Do **Task 6 first** (cut-ins, popups, placeholder art) or in the same session: tiers 2-5 need the standing cut-in, `overlay.cutIn(seat, "win", tier)`.
+Do **Task 6 first** (apostle clip cut-ins, popups, fallback art) or in the same session: tiers 2-5 need the cut-in, `overlay.cutIn(seat, "win", tier, clip?)`.
 
 ## Goal
 When a `Win` or `Draw` event arrives, play a tiered presentation on the 3D table, never skip or shorten it, show the existing result overlay only afterwards, and send the existing `next_round` ready message only after that. No protocol change.
@@ -17,7 +17,7 @@ When a `Win` or `Draw` event arrives, play a tiered presentation on the 3D table
 - Server (`server/src/room.rs`): after a win/draw it waits for every connected human's `next_round` or `result_ms` = 30 s, bots do not wait. Bots now pause `bot_ms` = 500 ms per action (`TRICKCAL_BOT_MS`). Do not change the server.
 
 ## Required behavior
-1. **Tiers (cumulative)**, from the plan: 1 text "론"/"쯔모" + hand reveal + score; 2 + standing cut-in and a light screen shake; 3 + 0.5 s slow-mo, flash, particles; 4 + camera zoom, strong shake, background dim; 5 + two-stage cut-in, full-screen effect, layered sfx. Suggested lengths at speed 1 (tune if it feels wrong, but state them in the report): tier 1 about 1.8 s, 2 about 2.6 s, 3 about 3.6 s, 4 about 5 s, 5 about 7 s. A winning discard/tsumo should be visible on the table first; reveal the winner's hand (`Win.hand`, `Win.melds`) on the table or in the overlay.
+1. **Tiers (cumulative)**, from the plan: 1 text "론"/"쯔모" + hand reveal + score; 2 + apostle cut-in (the declaration clip) and a light screen shake; 3 + 0.5 s slow-mo, flash, particles; 4 + camera zoom, strong shake, background dim; 5 + two-stage cut-in (declaration clip, then the `victory` clip), full-screen effect, layered sfx. Suggested lengths at speed 1 (tune if it feels wrong, but state them in the report): tier 1 about 1.8 s, 2 about 2.6 s, 3 about 3.6 s, 4 about 5 s, 5 about 7 s. A winning discard/tsumo should be visible on the table first; reveal the winner's hand (`Win.hand`, `Win.melds`) on the table or in the overlay.
 2. **Draw** (`draw-end`): "유국" text plus the tenpai hands revealed (`Draw.tenpai`, `Draw.hands`), tier 1 level.
 3. **Double ron**: the second win plays after the first at 0.6x durations (use `index`). `next_round` is sent once, after both.
 4. **Handshake**: the result overlay (`handOverlay`) appears only after `onPresentationDone`. Its confirm button sends `next_round`. If the player does nothing, auto-send `next_round` 4 s after the overlay appears (once; clear the timer on confirm and on leaving the table). `next_round` must never be sent before the presentation is done, not even by an auto timer or a second click.
@@ -60,3 +60,12 @@ What changed, test output summary, the chosen tier durations, the reconnect deci
 - **No double ron.** The rules use atamahane (head bump): `docs/design/09_구현규칙.md` §3, decided 2026-11-18. The engine resolves it inside the round, so one update never carries two `Win` events. Drop requirement 3 and the test `double ron plays both then readies once`; replace it with `single win per update readies once`. Keep the Director's `index` handling as is (harmless), but do not build a 0.6x second-win path.
 - **Reconnect during the result wait** (requirement 6): show the result overlay without the presentation if the reconnect `Update` arrives while the server is between rounds (the view's last log has the round-end event, or the client receives `Win`/`Draw` in the replayed history); its confirm sends `next_round`; the 4 s auto-send applies. If the client cannot tell, show a small "다음 국 준비" button that sends `next_round`. Record which case you implemented.
 - **`KEEP_ON_MY_TURN`** (deal/riichi/call steps are not flushed on my turn): approved as is.
+
+## Updates 2 (2026-11-19, apostle clips; these override older lines)
+Task 6 now delivers real animated cut-in clips for apostles that have them (today only 다야(퓨어샤인): 13 clips, 352x352 WebP, `client/public/art/apostles/daya/`), with generated stills as the fallback; see the revised Task 6 brief. Use `cutIn(seat, "win", tier, clip)` with these clip actions:
+- Win declaration, tier 2-5: the winner's `ron` (win by ron) or `tsumo_win` (tsumo) clip; tier 5 adds a second stage with `victory`. If the winner's apostle has no clips, the still fallback plus the text is used.
+- The seat that dealt in (`Win.from`) gets a short `loss` clip just before the result overlay, tier 3 and above (optional if it makes the flow too long; say what you chose).
+- Draw: my seat's `exhaustive` clip if I have clips; otherwise just the "유국" text.
+- Tier 1: text only, no cut-in, as in the plan.
+- The cut-in lasts the manifest `milliseconds`; the presentation length per tier must include the cut-in time (a 1.7 s declaration plus the effects), so revisit the suggested tier lengths: tier 2 about 3 s, tier 3 about 4 s, tier 4 about 5.5 s, tier 5 about 8 s. State the final numbers in the report.
+- Win/draw steps still wait for their whole overlay (the 700 ms wait cap from Task 6 is for non-win steps only).

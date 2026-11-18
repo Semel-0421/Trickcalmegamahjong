@@ -133,13 +133,15 @@ Durations (ms, at speed 1): deal 1200 total; draw 250 (my draw: +80 hop); discar
 - [ ] **Step 1:** Tests: `cutIn removes itself after resolve`, `artFor is stable per seat`.
 - [ ] **Step 2:** Implement, run generator, `npm test` PASS. Commit (PNGs < 300 KB each).
 
+**Amendment (2026-11-19):** the user's art track delivered real apostle cut-in clips (Daya Pure Shine sample: 13 animated WebP clips, 352×352, 20 fps, `manifest.json`; rules in `asset-work/사도_연출_제작규칙.md`). Cut-ins are flat 2D frames facing the camera, with a floor shadow, the near table edge in front and a small camera shift (`docs/design/05_결정기록.md` 2026-11-19). So Task 6 plays the clips (copied to `client/public/art/apostles/daya/`) through `clipFor(apostle, action)`; the generated 1024×2048 standing art becomes generated 352×352 `cutin_<n>.png` fallback stills for apostles without clips. Details: `.superpowers/sdd/ui-3d-table/task-6-codex-brief.md`.
+
 ### Task 7: Win and draw presentations, ready handshake
 
 **Files:**
 - Create: `client/src/overlay/winScreen.ts`, test
 - Modify: `client/src/ui/render.ts:30` and `client/src/main.ts` (send `next_round` from `Director.onPresentationDone` + result overlay confirm, not before)
 
-Tiers (cumulative): 1 text "론"/"쯔모" + hand reveal + score; 2 + standing cut-in, light shake; 3 + 0.5 s slow-mo, flash, particles; 4 + camera zoom, strong shake, background dim; 5 + two-stage cut-in, full-screen effect, layered sfx. Draw: "유국" text + tenpai hands revealed (tier 1). Result overlay (existing `handOverlay`) appears after presentation; its confirm button sends `next_round`; if the user does nothing, auto-send 4 s after the overlay appears.
+Tiers (cumulative): 1 text "론"/"쯔모" + hand reveal + score; 2 + apostle clip cut-in (`ron` / `tsumo_win`), light shake; 3 + 0.5 s slow-mo, flash, particles; 4 + camera zoom, strong shake, background dim; 5 + two-stage cut-in, full-screen effect, layered sfx. Draw: "유국" text + tenpai hands revealed (tier 1). Result overlay (existing `handOverlay`) appears after presentation; its confirm button sends `next_round`; if the user does nothing, auto-send 4 s after the overlay appears.
 
 - [ ] **Step 1:** Tests: `next_round not sent before presentation done`, `draw shows tenpai hands`.
 - [ ] **Step 2:** Implement → PASS. Manual: force tiers via `?debug=win<1-5>`; GIF in report. Commit.

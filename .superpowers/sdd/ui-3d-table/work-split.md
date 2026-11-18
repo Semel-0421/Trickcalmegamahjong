@@ -46,3 +46,6 @@ If one of you must touch a file you do not own, keep the edit tiny, mention it i
 
 **Cursor**
 > Read `AGENTS.md`, `.superpowers/sdd/ui-3d-table/work-split.md` and `.superpowers/sdd/ui-3d-table/task-8a-report.md`, then finish Task 8a of `docs/plans/ui-3d-table.md` on branch `Semel-0421/ui3d-tile-faces` (merge master first): 3D loader switch, 48 px readability check, in-game screenshot, `npm test`, `npm run typecheck`, `npm run build`, commit, report. Do not start Task 9 until the Planner or user says Task 7 is merged. No push, no merge to master.
+
+## Update (2026-11-19, apostle clips)
+Task 6 and Task 7 now build on the user's real cut-in clips (Daya Pure Shine sample, `asset-work/daya-pureshine/motion/`: 13 animated WebP clips, 352x352, plus `manifest.json`). The briefs and `docs/plans/ui-3d-table.md` (and `.ko.md`) were amended: Codex copies the clips to `client/public/art/apostles/daya/`, plays them through `clipFor(apostle, action)` and keeps generated 352x352 stills as the fallback for other apostles. `asset-work/` itself stays the user's folder: read and copy from it, never edit or commit it. `client/public/models/apostles/daya_pureshine.glb` is a leftover 3D mesh that the 2026-11-19 decision says not to use; leave it alone and mention it in your report.
