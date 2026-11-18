@@ -8,7 +8,7 @@ use engine::{
     tile::{Seat, TileId, TileKind},
     view::PlayerView,
 };
-use protocol::{ClientMsg, ErrorCode, ServerMsg};
+use protocol::{ClientMsg, ErrorCode, Personality, ServerMsg};
 use server::{
     config::TimerConfig,
     rooms::{Rooms, Session},
@@ -58,17 +58,37 @@ impl Peer {
     }
 }
 
+async fn choose_apostle(peer: &mut Peer, apostle: &str, personality: Option<Personality>) {
+    peer.session
+        .send(ClientMsg::ChooseApostle {
+            apostle: apostle.into(),
+            personality,
+        })
+        .await;
+    loop {
+        match peer.next().await {
+            ServerMsg::Room(_) => break,
+            ServerMsg::Catalog { .. } => {}
+            ServerMsg::Error { code, .. } => panic!("choose failed: {code:?}"),
+            _ => {}
+        }
+    }
+}
+
 async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
         })
         .await;
     let ServerMsg::Joined { code, .. } = host.next().await else {
         panic!("joined")
     };
+    let _ = host.next().await;
     let mut peers = vec![host];
     for _ in 1..humans {
         let mut p = Peer::new(rooms);
@@ -79,7 +99,11 @@ async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
             })
             .await;
         assert!(matches!(p.next().await, ServerMsg::Joined { .. }));
+        let _ = p.next().await;
         peers.push(p);
+    }
+    for peer in &mut peers {
+        choose_apostle(peer, "클로에", None).await;
     }
     (peers, code)
 }
@@ -332,11 +356,13 @@ async fn other_rooms_unaffected_by_bad_message() {
         let msg = ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
         };
         ws.send(Message::Text(serde_json::to_string(&msg).unwrap().into()))
             .await
             .unwrap();
-        for _ in 0..2 {
+        for _ in 0..3 {
             let reply = tokio::time::timeout(Duration::from_secs(3), ws.next())
                 .await
                 .unwrap()
@@ -345,7 +371,7 @@ async fn other_rooms_unaffected_by_bad_message() {
             let parsed: ServerMsg = serde_json::from_str(reply.to_text().unwrap()).unwrap();
             assert!(matches!(
                 parsed,
-                ServerMsg::Joined { .. } | ServerMsg::Room(_)
+                ServerMsg::Joined { .. } | ServerMsg::Room(_) | ServerMsg::Catalog { .. }
             ));
         }
         clients.push(ws);
@@ -367,6 +393,28 @@ async fn other_rooms_unaffected_by_bad_message() {
         ));
     }
     for ws in &mut clients {
+        let choose = ClientMsg::ChooseApostle {
+            apostle: "클로에".into(),
+            personality: None,
+        };
+        ws.send(Message::Text(
+            serde_json::to_string(&choose).unwrap().into(),
+        ))
+        .await
+        .unwrap();
+        loop {
+            let reply = tokio::time::timeout(Duration::from_secs(3), ws.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            if matches!(
+                serde_json::from_str::<ServerMsg>(reply.to_text().unwrap()).unwrap(),
+                ServerMsg::Room(_)
+            ) {
+                break;
+            }
+        }
         ws.send(Message::Text(r#"{"type":"start_game"}"#.into()))
             .await
             .unwrap();

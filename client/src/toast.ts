@@ -11,6 +11,10 @@ export const errorText: Record<ErrorCode, string> = {
   not_your_turn: "지금은 행동할 차례가 아닙니다.",
   bad_nickname: "닉네임은 1~12자로 입력해 주세요.",
   bad_token: "이전 접속 정보를 사용할 수 없습니다.",
+  unknown_apostle: "알 수 없는 사도입니다.",
+  need_personality: "공명 사도는 성격을 선택해야 합니다.",
+  locked: "사도 선택이 고정되었습니다.",
+  apostle_missing: "모든 플레이어가 사도를 선택해야 합니다.",
 };
 
 export function showToast(text: string): void {

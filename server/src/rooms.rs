@@ -87,8 +87,13 @@ impl Rooms {
         &self,
         nickname: String,
         length: GameLength,
+        public: bool,
+        apostle: Option<protocol::ApostleChoice>,
         out: Outbox,
     ) -> Result<(RoomHandle, Seat), ErrorCode> {
+        if let Some(ref choice) = apostle {
+            crate::catalog::validate_choice(choice)?;
+        }
         let mut rng = StdRng::try_from_rng(&mut SysRng).map_err(|_| ErrorCode::BadMessage)?;
         let mut registry = self.registry.lock().expect("registry lock");
         let code = new_code(&mut rng, |code| registry.contains_key(code));
@@ -96,6 +101,8 @@ impl Rooms {
             code.clone(),
             length,
             nickname,
+            public,
+            apostle,
             out,
             self.timer,
             #[cfg(test)]
@@ -163,12 +170,21 @@ impl Session {
             ClientMsg::Ping => {
                 let _ = self.out.try_send(ServerMsg::Pong);
             }
-            ClientMsg::CreateRoom { nickname, length } => {
+            ClientMsg::CreateRoom {
+                nickname,
+                length,
+                public,
+                apostle,
+            } => {
                 if self.joined.is_some() {
                     return Err(ErrorCode::BadMessage);
                 }
                 let nickname = nickname_checked(nickname)?;
-                self.joined = Some(self.rooms.create(nickname, length, self.out.clone())?);
+                self.joined =
+                    Some(
+                        self.rooms
+                            .create(nickname, length, public, apostle, self.out.clone())?,
+                    );
             }
             ClientMsg::JoinRoom { code, nickname } => {
                 if self.joined.is_some() {
@@ -220,6 +236,10 @@ pub(crate) fn error(code: ErrorCode) -> ServerMsg {
         ErrorCode::NotYourTurn => "지금은 행동할 차례가 아닙니다.",
         ErrorCode::BadNickname => "닉네임은 제어 문자 없이 1~12자로 입력해 주세요.",
         ErrorCode::BadToken => "재접속 토큰을 확인해 주세요.",
+        ErrorCode::UnknownApostle => "알 수 없는 사도입니다.",
+        ErrorCode::NeedPersonality => "공명 사도는 성격을 선택해야 합니다.",
+        ErrorCode::Locked => "사도 선택이 고정되었습니다.",
+        ErrorCode::ApostleMissing => "모든 플레이어가 사도를 선택해야 합니다.",
     };
     ServerMsg::Error {
         code,
@@ -239,6 +259,8 @@ mod tests {
         slow.send(ClientMsg::CreateRoom {
             nickname: "slow".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
         })
         .await;
         let ServerMsg::Joined { code, .. } = slow_rx.recv().await.unwrap() else {
@@ -251,7 +273,20 @@ mod tests {
         })
         .await;
         fast_rx.recv().await.unwrap();
+        let _ = slow_rx.recv().await;
+        let _ = fast_rx.recv().await;
+        slow.send(ClientMsg::ChooseApostle {
+            apostle: "클로에".into(),
+            personality: None,
+        })
+        .await;
+        fast.send(ClientMsg::ChooseApostle {
+            apostle: "죠안".into(),
+            personality: None,
+        })
+        .await;
         while slow_rx.try_recv().is_ok() {}
+        while fast_rx.try_recv().is_ok() {}
         for _ in 0..256 {
             slow.send(ClientMsg::Ping).await;
         }

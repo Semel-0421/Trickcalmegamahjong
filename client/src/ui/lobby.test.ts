@@ -34,7 +34,7 @@ test("create_sends_create_room", () => {
   document.body.append(screen);
   screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu" });
+  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: false });
 });
 
 test("join_sends_join_room", () => {
@@ -49,7 +49,7 @@ test("join_sends_join_room", () => {
 test("only_host_sees_start", () => {
   const empty = { nickname: null, kind: "empty" } as const;
   const room: RoomInfo = {
-    code: "ABC234", host: 0, started: false, length: "Tonpuu",
+    code: "ABC234", host: 0, started: false, length: "Tonpuu", public: false, locked: false,
     seats: [{ nickname: "방장", kind: "human" }, empty, empty, empty],
   };
   const send = vi.fn();
@@ -67,7 +67,7 @@ test("practice_sends_create_room_via_practice", () => {
   document.body.append(screen);
   screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
   screen.querySelector<HTMLButtonElement>("[data-practice]")!.click();
-  expect(practice).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu" });
+  expect(practice).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: false });
   expect(send).not.toHaveBeenCalled();
 });
 

@@ -5,12 +5,56 @@ use engine::{
 };
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Personality {
+    Pure,
+    Cool,
+    Mad,
+    Cheerful,
+    Gloomy,
+    Resonance,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+pub struct ApostleChoice {
+    pub apostle: String,
+    pub personality: Option<Personality>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+pub struct ApostleInfo {
+    pub name: String,
+    pub race: String,
+    pub personality: Personality,
+    pub eldain: bool,
+    pub ability_name: String,
+    pub trigger: String,
+    pub limit: String,
+    pub effect: String,
+    pub kind: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+pub struct SeatApostle {
+    pub apostle: String,
+    pub personality: Personality,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
     CreateRoom {
         nickname: String,
         length: GameLength,
+        #[serde(default)]
+        public: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        apostle: Option<ApostleChoice>,
+    },
+    ChooseApostle {
+        apostle: String,
+        personality: Option<Personality>,
     },
     JoinRoom {
         code: String,
@@ -62,6 +106,9 @@ pub enum ServerMsg {
         message: String,
     },
     Pong,
+    Catalog {
+        apostles: Vec<ApostleInfo>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -70,6 +117,8 @@ pub struct RoomInfo {
     pub length: GameLength,
     pub host: Seat,
     pub seats: [SeatInfo; 4],
+    pub public: bool,
+    pub locked: bool,
     pub started: bool,
 }
 
@@ -77,6 +126,10 @@ pub struct RoomInfo {
 pub struct SeatInfo {
     pub nickname: Option<String>,
     pub kind: SeatKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apostle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub personality: Option<Personality>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -108,6 +161,10 @@ pub enum ErrorCode {
     NotYourTurn,
     BadNickname,
     BadToken,
+    UnknownApostle,
+    NeedPersonality,
+    Locked,
+    ApostleMissing,
 }
 
 #[cfg(test)]
@@ -122,8 +179,10 @@ mod tests {
                 ClientMsg::CreateRoom {
                     nickname: "host".into(),
                     length: GameLength::Tonpuu,
+                    public: false,
+                    apostle: None,
                 },
-                json!({"type":"create_room","nickname":"host","length":"Tonpuu"}),
+                json!({"type":"create_room","nickname":"host","length":"Tonpuu","public":false}),
             ),
             (
                 ClientMsg::JoinRoom {
@@ -173,7 +232,11 @@ mod tests {
             seats: std::array::from_fn(|_| SeatInfo {
                 nickname: None,
                 kind: SeatKind::Empty,
+                apostle: None,
+                personality: None,
             }),
+            public: false,
+            locked: false,
             started: false,
         };
         let msg = ServerMsg::Room(room.clone());
@@ -194,6 +257,7 @@ mod tests {
         let cfg = Config::new().with_out_dir(&out).with_large_int("number");
         ClientMsg::export_all(&cfg).unwrap();
         ServerMsg::export_all(&cfg).unwrap();
+        SeatApostle::export_all(&cfg).unwrap();
         for name in [
             "ClientMsg",
             "ServerMsg",
@@ -201,6 +265,10 @@ mod tests {
             "PlayerView",
             "Event",
             "GameResult",
+            "Personality",
+            "ApostleInfo",
+            "ApostleChoice",
+            "SeatApostle",
         ] {
             assert!(out.join(format!("{name}.ts")).is_file());
         }

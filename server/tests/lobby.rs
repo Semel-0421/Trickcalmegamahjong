@@ -1,5 +1,5 @@
 use engine::{rules::GameLength, tile::Seat};
-use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatKind, ServerMsg};
+use protocol::{ClientMsg, ErrorCode, Personality, RoomInfo, SeatKind, ServerMsg};
 use server::{
     config::TimerConfig,
     rooms::{Rooms, Session},
@@ -22,11 +22,30 @@ impl Peer {
             .unwrap()
     }
     async fn joined(&mut self) -> (Seat, String, RoomInfo) {
-        match self.next().await {
-            ServerMsg::Joined {
-                seat, token, room, ..
-            } => (seat, token, room),
-            msg => panic!("expected Joined, got {msg:?}"),
+        loop {
+            match self.next().await {
+                ServerMsg::Joined {
+                    seat, token, room, ..
+                } => return (seat, token, room),
+                ServerMsg::Catalog { .. } => {}
+                msg => panic!("expected Joined, got {msg:?}"),
+            }
+        }
+    }
+    async fn choose_apostle(&mut self, apostle: &str, personality: Option<Personality>) {
+        self.session
+            .send(ClientMsg::ChooseApostle {
+                apostle: apostle.into(),
+                personality,
+            })
+            .await;
+        loop {
+            match self.next().await {
+                ServerMsg::Room(_) => break,
+                ServerMsg::Catalog { .. } => {}
+                ServerMsg::Error { code, .. } => panic!("choose failed: {code:?}"),
+                _ => {}
+            }
         }
     }
     async fn error(&mut self, expected: ErrorCode) {
@@ -36,22 +55,25 @@ impl Peer {
                     assert_eq!(code, expected);
                     return;
                 }
-                ServerMsg::Room(_) => {}
+                ServerMsg::Room(_) | ServerMsg::Catalog { .. } => {}
                 msg => panic!("expected error, got {msg:?}"),
             }
         }
     }
 }
 
-async fn create(rooms: &Rooms) -> (Peer, String) {
+pub(crate) async fn create(rooms: &Rooms) -> (Peer, String) {
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
             nickname: "  host  ".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
         })
         .await;
     let (seat, token, info) = host.joined().await;
+    assert!(matches!(host.next().await, ServerMsg::Catalog { .. }));
     assert_eq!(seat, Seat(0));
     assert_eq!(info.seats[0].nickname.as_deref(), Some("host"));
     assert_eq!(token.len(), 32);
@@ -74,6 +96,7 @@ async fn join_fills_seats_in_order() {
             })
             .await;
         let (seat, token, info) = peer.joined().await;
+        assert!(matches!(peer.next().await, ServerMsg::Catalog { .. }));
         assert_eq!(seat, Seat(i));
         assert!(tokens.insert(token));
         assert_eq!(info.seats[i as usize].kind, SeatKind::Human);
@@ -133,7 +156,8 @@ async fn non_host_cannot_start() {
             nickname: "guest".into(),
         })
         .await;
-    guest.joined().await;
+    let (_, _, _) = guest.joined().await;
+    guest.choose_apostle("클로에", None).await;
     guest.session.send(ClientMsg::StartGame).await;
     guest.error(ErrorCode::NotHost).await;
 }
@@ -142,6 +166,7 @@ async fn non_host_cannot_start() {
 async fn start_fills_bots() {
     let rooms = Rooms::new(TimerConfig::default());
     let (mut host, code) = create(&rooms).await;
+    host.choose_apostle("클로에", None).await;
     host.session.send(ClientMsg::StartGame).await;
     loop {
         if let ServerMsg::Room(info) = host.next().await
@@ -173,6 +198,8 @@ async fn bad_nickname_rejected() {
                 ClientMsg::CreateRoom {
                     nickname: nickname.into(),
                     length: GameLength::Tonpuu,
+                    public: false,
+                    apostle: None,
                 }
             } else {
                 ClientMsg::JoinRoom {
@@ -213,4 +240,62 @@ async fn idle_room_closed() {
         })
         .await;
     p.error(ErrorCode::RoomNotFound).await;
+}
+
+#[tokio::test]
+async fn catalog_has_137() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(ClientMsg::CreateRoom {
+            nickname: "host".into(),
+            length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
+        })
+        .await;
+    host.joined().await;
+    match host.next().await {
+        ServerMsg::Catalog { apostles } => assert_eq!(apostles.len(), 137),
+        msg => panic!("expected catalog, got {msg:?}"),
+    }
+}
+
+#[tokio::test]
+async fn start_requires_apostle_missing() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut host, _) = create(&rooms).await;
+    host.session.send(ClientMsg::StartGame).await;
+    host.error(ErrorCode::ApostleMissing).await;
+}
+
+#[tokio::test]
+async fn resonance_needs_personality_on_start() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut host, _) = create(&rooms).await;
+    host.choose_apostle("우로스", None).await;
+    host.session.send(ClientMsg::StartGame).await;
+    host.error(ErrorCode::NeedPersonality).await;
+}
+
+#[tokio::test]
+async fn create_room_with_apostle() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(ClientMsg::CreateRoom {
+            nickname: "host".into(),
+            length: GameLength::Tonpuu,
+            public: true,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
+        })
+        .await;
+    let ServerMsg::Joined { room, .. } = host.next().await else {
+        panic!("joined");
+    };
+    assert!(room.public);
+    assert_eq!(room.seats[0].apostle.as_deref(), Some("클로에"));
 }

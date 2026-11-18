@@ -53,12 +53,12 @@ export function lobby(
     event.preventDefault();
     if (create.disabled) return;
     const length = create.form!.querySelector<HTMLInputElement>("input:checked")!.value as GameLength;
-    send({ type: "create_room", nickname: nickname.value.trim(), length });
+    send({ type: "create_room", nickname: nickname.value.trim(), length, public: false });
   });
   practiceButton.addEventListener("click", () => {
     if (practiceButton.disabled) return;
     const length = create.form!.querySelector<HTMLInputElement>("input:checked")!.value as GameLength;
-    practice({ type: "create_room", nickname: nickname.value.trim(), length });
+    practice({ type: "create_room", nickname: nickname.value.trim(), length, public: false });
   });
   join.form!.addEventListener("submit", event => {
     event.preventDefault();
