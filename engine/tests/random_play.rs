@@ -28,7 +28,7 @@ fn play(game_seed: u64, choice_seed: u64, length: GameLength) -> Vec<Event> {
         length,
         ..Rules::default()
     };
-    let mut game = Game::new(rules, game_seed);
+    let mut game = Game::new(rules, game_seed.into());
     let mut log: Vec<Event> = game.opening_events().to_vec();
     let mut choices = Choices(choice_seed);
     for _ in 0..MAX_ACTIONS {

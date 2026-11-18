@@ -8,6 +8,7 @@ pub mod hand;
 pub mod points;
 pub mod round;
 pub mod rules;
+pub mod seed;
 pub mod settle;
 pub mod tile;
 pub mod view;

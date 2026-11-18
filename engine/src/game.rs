@@ -4,11 +4,10 @@ use crate::action::{Action, ActionError};
 use crate::event::Event;
 use crate::round::Round;
 use crate::rules::{GameLength, Rules, consts};
+use crate::seed::{GameSeed, STREAM_WALL, round_rng};
 use crate::settle::{settle_draw, settle_win};
 use crate::tile::{Seat, TileKind};
 use crate::wall::Wall;
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -46,7 +45,11 @@ pub fn finalize(scores: [i64; 4], deposits: i64) -> GameResult {
 #[derive(Clone, Debug)]
 pub struct Game {
     rules: Rules,
-    rng: ChaCha8Rng,
+    seed: GameSeed,
+    /// Rounds dealt so far minus one: 0 for the first round, +1 per round (renchan and draws too).
+    round_index: u32,
+    /// Notation of the current round's wall as dealt, for the commitment.
+    wall_notation: String,
     pub(crate) round: Round,
     /// Round number from 0: wind = index / 4 (east, south), dealer seat = index % 4.
     index: u8,
@@ -56,9 +59,9 @@ pub struct Game {
 }
 
 impl Game {
-    pub fn new(rules: Rules, seed: u64) -> Game {
-        let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        let wall = Wall::shuffled(&mut rng);
+    pub fn new(rules: Rules, seed: GameSeed) -> Game {
+        let wall = Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 0));
+        let wall_notation = wall.notation();
         let (round, opening) = Round::new(
             rules,
             wall,
@@ -70,13 +73,21 @@ impl Game {
         );
         Game {
             rules,
-            rng,
+            seed,
+            round_index: 0,
+            wall_notation,
             round,
             index: 0,
             honba: 0,
             result: None,
             opening,
         }
+    }
+
+    /// Server-only inputs of the current round's wall commitment: the round index and the
+    /// wall notation as dealt. Never part of `PlayerView`.
+    pub fn wall_commitment_inputs(&self) -> (u32, String) {
+        (self.round_index, self.wall_notation.clone())
     }
 
     /// The events of the first deal (later deals are returned by `apply`).
@@ -180,7 +191,9 @@ impl Game {
             }
             self.index += 1;
         }
-        let wall = Wall::shuffled(&mut self.rng);
+        self.round_index += 1;
+        let wall = Wall::shuffled(&mut round_rng(&self.seed, STREAM_WALL, self.round_index));
+        self.wall_notation = wall.notation();
         let (round, events) = Round::new(
             self.rules,
             wall,
@@ -208,7 +221,7 @@ mod tests {
                 length,
                 ..Rules::default()
             },
-            1,
+            1.into(),
         )
     }
 
@@ -352,5 +365,61 @@ mod tests {
         assert!(g.result().is_some());
         assert_eq!(g.deposits(), 0);
         assert_eq!(g.scores().iter().sum::<i64>(), 100_000_000);
+    }
+
+    /// Play until the round index reaches `target` (or the game ends), taking the first
+    /// or the last legal action; returns the wall notation of every round dealt.
+    fn walls_playing(seed: u64, last: bool, target: u32) -> Vec<String> {
+        let mut g = Game::new(Rules::default(), seed.into());
+        let mut walls = vec![g.wall_commitment_inputs().1];
+        for _ in 0..20_000 {
+            if g.result().is_some() || g.wall_commitment_inputs().0 >= target {
+                break;
+            }
+            let options: Vec<(Seat, Action)> = (0..4u8)
+                .flat_map(|s| {
+                    g.legal_actions(Seat(s))
+                        .into_iter()
+                        .map(move |a| (Seat(s), a))
+                })
+                .collect();
+            let (seat, action) = if last {
+                options.last().cloned()
+            } else {
+                options.first().cloned()
+            }
+            .expect("a legal action");
+            let before = g.wall_commitment_inputs().0;
+            g.apply(seat, action).expect("legal");
+            if g.wall_commitment_inputs().0 != before {
+                walls.push(g.wall_commitment_inputs().1);
+            }
+        }
+        walls
+    }
+
+    #[test]
+    fn same_seed_same_walls_every_round() {
+        let a = walls_playing(9, false, 3);
+        let b = walls_playing(9, false, 3);
+        assert!(a.len() >= 4);
+        assert_eq!(a, b);
+        assert_ne!(a[0], a[1]);
+        assert_ne!(walls_playing(10, false, 1)[0], a[0]);
+    }
+
+    #[test]
+    fn round_walls_independent_of_play() {
+        let a = walls_playing(4, false, 2);
+        let b = walls_playing(4, true, 2);
+        assert_eq!(a[0], b[0]);
+        assert_eq!(a[1], b[1], "round 1 wall does not depend on round 0 play");
+    }
+
+    #[test]
+    fn commitment_inputs_follow_round_index() {
+        let g = game(GameLength::Hanchan);
+        let (idx, notation) = g.wall_commitment_inputs();
+        assert_eq!((idx, notation.len()), (0, 272));
     }
 }

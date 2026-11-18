@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn view_hides_other_hands() {
-        let g = Game::new(Rules::default(), 42);
+        let g = Game::new(Rules::default(), 42.into());
         for me in 0..4u8 {
             let view = g.view(Seat(me));
             let json = serde_json::to_value(&view).expect("serializes");
@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn tsumogiri_flag_in_river() {
-        let mut g = Game::new(Rules::default(), 5);
+        let mut g = Game::new(Rules::default(), 5.into());
         // Everyone passes whatever is offered, so turns go around the table.
         let mut flags: Vec<bool> = Vec::new();
         for step in 0..8 {

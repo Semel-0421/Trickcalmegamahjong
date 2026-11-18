@@ -1,8 +1,7 @@
 use super::*;
 use crate::hand::counts_from_notation;
+use crate::seed::{GameSeed, STREAM_WALL, round_rng};
 use crate::yaku::Yaku;
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
 
 // Hands used throughout.
 /// Idle: no pair, no neighbouring numbers, never tenpai, never callable.
@@ -50,7 +49,7 @@ fn fresh(hands: [&str; 4], live: &str, dealer: u8) -> (Round, Alloc) {
     let mut a = Alloc { used: [0; 34] };
     let mut r = Round::blank(
         Rules::default(),
-        Wall::shuffled(&mut ChaCha8Rng::seed_from_u64(7)),
+        Wall::shuffled(&mut round_rng(&GameSeed::from(7), STREAM_WALL, 0)),
         Seat(dealer),
         TileKind(27),
         0,

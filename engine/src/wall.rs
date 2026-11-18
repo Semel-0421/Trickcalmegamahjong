@@ -2,7 +2,8 @@
 
 use crate::tile::TileId;
 use rand::seq::SliceRandom;
-use rand_chacha::ChaCha8Rng;
+use rand_chacha::ChaCha20Rng;
+use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 
 pub const LIVE_WALL_SIZE: usize = 122;
@@ -22,7 +23,7 @@ pub struct Wall {
 }
 
 impl Wall {
-    pub fn shuffled(rng: &mut ChaCha8Rng) -> Wall {
+    pub fn shuffled(rng: &mut ChaCha20Rng) -> Wall {
         let mut tiles: Vec<TileId> = (0..136u8).map(TileId).collect();
         tiles.shuffle(rng);
         let live: VecDeque<TileId> = tiles[..LIVE_WALL_SIZE].iter().copied().collect();
@@ -34,6 +35,31 @@ impl Wall {
             ura: [dead[9], dead[10], dead[11], dead[12], dead[13]],
             revealed: 1,
         }
+    }
+
+    /// All 136 tiles in draw order (live wall, then rinshan, indicators, ura) as kind
+    /// notation, two characters per tile, red fives as `0` (e.g. `"1m0p5s..."`).
+    pub fn notation(&self) -> String {
+        let mut out = String::with_capacity(272);
+        let all = self
+            .live
+            .iter()
+            .chain(self.rinshan.iter())
+            .chain(self.indicators.iter())
+            .chain(self.ura.iter());
+        for tile in all {
+            let kind = tile.kind().0;
+            let (suit, base) = match kind {
+                0..=8 => ('m', 0),
+                9..=17 => ('p', 9),
+                18..=26 => ('s', 18),
+                _ => ('z', 27),
+            };
+            let digit = if tile.is_red() { 0 } else { kind - base + 1 };
+            out.push(char::from(b'0' + digit));
+            out.push(suit);
+        }
+        out
     }
 
     pub fn draw(&mut self) -> Option<TileId> {
@@ -92,13 +118,52 @@ impl Wall {
     }
 }
 
+/// `SHA-256(salt || notation bytes)`: published at round start, opened after the round.
+pub fn wall_commitment(salt: &[u8; 16], wall: &Wall) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(salt);
+    hasher.update(wall.notation().as_bytes());
+    hasher.finalize().into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::SeedableRng;
+    use crate::seed::{GameSeed, STREAM_WALL, round_rng};
 
     fn wall(seed: u64) -> Wall {
-        Wall::shuffled(&mut ChaCha8Rng::seed_from_u64(seed))
+        Wall::shuffled(&mut round_rng(&GameSeed::from(seed), STREAM_WALL, 0))
+    }
+
+    #[test]
+    fn notation_is_272_chars() {
+        let n = wall(1).notation();
+        assert_eq!(n.len(), 272);
+        assert_eq!(n.matches('0').count(), 3, "three red fives");
+    }
+
+    #[test]
+    fn commitment_known_vector() {
+        let w = wall(1);
+        let hex = |h: [u8; 32]| h.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let c = wall_commitment(&[0; 16], &w);
+        assert_eq!(
+            hex(c),
+            "782308cb677f51ab5eb077db692c089522440967f9f18c33b338ee1fa46f5306"
+        );
+        let mut salt = [0u8; 16];
+        salt[15] = 1;
+        assert_ne!(wall_commitment(&salt, &w), c);
+    }
+
+    #[test]
+    fn different_round_index_different_wall() {
+        let seed = GameSeed::from(1);
+        let a = Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 0)).notation();
+        let b = Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 1)).notation();
+        let c = Wall::shuffled(&mut round_rng(&seed, "ability", 0)).notation();
+        assert_ne!(a, b);
+        assert_ne!(a, c);
     }
 
     #[test]
