@@ -44,3 +44,18 @@ cd client && npm run dev     # 개발 서버 실행
 ```
 
 `check.py`는 첫 실패 단계에서 멈추고 그 단계의 종료 코드로 끝납니다. 모든 단계가 통과하면 `OK`를 출력합니다.
+
+## 서버 실행
+
+저장소 루트에서 다음 명령을 실행합니다.
+
+```powershell
+cargo run -p server --release
+```
+
+기본 주소는 `127.0.0.1:8787`입니다. 상태 확인은 `GET /health`, 게임 연결은 `ws://127.0.0.1:8787/ws`를 사용합니다. 다른 주소에 바인딩하려면 실행 전에 `TRICKCAL_BIND`를 설정합니다.
+
+```powershell
+$env:TRICKCAL_BIND = '127.0.0.1:9000'
+cargo run -p server --release
+```

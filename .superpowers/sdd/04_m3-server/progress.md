@@ -29,3 +29,5 @@ Seed fixture: RED initial views differed from GameSeed(1); GREEN seeded actor re
 
 Seed fixture: complete; python tools/check.py -> OK; server 19, workspace 197 passed / 1 existing ignored, client 2 passed.
 Task 5: stopped before implementation on a reproduced conflict between rightmost-hand timeout discard and kuikae prohibition; see uncommitted task-5-report.md. Tasks 6?7 not started, per the user's stop-on-open-design instruction.
+
+Follow-up complete: Task 5 d34aba1, Task 6 10ec8c7, Task 7 full WebSocket game and README. The no-draw timeout fallback uses the rightmost legal tile per the resumed assignment. Full check printed OK before each task commit.
