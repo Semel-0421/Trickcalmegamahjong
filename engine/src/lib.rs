@@ -6,6 +6,7 @@ pub mod points;
 pub mod rules;
 pub mod tile;
 pub mod wall;
+pub mod win;
 pub mod yaku;
 
 pub fn version() -> &'static str {

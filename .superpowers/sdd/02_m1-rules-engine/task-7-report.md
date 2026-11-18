@@ -1,0 +1,8 @@
+# Task 7 report
+Win evaluation. File: engine/src/win.rs (+ `pub mod win`); one-line change in engine/src/yaku/standard.rs (see below).
+Tests (8): no_yaku_returns_none, dora_does_not_enable_win, honba_adds_han (3,900), honba_cap (7,700), yakuman_plus_dora, daisangen_stacks_its_yakuhai, best_reading_chosen (24 han / 30 fu beats the 25 fu chiitoi reading), red_ura_and_meld_dora.
+Interface: `evaluate(...)` and `WinResult` exactly as planned (WinResult.yaku carries (Yaku, han) with the open reduction applied). `closed` must include the winning tile; `None` if the win tile is not in `closed`. Ura counts when `ctx.riichi || ctx.double_riichi`. Uses `detect_with_wait` per wait reading; best = max base, tie -> more han.
+Deviations from the plan's test values / open questions for the Planner:
+1. Plan test `yakuman_plus_dora` said "daisangen 13 + 2 dora = 15". Under 09 6.5 (only shousangen is removed) Haku/Hatsu/Chun stack on daisangen, so daisangen alone is 16+ han. I kept the rule and used kokushi (13) + 2 dora = 15 for the 15-han check; daisangen_stacks_its_yakuhai documents 13 + 3 yakuhai + chanta 2 + sanankou 2 = 20. The pao example in 09 9 ("15 han 40 fu daisangen") should be re-read in that light (it does not hold if yakuhai stack).
+2. Honroutou is not counted on the kokushi shape (all 13 orphans are yaochu tiles, so by tiles alone it would add +2 han, and 09 6.5 does not exclude it). I treated kokushi as its own form. Please confirm.
+3. Exclusions are matched against the original yaku list (not iteratively): SekijouSannen removes DoubleRiichi and DoubleRiichi's own entry still removes Riichi.

@@ -2,6 +2,7 @@
 
 use super::{Analysis, Yaku};
 use crate::fu::{Group, WaitKind};
+use crate::hand::Shape;
 use crate::tile::TileKind;
 
 fn is_yakuhai_pair(an: &Analysis, k: TileKind) -> bool {
@@ -110,7 +111,12 @@ pub(super) fn detect(an: &Analysis, out: &mut Vec<Yaku>) {
         .iter()
         .enumerate()
         .any(|(k, &c)| c > 0 && TileKind(k as u8).is_terminal());
-    if an.all_tiles(|k| k.is_yaochu()) && honor && terminal {
+    // kokushi is its own form: it never counts honroutou
+    if !matches!(an.shape, Shape::Kokushi { .. })
+        && an.all_tiles(|k| k.is_yaochu())
+        && honor
+        && terminal
+    {
         out.push(Yaku::Honroutou);
     }
     if suits == 1 {
