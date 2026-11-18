@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { dealtView } from "./fixtures";
+import { applyEvent, layout } from "./layout";
+
+const count = (m: Map<string, unknown>, prefix: string) => [...m.keys()].filter(k => k.startsWith(prefix)).length;
+
+describe("layout", () => {
+  it("136 tiles accounted for after Dealt", () => {
+    const l = layout(dealtView());
+    expect(l.size).toBe(136);
+    expect(count(l, "w")).toBe(69);
+  });
+
+  it("wall shrinks by one on Drew", () => {
+    const before = layout(dealtView());
+    const after = layout(applyEvent(dealtView(), { DrewHidden: { seat: 1 } }));
+    expect(count(after, "w")).toBe(count(before, "w") - 1);
+    expect(after.size).toBe(136);
+    expect(after.has("h1-13")).toBe(true);
+  });
+
+  it("my_draw sits right of hand with gap", () => {
+    const l = layout(dealtView());
+    const last = l.get("t12")!;
+    const draw = l.get("t13")!;
+    expect(draw.zone).toBe("draw");
+    expect(draw.pos[0] - last.pos[0]).toBeGreaterThan(1);
+  });
+
+  it("riichi river tile is sideways", () => {
+    const view = dealtView({
+      rivers: [[
+        { tile: 120, tsumogiri: false, riichi_declare: true, called_by: null },
+        { tile: 121, tsumogiri: false, riichi_declare: false, called_by: null },
+      ], [], [], []],
+    });
+    const l = layout(view);
+    expect(l.get("t120")!.sideways).toBe(true);
+    expect(l.get("t121")!.sideways).toBe(false);
+  });
+
+  it("tsumogiri tile dim", () => {
+    const view = dealtView({
+      rivers: [[
+        { tile: 120, tsumogiri: true, riichi_declare: false, called_by: null },
+        { tile: 121, tsumogiri: false, riichi_declare: false, called_by: null },
+      ], [], [], []],
+    });
+    const l = layout(view);
+    expect(l.get("t120")!.dim).toBe(true);
+    expect(l.get("t121")!.dim).toBe(false);
+  });
+
+  it("next seat sits on my right and called tiles leave the river", () => {
+    const view = dealtView({
+      rivers: [[], [{ tile: 25, tsumogiri: false, riichi_declare: false, called_by: 2 }], [], []],
+    });
+    const l = layout(view);
+    expect(l.get("h1-0")!.pos[0]).toBeGreaterThan(5);
+    expect(l.has("t25")).toBe(false);
+  });
+
+  it("a discard then a call keeps 136 tiles", () => {
+    let v = dealtView();
+    v = applyEvent(v, { Discarded: { seat: 0, tile: 13, tsumogiri: true, riichi: false } });
+    expect(layout(v).size).toBe(136);
+    v = applyEvent(v, { Called: { seat: 1, meld: { Pon: { tiles: [13, 20, 21], called: 13, from: 0 } } } });
+    const l = layout(v);
+    expect(l.size).toBe(136);
+    expect(l.get("t13")!.zone).toBe("meld");
+  });
+});
