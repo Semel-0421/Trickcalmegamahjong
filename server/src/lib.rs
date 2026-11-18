@@ -1,17 +1,38 @@
 #![forbid(unsafe_code)]
 
+pub mod code;
 pub mod config;
+mod room;
+pub mod rooms;
 
 use axum::{
-    extract::ws::{Message, WebSocket, WebSocketUpgrade},
+    extract::{
+        State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
+    },
     response::Response,
     routing::get,
 };
-use protocol::{ClientMsg, ErrorCode, ServerMsg};
+use protocol::ClientMsg;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct AppState {
     pub config: config::Config,
+    pub rooms: rooms::Rooms,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new(config::Config::default())
+    }
+}
+impl AppState {
+    pub fn new(config: config::Config) -> Self {
+        Self {
+            rooms: rooms::Rooms::new(config.timer),
+            config,
+        }
+    }
 }
 
 pub fn app(state: AppState) -> axum::Router {
@@ -21,39 +42,29 @@ pub fn app(state: AppState) -> axum::Router {
         .with_state(state)
 }
 
-async fn upgrade(ws: WebSocketUpgrade) -> Response {
+async fn upgrade(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
     ws.max_message_size(16 * 1024)
         .max_frame_size(16 * 1024)
-        .on_upgrade(socket)
+        .on_upgrade(move |ws| socket(ws, state.rooms))
 }
 
-async fn socket(mut ws: WebSocket) {
-    while let Some(Ok(frame)) = ws.recv().await {
-        let reply = match frame {
-            Message::Text(text) => match serde_json::from_str::<ClientMsg>(&text) {
-                Ok(ClientMsg::Ping) => ServerMsg::Pong,
-                _ => ServerMsg::Error {
-                    code: ErrorCode::BadMessage,
-                    message: "Unsupported message".into(),
+async fn socket(mut ws: WebSocket, rooms: rooms::Rooms) {
+    let (mut session, mut outgoing) = rooms::Session::new(rooms);
+    loop {
+        tokio::select! {
+            frame = ws.recv() => match frame {
+                Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMsg>(&text) {
+                    Ok(msg) => session.send(msg).await,
+                    Err(_) => session.bad_message(),
                 },
+                Some(Ok(Message::Binary(_))) => session.bad_message(),
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {},
+                _ => break,
             },
-            Message::Binary(_) => ServerMsg::Error {
-                code: ErrorCode::BadMessage,
-                message: "Expected JSON text".into(),
+            msg = outgoing.recv() => {
+                let Some(msg) = msg else { break };
+                if ws.send(Message::Text(serde_json::to_string(&msg).expect("serializable server message").into())).await.is_err() { break; }
             },
-            Message::Close(_) => break,
-            Message::Ping(_) | Message::Pong(_) => continue,
-        };
-        if ws
-            .send(Message::Text(
-                serde_json::to_string(&reply)
-                    .expect("serializable server message")
-                    .into(),
-            ))
-            .await
-            .is_err()
-        {
-            break;
         }
     }
 }

@@ -12,3 +12,4 @@ Pre-flight interfaces:
 Task 1: in progress. Tests first against untagged message scaffolding and missing exporter.
 Task 1: complete — all 3 RED -> GREEN; python tools/check.py -> OK (11 steps).
 Task 2: complete — config and both endpoint tests RED -> GREEN; python tools/check.py -> OK.
+Task 3: complete — 9 new tests RED -> GREEN; idle scheduling regression fixed; python tools/check.py -> OK. Collision test replays cloneable SmallRng with the real alphabet (10,000 codes).
