@@ -121,6 +121,7 @@ test("practice_picks_apostle_then_starts", async () => {
   vi.stubGlobal("WebSocket", Socket);
   vi.doMock("../wasm/engine_wasm.js", () => ({ default: async () => {}, engine_version: () => "test" }));
   try {
+    localStorage.setItem("trickcal.notice.v1", "1");
     await import("../main");
     const socket = Socket.current;
     socket.onopen?.();
@@ -145,6 +146,7 @@ test("practice_picks_apostle_then_starts", async () => {
     expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "start_game" }));
   } finally {
     sessionStorage.clear();
+    localStorage.removeItem("trickcal.notice.v1");
     vi.clearAllTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();

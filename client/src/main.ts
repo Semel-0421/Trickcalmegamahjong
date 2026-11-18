@@ -4,6 +4,7 @@ import { initialState, reduce, verifyReveal } from "./state";
 import type { AppState } from "./state";
 import { showToast } from "./toast";
 import { render } from "./ui/render";
+import { showNoticeModal } from "./ui/notice-modal";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import "./style.css";
 
@@ -63,4 +64,5 @@ function draw(): void {
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 draw();
+showNoticeModal();
 net.connect(url.href);

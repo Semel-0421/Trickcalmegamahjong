@@ -242,3 +242,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .seat-apostle { margin: .35rem 0; }
 .table-abilities { grid-column: 1 / -1; min-width: 0; }
 .table-abilities summary { cursor: pointer; }
+
+.notice-modal { width: min(30rem, calc(100% - 2rem)); color: var(--ink); }
+.notice-modal::backdrop { background: rgb(20 31 25 / 62%); }
+.notice-modal p { margin: 0 0 1rem; line-height: 1.65; }
