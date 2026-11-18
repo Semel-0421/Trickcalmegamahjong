@@ -8,6 +8,7 @@ import { layout } from "../scene/layout";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileLabel, tileSvg } from "../tiles";
 import { ownActions } from "./actions";
+import { hud3d, toPoints } from "./hud3d";
 import { seatName } from "./room";
 
 const relative = (seat: number, base: number) => (seat - base + 4) % 4;
@@ -132,7 +133,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) row.append(" ", portrait(apostle), ` ${apostle.name}`);
-    row.append(` · ${points.format(view.scores[seat])}`);
+    row.append(` · ${points.format(toPoints(view.scores[seat]))}`);
     if (view.riichi[seat]) row.append(" · 리치");
     if (state.timer?.acting.includes(seat)) {
       row.classList.add("acting");
@@ -146,18 +147,16 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   const actions = ownActions(view, state.pending, send, ownMelds);
   if (gl) {
     screen.classList.add("is3d");
-    center.classList.add("hud");
     const wrap = document.createElement("div");
     wrap.className = "table-stage";
-    wrap.append(gl.canvas, center);
+    wrap.append(gl.canvas, ...hud3d(view, state, clock));
     gl.scene.snap(layout(view));
     gl.scene.setPanel({
       round: `${tileLabel(view.round[0])}${view.round[1]}국`,
       wallRemaining: view.wall_remaining,
       honba: view.honba,
       sticks: view.deposits / 1_000_000,
-      // scores arrive in thousandths of a point (see the HUD list); the panel shows plain points
-      scores: view.scores.map(v => v / 1000) as [number, number, number, number],
+      scores: view.scores.map(toPoints) as [number, number, number, number],
       winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.round[1] - 1))) as [string, string, string, string],
       riichi: view.riichi,
       me: view.seat,

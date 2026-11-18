@@ -22,6 +22,8 @@ export type Slot = {
   faceUp: boolean;
   sideways: boolean;
   dim: boolean;
+  /** Uniform mesh scale; my own hand is drawn larger than the rest. */
+  scale: number;
 };
 
 export const LIVE_WALL = 122;
@@ -34,6 +36,9 @@ const WALL_Z = 9.5;
 const RIVER_Z = 3.2;
 const FLAT_Y = 0.35;
 const STAND_Y = 0.7;
+/** My concealed hand is drawn bigger, like the reference games, so it stays readable. */
+export const MY_HAND_SCALE = 1.3;
+const MY_HAND_Z = 13.2;
 
 type Layout = Map<string, Slot>;
 type Quad<T> = [T, T, T, T];
@@ -45,10 +50,13 @@ function place(me: Seat, seat: Seat, x: number, y: number, z: number, rel = (sea
 
 function slot(
   me: Seat, seat: Seat, zone: Zone, tile: TileId | null, x: number, y: number, z: number,
-  faceUp: boolean, extra: { sideways?: boolean; dim?: boolean; rel?: number } = {},
+  faceUp: boolean, extra: { sideways?: boolean; dim?: boolean; rel?: number; scale?: number } = {},
 ): Slot {
   const { pos, rotY } = place(me, seat, x, y, z, extra.rel);
-  return { tile, zone, seat, pos, rotY, faceUp, sideways: extra.sideways ?? false, dim: extra.dim ?? false };
+  return {
+    tile, zone, seat, pos, rotY, faceUp, sideways: extra.sideways ?? false, dim: extra.dim ?? false,
+    scale: extra.scale ?? 1,
+  };
 }
 
 function meldTiles(m: Meld): TileId[] {
@@ -117,13 +125,14 @@ export function layout(view: PlayerView): Layout {
     // hand
     if (seat === me) {
       const hand = [...view.my_hand].sort((a, b) => a - b);
+      const k = MY_HAND_SCALE;
       hand.forEach((id, i) => {
-        out.set(`t${id}`, slot(me, seat, "hand", id, HAND_X0 + i, STAND_Y, HAND_Z, true));
+        out.set(`t${id}`, slot(me, seat, "hand", id, (HAND_X0 + i) * k, STAND_Y * k, MY_HAND_Z, true, { scale: k }));
       });
       if (view.my_draw !== null) {
         out.set(
           `t${view.my_draw}`,
-          slot(me, seat, "draw", view.my_draw, HAND_X0 + hand.length + 0.5, STAND_Y, HAND_Z, true),
+          slot(me, seat, "draw", view.my_draw, (HAND_X0 + hand.length + 0.5) * k, STAND_Y * k, MY_HAND_Z, true, { scale: k }),
         );
       }
     } else {

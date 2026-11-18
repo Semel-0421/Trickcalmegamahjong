@@ -103,8 +103,8 @@ class Table3D implements TableScene, SceneSink {
     this.panelMesh.position.y = 0.1;
     this.scene.add(this.panelMesh);
     // steep, tight view like Mahjong Soul / Tenhou: walls fill the screen, my hand is large at the bottom
-    this.camera.position.set(0, 30, 21);
-    this.camera.lookAt(0, 0, 3.6);
+    this.camera.position.set(0, 31, 24);
+    this.camera.lookAt(0, 0, 6);
     this.setLowSpec(lowSpec);
     this.resize(this.width, this.height);
     this.loop();
@@ -196,6 +196,7 @@ class Table3D implements TableScene, SceneSink {
   private place(mesh: Mesh, slot: Slot): void {
     const standing = slot.zone === "hand" || slot.zone === "draw";
     mesh.position.set(...slot.pos);
+    mesh.scale.setScalar(slot.scale);
     mesh.rotation.order = "YXZ";
     const rx = standing ? 0 : slot.faceUp ? -Math.PI / 2 : Math.PI / 2;
     mesh.rotation.set(rx, slot.rotY + (slot.sideways ? Math.PI / 2 : 0), 0);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dealtView } from "./fixtures";
-import { applyEvent, layout } from "./layout";
+import { applyEvent, layout, MY_HAND_SCALE } from "./layout";
 
 const count = (m: Map<string, unknown>, prefix: string) => [...m.keys()].filter(k => k.startsWith(prefix)).length;
 
@@ -25,6 +25,14 @@ describe("layout", () => {
     const draw = l.get("t13")!;
     expect(draw.zone).toBe("draw");
     expect(draw.pos[0] - last.pos[0]).toBeGreaterThan(1);
+  });
+
+  it("my hand is drawn larger than anyone else's tiles", () => {
+    const l = layout(dealtView());
+    expect(l.get("t3")!.scale).toBe(MY_HAND_SCALE);
+    expect(l.get("t13")!.scale).toBe(MY_HAND_SCALE);
+    expect(l.get("h1-0")!.scale).toBe(1);
+    expect(l.get("w60")!.scale).toBe(1);
   });
 
   it("riichi river tile is sideways", () => {

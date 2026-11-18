@@ -289,3 +289,64 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .table-center.hud .table-scores { margin-top: .15rem; }
   .table-center.hud .table-scores li { padding: .1rem 0; }
 }
+
+/* 3D table overlay: seat cards in the corners like the reference games */
+.table-stage .seat-card {
+  position: absolute;
+  width: min(13.5rem, 27%);
+  padding: .3rem .5rem;
+  border: 1px solid #ffffff2e;
+  border-left: 3px solid #8aa59b;
+  border-radius: .4rem;
+  background: #0d1f1bd9;
+  color: #fff9e7;
+  font-size: .72rem;
+  line-height: 1.25;
+}
+.seat-card[data-slot="tl"] { inset: .5rem auto auto .5rem; }
+.seat-card[data-slot="tr"] { inset: .5rem .5rem auto auto; }
+.seat-card[data-slot="bl"] { inset: auto auto .5rem .5rem; }
+.seat-card[data-slot="br"] { inset: auto .5rem .5rem auto; }
+.seat-card.me { border-left-color: #b79bff; }
+.seat-card.acting { border-left-color: #ffd677; box-shadow: 0 0 0 1px #ffd67766; }
+.seat-card.riichi .seat-score { color: #ff9a90; }
+.seat-card-head { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+.seat-wind { flex: none; padding: 0 .3rem; border-radius: .2rem; background: #e0b44a; color: #231a05; font-weight: 700; }
+.seat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.seat-rank { flex: none; color: #ffd677; font-weight: 700; }
+.seat-score { font: 700 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.seat-riichi { margin-left: .4rem; font-size: .68rem; }
+.seat-ability { display: flex; align-items: center; gap: .25rem; color: #cfe0d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat-ability .apostle-portrait { flex: none; }
+.table-stage .dora-card {
+  position: absolute;
+  inset: 5.4rem auto auto .5rem;
+  display: flex;
+  align-items: center;
+  gap: .2rem;
+  padding: .2rem .4rem;
+  border-radius: .4rem;
+  background: #0d1f1bd9;
+  color: #fff9e7;
+  font-size: .72rem;
+}
+.dora-card .tile { width: 1.1rem; height: auto; }
+.table-stage .table-hint {
+  position: absolute;
+  inset: .5rem 0 auto;
+  margin: 0 auto;
+  width: max-content;
+  max-width: 40%;
+  padding: .2rem .7rem;
+  border-radius: .4rem;
+  background: #0d1f1bd9;
+  color: #fff9e7;
+  font-size: .8rem;
+  pointer-events: none;
+}
+@media (max-height: 480px) {
+  .table-stage .seat-card { width: min(9.5rem, 24%); padding: .15rem .3rem; font-size: .6rem; }
+  .seat-score { font-size: .85rem; }
+  .seat-ability, .table-stage .dora-card { display: none; }
+  .table-stage .table-hint { font-size: .65rem; top: .3rem; }
+}
