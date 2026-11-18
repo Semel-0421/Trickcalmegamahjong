@@ -13,3 +13,12 @@ Task 1: in progress. Tests first against untagged message scaffolding and missin
 Task 1: complete — all 3 RED -> GREEN; python tools/check.py -> OK (11 steps).
 Task 2: complete — config and both endpoint tests RED -> GREEN; python tools/check.py -> OK.
 Task 3: complete — 9 new tests RED -> GREEN; idle scheduling regression fixed; python tools/check.py -> OK. Collision test replays cloneable SmallRng with the real alphabet (10,000 codes).
+
+Task 4: implementation and specified 5 tests RED -> GREEN; full gate passed before final review.
+Final review: independent read-only reviewer (base 476df2a through Task 4 working tree); no Critical findings, two Important findings, one Minor.
+Final: fixed outbound overflow silently detaching a live player ? overflow_closes_only_slow_session RED -> GREEN; cancellation encloses socket writes and dispatch, without Task 6 takeover.
+Final: fixed entropy failure mutating the round without reveal/commitment ? entropy_failure_preserves_action_and_commitment RED -> GREEN; 16-byte candidate salt acquired before each attempted engine action.
+Final: minor (deferred): concurrent-response integration test uses OS seed and searches for a shared window; a deterministic private actor fixture would remove rare random-fixture failure risk.
+Final: Ruling: timer execution, disconnect/reconnect takeover, all-disconnected closure, and Task 7 full-game WebSocket e2e/run docs are excluded by the user's explicit Tasks 1?4 scope.
+
+Task 4: complete ? 5 requested tests plus 2 review regressions RED -> GREEN; final python tools/check.py -> OK; server 19/19, workspace 197 passed / 1 existing ignored, client 2/2. Tasks 5?7 not started.

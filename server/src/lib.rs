@@ -2,6 +2,7 @@
 
 pub mod code;
 pub mod config;
+mod play;
 mod room;
 pub mod rooms;
 
@@ -50,6 +51,7 @@ async fn upgrade(State(state): State<AppState>, ws: WebSocketUpgrade) -> Respons
 
 async fn socket(mut ws: WebSocket, rooms: rooms::Rooms) {
     let (mut session, mut outgoing) = rooms::Session::new(rooms);
+    let _ = rooms::run_until_closed(session.shutdown.clone(), async {
     loop {
         tokio::select! {
             frame = ws.recv() => match frame {
@@ -67,4 +69,5 @@ async fn socket(mut ws: WebSocket, rooms: rooms::Rooms) {
             },
         }
     }
+    }).await;
 }

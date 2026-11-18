@@ -1,7 +1,10 @@
+use crate::play::{Delivery, Play};
 use crate::{
     config::TimerConfig,
     rooms::{Outbox, Registry, error},
 };
+use bot::{BotProfile, choose};
+use engine::action::Action;
 use engine::{rules::GameLength, tile::Seat};
 use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatInfo, SeatKind, ServerMsg};
 use rand::{TryRng, rngs::SysRng};
@@ -59,6 +62,9 @@ struct Player {
 struct Room {
     info: RoomInfo,
     players: [Option<Player>; 4],
+    timer: TimerConfig,
+    play: Option<Play>,
+    game_over_deadline: Option<tokio::time::Instant>,
 }
 
 pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], ErrorCode> {
@@ -78,7 +84,7 @@ pub(crate) fn spawn_room(
     length: GameLength,
     host: String,
     out: Outbox,
-    _timer: TimerConfig,
+    timer: TimerConfig,
     registry: Weak<Registry>,
 ) -> Result<RoomHandle, ErrorCode> {
     let token = hex(&random_bytes::<16>()?);
@@ -95,12 +101,19 @@ pub(crate) fn spawn_room(
             started: false,
         },
         players: std::array::from_fn(|_| None),
+        timer,
+        play: None,
+        game_over_deadline: None,
     };
     room.add(Seat(0), host, out, token);
     let mut idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
     tokio::spawn(async move {
-        while let Ok(Some(command)) = tokio::time::timeout_at(idle_deadline, rx.recv()).await {
-            if tokio::time::Instant::now() > idle_deadline {
+        loop {
+            let deadline = room.game_over_deadline.unwrap_or(idle_deadline);
+            let Ok(Some(command)) = tokio::time::timeout_at(deadline, rx.recv()).await else {
+                break;
+            };
+            if tokio::time::Instant::now() > deadline {
                 break;
             }
             idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
@@ -188,21 +201,67 @@ impl Room {
         let result = match msg {
             ClientMsg::StartGame if seat != self.info.host => Err(ErrorCode::NotHost),
             ClientMsg::StartGame if self.info.started => Err(ErrorCode::AlreadyStarted),
-            ClientMsg::StartGame => {
-                self.info.started = true;
-                for seat in &mut self.info.seats {
-                    if seat.kind == SeatKind::Empty {
-                        seat.kind = SeatKind::Bot;
-                    }
-                }
-                self.broadcast(ServerMsg::Room(self.info.clone()));
-                Ok(())
-            }
-            ClientMsg::Act { .. } => Err(ErrorCode::NotStarted),
+            ClientMsg::StartGame => self.start(),
+            ClientMsg::Act { action } => self.apply(seat, action).and_then(|_| self.drive_bots()),
             _ => Err(ErrorCode::BadMessage),
         };
         if let Err(code) = result {
             self.send(seat, error(code));
         }
+    }
+
+    fn deliver(&mut self, messages: Vec<Delivery>) {
+        for (seat, msg) in messages {
+            if matches!(msg, ServerMsg::GameOver { .. }) {
+                self.game_over_deadline =
+                    Some(tokio::time::Instant::now() + Duration::from_secs(5 * 60));
+            }
+            if let Some(seat) = seat {
+                self.send(seat, msg);
+            } else {
+                self.broadcast(msg);
+            }
+        }
+    }
+
+    fn start(&mut self) -> Result<(), ErrorCode> {
+        let play = Play::new(self.info.length, self.timer)?;
+        let opening = play.opening();
+        self.play = Some(play);
+        self.info.started = true;
+        for seat in &mut self.info.seats {
+            if seat.kind == SeatKind::Empty {
+                seat.kind = SeatKind::Bot;
+            }
+        }
+        self.broadcast(ServerMsg::Room(self.info.clone()));
+        self.broadcast(ServerMsg::Started);
+        self.deliver(opening);
+        self.drive_bots()
+    }
+
+    fn apply(&mut self, seat: Seat, action: Action) -> Result<(), ErrorCode> {
+        let messages =
+            self.play
+                .as_mut()
+                .ok_or(ErrorCode::NotStarted)?
+                .apply(seat, action, random_bytes)?;
+        self.deliver(messages);
+        Ok(())
+    }
+
+    fn drive_bots(&mut self) -> Result<(), ErrorCode> {
+        loop {
+            let play = self.play.as_ref().ok_or(ErrorCode::NotStarted)?;
+            let Some(seat) = (0..4).map(Seat).find(|s| {
+                self.info.seats[s.0 as usize].kind == SeatKind::Bot
+                    && !play.game.legal_actions(*s).is_empty()
+            }) else {
+                break;
+            };
+            let action = choose(&play.game.view(seat), &BotProfile::standard());
+            self.apply(seat, action)?;
+        }
+        Ok(())
     }
 }

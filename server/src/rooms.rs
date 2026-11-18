@@ -13,10 +13,36 @@ use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
 };
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 pub(crate) type Registry = Mutex<HashMap<String, RoomHandle>>;
-pub(crate) type Outbox = mpsc::Sender<ServerMsg>;
+#[derive(Clone)]
+pub(crate) struct Outbox {
+    tx: mpsc::Sender<ServerMsg>,
+    shutdown: watch::Sender<bool>,
+}
+
+impl Outbox {
+    pub fn try_send(&self, msg: ServerMsg) -> Result<(), ()> {
+        if *self.shutdown.borrow() {
+            return Err(());
+        }
+        self.tx.try_send(msg).map_err(|_| {
+            self.shutdown.send_replace(true);
+        })
+    }
+}
+
+pub(crate) async fn run_until_closed<T>(
+    mut shutdown: watch::Receiver<bool>,
+    work: impl std::future::Future<Output = T>,
+) -> Option<T> {
+    tokio::select! {
+        biased;
+        _ = shutdown.wait_for(|closed| *closed) => None,
+        result = work => Some(result),
+    }
+}
 
 #[derive(Clone)]
 pub struct Rooms {
@@ -68,22 +94,31 @@ pub struct Session {
     rooms: Rooms,
     out: Outbox,
     joined: Option<(RoomHandle, Seat)>,
+    pub(crate) shutdown: watch::Receiver<bool>,
 }
 
 impl Session {
     pub fn new(rooms: Rooms) -> (Self, mpsc::Receiver<ServerMsg>) {
         let (out, rx) = mpsc::channel(256);
+        let (shutdown_tx, shutdown) = watch::channel(false);
         (
             Self {
                 rooms,
-                out,
+                out: Outbox {
+                    tx: out,
+                    shutdown: shutdown_tx,
+                },
                 joined: None,
+                shutdown,
             },
             rx,
         )
     }
 
     pub async fn send(&mut self, msg: ClientMsg) {
+        if *self.shutdown.borrow() {
+            return;
+        }
         let result = self.dispatch(msg).await;
         if let Err(code) = result {
             let _ = self.out.try_send(error(code));
@@ -149,5 +184,60 @@ pub(crate) fn error(code: ErrorCode) -> ServerMsg {
     ServerMsg::Error {
         code,
         message: message.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn overflow_closes_only_slow_session() {
+        let rooms = Rooms::new(TimerConfig::default());
+        let (mut slow, mut slow_rx) = Session::new(rooms.clone());
+        slow.send(ClientMsg::CreateRoom {
+            nickname: "slow".into(),
+            length: GameLength::Tonpuu,
+        })
+        .await;
+        let ServerMsg::Joined { code, .. } = slow_rx.recv().await.unwrap() else {
+            panic!("joined")
+        };
+        let (mut fast, mut fast_rx) = Session::new(rooms);
+        fast.send(ClientMsg::JoinRoom {
+            code,
+            nickname: "fast".into(),
+        })
+        .await;
+        fast_rx.recv().await.unwrap();
+        while slow_rx.try_recv().is_ok() {}
+        for _ in 0..256 {
+            slow.send(ClientMsg::Ping).await;
+        }
+        slow.send(ClientMsg::StartGame).await;
+        let blocked_write = std::future::pending::<()>();
+        assert!(
+            tokio::time::timeout(
+                Duration::from_secs(2),
+                run_until_closed(slow.shutdown.clone(), blocked_write)
+            )
+            .await
+            .expect("overflow must cancel even a blocked write")
+            .is_none()
+        );
+        while slow_rx.try_recv().is_ok() {}
+        slow.send(ClientMsg::Ping).await;
+        assert!(
+            slow_rx.try_recv().is_err(),
+            "closed session must not keep replying"
+        );
+        let mut saw_update = false;
+        while let Ok(msg) = fast_rx.try_recv() {
+            saw_update |= matches!(msg, ServerMsg::Update { .. });
+        }
+        assert!(saw_update, "other peer must still receive the room update");
+        fast.send(ClientMsg::Ping).await;
+        assert_eq!(fast_rx.recv().await.unwrap(), ServerMsg::Pong);
     }
 }
