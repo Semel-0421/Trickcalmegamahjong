@@ -3,16 +3,17 @@
 use crate::hand::Meld;
 use crate::tile::{Seat, TileId};
 use crate::win::WinResult;
+use serde::{Deserialize, Serialize};
 
 /// A yakuman that can make one seat pay for another (09 section 9).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PaoYaku {
     Daisangen,
     Daisuushii,
     Suukantsu,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
     Dealt {
         dealer: Seat,

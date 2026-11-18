@@ -7,6 +7,7 @@ pub mod hand;
 pub mod points;
 pub mod round;
 pub mod rules;
+pub mod settle;
 pub mod tile;
 pub mod wall;
 pub mod win;

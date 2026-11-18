@@ -1,0 +1,8 @@
+# Task 10 report
+Settlement: wins, pao, draws. Files: engine/src/settle.rs (new), lib.rs (mod), serde derives on `Event`, `PaoYaku`, `WinResult` (event.rs, win.rs).
+Tests (6; the win tests failed against a todo!() body first): atamahane_first_seat_wins, winner_takes_deposits, noten_payments, pao_tsumo_09_example (16 han 40 fu: -18,350,100 / -14,418,000 / -9,175,100), pao_ron_by_other_splits_half, pao_suukantsu_only_on_daiminkan.
+Interfaces: `settle_win(winner, from: Option<Seat>, dealer, &WinResult, deposits, pao: &[(PaoYaku, Seat)]) -> ScoreDelta`, `settle_draw([bool;4]) -> ScoreDelta`, `pick_atamahane(from, claimants) -> Option<Seat>`. `ScoreDelta.delta` already includes the deposits in the winner's entry (sum of delta == deposits_taken). The plan left the settle_win argument list open (`...`).
+Pao: a liability from `Event::Win.pao` applies only if its yakuman is in the result. Liable base = base_points(fu, han of the yakuman + honba_han); with several liabilities honba han is added to the first only. Other-seat ron: each half rounded up to 100 (the two halves can exceed the ron amount by up to 100).
+Suukantsu-only-on-daiminkan is enforced where the liability is recorded (Round::track_pao, Task 9); the settle test checks the settlement side (no recorded liability -> ordinary tsumo; liability without the yakuman -> ignored).
+Atamahane is resolved inside the round (Task 8/9); `pick_atamahane` is the same rule as a pure function, tested here.
+Open question: daisuushii is 26 han, so its pao liable base uses 26 han (+ honba han), not the literal "13 + honba" of 09 section 9 (which was written for the single-yakuman case). Please confirm.

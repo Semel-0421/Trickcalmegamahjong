@@ -6,8 +6,9 @@ use crate::points::{base_points, honba_han};
 use crate::rules::Rules;
 use crate::tile::{TileId, TileKind};
 use crate::yaku::{Yaku, detect_with_wait, han as yaku_han};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WinResult {
     /// Each yaku with its han (open-hand reduction applied).
     pub yaku: Vec<(Yaku, u32)>,
