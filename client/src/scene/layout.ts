@@ -1,0 +1,248 @@
+import type { Event } from "../protocol/Event";
+import type { Meld } from "../protocol/Meld";
+import type { PlayerView } from "../protocol/PlayerView";
+import type { RiverTile } from "../protocol/RiverTile";
+import type { Seat } from "../protocol/Seat";
+import type { TileId } from "../protocol/TileId";
+import { tileKind } from "../tiles";
+
+export type Zone = "wall" | "hand" | "draw" | "river" | "meld" | "dora" | "dead";
+
+/**
+ * One tile on the table. Table units: 1.0 = one tile width, y is up, my seat is at +z.
+ * Zones `hand` and `draw` are standing tiles, every other zone is flat (the scene decides).
+ * `rotY` is the seat rotation only; a `sideways` tile adds a quarter turn on top.
+ */
+export type Slot = {
+  tile: TileId | null;
+  zone: Zone;
+  seat: Seat;
+  pos: [number, number, number];
+  rotY: number;
+  faceUp: boolean;
+  sideways: boolean;
+  dim: boolean;
+};
+
+export const LIVE_WALL = 122;
+export const DEAD_WALL = 14;
+const WALL_SIDE = 34;
+const HAND_Z = 12.5;
+const HAND_X0 = -8;
+const MELD_X0 = 8.5;
+const WALL_Z = 9.5;
+const RIVER_Z = 3.2;
+const FLAT_Y = 0.35;
+const STAND_Y = 0.7;
+
+type Layout = Map<string, Slot>;
+type Quad<T> = [T, T, T, T];
+
+function place(me: Seat, seat: Seat, x: number, y: number, z: number, rel = (seat - me + 4) % 4) {
+  const [px, pz] = rel === 0 ? [x, z] : rel === 1 ? [z, -x] : rel === 2 ? [-x, -z] : [-z, x];
+  return { pos: [px, y, pz] as [number, number, number], rotY: (rel * Math.PI) / 2 };
+}
+
+function slot(
+  me: Seat, seat: Seat, zone: Zone, tile: TileId | null, x: number, y: number, z: number,
+  faceUp: boolean, extra: { sideways?: boolean; dim?: boolean; rel?: number } = {},
+): Slot {
+  const { pos, rotY } = place(me, seat, x, y, z, extra.rel);
+  return { tile, zone, seat, pos, rotY, faceUp, sideways: extra.sideways ?? false, dim: extra.dim ?? false };
+}
+
+function meldTiles(m: Meld): TileId[] {
+  return Object.values(m)[0].tiles;
+}
+
+function meldCalled(m: Meld): TileId | null {
+  const body = Object.values(m)[0] as { called?: TileId };
+  return body.called ?? null;
+}
+
+/** Position of ring slot `s` (0..135) in the wall. Clockwise from a fixed break, 34 slots per side. */
+function wallSlot(me: Seat, s: number, tile: TileId | null, zone: Zone, faceUp: boolean): Slot {
+  const side = Math.floor(s / WALL_SIDE);
+  const within = s % WALL_SIDE;
+  const col = within >> 1;
+  const layer = 1 - (within & 1); // the top tile of a stack goes first
+  return slot(me, me, zone, tile, 8 - col, FLAT_Y + layer * 0.7, WALL_Z, faceUp, { rel: (4 - side) % 4 });
+}
+
+export function layout(view: PlayerView): Layout {
+  const me = view.seat;
+  const out: Layout = new Map();
+
+  // wall: live tiles keep their ring slot, so a draw removes exactly one key
+  const live = view.wall_remaining;
+  for (let j = 0; j < live; j++) {
+    const s = LIVE_WALL - live + j;
+    out.set(`w${s}`, wallSlot(me, s, null, "wall", false));
+  }
+  const indicators = view.dora_indicators.slice(0, 5);
+  for (let d = 0; d < DEAD_WALL; d++) {
+    const k = d >= 4 && d % 2 === 0 ? (d - 4) / 2 : -1;
+    const s = LIVE_WALL + d;
+    if (k >= 0 && k < indicators.length) {
+      out.set(`t${indicators[k]}`, wallSlot(me, s, indicators[k], "dora", true));
+    } else {
+      out.set(`d${d}`, wallSlot(me, s, null, "dead", false));
+    }
+  }
+
+  for (let seat = 0; seat < 4; seat++) {
+    // melds from the right edge towards the left
+    let cursor = MELD_X0;
+    for (const meld of view.melds[seat]) {
+      const called = meldCalled(meld);
+      for (const id of meldTiles(meld)) {
+        const sideways = called === id;
+        const w = sideways ? 1.4 : 1;
+        out.set(`t${id}`, slot(me, seat, "meld", id, cursor - w / 2, FLAT_Y, HAND_Z, true, { sideways }));
+        cursor -= w;
+      }
+      cursor -= 0.4;
+    }
+
+    // river: called tiles moved to a meld
+    const river: RiverTile[] = view.rivers[seat].filter(r => r.called_by === null);
+    river.forEach((r, i) => {
+      out.set(
+        `t${r.tile}`,
+        slot(me, seat, "river", r.tile, -2.5 + (i % 6), FLAT_Y, RIVER_Z + Math.floor(i / 6) * 1.4, true,
+          { sideways: r.riichi_declare, dim: r.tsumogiri }),
+      );
+    });
+
+    // hand
+    if (seat === me) {
+      view.my_hand.forEach((id, i) => {
+        out.set(`t${id}`, slot(me, seat, "hand", id, HAND_X0 + i, STAND_Y, HAND_Z, true));
+      });
+      if (view.my_draw !== null) {
+        out.set(
+          `t${view.my_draw}`,
+          slot(me, seat, "draw", view.my_draw, HAND_X0 + view.my_hand.length + 0.5, STAND_Y, HAND_Z, true),
+        );
+      }
+    } else {
+      const n = view.others_hand_sizes[seat];
+      for (let i = 0; i < n; i++) {
+        const isDraw = n % 3 === 2 && i === n - 1;
+        out.set(
+          `h${seat}-${i}`,
+          slot(me, seat, isDraw ? "draw" : "hand", null, HAND_X0 + i + (isDraw ? 0.5 : 0), STAND_Y, HAND_Z, false),
+        );
+      }
+    }
+  }
+  return out;
+}
+
+// ---- applying one event to a view (used for the intermediate layouts of a burst) ----
+
+function removeMine(v: PlayerView, ids: TileId[]): void {
+  let hand = v.my_hand.slice();
+  let draw = v.my_draw;
+  let fromHand = 0;
+  for (const id of ids) {
+    if (draw === id) draw = null;
+    else {
+      const i = hand.indexOf(id);
+      if (i >= 0) {
+        hand.splice(i, 1);
+        fromHand++;
+      }
+    }
+  }
+  if (draw !== null && fromHand > 0) {
+    hand = hand.concat(draw).sort((a, b) => a - b);
+    draw = null;
+  }
+  v.my_hand = hand;
+  v.my_draw = draw;
+}
+
+function grow(v: PlayerView, seat: Seat, n: number): void {
+  const sizes = v.others_hand_sizes.slice() as Quad<number>;
+  sizes[seat] += n;
+  v.others_hand_sizes = sizes;
+}
+
+function setQuad<T>(q: Quad<T>, seat: Seat, value: T): Quad<T> {
+  const copy = q.slice() as Quad<T>;
+  copy[seat] = value;
+  return copy;
+}
+
+export function applyEvent(view: PlayerView, event: Event): PlayerView {
+  const v: PlayerView = { ...view, legal_actions: [] };
+  if ("Dealt" in event) {
+    const { dealer, hands, dora_indicator } = event.Dealt;
+    const mine = hands[view.seat];
+    const hasDraw = view.seat === dealer;
+    v.my_hand = hasDraw ? mine.slice(0, -1) : mine.slice();
+    v.my_draw = hasDraw && mine.length > 0 ? mine[mine.length - 1] : null;
+    v.others_hand_sizes = [0, 1, 2, 3].map(s => (s === dealer ? 14 : 13)) as Quad<number>;
+    v.melds = [[], [], [], []];
+    v.rivers = [[], [], [], []];
+    v.riichi = [false, false, false, false];
+    v.dora_indicators = [dora_indicator];
+    v.wall_remaining = LIVE_WALL - (14 + 13 * 3);
+  } else if ("Drew" in event) {
+    const { seat, tile } = event.Drew;
+    grow(v, seat, 1);
+    if (seat === view.seat) v.my_draw = tile;
+    v.wall_remaining = Math.max(0, view.wall_remaining - 1);
+  } else if ("DrewHidden" in event) {
+    grow(v, event.DrewHidden.seat, 1);
+    v.wall_remaining = Math.max(0, view.wall_remaining - 1);
+  } else if ("Discarded" in event) {
+    const { seat, tile, tsumogiri, riichi } = event.Discarded;
+    grow(v, seat, -1);
+    if (seat === view.seat) removeMine(v, [tile]);
+    v.rivers = setQuad(view.rivers, seat, view.rivers[seat].concat({
+      tile, tsumogiri, riichi_declare: riichi, called_by: null,
+    }));
+  } else if ("Called" in event) {
+    const { seat, meld } = event.Called;
+    const tiles = meldTiles(meld);
+    const melds = view.melds[seat].slice();
+    if ("Chi" in meld || "Pon" in meld || "Daiminkan" in meld) {
+      const m = Object.values(meld)[0] as { called: TileId; from: Seat };
+      grow(v, seat, "Daiminkan" in meld ? -3 : -2);
+      if (seat === view.seat) removeMine(v, tiles.filter(t => t !== m.called));
+      const river = view.rivers[m.from].slice();
+      for (let i = river.length - 1; i >= 0; i--) {
+        if (river[i].tile === m.called && river[i].called_by === null) {
+          river[i] = { ...river[i], called_by: seat };
+          break;
+        }
+      }
+      v.rivers = setQuad(view.rivers, m.from, river);
+      melds.push(meld);
+    } else if ("Kakan" in meld) {
+      grow(v, seat, -1);
+      const k = tileKind(tiles[0]);
+      const at = melds.findIndex(x => "Pon" in x && tileKind(x.Pon.tiles[0]) === k);
+      const old = at >= 0 ? meldTiles(melds[at]) : [];
+      const added = tiles.find(t => !old.includes(t));
+      if (seat === view.seat && added !== undefined) removeMine(v, [added]);
+      if (at >= 0) melds[at] = meld;
+      else melds.push(meld);
+    } else {
+      grow(v, seat, -4);
+      if (seat === view.seat) removeMine(v, tiles);
+      melds.push(meld);
+    }
+    v.melds = setQuad(view.melds, seat, melds);
+  } else if ("DoraRevealed" in event) {
+    v.dora_indicators = view.dora_indicators.concat(event.DoraRevealed);
+  } else if ("RiichiAccepted" in event) {
+    const { seat } = event.RiichiAccepted;
+    v.riichi = setQuad(view.riichi, seat, true);
+    v.deposits = view.deposits + 1;
+    v.scores = setQuad(view.scores, seat, view.scores[seat] - 1000);
+  }
+  return v;
+}

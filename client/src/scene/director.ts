@@ -1,0 +1,216 @@
+import type { Event } from "../protocol/Event";
+import type { PlayerView } from "../protocol/PlayerView";
+import type { Seat } from "../protocol/Seat";
+import { applyEvent, layout, type Slot } from "./layout";
+import { drawTier, winTier, type WinTier } from "./winTier";
+
+type Layout = Map<string, Slot>;
+
+export type Step =
+  | {
+      kind: "draw" | "discard" | "tsumogiri" | "riichi" | "call" | "dora" | "deal" | "riichiStick";
+      event: Event;
+      from: Layout;
+      to: Layout;
+    }
+  | { kind: "win" | "draw-end"; event: Event; tier: WinTier; index: number };
+
+/** `setSpeed` and `flush` are additions to the plan's interface: the Director needs them for catch-up. */
+export interface SceneSink {
+  snap(l: Layout): void;
+  animate(step: Step): Promise<void>;
+  /** Playback speed multiplier for running and future animations. */
+  setSpeed(speed: number): void;
+  /** Finish every running animation immediately (they resolve). */
+  flush(): void;
+}
+
+export interface OverlaySink {
+  cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier): Promise<void>;
+  callPopup(seat: Seat, text: "치" | "퐁" | "깡"): Promise<void>;
+  winScreen(event: Event, tier: WinTier, index: number): Promise<void>;
+}
+
+type Item = { step: Step; final: boolean };
+
+const isPresentation = (s: Step) => s.kind === "win" || s.kind === "draw-end";
+
+function stepKind(event: Event): Extract<Step, { from: Layout }>["kind"] | null {
+  if ("Dealt" in event) return "deal";
+  if ("Drew" in event || "DrewHidden" in event) return "draw";
+  if ("Discarded" in event) {
+    const d = event.Discarded;
+    return d.riichi ? "riichi" : d.tsumogiri ? "tsumogiri" : "discard";
+  }
+  if ("Called" in event) return "call";
+  if ("DoraRevealed" in event) return "dora";
+  if ("RiichiAccepted" in event) return "riichiStick";
+  return null;
+}
+
+function callText(event: Event): "치" | "퐁" | "깡" {
+  if ("Called" in event) {
+    const m = event.Called.meld;
+    if ("Chi" in m) return "치";
+    if ("Pon" in m) return "퐁";
+  }
+  return "깡";
+}
+
+const BURST_LIMIT = 6;
+const FAST_LIMIT = 2;
+
+export class Director {
+  private queue: Item[] = [];
+  private view: PlayerView | undefined;
+  private current: Item | null = null;
+  private running = false;
+  private lastWasPresentation = false;
+  private cut: (() => void) | null = null;
+  private idleWaiters: (() => void)[] = [];
+  private doneCallbacks: (() => void)[] = [];
+
+  constructor(
+    private sink: SceneSink,
+    private overlay: OverlaySink,
+    private mySeat: () => Seat,
+  ) {}
+
+  onPresentationDone(cb: () => void): void {
+    this.doneCallbacks.push(cb);
+  }
+
+  idle(): Promise<void> {
+    if (!this.running && this.queue.length === 0) return Promise.resolve();
+    return new Promise(resolve => this.idleWaiters.push(resolve));
+  }
+
+  push(update: { view: PlayerView; events: Event[] }, opts: { reconnect?: boolean } = {}): void {
+    const prev = this.view;
+    this.view = update.view;
+    const startsWithDeal = update.events.length > 0 && "Dealt" in update.events[0];
+
+    if (opts.reconnect || (!prev && !startsWithDeal)) {
+      this.dropPending(false);
+      this.finishCurrent();
+      if (!this.currentIsPresentation()) this.sink.snap(layout(update.view));
+      this.lastWasPresentation = false;
+      return;
+    }
+
+    let cur = prev ?? update.view;
+    const items: Item[] = [];
+    let winIndex = 0;
+    update.events.forEach((event, i) => {
+      const isLast = i === update.events.length - 1;
+      if ("Win" in event) {
+        items.push({ step: { kind: "win", event, tier: winTier(event.Win.result), index: winIndex++ }, final: false });
+        return;
+      }
+      if ("Draw" in event) {
+        items.push({ step: { kind: "draw-end", event, tier: drawTier, index: 0 }, final: false });
+        return;
+      }
+      const kind = stepKind(event);
+      const to = isLast ? update.view : applyEvent(cur, event);
+      if (kind !== null) {
+        let fromView = cur;
+        if (kind === "deal") {
+          fromView = {
+            ...to, my_hand: [], my_draw: null, others_hand_sizes: [0, 0, 0, 0],
+            wall_remaining: 122, dora_indicators: [],
+          };
+        }
+        items.push({ step: { kind, event, from: layout(fromView), to: layout(to) }, final: false });
+      }
+      cur = to;
+    });
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (isPresentation(items[i].step)) {
+        items[i].final = true;
+        break;
+      }
+    }
+    this.queue.push(...items);
+
+    this.catchUp(update.view);
+    void this.pump();
+  }
+
+  // ---- catch-up rules ----
+
+  private myTurn(view: PlayerView): boolean {
+    if (view.seat !== this.mySeat()) return false;
+    return view.legal_actions.some(
+      a => typeof a === "object" && "Discard" in a || a === "Tsumo" || a === "Ron",
+    );
+  }
+
+  private catchUp(view: PlayerView): void {
+    if (this.currentIsPresentation()) return;
+    const pendingPlain = this.queue.filter(i => !isPresentation(i.step)).length;
+    if (this.myTurn(view) || pendingPlain > BURST_LIMIT) {
+      this.dropPending(true);
+      this.finishCurrent();
+      this.sink.snap(layout(view));
+    }
+  }
+
+  /** Remove queued non-presentation steps. Presentation steps always stay. */
+  private dropPending(_snapAfter: boolean): void {
+    this.queue = this.queue.filter(i => isPresentation(i.step));
+  }
+
+  private finishCurrent(): void {
+    if (this.current && !isPresentation(this.current.step)) {
+      this.sink.flush();
+      this.cut?.();
+    }
+  }
+
+  private currentIsPresentation(): boolean {
+    return this.current !== null && isPresentation(this.current.step);
+  }
+
+  // ---- playback ----
+
+  private async pump(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (;;) {
+        const item = this.queue.shift();
+        if (!item) break;
+        this.sink.setSpeed(this.queue.length + 1 > FAST_LIMIT ? 2 : 1);
+        this.current = item;
+        try {
+          await this.play(item.step);
+        } finally {
+          this.current = null;
+        }
+        this.lastWasPresentation = isPresentation(item.step);
+        if (item.final) for (const cb of this.doneCallbacks) cb();
+      }
+      if (!this.lastWasPresentation && this.view) this.sink.snap(layout(this.view));
+    } finally {
+      this.running = false;
+      const waiters = this.idleWaiters;
+      this.idleWaiters = [];
+      for (const w of waiters) w();
+    }
+  }
+
+  private async play(step: Step): Promise<void> {
+    if (step.kind === "win" || step.kind === "draw-end") {
+      await Promise.all([this.sink.animate(step), this.overlay.winScreen(step.event, step.tier, step.index)]);
+      return;
+    }
+    const parts: Promise<void>[] = [this.sink.animate(step)];
+    const e = step.event;
+    if (step.kind === "riichi" && "Discarded" in e) parts.push(this.overlay.cutIn(e.Discarded.seat, "riichi"));
+    if (step.kind === "call" && "Called" in e) parts.push(this.overlay.callPopup(e.Called.seat, callText(e)));
+    const flushed = new Promise<void>(resolve => (this.cut = resolve));
+    await Promise.race([Promise.all(parts), flushed]);
+    this.cut = null;
+  }
+}
