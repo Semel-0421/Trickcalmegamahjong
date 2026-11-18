@@ -685,3 +685,93 @@ fn ippatsu_lost_after_pon() {
     assert!(!r.ippatsu[0]);
     assert!(r.any_call);
 }
+
+#[test]
+fn sp_fills_after_10_draws() {
+    use crate::ability::{Personality, SeatApostle};
+    use crate::game::Game;
+
+    let rules = Rules {
+        abilities: true,
+        ..Rules::default()
+    };
+    let apostles = std::array::from_fn(|_| {
+        Some(SeatApostle {
+            apostle: "슈팡".to_string(),
+            personality: Personality::Pure,
+        })
+    });
+    let mut g = Game::new_with_apostles(rules, 1.into(), apostles);
+    assert_eq!(g.view(Seat(0)).sp, [10, 0, 0, 0]);
+    let mut seen = [0u8; 4];
+    seen[0] = 1;
+    let mut fired = false;
+    while seen[0] < 10 {
+        assert!(g.result().is_none(), "the game ended before 10 draws");
+        let (seat, action) = (0..4u8)
+            .map(Seat)
+            .find_map(|s| {
+                g.legal_actions(s)
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Discard(_) | Action::Pass))
+                    .map(|a| (s, a))
+            })
+            .expect("a discard or a pass");
+        let ev = g.apply(seat, action).unwrap();
+        for e in &ev {
+            if let Event::Drew { seat, .. } = e {
+                seen[seat.0 as usize] += 1;
+            }
+            if matches!(e, Event::AbilityUsed { .. }) {
+                fired = true;
+            }
+        }
+        if seen[0] < 10 {
+            assert_eq!(g.view(Seat(0)).sp[0], seen[0] * 10);
+        }
+        g.start_next_round();
+    }
+    assert_eq!(g.view(Seat(0)).sp[0], 100);
+    assert!(!fired, "an apostle without an implementation does not fire");
+
+    // A rinshan draw is an own draw: +sp_per_draw, and it can fill the gauge.
+    let (mut r, _) = fresh(["222m147p147s1234z", IDLE, IDLE, IDLE], "2m6z7z", 0);
+    r.test_arm([Some("test-reactive"), None, None, None], 80);
+    let ev = act(&mut r, 0, Action::Ankan(kind("2m")));
+    assert!(!ev.iter().any(|e| matches!(e, Event::AbilityUsed { .. })));
+    assert_eq!(r.ability[0].sp, 90);
+
+    let (mut r, _) = fresh(["222m147p147s1234z", IDLE, IDLE, IDLE], "2m6z7z", 0);
+    r.test_arm([Some("test-reactive"), None, None, None], 90);
+    let ev = act(&mut r, 0, Action::Ankan(kind("2m")));
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Event::AbilityUsed { seat: Seat(0), .. }))
+    );
+    assert_eq!(r.ability[0].sp, 0);
+}
+
+fn ability_order(dealer: u8) -> Vec<Seat> {
+    let (mut r, _) = fresh([D3, CHI45, "339m147p147s1234z", IDLE], "6z7z1z", 0);
+    r.dealer = Seat(dealer);
+    r.test_arm([None, Some("test-call"), None, Some("test-call")], 100);
+    let three = tile(&r, 0, "3m");
+    act(&mut r, 0, Action::Discard(three));
+    act(&mut r, 1, Action::Pass);
+    let pair = pon_pair(&r, 2, "3m");
+    let ev = act(&mut r, 2, Action::Pon(pair));
+    ev.iter()
+        .filter_map(|e| match e {
+            Event::AbilityUsed { seat, .. } => Some(*seat),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn simultaneous_dealer_first() {
+    // Caller is seat 2. Reacting seats are 1 and 3.
+    // Dealer 0 orders them 1 then 3; dealer 3 orders them 3 then 1.
+    assert_eq!(ability_order(0), vec![Seat(1), Seat(3)]);
+    assert_eq!(ability_order(3), vec![Seat(3), Seat(1)]);
+}

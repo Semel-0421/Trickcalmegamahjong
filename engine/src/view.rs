@@ -1,6 +1,7 @@
 //! What one seat may see: its own tiles, everything public, never other hands, the wall or
 //! the ura indicators (those appear only inside a `Win` event).
 
+use crate::ability::VisibleEffect;
 use crate::action::Action;
 use crate::event::Event;
 use crate::game::Game;
@@ -30,6 +31,15 @@ pub struct PlayerView {
     pub round: (TileKind, u8),
     pub wall_remaining: usize,
     pub legal_actions: Vec<Action>,
+    /// Current SP per seat. All zero when abilities are off.
+    #[serde(default)]
+    pub sp: [u8; 4],
+    /// Remaining uses per seat. `None` when that seat has no numeric cap.
+    #[serde(default)]
+    pub uses_left: [Option<u8>; 4],
+    /// Public ability effects still in force (seals, and later the visible ones).
+    #[serde(default)]
+    pub effects: Vec<VisibleEffect>,
 }
 
 impl Game {
@@ -56,6 +66,9 @@ impl Game {
             round: self.round_label(),
             wall_remaining: r.wall_remaining(),
             legal_actions: self.legal_actions(seat),
+            sp: r.ability_sp(),
+            uses_left: r.ability_uses(),
+            effects: r.visible_effects(),
         }
     }
 

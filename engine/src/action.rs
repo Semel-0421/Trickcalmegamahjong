@@ -1,6 +1,6 @@
 //! Player actions and the error returned for a refused one.
 
-use crate::tile::{TileId, TileKind};
+use crate::tile::{Seat, TileId, TileKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +22,11 @@ pub enum Action {
     Ankan(TileKind),
     /// Upgrade a pon with the given hand tile.
     Kakan(TileId),
+    /// Spend a full SP gauge on the seat's active ability.
+    UseAbility {
+        target: Option<Seat>,
+        choice: Option<u8>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

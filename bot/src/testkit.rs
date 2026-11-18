@@ -52,6 +52,9 @@ pub fn empty_view(seat: u8) -> PlayerView {
         round: (TileKind(27), 1),
         wall_remaining: 60,
         legal_actions: vec![],
+        sp: [0; 4],
+        uses_left: [None; 4],
+        effects: Vec::new(),
     }
 }
 

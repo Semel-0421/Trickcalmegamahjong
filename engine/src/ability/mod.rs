@@ -1,6 +1,16 @@
-//! Apostle ability metadata, seat assignments, and (later) runtime hooks.
+//! Apostle ability metadata, seat assignments, and runtime hooks.
 
+pub mod hooks;
 pub mod meta;
+pub mod registry;
+pub mod state;
+
+pub use hooks::{Ability, AbilityCtx, Effect, UseOption};
+pub use registry::implementation;
+pub use state::{AbilityState, VisibleEffect};
+
+#[cfg(test)]
+mod tests;
 
 use serde::{Deserialize, Serialize};
 

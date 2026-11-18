@@ -5,6 +5,7 @@ import type { RiverTile } from "./RiverTile";
 import type { Seat } from "./Seat";
 import type { TileId } from "./TileId";
 import type { TileKind } from "./TileKind";
+import type { VisibleEffect } from "./VisibleEffect";
 
 export type PlayerView = { seat: Seat, 
 /**
@@ -22,4 +23,16 @@ others_hand_sizes: [number, number, number, number], melds: [Array<Meld>, Array<
 /**
  * Round wind tile and dealer number 1..=4.
  */
-round: [TileKind, number], wall_remaining: number, legal_actions: Array<Action>, };
+round: [TileKind, number], wall_remaining: number, legal_actions: Array<Action>, 
+/**
+ * Current SP per seat. All zero when abilities are off.
+ */
+sp: [number, number, number, number], 
+/**
+ * Remaining uses per seat. `None` when that seat has no numeric cap.
+ */
+uses_left: [number | null, number | null, number | null, number | null], 
+/**
+ * Public ability effects still in force (seals, and later the visible ones).
+ */
+effects: Array<VisibleEffect>, };

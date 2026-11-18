@@ -1,6 +1,6 @@
 ﻿//! A whole game: rounds in sequence, dealer rotation, honba, final result (09 sections 1, 11, 12).
 
-use crate::ability::SeatApostle;
+use crate::ability::{AbilityState, SeatApostle};
 use crate::action::{Action, ActionError};
 use crate::event::Event;
 use crate::round::Round;
@@ -93,6 +93,8 @@ impl Game {
             0,
             [consts::START_SCORE; 4],
             0,
+            &apostles,
+            opening_ability(&rules, &apostles),
         );
         Game {
             rules,
@@ -257,6 +259,7 @@ impl Game {
         self.round_index += 1;
         let wall = Wall::shuffled(&mut round_rng(&self.seed, STREAM_WALL, self.round_index));
         self.wall_notation = wall.notation();
+        let ability = self.round.carried_ability();
         let (round, events) = Round::new(
             self.rules,
             wall,
@@ -265,10 +268,21 @@ impl Game {
             self.honba,
             scores,
             deposits,
+            &self.apostles,
+            ability,
         );
         self.round = round;
         events
     }
+}
+
+fn opening_ability(rules: &Rules, apostles: &[Option<SeatApostle>; 4]) -> [AbilityState; 4] {
+    if !rules.abilities {
+        return [AbilityState::default(); 4];
+    }
+    std::array::from_fn(|i| {
+        AbilityState::from_apostle(apostles[i].as_ref().map(|a| a.apostle.as_str()))
+    })
 }
 
 #[cfg(test)]

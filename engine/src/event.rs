@@ -68,6 +68,13 @@ pub enum Event {
         deltas: [i64; 4],
         scores_after: [i64; 4],
     },
+    /// An ability fired. Public, including for seats that cannot see the hand.
+    AbilityUsed {
+        seat: Seat,
+        apostle: String,
+        ability: String,
+        target: Option<Seat>,
+    },
     /// Exhaustive draw. Tenpai hands are revealed (other seats' vectors are empty).
     Draw {
         tenpai: [bool; 4],

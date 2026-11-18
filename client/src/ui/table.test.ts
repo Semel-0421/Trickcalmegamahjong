@@ -16,6 +16,7 @@ function setup(actions: Action[] = [], pending = false) {
     scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
     dora_indicators: [31], round: [27, 1], deposits: 0, honba: 0,
     wall_remaining: 52, legal_actions: actions,
+    sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
   const send = vi.fn(() => true);
   const screen = tableScreen(view, { ...initialState, pending }, send);

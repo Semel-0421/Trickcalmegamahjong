@@ -24,6 +24,9 @@ export function dealtView(over: Partial<PlayerView> = {}): PlayerView {
     round: [27, 1],
     wall_remaining: 69,
     legal_actions: [],
+    sp: [0, 0, 0, 0],
+    uses_left: [null, null, null, null],
+    effects: [],
     ...over,
   };
 }

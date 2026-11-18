@@ -18,6 +18,7 @@ const view: PlayerView = {
   melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
   scores: [25, 25, 25, 25], dora_indicators: [], round: [27, 1],
   deposits: 0, honba: 0, wall_remaining: 0, legal_actions: [],
+  sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
 };
 const update: Extract<ServerMsg, { type: "update" }> = {
   type: "update", view, events: [],
