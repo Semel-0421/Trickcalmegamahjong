@@ -3,6 +3,9 @@ import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Meld } from "../protocol/Meld";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
+import type { SceneSink } from "../scene/director";
+import { layout } from "../scene/layout";
+import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileLabel, tileSvg } from "../tiles";
 import { ownActions } from "./actions";
 import { seatName } from "./room";
@@ -92,11 +95,26 @@ function clock(turnMs: number, reserveMs: number): HTMLElement {
   return element;
 }
 
+type Stage = { canvas: HTMLCanvasElement; scene: TableScene & SceneSink; observer?: ResizeObserver };
+let stage: Stage | null | undefined; // undefined: WebGL not tried yet; null: unavailable, DOM board
+
+/** The 3D scene lives outside the screen DOM, which render() rebuilds on every update. */
+function getStage(): Stage | null {
+  if (stage === undefined) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "table-canvas";
+    const scene = createTableScene(canvas, { lowSpec: false });
+    stage = scene ? { canvas, scene } : null;
+  }
+  return stage;
+}
+
 export function tableScreen(view: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
   const screen = document.createElement("section");
   screen.className = "table-screen";
   const board = document.createElement("div");
   board.className = "board";
+  const gl = getStage();
   const center = document.createElement("section");
   center.className = "table-center";
   const round = document.createElement("h1");
@@ -121,12 +139,36 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       row.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
     }
     scores.append(row);
-    board.append(seatArea(view, seat));
+    if (!gl) board.append(seatArea(view, seat));
   }
   center.append(round, counts, dora, scores);
-  board.append(center);
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
-  screen.append(board, ownActions(view, state.pending, send, ownMelds));
+  const actions = ownActions(view, state.pending, send, ownMelds);
+  if (gl) {
+    screen.classList.add("is3d");
+    center.classList.add("hud");
+    const wrap = document.createElement("div");
+    wrap.className = "table-stage";
+    wrap.append(gl.canvas, center);
+    gl.scene.snap(layout(view));
+    // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
+    gl.canvas.onclick = event => {
+      const rect = gl.canvas.getBoundingClientRect();
+      const id = gl.scene.pick(event.clientX - rect.left, event.clientY - rect.top);
+      if (id !== null) screen.querySelector<HTMLButtonElement>(`button.hand-tile[data-tile="${id}"]`)?.click();
+    };
+    if (typeof ResizeObserver !== "undefined") {
+      gl.observer ??= new ResizeObserver(() => {
+        if (gl.canvas.clientWidth > 0) gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
+      });
+      gl.observer.disconnect();
+      gl.observer.observe(wrap);
+    }
+    screen.append(wrap, actions);
+  } else {
+    board.append(center);
+    screen.append(board, actions);
+  }
   if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
     const details = document.createElement("details");
     details.className = "table-abilities panel";

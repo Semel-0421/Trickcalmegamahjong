@@ -94,3 +94,9 @@ test("inputs_disabled_while_pending", () => {
   action("Tsumo").click();
   expect(send).not.toHaveBeenCalled();
 });
+
+test("falls_back_to_dom_board_without_webgl", () => {
+  const { screen } = setup();
+  expect(screen.querySelector(".board")).not.toBeNull();
+  expect(screen.querySelector("canvas")).toBeNull();
+});

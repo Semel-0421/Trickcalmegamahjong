@@ -116,13 +116,14 @@ export function layout(view: PlayerView): Layout {
 
     // hand
     if (seat === me) {
-      view.my_hand.forEach((id, i) => {
+      const hand = [...view.my_hand].sort((a, b) => a - b);
+      hand.forEach((id, i) => {
         out.set(`t${id}`, slot(me, seat, "hand", id, HAND_X0 + i, STAND_Y, HAND_Z, true));
       });
       if (view.my_draw !== null) {
         out.set(
           `t${view.my_draw}`,
-          slot(me, seat, "draw", view.my_draw, HAND_X0 + view.my_hand.length + 0.5, STAND_Y, HAND_Z, true),
+          slot(me, seat, "draw", view.my_draw, HAND_X0 + hand.length + 0.5, STAND_Y, HAND_Z, true),
         );
       }
     } else {

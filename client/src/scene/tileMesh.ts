@@ -1,0 +1,118 @@
+import {
+  CanvasTexture, Color, Material, Mesh, MeshStandardMaterial, SRGBColorSpace, Texture,
+} from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { isRed, tileKind, tileLabel } from "../tiles";
+
+/** Tile size in table units: 1.0 = one tile width. A standing tile is 1.4 tall. */
+export const TILE_W = 1;
+export const TILE_H = 1.4;
+export const TILE_T = 0.7;
+
+const CELL_W = 128;
+const CELL_H = 172;
+const COLS = 8;
+const CELLS = 38; // 34 kinds + 3 red fives + back
+const SUIT_COLOR = ["#8d3b28", "#245384", "#24623b"];
+const RED_FIVE_CELL: Record<number, number> = { 16: 34, 52: 35, 88: 36 };
+
+/** Atlas cell of a tile id: kind 0..33, red fives 34..36. */
+export function atlasCell(id: number): number {
+  return RED_FIVE_CELL[id] ?? tileKind(id);
+}
+
+/** Procedural placeholder atlas. Real art replaces it later (plan Task 8a). */
+export function createAtlas(doc: Document = document): CanvasTexture {
+  const canvas = doc.createElement("canvas");
+  canvas.width = CELL_W * COLS;
+  canvas.height = CELL_H * Math.ceil(CELLS / COLS);
+  let ctx: CanvasRenderingContext2D | null = null;
+  try {
+    ctx = canvas.getContext("2d");
+  } catch {
+    ctx = null;
+  }
+  if (ctx) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let cell = 0; cell < CELLS; cell++) {
+      const x = (cell % COLS) * CELL_W;
+      const y = Math.floor(cell / COLS) * CELL_H;
+      ctx.fillStyle = "#fff8e7";
+      ctx.fillRect(x, y, CELL_W, CELL_H);
+      if (cell >= 34 + 3) continue;
+      const red = cell >= 34;
+      const kind = red ? [4, 13, 22][cell - 34] : cell;
+      const label = tileLabel(kind);
+      const color = red ? "#c22d38" : kind < 27 ? SUIT_COLOR[Math.floor(kind / 9)] : "#222";
+      ctx.fillStyle = color;
+      if (kind < 27) {
+        ctx.font = "700 88px system-ui, sans-serif";
+        ctx.fillText(String(kind % 9 + 1), x + CELL_W / 2, y + 66);
+        ctx.font = "700 44px system-ui, sans-serif";
+        ctx.fillText(label.slice(-1), x + CELL_W / 2, y + 128);
+      } else {
+        ctx.font = "700 96px system-ui, sans-serif";
+        ctx.fillText(label, x + CELL_W / 2, y + CELL_H / 2);
+      }
+      if (red) {
+        ctx.strokeStyle = "#c22d38";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(x + 4, y + 4, CELL_W - 8, CELL_H - 8);
+      }
+    }
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
+/** Shared resources for all tile meshes. Disposed once with the scene. */
+export class TileFactory {
+  readonly geometry = new RoundedBoxGeometry(TILE_W, TILE_H, TILE_T, 1, 0.08);
+  private side = new MeshStandardMaterial({ color: "#f1e6c8", roughness: 0.6 });
+  private back = new MeshStandardMaterial({ color: "#2f6b57", roughness: 0.55 });
+  private blank = new MeshStandardMaterial({ color: "#f1e6c8", roughness: 0.6 });
+  private faces = new Map<number, Texture>();
+  private owned: Material[] = [];
+
+  constructor(private atlas: Texture | null) {}
+
+  private faceTexture(id: number): Texture | null {
+    if (!this.atlas) return null;
+    const cell = atlasCell(id);
+    let texture = this.faces.get(cell);
+    if (!texture) {
+      texture = this.atlas.clone();
+      texture.colorSpace = SRGBColorSpace;
+      const rows = Math.ceil(CELLS / COLS);
+      texture.repeat.set(1 / COLS, 1 / rows);
+      texture.offset.set((cell % COLS) / COLS, 1 - (Math.floor(cell / COLS) + 1) / rows);
+      texture.needsUpdate = true;
+      this.faces.set(cell, texture);
+    }
+    return texture;
+  }
+
+  /** Print on +z, plain back on -z, ivory sides. `tile` is null for hidden tiles. */
+  create(tile: number | null, dim: boolean): Mesh {
+    let face: Material = this.blank;
+    if (tile !== null) {
+      const map = this.faceTexture(tile);
+      const own = new MeshStandardMaterial({ map, color: new Color(dim ? "#a8a8a8" : "#ffffff"), roughness: 0.5 });
+      this.owned.push(own);
+      face = own;
+    }
+    const mesh = new Mesh(this.geometry, [this.side, this.side, this.side, this.side, face, this.back]);
+    mesh.userData.tile = tile;
+    mesh.userData.red = tile !== null && isRed(tile);
+    return mesh;
+  }
+
+  dispose(): void {
+    this.geometry.dispose();
+    for (const m of [this.side, this.back, this.blank, ...this.owned]) m.dispose();
+    for (const t of this.faces.values()) t.dispose();
+    this.atlas?.dispose();
+  }
+}
