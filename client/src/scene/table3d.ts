@@ -267,7 +267,12 @@ class Table3D implements TableScene, SceneSink {
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
       ? `t${step.event.Drew.tile}` : null;
 
-    const run = (ms: number, apply: (k: number) => void, ease: Ease = easeOutCubic) => this.tweens.add(ms, apply, ease);
+    // Frames stop in a background tab. A watchdog finishes the tween anyway, so the Director's queue
+    // never stalls behind an animation that nobody is drawing.
+    const run = (ms: number, apply: (k: number) => void, ease: Ease = easeOutCubic) => {
+      const guard = setTimeout(() => this.tweens.finishAll(), ms * 2 + 500);
+      return this.tweens.add(ms, apply, ease).finally(() => clearTimeout(guard));
+    };
     const fly = (ms: number, arc: number, perTile: number, ease: Ease = easeOutCubic) => run(ms, k => {
       for (const m of moves) {
         const span = Math.max(1, ms - m.delay);
@@ -331,10 +336,11 @@ class Table3D implements TableScene, SceneSink {
 
   /** Tiny jitter of the landed tiles: the "tap" of a discard. */
   private shake(moves: Move[], ms: number): Promise<void> {
+    const guard = setTimeout(() => this.tweens.finishAll(), ms * 2 + 500);
     return this.tweens.add(ms, k => {
       const jitter = Math.sin(k * Math.PI * 4) * 0.07 * (1 - k);
       for (const m of moves) m.mesh.position.x = m.to.x + jitter;
-    });
+    }).finally(() => clearTimeout(guard));
   }
 
   /**

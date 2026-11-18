@@ -94,6 +94,8 @@ struct Room {
     play: Option<Play>,
     wall_history: Vec<ServerMsg>,
     result_deadline: Option<Instant>,
+    /// When the next paced bot action is due (only used when `timer.bot_ms > 0`).
+    bot_deadline: Option<Instant>,
     ready: [bool; 4],
     tx: mpsc::WeakSender<Command>,
     disconnected_deadline: Option<Instant>,
@@ -147,6 +149,7 @@ pub(crate) fn spawn_room(
         play: None,
         wall_history: Vec::new(),
         result_deadline: None,
+        bot_deadline: None,
         ready: [false; 4],
         tx: tx.downgrade(),
         disconnected_deadline: None,
@@ -163,13 +166,16 @@ pub(crate) fn spawn_room(
             let decision = room.clocks.next().filter(|(at, _)| *at < deadline);
             let wake = decision
                 .map_or(deadline, |(at, _)| at)
-                .min(room.result_deadline.unwrap_or(deadline));
+                .min(room.result_deadline.unwrap_or(deadline))
+                .min(room.bot_deadline.unwrap_or(deadline));
             if Instant::now() >= wake {
                 if wake == deadline {
                     break;
                 }
                 let result = if room.result_deadline == Some(wake) {
                     room.next_round()
+                } else if room.bot_deadline == Some(wake) {
+                    room.step_bot()
                 } else {
                     room.expire(decision.expect("decision deadline").1)
                 };
@@ -547,20 +553,48 @@ impl Room {
         self.drive_bots()
     }
 
+    /// The bot (or disconnected seat) that has something to do, if any.
+    fn next_bot(&self) -> Option<Seat> {
+        let play = self.play.as_ref()?;
+        (0..4).map(Seat).find(|s| {
+            matches!(
+                self.info.seats[s.0 as usize].kind,
+                SeatKind::Bot | SeatKind::Disconnected
+            ) && !play.game.legal_actions(*s).is_empty()
+        })
+    }
+
+    fn bot_action(&mut self, seat: Seat) -> Result<(), ErrorCode> {
+        let play = self.play.as_ref().ok_or(ErrorCode::NotStarted)?;
+        let action = choose(&play.game.view(seat), &BotProfile::standard());
+        self.apply(seat, action)
+    }
+
+    /// Run the bots. With `bot_ms == 0` they all play out at once; otherwise one bot acts per
+    /// `bot_ms`, so the client sees (and can animate) each move instead of a burst.
     fn drive_bots(&mut self) -> Result<(), ErrorCode> {
-        loop {
-            let play = self.play.as_ref().ok_or(ErrorCode::NotStarted)?;
-            let Some(seat) = (0..4).map(Seat).find(|s| {
-                matches!(
-                    self.info.seats[s.0 as usize].kind,
-                    SeatKind::Bot | SeatKind::Disconnected
-                ) && !play.game.legal_actions(*s).is_empty()
-            }) else {
-                break;
-            };
-            let action = choose(&play.game.view(seat), &BotProfile::standard());
-            self.apply(seat, action)?;
+        self.play.as_ref().ok_or(ErrorCode::NotStarted)?;
+        if self.timer.bot_ms == 0 {
+            while let Some(seat) = self.next_bot() {
+                self.bot_action(seat)?;
+            }
+            return Ok(());
+        }
+        if self.next_bot().is_none() {
+            self.bot_deadline = None;
+        } else if self.bot_deadline.is_none() {
+            self.bot_deadline =
+                Some(Instant::now() + Duration::from_millis(self.timer.bot_ms.into()));
         }
         Ok(())
+    }
+
+    /// The paced bot timer fired: one bot acts, then the next one is scheduled.
+    fn step_bot(&mut self) -> Result<(), ErrorCode> {
+        self.bot_deadline = None;
+        if let Some(seat) = self.next_bot() {
+            self.bot_action(seat)?;
+        }
+        self.drive_bots()
     }
 }

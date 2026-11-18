@@ -307,6 +307,56 @@ async fn bots_have_no_timer() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn bots_wait_bot_ms_between_actions() {
+    let timer = TimerConfig {
+        bot_ms: 500,
+        ..TimerConfig::default()
+    };
+    let rooms = Rooms::with_seed(timer, GameSeed::from(1));
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    let host = &mut peers[0];
+    host.session.send(ClientMsg::StartGame).await;
+    let draw = host.update().await.0.my_draw.unwrap();
+    let start = tokio::time::Instant::now();
+    host.session
+        .send(ClientMsg::Act {
+            action: Action::Discard(draw),
+        })
+        .await;
+    let mut bot_actions = Vec::new();
+    for _ in 0..200 {
+        let (view, events) = host.update().await;
+        if events.iter().any(|e| {
+            matches!(e, Event::Discarded { seat, .. } if *seat != Seat(0))
+                || matches!(e, Event::Called { seat, .. } if *seat != Seat(0))
+        }) {
+            bot_actions.push(tokio::time::Instant::now() - start);
+            if bot_actions.len() == 2 {
+                break;
+            }
+        }
+        if view.legal_actions.contains(&Action::Pass) {
+            host.session
+                .send(ClientMsg::Act {
+                    action: Action::Pass,
+                })
+                .await;
+        }
+    }
+    assert_eq!(bot_actions.len(), 2, "two bot actions expected");
+    assert!(
+        bot_actions[0] >= Duration::from_millis(500),
+        "first bot acted after {:?}",
+        bot_actions[0]
+    );
+    assert!(
+        bot_actions[1] - bot_actions[0] >= Duration::from_millis(500),
+        "second bot acted only {:?} after the first",
+        bot_actions[1] - bot_actions[0]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn reconnect_restores_control_and_view() {
     let rooms = Rooms::with_seed(TimerConfig::default(), GameSeed::from(1));
     let mut host = Peer::new(&rooms);

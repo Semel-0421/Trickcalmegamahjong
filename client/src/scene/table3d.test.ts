@@ -185,6 +185,23 @@ describe("animations", () => {
     scene.dispose();
   });
 
+  it("an animation still ends when no frames are drawn (background tab)", async () => {
+    vi.useFakeTimers();
+    try {
+      const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false, sfx: { play: () => {} } })!;
+      const step = stepFor("discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } });
+      if ("from" in step) scene.snap(step.from);
+      let done = false;
+      void scene.animate(step).then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(done).toBe(true);
+      expect(scene.meshCount()).toBe("to" in step ? step.to.size : -1);
+      scene.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("riichi puts a stick on the tray", () => {
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false })!;
     const before = layout(base());

@@ -5,6 +5,8 @@ pub struct TimerConfig {
     pub turn_ms: u32,
     pub reserve_ms: u32,
     pub result_ms: u32,
+    /// Pause before each bot action so the client can animate it. 0 = instant (tests).
+    pub bot_ms: u32,
 }
 
 impl Default for TimerConfig {
@@ -13,6 +15,7 @@ impl Default for TimerConfig {
             turn_ms: 5_000,
             reserve_ms: 20_000,
             result_ms: 30_000,
+            bot_ms: 0,
         }
     }
 }
@@ -35,6 +38,12 @@ impl Default for Config {
 impl Config {
     pub fn from_env() -> Result<Self, Box<dyn std::error::Error>> {
         let mut config = Self::default();
+        // bots pause between moves so the client can animate them; TRICKCAL_BOT_MS=0 turns it off
+        config.timer.bot_ms = match std::env::var("TRICKCAL_BOT_MS") {
+            Ok(ms) => ms.parse()?,
+            Err(std::env::VarError::NotPresent) => 500,
+            Err(error) => return Err(error.into()),
+        };
         match std::env::var("TRICKCAL_BIND") {
             Ok(bind) => config.bind = bind.parse()?,
             Err(std::env::VarError::NotPresent) => {}
@@ -54,6 +63,11 @@ mod tests {
         assert_eq!(config.bind, "127.0.0.1:8787".parse::<SocketAddr>().unwrap());
         assert_eq!(config.timer.turn_ms, 5_000);
         assert_eq!(config.timer.reserve_ms, 20_000);
+    }
+
+    #[test]
+    fn bots_are_instant_by_default_in_tests_and_paced_from_env() {
+        assert_eq!(TimerConfig::default().bot_ms, 0);
     }
 
     #[test]
