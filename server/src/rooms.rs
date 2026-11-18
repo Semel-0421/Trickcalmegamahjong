@@ -23,6 +23,19 @@ pub(crate) struct Outbox {
 }
 
 impl Outbox {
+    pub fn same(&self, other: &Self) -> bool {
+        self.tx.same_channel(&other.tx)
+    }
+    pub fn close(&self) {
+        self.shutdown.send_replace(true);
+    }
+    pub async fn closed(&self) {
+        let mut shutdown = self.shutdown.subscribe();
+        tokio::select! {
+            _ = shutdown.wait_for(|closed| *closed) => {},
+            _ = self.tx.closed() => {},
+        }
+    }
     pub fn try_send(&self, msg: ServerMsg) -> Result<(), ()> {
         if *self.shutdown.borrow() {
             return Err(());
@@ -111,6 +124,12 @@ pub struct Session {
     pub(crate) shutdown: watch::Receiver<bool>,
 }
 
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.out.close();
+    }
+}
+
 impl Session {
     pub fn new(rooms: Rooms) -> (Self, mpsc::Receiver<ServerMsg>) {
         let (out, rx) = mpsc::channel(256);
@@ -160,10 +179,17 @@ impl Session {
                 let seat = room.join(nickname, self.out.clone()).await?;
                 self.joined = Some((room, seat));
             }
-            ClientMsg::Reconnect { .. } => return Err(ErrorCode::BadToken),
+            ClientMsg::Reconnect { code, token } => {
+                if self.joined.is_some() {
+                    return Err(ErrorCode::BadMessage);
+                }
+                let room = self.rooms.get(&code)?;
+                let seat = room.reconnect(token, self.out.clone()).await?;
+                self.joined = Some((room, seat));
+            }
             msg => {
                 let (room, seat) = self.joined.as_ref().ok_or(ErrorCode::RoomNotFound)?;
-                room.send(*seat, msg).await?;
+                room.send(*seat, self.out.clone(), msg).await?;
             }
         }
         Ok(())

@@ -64,6 +64,7 @@ async fn join_fills_seats_in_order() {
     let rooms = Rooms::new(TimerConfig::default());
     let (mut host, code) = create(&rooms).await;
     let mut tokens = std::collections::HashSet::new();
+    let mut peers = Vec::new();
     for i in 1..4 {
         let mut peer = Peer::new(&rooms);
         peer.session
@@ -76,6 +77,7 @@ async fn join_fills_seats_in_order() {
         assert_eq!(seat, Seat(i));
         assert!(tokens.insert(token));
         assert_eq!(info.seats[i as usize].kind, SeatKind::Human);
+        peers.push(peer);
     }
     // Every membership change was also broadcast to the host.
     for count in 1..=4 {

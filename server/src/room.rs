@@ -19,6 +19,8 @@ pub struct RoomHandle {
 }
 
 enum Command {
+    Closed(Seat, Outbox),
+    Reconnect(String, Outbox, oneshot::Sender<Result<Seat, ErrorCode>>),
     Join {
         nickname: String,
         out: Outbox,
@@ -26,6 +28,7 @@ enum Command {
     },
     Message {
         seat: Seat,
+        out: Outbox,
         msg: ClientMsg,
     },
 }
@@ -48,9 +51,23 @@ impl RoomHandle {
         rx.await.map_err(|_| ErrorCode::RoomNotFound)?
     }
 
-    pub(crate) async fn send(&self, seat: Seat, msg: ClientMsg) -> Result<(), ErrorCode> {
+    pub(crate) async fn reconnect(&self, token: String, out: Outbox) -> Result<Seat, ErrorCode> {
+        let (reply, rx) = oneshot::channel();
         self.tx
-            .send(Command::Message { seat, msg })
+            .send(Command::Reconnect(token, out, reply))
+            .await
+            .map_err(|_| ErrorCode::RoomNotFound)?;
+        rx.await.map_err(|_| ErrorCode::RoomNotFound)?
+    }
+
+    pub(crate) async fn send(
+        &self,
+        seat: Seat,
+        out: Outbox,
+        msg: ClientMsg,
+    ) -> Result<(), ErrorCode> {
+        self.tx
+            .send(Command::Message { seat, out, msg })
             .await
             .map_err(|_| ErrorCode::RoomNotFound)
     }
@@ -69,6 +86,8 @@ struct Room {
     #[cfg(test)]
     seed: Option<GameSeed>,
     play: Option<Play>,
+    tx: mpsc::WeakSender<Command>,
+    disconnected_deadline: Option<Instant>,
     game_over_deadline: Option<tokio::time::Instant>,
 }
 
@@ -112,13 +131,18 @@ pub(crate) fn spawn_room(
         #[cfg(test)]
         seed,
         play: None,
+        tx: tx.downgrade(),
+        disconnected_deadline: None,
         game_over_deadline: None,
     };
     room.add(Seat(0), host, out, token);
     let mut idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
     tokio::spawn(async move {
         loop {
-            let deadline = room.game_over_deadline.unwrap_or(idle_deadline);
+            let deadline = room
+                .game_over_deadline
+                .unwrap_or(idle_deadline)
+                .min(room.disconnected_deadline.unwrap_or(idle_deadline));
             let decision = room.clocks.next().filter(|(at, _)| *at < deadline);
             let wake = decision.map_or(deadline, |(at, _)| at);
             if Instant::now() >= wake {
@@ -148,7 +172,15 @@ pub(crate) fn spawn_room(
                     let result = room.join(nickname, out);
                     let _ = reply.send(result);
                 }
-                Command::Message { seat, msg } => room.message(seat, msg),
+                Command::Closed(seat, out) => room.disconnect(seat, &out),
+                Command::Reconnect(token, out, reply) => {
+                    let _ = reply.send(room.reconnect(&token, out));
+                }
+                Command::Message { seat, out, msg } => {
+                    if room.matches(seat, &out) {
+                        room.message(seat, msg);
+                    }
+                }
             }
         }
         if let Some(registry) = registry.upgrade() {
@@ -170,7 +202,7 @@ impl Room {
                 .is_some_and(|out| out.try_send(msg).is_err())
         {
             // A slow socket must not block the actor or accumulate unbounded updates.
-            player.out = None;
+            // Keep the connection identity until its queued close is processed.
         }
     }
 
@@ -186,6 +218,8 @@ impl Room {
             nickname: Some(nickname),
             kind: SeatKind::Human,
         };
+        self.watch(seat, out.clone());
+        self.disconnected_deadline = None;
         self.players[i] = Some(Player {
             token,
             out: Some(out),
@@ -201,6 +235,70 @@ impl Room {
             },
         );
         self.broadcast(ServerMsg::Room(self.info.clone()));
+    }
+
+    fn watch(&self, seat: Seat, out: Outbox) {
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            out.closed().await;
+            if let Some(tx) = tx.upgrade() {
+                let _ = tx.send(Command::Closed(seat, out)).await;
+            }
+        });
+    }
+
+    fn matches(&self, seat: Seat, out: &Outbox) -> bool {
+        self.players[seat.0 as usize]
+            .as_ref()
+            .and_then(|p| p.out.as_ref())
+            .is_some_and(|current| current.same(out))
+    }
+
+    fn disconnect(&mut self, seat: Seat, out: &Outbox) {
+        if !self.matches(seat, out) {
+            return;
+        }
+        let i = seat.0 as usize;
+        self.players[i].as_mut().unwrap().out = None;
+        self.info.seats[i].kind = SeatKind::Disconnected;
+        self.clocks.finish(seat, Instant::now());
+        if !self
+            .info
+            .seats
+            .iter()
+            .any(|seat| seat.kind == SeatKind::Human)
+        {
+            self.disconnected_deadline = Some(Instant::now() + Duration::from_secs(120));
+        }
+        self.broadcast(ServerMsg::Room(self.info.clone()));
+        if self.play.is_some() {
+            let _ = self.drive_bots();
+        }
+    }
+
+    fn reconnect(&mut self, token: &str, out: Outbox) -> Result<Seat, ErrorCode> {
+        let i = self
+            .players
+            .iter()
+            .position(|p| p.as_ref().is_some_and(|p| p.token == token))
+            .ok_or(ErrorCode::BadToken)?;
+        let seat = Seat(i as u8);
+        if let Some(previous) = self.players[i].as_mut().unwrap().out.replace(out.clone()) {
+            previous.close();
+        }
+        self.watch(seat, out);
+        self.info.seats[i].kind = SeatKind::Human;
+        self.disconnected_deadline = None;
+        self.broadcast(ServerMsg::Room(self.info.clone()));
+        if let Some(play) = &self.play {
+            let msg = ServerMsg::Update {
+                view: play.game.view(seat),
+                events: Vec::new(),
+                timer: self.clocks.info(seat, Instant::now()),
+            };
+            self.deliver(vec![(Some(seat), msg)]);
+        }
+        Ok(seat)
     }
 
     fn join(&mut self, nickname: String, out: Outbox) -> Result<Seat, ErrorCode> {
@@ -321,8 +419,10 @@ impl Room {
         loop {
             let play = self.play.as_ref().ok_or(ErrorCode::NotStarted)?;
             let Some(seat) = (0..4).map(Seat).find(|s| {
-                self.info.seats[s.0 as usize].kind == SeatKind::Bot
-                    && !play.game.legal_actions(*s).is_empty()
+                matches!(
+                    self.info.seats[s.0 as usize].kind,
+                    SeatKind::Bot | SeatKind::Disconnected
+                ) && !play.game.legal_actions(*s).is_empty()
             }) else {
                 break;
             };

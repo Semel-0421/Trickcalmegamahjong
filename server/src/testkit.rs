@@ -296,3 +296,164 @@ async fn bots_have_no_timer() {
     }
     panic!("bot did not discard");
 }
+
+#[tokio::test(start_paused = true)]
+async fn reconnect_restores_control_and_view() {
+    let rooms = Rooms::with_seed(TimerConfig::default(), GameSeed::from(1));
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(ClientMsg::CreateRoom {
+            nickname: "host".into(),
+            length: GameLength::Tonpuu,
+        })
+        .await;
+    let ServerMsg::Joined { code, token, .. } = host.next().await else {
+        panic!("joined")
+    };
+    let mut other = Peer::new(&rooms);
+    other
+        .session
+        .send(ClientMsg::JoinRoom {
+            code: code.clone(),
+            nickname: "other".into(),
+        })
+        .await;
+    other.next().await;
+    host.session.send(ClientMsg::StartGame).await;
+    let draw = host.update().await.0.my_draw.unwrap();
+    other.update().await;
+    drop(host);
+    let ServerMsg::Room(info) = other.next().await else {
+        panic!("disconnect broadcast")
+    };
+    assert_eq!(info.seats[0].kind, protocol::SeatKind::Disconnected);
+    let (view, events) = other.update().await;
+    assert!(!view.rivers[0].is_empty() || events.iter().any(|e| matches!(e, Event::Win { .. })));
+    let mut back = Peer::new(&rooms);
+    back.session
+        .send(ClientMsg::Reconnect { code, token })
+        .await;
+    let ServerMsg::Room(info) = back.next().await else {
+        panic!("reconnect room")
+    };
+    assert_eq!(info.seats[0].kind, protocol::SeatKind::Human);
+    let (view, _) = back.update().await;
+    assert_eq!(view.seat, Seat(0));
+    assert_ne!(view.my_draw, Some(draw));
+}
+
+#[tokio::test(start_paused = true)]
+async fn all_disconnected_closes_room() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (peers, code) = lobby(&rooms, 1).await;
+    drop(peers);
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(121)).await;
+    let mut other = Peer::new(&rooms);
+    other
+        .session
+        .send(ClientMsg::JoinRoom {
+            code,
+            nickname: "other".into(),
+        })
+        .await;
+    assert!(matches!(
+        other.next().await,
+        ServerMsg::Error {
+            code: protocol::ErrorCode::RoomNotFound,
+            ..
+        }
+    ));
+}
+
+#[tokio::test]
+async fn wrong_token_rejected() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (_peers, code) = lobby(&rooms, 1).await;
+    let mut stranger = Peer::new(&rooms);
+    stranger
+        .session
+        .send(ClientMsg::Reconnect {
+            code,
+            token: "invalid".into(),
+        })
+        .await;
+    assert!(matches!(
+        stranger.next().await,
+        ServerMsg::Error {
+            code: protocol::ErrorCode::BadToken,
+            ..
+        }
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn reconnect_mid_response_window() {
+    let rooms = Rooms::with_seed(TimerConfig::default(), GameSeed::from(1));
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(ClientMsg::CreateRoom {
+            nickname: "host".into(),
+            length: GameLength::Tonpuu,
+        })
+        .await;
+    let ServerMsg::Joined { code, token, .. } = host.next().await else {
+        panic!("joined")
+    };
+    let mut peers = vec![host];
+    let mut tokens = vec![token];
+    for _ in 1..4 {
+        let mut peer = Peer::new(&rooms);
+        peer.session
+            .send(ClientMsg::JoinRoom {
+                code: code.clone(),
+                nickname: "guest".into(),
+            })
+            .await;
+        let ServerMsg::Joined { token, .. } = peer.next().await else {
+            panic!("joined")
+        };
+        tokens.push(token);
+        peers.push(peer);
+    }
+    peers[0].session.send(ClientMsg::StartGame).await;
+    let mut views = Vec::new();
+    for peer in &mut peers {
+        views.push(peer.update().await.0);
+    }
+    for _ in 0..1_000 {
+        let asking: Vec<_> = views
+            .iter()
+            .enumerate()
+            .filter_map(|(i, v)| v.legal_actions.contains(&Action::Pass).then_some(i))
+            .collect();
+        if asking.len() >= 2 {
+            let seat = asking[0];
+            let mut back = Peer::new(&rooms);
+            let old = std::mem::replace(&mut peers[seat], back);
+            drop(old);
+            peers[asking[1]].update().await;
+            back = peers.swap_remove(seat);
+            back.session
+                .send(ClientMsg::Reconnect {
+                    code,
+                    token: tokens[seat].clone(),
+                })
+                .await;
+            let (view, _) = back.update().await;
+            assert_eq!(view.seat, Seat(seat as u8));
+            assert!(!view.legal_actions.contains(&Action::Pass));
+            return;
+        }
+        let i = views
+            .iter()
+            .position(|v| !v.legal_actions.is_empty())
+            .unwrap();
+        let action = choose(&views[i], &BotProfile::standard());
+        peers[i].session.send(ClientMsg::Act { action }).await;
+        for (i, peer) in peers.iter_mut().enumerate() {
+            views[i] = peer.update().await.0;
+        }
+    }
+    panic!("no shared response window");
+}
