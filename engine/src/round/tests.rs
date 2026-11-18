@@ -24,7 +24,7 @@ impl Alloc {
         const COPY: [u8; 4] = [1, 2, 3, 0];
         let n = self.used[kind.0 as usize] as usize;
         self.used[kind.0 as usize] += 1;
-        TileId(kind.0 * 4 + COPY[n])
+        TileId(kind.0 * 4 + COPY[n % 4])
     }
 
     fn tiles(&mut self, notation: &str) -> Vec<TileId> {
@@ -267,7 +267,7 @@ fn tenhou_chiihou_renhou_flags() {
     assert!(win_yaku(&ev).contains(&Yaku::Tenhou));
 
     // Chiihou: a child wins on the first draw.
-    let (mut r, _) = fresh([IDLE, HAKU, IDLE, IDLE], "5z9s1z", 0);
+    let (mut r, _) = fresh([IDLE, HAKU, IDLE, IDLE], "6z9s1z", 0);
     let d = drawn(&r);
     act(&mut r, 0, Action::Discard(d));
     let ev = act(&mut r, 1, Action::Tsumo);
@@ -292,7 +292,7 @@ fn houtei_and_haitei_flags() {
     assert!(win_yaku(&ev).contains(&Yaku::Houtei));
 
     // Seat 1 draws the last tile.
-    let (mut r, _) = fresh([IDLE, HAKU, IDLE, IDLE], "5z9s", 0);
+    let (mut r, _) = fresh([IDLE, HAKU, IDLE, IDLE], "6z9s", 0);
     let d = drawn(&r);
     act(&mut r, 0, Action::Discard(d));
     assert_eq!(r.wall_remaining(), 0);
@@ -334,4 +334,355 @@ fn not_your_turn_and_illegal() {
         r.apply(Seat(0), Action::Discard(t)),
         Err(ActionError::Illegal)
     );
+}
+
+// ---- Task 9: calls and kans ----
+
+fn pass_all(r: &mut Round) {
+    loop {
+        let mut moved = false;
+        for s in 0..4u8 {
+            if matches!(r.phase, Phase::Pending(_)) && has(r, s, Action::Pass) {
+                r.apply(Seat(s), Action::Pass).expect("pass");
+                moved = true;
+                break;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+}
+
+fn pon_meld(a: &mut Alloc, k: &str, from: u8) -> Meld {
+    let (d, suit) = k.split_at(1);
+    let t = a.tiles(&format!("{d}{d}{d}{suit}"));
+    Meld::Pon {
+        tiles: [t[0], t[1], t[2]],
+        called: t[0],
+        from: Seat(from),
+    }
+}
+
+fn of_kind(r: &Round, seat: u8, k: &str) -> Vec<TileId> {
+    r.hands[seat as usize]
+        .iter()
+        .copied()
+        .filter(|t| t.kind() == kind(k))
+        .collect()
+}
+
+fn pon_pair(r: &Round, seat: u8, k: &str) -> [TileId; 2] {
+    let t = of_kind(r, seat, k);
+    [t[0], t[1]]
+}
+
+const D3: &str = "37m147p147s12345z";
+const CHI45: &str = "45m147p147s12345z";
+
+#[test]
+fn pon_beats_chi() {
+    let (mut r, _) = fresh([D3, CHI45, "339m147p147s1234z", IDLE], "6z7z1z", 0);
+    let three = tile(&r, 0, "3m");
+    act(&mut r, 0, Action::Discard(three));
+    let four = of_kind(&r, 1, "4m")[0];
+    let five = of_kind(&r, 1, "5m")[0];
+    assert!(has(&r, 1, Action::Chi([four, five])));
+    assert!(has(&r, 2, Action::Pon(pon_pair(&r, 2, "3m"))));
+    act(&mut r, 1, Action::Chi([four, five]));
+    // Seat 2 still has to answer; the pon wins over the chi.
+    assert_eq!(r.turn_seat(), None);
+    let pair = pon_pair(&r, 2, "3m");
+    let ev = act(&mut r, 2, Action::Pon(pair));
+    assert!(matches!(
+        ev[0],
+        Event::Called {
+            seat: Seat(2),
+            meld: Meld::Pon { .. }
+        }
+    ));
+    assert_eq!(r.turn_seat(), Some(Seat(2)));
+    assert_eq!(r.river(Seat(0))[0].called_by, Some(Seat(2)));
+    assert_eq!(r.melds(Seat(2)).len(), 1);
+    // After a pon there is no draw and no tsumo; only discards.
+    assert!(
+        r.legal_actions(Seat(2))
+            .iter()
+            .all(|a| matches!(a, Action::Discard(_)))
+    );
+}
+
+#[test]
+fn chi_only_from_kamicha() {
+    let (mut r, _) = fresh([D3, CHI45, CHI45, CHI45], "6z7z1z", 0);
+    let three = tile(&r, 0, "3m");
+    act(&mut r, 0, Action::Discard(three));
+    let chi_of = |r: &Round, s: u8| {
+        r.legal_actions(Seat(s))
+            .iter()
+            .any(|a| matches!(a, Action::Chi(_)))
+    };
+    assert!(chi_of(&r, 1));
+    assert!(!chi_of(&r, 2));
+    assert!(!chi_of(&r, 3));
+}
+
+#[test]
+fn kuikae_same_kind_refused() {
+    let (mut r, _) = fresh([D3, IDLE, "333m147p147s1234z", IDLE], "6z7z1z", 0);
+    let three = tile(&r, 0, "3m");
+    act(&mut r, 0, Action::Discard(three));
+    let pair = pon_pair(&r, 2, "3m");
+    act(&mut r, 2, Action::Pon(pair));
+    let left = of_kind(&r, 2, "3m")[0];
+    assert!(!has(&r, 2, Action::Discard(left)));
+    assert_eq!(
+        r.apply(Seat(2), Action::Discard(left)),
+        Err(ActionError::Illegal)
+    );
+    let other = tile(&r, 2, "1p");
+    assert!(has(&r, 2, Action::Discard(other)));
+}
+
+#[test]
+fn kuikae_suji_refused() {
+    let (mut r, _) = fresh([D3, "3456m147p147s123z", IDLE, IDLE], "6z7z1z", 0);
+    let three = tile(&r, 0, "3m");
+    act(&mut r, 0, Action::Discard(three));
+    let four = of_kind(&r, 1, "4m")[0];
+    let five = of_kind(&r, 1, "5m")[0];
+    act(&mut r, 1, Action::Chi([four, five]));
+    let three_left = of_kind(&r, 1, "3m")[0];
+    let six = of_kind(&r, 1, "6m")[0];
+    let other = tile(&r, 1, "1p");
+    assert!(!has(&r, 1, Action::Discard(three_left)));
+    assert!(!has(&r, 1, Action::Discard(six)));
+    assert!(has(&r, 1, Action::Discard(other)));
+}
+
+#[test]
+fn call_without_legal_discard_not_offered() {
+    let (mut r, mut a) = fresh([D3, "3456m", IDLE, IDLE], "6z7z", 0);
+    r.melds[1] = vec![
+        pon_meld(&mut a, "9p", 2),
+        pon_meld(&mut a, "9s", 2),
+        pon_meld(&mut a, "4z", 2),
+    ];
+    r.any_call = true;
+    let three = tile(&r, 0, "3m");
+    act(&mut r, 0, Action::Discard(three));
+    // Chi 3 with 45 would leave only 3 and 6, both forbidden: nothing is asked and
+    // seat 1 simply draws.
+    assert_eq!(r.turn_seat(), Some(Seat(1)));
+    assert!(
+        !r.legal_actions(Seat(1))
+            .iter()
+            .any(|x| matches!(x, Action::Chi(_)))
+    );
+    assert_eq!(r.river(Seat(0))[0].called_by, None);
+
+    // Control: with another tile left the same chi is offered.
+    let (mut r, mut a) = fresh([D3, "3459m", IDLE, IDLE], "6z7z", 0);
+    r.melds[1] = vec![
+        pon_meld(&mut a, "9p", 2),
+        pon_meld(&mut a, "9s", 2),
+        pon_meld(&mut a, "4z", 2),
+    ];
+    r.any_call = true;
+    let three = tile(&r, 0, "3m");
+    act(&mut r, 0, Action::Discard(three));
+    assert!(
+        r.legal_actions(Seat(1))
+            .iter()
+            .any(|x| matches!(x, Action::Chi(_)))
+    );
+}
+
+#[test]
+fn kan_reveals_dora_immediately() {
+    // Ankan.
+    let (mut r, _) = fresh(["222m147p147s1234z", IDLE, IDLE, IDLE], "2m6z7z", 0);
+    assert_eq!(r.dora_indicators().len(), 1);
+    let ev = act(&mut r, 0, Action::Ankan(kind("2m")));
+    assert!(ev.iter().any(|e| matches!(e, Event::DoraRevealed(_))));
+    assert_eq!(r.dora_indicators().len(), 2);
+    assert!(matches!(
+        ev[0],
+        Event::Called {
+            meld: Meld::Ankan { .. },
+            ..
+        }
+    ));
+    assert!(matches!(ev.last(), Some(Event::Drew { seat: Seat(0), .. })));
+
+    // Daiminkan.
+    let (mut r, _) = fresh(
+        ["2m4m7m147p147s1234z", "222m147p147s1234z", IDLE, IDLE],
+        "6z7z",
+        0,
+    );
+    let two = tile(&r, 0, "2m");
+    act(&mut r, 0, Action::Discard(two));
+    assert!(has(&r, 1, Action::Daiminkan));
+    let ev = act(&mut r, 1, Action::Daiminkan);
+    assert!(ev.iter().any(|e| matches!(e, Event::DoraRevealed(_))));
+    assert_eq!(r.dora_indicators().len(), 2);
+    assert_eq!(r.turn_seat(), Some(Seat(1)));
+}
+
+#[test]
+fn rinshan_win_flag() {
+    let (mut r, mut a) = fresh(["222m345p678p123s9s", IDLE, IDLE, IDLE], "2m6z7z", 0);
+    let nine = a.take(kind("9s"));
+    r.wall
+        .set_rinshan(vec![nine, TileId(0), TileId(1), TileId(2)]);
+    act(&mut r, 0, Action::Ankan(kind("2m")));
+    assert!(has(&r, 0, Action::Tsumo));
+    let ev = act(&mut r, 0, Action::Tsumo);
+    let y = win_yaku(&ev);
+    assert!(y.contains(&Yaku::Rinshan));
+    assert!(!y.contains(&Yaku::Haitei));
+    // The last live tile moved into the dead wall.
+    assert_eq!(r.wall_remaining(), 1);
+
+    // No kan on the last tile.
+    let (r, _) = fresh(["222m147p147s1234z", IDLE, IDLE, IDLE], "2m", 0);
+    assert!(!has(&r, 0, Action::Ankan(kind("2m"))));
+}
+
+#[test]
+fn fifth_kan_refused() {
+    let (mut r, _) = fresh(["2222m147p147s123z", IDLE, IDLE, IDLE], "5z6z", 0);
+    r.kans = 3;
+    assert!(has(&r, 0, Action::Ankan(kind("2m"))));
+    r.kans = 4;
+    assert!(!has(&r, 0, Action::Ankan(kind("2m"))));
+}
+
+#[test]
+fn four_kans_by_two_players_continue() {
+    let hands = ["222m555p258s1234z", "333m9m666p258s567z", IDLE, IDLE];
+    let (mut r, _) = fresh(hands, "2m3m5z6z5p6p7z7z7z1z1z", 0);
+    let turn = |r: &mut Round, s: u8, kan: Option<&str>| {
+        if let Some(k) = kan {
+            act(r, s, Action::Ankan(kind(k)));
+        }
+        let d = drawn(r);
+        act(r, s, Action::Discard(d));
+        pass_all(r);
+    };
+    turn(&mut r, 0, Some("2m"));
+    turn(&mut r, 1, Some("3m"));
+    turn(&mut r, 2, None);
+    turn(&mut r, 3, None);
+    turn(&mut r, 0, Some("5p"));
+    assert_eq!(r.kans, 3);
+    act(&mut r, 1, Action::Ankan(kind("6p")));
+    assert_eq!(r.kans, 4);
+    // Four kans by two players do not end the round.
+    assert!(!r.is_over());
+    assert_eq!(r.turn_seat(), Some(Seat(1)));
+    assert!(
+        r.legal_actions(Seat(1))
+            .iter()
+            .any(|a| matches!(a, Action::Discard(_)))
+    );
+}
+
+#[test]
+fn chankan_on_kakan() {
+    let robber = "13m456p789p789s55z";
+    // Robbed.
+    let (mut r, mut a) = fresh(["147p147s1234z", robber, IDLE, IDLE], "2m6z", 0);
+    r.melds[0] = vec![pon_meld(&mut a, "2m", 2)];
+    let four = drawn(&r);
+    assert_eq!(four.kind(), kind("2m"));
+    act(&mut r, 0, Action::Kakan(four));
+    assert!(has(&r, 1, Action::Ron));
+    let ev = act(&mut r, 1, Action::Ron);
+    assert!(win_yaku(&ev).contains(&Yaku::Chankan));
+    match r.outcome() {
+        Some(Event::Win { from, .. }) => assert_eq!(*from, Some(Seat(0))),
+        other => panic!("expected a win, got {other:?}"),
+    }
+    assert_eq!(r.dora_indicators().len(), 1);
+
+    // Everyone passes: the kan stands, dora shows, rinshan is drawn.
+    let (mut r, mut a) = fresh(["147p147s1234z", robber, IDLE, IDLE], "2m6z", 0);
+    r.melds[0] = vec![pon_meld(&mut a, "2m", 2)];
+    let four = drawn(&r);
+    act(&mut r, 0, Action::Kakan(four));
+    let ev = act(&mut r, 1, Action::Pass);
+    assert!(ev.iter().any(|e| matches!(e, Event::DoraRevealed(_))));
+    assert_eq!(r.dora_indicators().len(), 2);
+    assert!(matches!(r.melds(Seat(0))[0], Meld::Kakan { .. }));
+    assert_eq!(r.turn_seat(), Some(Seat(0)));
+    assert!(r.furiten_temp[1]);
+}
+
+#[test]
+fn kokushi_cannot_rob_ankan() {
+    let kokushi = "19m19p19s1234567z";
+    let (mut r, mut a) = fresh(["111m147p147s1234z", kokushi, IDLE, IDLE], "1m6z", 0);
+    act(&mut r, 0, Action::Ankan(kind("1m")));
+    // No chankan window at all for an ankan.
+    assert!(r.legal_actions(Seat(1)).is_empty());
+    assert!(!r.is_over());
+    assert_eq!(r.turn_seat(), Some(Seat(0)));
+
+    // A kakan of the same tile can be robbed by kokushi.
+    let (mut r, mut a2) = fresh(["147p147s1234z", kokushi, IDLE, IDLE], "1m6z", 0);
+    r.melds[0] = vec![pon_meld(&mut a2, "1m", 2)];
+    let fourth = drawn(&r);
+    act(&mut r, 0, Action::Kakan(fourth));
+    assert!(has(&r, 1, Action::Ron));
+    let _ = &mut a;
+}
+
+#[test]
+fn riichi_ankan_wait_change_refused() {
+    // 1112m waits on 2m and 3m; an ankan of 111m would leave only a 2m tanki.
+    let (mut r, _) = fresh(["1112m456p789p789s", IDLE, IDLE, IDLE], "1m6z", 0);
+    r.riichi[0] = true;
+    assert!(!has(&r, 0, Action::Ankan(kind("1m"))));
+
+    // Unchanged wait: allowed.
+    let (mut r, _) = fresh(["111m456p789p789s5z", IDLE, IDLE, IDLE], "1m6z", 0);
+    r.riichi[0] = true;
+    assert!(has(&r, 0, Action::Ankan(kind("1m"))));
+
+    // Four in hand but the drawn tile is another: no okuri-kan.
+    let (mut r, _) = fresh(["1111m456p789p789s", IDLE, IDLE, IDLE], "5z6z", 0);
+    r.riichi[0] = true;
+    assert!(!has(&r, 0, Action::Ankan(kind("1m"))));
+}
+
+#[test]
+fn pao_recorded_on_third_dragon_call() {
+    let (mut r, mut a) = fresh(
+        ["7z47m147p147s1234z", "77z147m14p", IDLE, IDLE],
+        "6z7z1z",
+        0,
+    );
+    r.melds[1] = vec![pon_meld(&mut a, "5z", 2), pon_meld(&mut a, "6z", 3)];
+    let seven = tile(&r, 0, "7z");
+    act(&mut r, 0, Action::Discard(seven));
+    let pair = pon_pair(&r, 1, "7z");
+    act(&mut r, 1, Action::Pon(pair));
+    assert_eq!(r.pao[1], vec![(PaoYaku::Daisangen, Seat(0))]);
+}
+
+#[test]
+fn ippatsu_lost_after_pon() {
+    let (mut r, _) = fresh([TENPAI, IDLE, "66z147m147p147s12z", IDLE], "9s6z7z", 0);
+    let nine = tile(&r, 0, "9s");
+    act(&mut r, 0, Action::Riichi(nine));
+    assert!(r.ippatsu[0]);
+    let d = drawn(&r);
+    act(&mut r, 1, Action::Discard(d));
+    assert!(r.ippatsu[0]);
+    let pair = pon_pair(&r, 2, "6z");
+    act(&mut r, 2, Action::Pon(pair));
+    assert!(!r.ippatsu[0]);
+    assert!(r.any_call);
 }

@@ -76,6 +76,12 @@ impl Wall {
         self.live = tiles.into_iter().collect();
     }
 
+    /// Test helper: replace the rinshan group with chosen tiles.
+    #[cfg(test)]
+    pub(crate) fn set_rinshan(&mut self, tiles: Vec<TileId>) {
+        self.rinshan = tiles.into_iter().collect();
+    }
+
     pub fn dora_indicators(&self) -> &[TileId] {
         &self.indicators[..self.revealed]
     }

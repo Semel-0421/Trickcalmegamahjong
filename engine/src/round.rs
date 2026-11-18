@@ -39,11 +39,17 @@ enum Resp {
     Waiting,
     Pass,
     Ron,
+    Pon([TileId; 2]),
+    Chi([TileId; 2]),
+    Daiminkan,
 }
 
 #[derive(Clone, Debug, Default)]
 struct Opts {
     ron: bool,
+    pon: Vec<[TileId; 2]>,
+    chi: Vec<[TileId; 2]>,
+    kan: bool,
 }
 
 /// Responses to a discard (or a kakan) from the three other seats.
@@ -51,6 +57,8 @@ struct Opts {
 struct Pending {
     from: Seat,
     tile: TileId,
+    /// A kakan awaiting chankan: only ron is possible.
+    kakan: bool,
     /// `Some(is_double)` when the discard declares riichi.
     declare: Option<bool>,
     resp: [Resp; 4],
@@ -60,6 +68,7 @@ struct Pending {
 }
 
 #[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)] // one value per round, never in a collection
 enum Phase {
     Turn(Turn),
     Pending(Pending),
@@ -87,9 +96,48 @@ pub struct Round {
     draws: [u8; 4],
     /// Any chi, pon or kan so far this round.
     any_call: bool,
+    /// Kans declared this round (at most 4).
+    kans: u8,
     pao: [Vec<(PaoYaku, Seat)>; 4],
     phase: Phase,
     outcome: Option<Event>,
+}
+
+impl Opts {
+    fn has_call(&self) -> bool {
+        !self.pon.is_empty() || !self.chi.is_empty() || self.kan
+    }
+}
+
+/// One tile per distinct (kind, red) in the hand, so red and plain fives are both offered.
+fn representatives(hand: &[TileId], kind: TileKind) -> Vec<TileId> {
+    let mut out: Vec<TileId> = Vec::new();
+    for &t in hand.iter().filter(|t| t.kind() == kind) {
+        if !out.iter().any(|o| o.is_red() == t.is_red()) {
+            out.push(t);
+        }
+    }
+    out
+}
+
+/// Kuikae: kinds that may not be discarded after calling `called` with a sequence whose other
+/// tiles sit at offsets `a` and `b` (kind distance) from it: the called kind itself, plus the
+/// suji end on the far side when the called tile is at one end of the sequence.
+fn chi_forbidden(called: TileKind, a: i32, b: i32) -> Vec<TileKind> {
+    let mut v = vec![called];
+    let n = called.number().expect("only suited tiles are chied") as i32;
+    if a > 0 && b > 0 && n + 3 <= 9 {
+        v.push(TileKind((called.0 as i32 + 3) as u8));
+    } else if a < 0 && b < 0 && n - 3 >= 1 {
+        v.push(TileKind((called.0 as i32 - 3) as u8));
+    }
+    v
+}
+
+/// After taking `pair` out of `hand`, is some tile left whose kind is not forbidden?
+fn has_discard_left(hand: &[TileId], pair: &[TileId; 2], forbidden: &[TileKind]) -> bool {
+    hand.iter()
+        .any(|t| !pair.contains(t) && !forbidden.contains(&t.kind()))
 }
 
 fn ix(s: Seat) -> usize {
@@ -161,6 +209,7 @@ impl Round {
             furiten_riichi: [false; 4],
             draws: [0; 4],
             any_call: false,
+            kans: 0,
             pao: Default::default(),
             phase: Phase::Ended,
             outcome: None,
@@ -325,7 +374,6 @@ impl Round {
 
     /// A chi, pon or kan happened: ippatsu is lost for everyone and the call
     /// ends tenhou/chiihou/double riichi/renhou chances.
-    #[allow(dead_code)] // used by the call paths added in Task 9
     fn note_call(&mut self) {
         self.any_call = true;
         self.ippatsu = [false; 4];
@@ -345,10 +393,16 @@ impl Round {
         match &self.phase {
             Phase::Turn(t) if t.seat == seat => self.turn_actions(t),
             Phase::Pending(p) if p.resp[ix(seat)] == Resp::Waiting => {
+                let o = &p.opts[ix(seat)];
                 let mut v = Vec::new();
-                if p.opts[ix(seat)].ron {
+                if o.ron {
                     v.push(Action::Ron);
                 }
+                v.extend(o.pon.iter().map(|&pair| Action::Pon(pair)));
+                if o.kan {
+                    v.push(Action::Daiminkan);
+                }
+                v.extend(o.chi.iter().map(|&pair| Action::Chi(pair)));
                 v.push(Action::Pass);
                 v
             }
@@ -384,7 +438,51 @@ impl Round {
                 }
             }
         }
+        if self.can_kan() {
+            let c = counts(&self.hands[i]);
+            for k in 0..34u8 {
+                if c[k as usize] == 4 && self.ankan_allowed(s, t, TileKind(k)) {
+                    v.push(Action::Ankan(TileKind(k)));
+                }
+            }
+            if !self.riichi[i] {
+                for &tile in &self.hands[i] {
+                    let pon = self.melds[i]
+                        .iter()
+                        .any(|m| matches!(m, Meld::Pon { .. }) && m.kind() == tile.kind());
+                    if pon {
+                        v.push(Action::Kakan(tile));
+                    }
+                }
+            }
+        }
         v
+    }
+
+    /// Kans need a live tile left (no kan on the last tile) and fewer than 4 kans this round.
+    fn can_kan(&self) -> bool {
+        self.kans < 4 && self.wall.remaining() > 0
+    }
+
+    /// A riichi seat may ankan only the tile it just drew, and only when the waits do not change.
+    fn ankan_allowed(&self, s: Seat, t: &Turn, kind: TileKind) -> bool {
+        let i = ix(s);
+        if !self.riichi[i] {
+            return true;
+        }
+        let Some(drawn) = t.drawn else {
+            return false;
+        };
+        if drawn.kind() != kind {
+            return false;
+        }
+        let mut before = counts(&self.hands[i]);
+        before[kind.0 as usize] -= 1;
+        let mut after = before;
+        after[kind.0 as usize] -= 3;
+        let w_before = waits(&before, self.melds[i].len());
+        let w_after = waits(&after, self.melds[i].len() + 1);
+        !w_before.is_empty() && w_before == w_after
     }
 
     fn can_declare_riichi(&self, s: Seat) -> bool {
@@ -393,6 +491,17 @@ impl Round {
     }
 
     pub fn apply(&mut self, seat: Seat, action: Action) -> Result<Vec<Event>, ActionError> {
+        let action = match action {
+            Action::Chi(mut p) => {
+                p.sort();
+                Action::Chi(p)
+            }
+            Action::Pon(mut p) => {
+                p.sort();
+                Action::Pon(p)
+            }
+            a => a,
+        };
         if !self.legal_actions(seat).contains(&action) {
             let can_act = match &self.phase {
                 Phase::Turn(t) => t.seat == seat,
@@ -409,8 +518,11 @@ impl Round {
             Action::Discard(t) => Ok(self.do_discard(seat, t, false)),
             Action::Riichi(t) => Ok(self.do_discard(seat, t, true)),
             Action::Tsumo => Ok(self.do_tsumo(seat)),
-            Action::Ron | Action::Pass => Ok(self.answer(seat, action)),
-            _ => Err(ActionError::Illegal),
+            Action::Ron | Action::Pass | Action::Pon(_) | Action::Chi(_) | Action::Daiminkan => {
+                Ok(self.answer(seat, action))
+            }
+            Action::Ankan(k) => Ok(self.do_ankan(seat, k)),
+            Action::Kakan(t) => Ok(self.do_kakan(seat, t)),
         }
     }
 
@@ -496,6 +608,7 @@ impl Round {
         let mut p = Pending {
             from,
             tile,
+            kakan: false,
             declare,
             resp: [Resp::Idle; 4],
             opts: Default::default(),
@@ -506,8 +619,9 @@ impl Round {
             let i = ix(s);
             p.ron_chance[i] = self.ron_result(s, tile, false).is_some();
             let ron_legal = p.ron_chance[i] && !self.is_furiten(s);
-            p.opts[i] = Opts { ron: ron_legal };
-            if ron_legal {
+            p.opts[i] = self.call_options(s, from, tile);
+            p.opts[i].ron = ron_legal;
+            if ron_legal || p.opts[i].has_call() {
                 p.resp[i] = Resp::Waiting;
             }
         }
@@ -528,10 +642,12 @@ impl Round {
         let Phase::Pending(mut p) = std::mem::replace(&mut self.phase, Phase::Ended) else {
             unreachable!("answers are only legal while pending")
         };
-        p.resp[ix(seat)] = if action == Action::Ron {
-            Resp::Ron
-        } else {
-            Resp::Pass
+        p.resp[ix(seat)] = match action {
+            Action::Ron => Resp::Ron,
+            Action::Pon(pair) => Resp::Pon(pair),
+            Action::Chi(pair) => Resp::Chi(pair),
+            Action::Daiminkan => Resp::Daiminkan,
+            _ => Resp::Pass,
         };
         self.settle_pending(p)
     }
@@ -542,7 +658,7 @@ impl Round {
             let s = Seat((p.from.0 + k) % 4);
             if p.resp[ix(s)] == Resp::Ron {
                 let result = self
-                    .ron_result(s, p.tile, false)
+                    .ron_result(s, p.tile, p.kakan)
                     .expect("ron was checked as legal");
                 return self.finish_win(s, Some(p.from), p.tile, result);
             }
@@ -553,13 +669,289 @@ impl Round {
                 self.mark_miss(s);
             }
         }
+        if p.kakan {
+            return self.finish_kakan(p.from);
+        }
         let mut events = Vec::new();
         if let Some(double) = p.declare {
             self.accept_riichi(p.from, double);
             events.push(Event::RiichiAccepted { seat: p.from });
         }
-        events.extend(self.start_draw(p.from.next()));
+        // Pon and daiminkan outrank chi; at most one seat can hold the pair or triplet.
+        let claim = (1..4)
+            .map(|k| Seat((p.from.0 + k) % 4))
+            .find(|&s| matches!(p.resp[ix(s)], Resp::Pon(_) | Resp::Daiminkan))
+            .or_else(|| {
+                (1..4)
+                    .map(|k| Seat((p.from.0 + k) % 4))
+                    .find(|&s| matches!(p.resp[ix(s)], Resp::Chi(_)))
+            });
+        match claim {
+            Some(s) => events.extend(self.claim(s, p.from, p.tile, p.resp[ix(s)])),
+            None => events.extend(self.start_draw(p.from.next())),
+        }
         events
+    }
+
+    // ---- calls and kans ----
+
+    /// Pon, daiminkan and chi choices for `s` on `tile` discarded by `from`.
+    /// Nothing is offered to a riichi seat, or on the last tile (only ron then).
+    fn call_options(&self, s: Seat, from: Seat, tile: TileId) -> Opts {
+        let mut o = Opts::default();
+        if self.riichi[ix(s)] || self.wall.remaining() == 0 {
+            return o;
+        }
+        let hand = &self.hands[ix(s)];
+        let k = tile.kind();
+        let same: Vec<TileId> = hand.iter().copied().filter(|t| t.kind() == k).collect();
+        if same.len() >= 2 {
+            let mut seen: Vec<(bool, bool)> = Vec::new();
+            for a in 0..same.len() {
+                for b in a + 1..same.len() {
+                    let sig = (same[a].is_red(), same[b].is_red());
+                    let pair = [same[a], same[b]];
+                    if !seen.contains(&sig) && has_discard_left(hand, &pair, &[k]) {
+                        seen.push(sig);
+                        o.pon.push(pair);
+                    }
+                }
+            }
+        }
+        o.kan = same.len() >= 3 && self.kans < 4;
+        if s == from.next() && k.suit().is_some() {
+            let n = k.number().expect("a suited tile has a number") as i32;
+            for (a, b) in [(-2, -1), (-1, 1), (1, 2)] {
+                if n + a < 1 || n + b > 9 {
+                    continue;
+                }
+                let ka = TileKind((k.0 as i32 + a) as u8);
+                let kb = TileKind((k.0 as i32 + b) as u8);
+                let forbidden = chi_forbidden(k, a, b);
+                for ta in representatives(hand, ka) {
+                    for tb in representatives(hand, kb) {
+                        let pair = [ta, tb];
+                        if has_discard_left(hand, &pair, &forbidden) {
+                            o.chi.push(pair);
+                        }
+                    }
+                }
+            }
+        }
+        o
+    }
+
+    /// Execute a pon, daiminkan or chi on the last discard of `from`.
+    fn claim(&mut self, seat: Seat, from: Seat, tile: TileId, resp: Resp) -> Vec<Event> {
+        let i = ix(seat);
+        self.rivers[ix(from)]
+            .last_mut()
+            .expect("the claimed discard is in the river")
+            .called_by = Some(seat);
+        self.note_call();
+        let k = tile.kind();
+        let (meld, forbidden) = match resp {
+            Resp::Pon([a, b]) => {
+                self.remove_from_hand(i, &[a, b]);
+                let mut tiles = [a, b, tile];
+                tiles.sort();
+                (
+                    Meld::Pon {
+                        tiles,
+                        called: tile,
+                        from,
+                    },
+                    vec![k],
+                )
+            }
+            Resp::Chi([a, b]) => {
+                self.remove_from_hand(i, &[a, b]);
+                let mut tiles = [a, b, tile];
+                tiles.sort();
+                let (lo, hi) = (a.kind().0.min(b.kind().0), a.kind().0.max(b.kind().0));
+                let forbidden = chi_forbidden(k, lo as i32 - k.0 as i32, hi as i32 - k.0 as i32);
+                (
+                    Meld::Chi {
+                        tiles,
+                        called: tile,
+                        from,
+                    },
+                    forbidden,
+                )
+            }
+            Resp::Daiminkan => {
+                let three: Vec<TileId> = self.hands[i]
+                    .iter()
+                    .copied()
+                    .filter(|t| t.kind() == k)
+                    .take(3)
+                    .collect();
+                self.remove_from_hand(i, &three);
+                let mut tiles = [three[0], three[1], three[2], tile];
+                tiles.sort();
+                self.kans += 1;
+                (
+                    Meld::Daiminkan {
+                        tiles,
+                        called: tile,
+                        from,
+                    },
+                    Vec::new(),
+                )
+            }
+            _ => unreachable!("only a pon, chi or daiminkan is claimed"),
+        };
+        self.melds[i].push(meld);
+        self.track_pao(seat, from, &meld);
+        let mut events = vec![Event::Called { seat, meld }];
+        if matches!(meld, Meld::Daiminkan { .. }) {
+            events.push(self.reveal_dora());
+            events.push(self.rinshan_draw(seat));
+        } else {
+            self.phase = Phase::Turn(Turn {
+                seat,
+                drawn: None,
+                rinshan: false,
+                forbidden,
+            });
+        }
+        events
+    }
+
+    fn remove_from_hand(&mut self, i: usize, tiles: &[TileId]) {
+        for t in tiles {
+            let pos = self.hands[i]
+                .iter()
+                .position(|h| h == t)
+                .expect("the tile was checked to be in hand");
+            self.hands[i].remove(pos);
+        }
+    }
+
+    /// Record who must pay for a yakuman this call completes (09 section 9).
+    fn track_pao(&mut self, seat: Seat, from: Seat, meld: &Meld) {
+        let i = ix(seat);
+        let k = meld.kind().0;
+        let groups = |range: std::ops::RangeInclusive<u8>| {
+            self.melds[i]
+                .iter()
+                .filter(|m| !matches!(m, Meld::Chi { .. }) && range.contains(&m.kind().0))
+                .count()
+        };
+        let mut found = None;
+        if matches!(k, 31..=33) && groups(31..=33) == 3 {
+            found = Some(PaoYaku::Daisangen);
+        }
+        if matches!(k, 27..=30) && groups(27..=30) == 4 {
+            found = Some(PaoYaku::Daisuushii);
+        }
+        if matches!(meld, Meld::Daiminkan { .. })
+            && self.melds[i].iter().filter(|m| m.is_kan()).count() == 4
+        {
+            found = Some(PaoYaku::Suukantsu);
+        }
+        if let Some(y) = found {
+            self.pao[i].push((y, from));
+        }
+    }
+
+    fn reveal_dora(&mut self) -> Event {
+        self.wall.reveal_kan_dora();
+        let ind = *self
+            .wall
+            .dora_indicators()
+            .last()
+            .expect("at least one indicator is revealed");
+        Event::DoraRevealed(ind)
+    }
+
+    fn rinshan_draw(&mut self, seat: Seat) -> Event {
+        let tile = self.wall.draw_rinshan();
+        let i = ix(seat);
+        self.hands[i].push(tile);
+        self.hands[i].sort();
+        self.draws[i] += 1;
+        self.phase = Phase::Turn(Turn {
+            seat,
+            drawn: Some(tile),
+            rinshan: true,
+            forbidden: Vec::new(),
+        });
+        Event::Drew { seat, tile }
+    }
+
+    fn do_ankan(&mut self, seat: Seat, kind: TileKind) -> Vec<Event> {
+        let i = ix(seat);
+        let four: Vec<TileId> = self.hands[i]
+            .iter()
+            .copied()
+            .filter(|t| t.kind() == kind)
+            .collect();
+        self.remove_from_hand(i, &four);
+        let meld = Meld::Ankan {
+            tiles: [four[0], four[1], four[2], four[3]],
+        };
+        self.melds[i].push(meld);
+        self.kans += 1;
+        self.note_call();
+        let mut events = vec![Event::Called { seat, meld }];
+        events.push(self.reveal_dora());
+        events.push(self.rinshan_draw(seat));
+        events
+    }
+
+    fn do_kakan(&mut self, seat: Seat, tile: TileId) -> Vec<Event> {
+        let i = ix(seat);
+        self.remove_from_hand(i, &[tile]);
+        let idx = self.melds[i]
+            .iter()
+            .position(|m| matches!(m, Meld::Pon { .. }) && m.kind() == tile.kind())
+            .expect("kakan was checked against a pon");
+        let Meld::Pon {
+            tiles,
+            called,
+            from,
+        } = self.melds[i][idx]
+        else {
+            unreachable!("the meld was matched as a pon")
+        };
+        let mut all = [tiles[0], tiles[1], tiles[2], tile];
+        all.sort();
+        let meld = Meld::Kakan {
+            tiles: all,
+            called,
+            from,
+        };
+        self.melds[i][idx] = meld;
+        self.kans += 1;
+        self.note_call();
+        // Other seats may rob the kan (ron only).
+        let mut p = Pending {
+            from: seat,
+            tile,
+            kakan: true,
+            declare: None,
+            resp: [Resp::Idle; 4],
+            opts: Default::default(),
+            ron_chance: [false; 4],
+        };
+        for k in 1..4 {
+            let s = Seat((seat.0 + k) % 4);
+            let j = ix(s);
+            p.ron_chance[j] = self.ron_result(s, tile, true).is_some();
+            if p.ron_chance[j] && !self.is_furiten(s) {
+                p.opts[j].ron = true;
+                p.resp[j] = Resp::Waiting;
+            }
+        }
+        let mut events = vec![Event::Called { seat, meld }];
+        events.extend(self.settle_pending(p));
+        events
+    }
+
+    /// Nobody robbed the kakan: reveal the dora and draw the rinshan tile.
+    fn finish_kakan(&mut self, seat: Seat) -> Vec<Event> {
+        vec![self.reveal_dora(), self.rinshan_draw(seat)]
     }
 
     fn accept_riichi(&mut self, seat: Seat, double: bool) {
