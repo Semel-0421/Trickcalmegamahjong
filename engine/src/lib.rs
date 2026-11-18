@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod fu;
 pub mod hand;
 pub mod points;
 pub mod rules;
