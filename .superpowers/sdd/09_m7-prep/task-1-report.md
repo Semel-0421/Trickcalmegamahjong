@@ -1,0 +1,11 @@
+# Task 1 report — M7 ability implementation classification
+
+- Baseline: `a324a9d` is an ancestor of the Builder branch (and was HEAD before this task).
+- The Python CLI prints a UTF-8-capable Markdown skeleton to standard output so rerunning it preserves the manually classified document. The document covers all 137 CSV entries and proposes six M7 work packages.
+- Coverage is measured against the M6 plan, including its representative wall and view behavior. 79 abilities fit the listed effects and hooks with per-apostle conditions and ordinary round state. 58 require an additional hook, effect, state lifetime, or interface.
+- Literal activation uses substring/prefix matching. Joan remains Reactive because the trigger ends with the own-turn phrase. The document records the timing question. This classification does not settle the rule for when Joan actually fires.
+- Rules for Planner review: confirm activation and choices for condition-only and reactive triggers, stack accrual and reset, timing and tile conservation for wall operations, settlement ordering and funding, furiten and call interactions, and power cancellation and immunity. In particular, Opal's public reveal in the CSV conflicts with the restricted reveal in design 02 §8. Design 08 §4 also mentions a public wall reveal for Ner (angry) that the CSV does not describe. See section 3 of the classification document for concrete questions.
+- Test-first: `python -m unittest discover -s tools -p test_classify_abilities.py` failed with the classifier absent, then passed after implementation. The test checks 137 unique populated skeleton rows and the Raika/Shupang activation examples.
+- Document check: compared every skeleton prefix in CSV order and checked all 12 cells on each of the 137 rows. Counts reconcile to 79 covered plus 58 needing additions.
+- Independent review caught abbreviated hook labels and missing reactive-choice annotations. Both were corrected. Ide's pre-draw wall threshold is counted under the behavior already promised by M6 Task 5, with its timing question recorded separately.
+- Repository gate: `python tools/check.py` exited 0 and printed `OK` after all 11 steps. Client tests passed 91/91. The run emitted jsdom canvas and Vite bundle-size warnings. The Rust suite retained its existing ignored bot-strength simulation.
