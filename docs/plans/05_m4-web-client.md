@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. One commit per task, report in `.superpowers/sdd/05_m4-web-client/task-N-report.md`.
 
+**Status:** Completed 2026-11-18. Reports: `.superpowers/sdd/05_m4-web-client/task-0-report.md` … `task-6-report.md`. `TimerConfig.result_ms` default is **30_000** since [ui-3d-table](ui-3d-table.md) Task 0 (2026-11-19); this plan originally specified 10_000 at M4 Task 0.
+
 **Goal:** In a browser, a player enters a nickname, creates or joins a room by code, starts with bots, and plays one full ability-free aotenjou game to the end, with discard-source and tsumogiri hints and a result screen for every hand and the game.
 
 **Architecture:** `client/` stays framework-free TypeScript. One WebSocket connection (`net.ts`) feeds `ServerMsg`s into a pure reducer `reduce(state, msg) -> state` (`state.ts`); `render(state, root)` rebuilds the DOM from state (`ui/*.ts`); user input becomes `ClientMsg`s. All game logic stays on the server: the client only shows `PlayerView` and sends one of `view.legal_actions`. Rendering method (decided here, master plan "나중에 정할 것"): **DOM + CSS grid**, tiles drawn as generated inline SVG placeholders (no image assets).
@@ -34,14 +36,14 @@
 
 The preflight found four gaps. Decisions:
 
-1. **Pause between rounds.** The engine no longer deals the next round inside the action that ends a round. After `Win`/`Draw` the game is in a between-rounds state: `legal_actions` is empty for every seat and `Game::is_between_rounds() -> bool` is true until `Game::start_next_round() -> Vec<Event>` is called (returns the next deal's events; at game end it is never needed). `sim` and engine tests call it immediately. The server waits until every connected human sent `ClientMsg::NextRound` or 10 s passed (`TimerConfig.result_ms = 10_000`; paused-time test), then starts the next round and sends the new `WallCommit` + `Update`. Bots wait too.
+1. **Pause between rounds.** The engine no longer deals the next round inside the action that ends a round. After `Win`/`Draw` the game is in a between-rounds state: `legal_actions` is empty for every seat and `Game::is_between_rounds() -> bool` is true until `Game::start_next_round() -> Vec<Event>` is called (returns the next deal's events; at game end it is never needed). `sim` and engine tests call it immediately. The server waits until every connected human sent `ClientMsg::NextRound` or `result_ms` elapsed (`TimerConfig.result_ms`; **30_000** in code since ui-3d-table Task 0; was 10_000 at M4 Task 0 commit; paused-time test `next_round_after_30s`), then starts the next round and sends the new `WallCommit` + `Update`. Bots wait too.
 2. **Settled points in events.** `Event::Win` and `Event::Draw` gain `deltas: [i64; 4]` (everything that hand moved, riichi sticks taken included) and `scores_after: [i64; 4]`. `GameResult` gains `leftover_deposits: i64` (given to 1st place at game end). The client uses these, not snapshot differences.
 3. **Wall history on reconnect.** The room keeps every `WallCommit`/`WallReveal` of the game; on `Reconnect` it resends them in order before the current `Update`. The client marks verification "모든 국 일치" only when it holds a commit and a matching reveal for every finished round; otherwise "일부 국 확인 불가".
 4. **Timer for all seats.** `TimerInfo` becomes `{ acting: Vec<Seat>, turn_ms_left: [u32; 4], reserve_ms_left: [u32; 4] }` filled for every seat (0 for seats not acting).
 
 **Files:** `engine/src/{game,event,settle}.rs`, `sim/src/lib.rs`, `protocol/src/lib.rs` (+ regenerated `client/src/protocol/*.ts`), `server/src/{play,room,timer}.rs`, their tests; append these four decisions to `docs/design/05_결정기록.md`.
 
-**Tests (first):** engine `round_end_waits_for_start_next_round`, `win_event_deltas_sum_zero_except_deposits` (sum of deltas = deposits taken from the table), `draw_event_deltas_match_noten`, `leftover_deposits_in_result`; server `next_round_after_all_ready`, `next_round_after_10s` (paused time), `reconnect_resends_wall_history`, `timer_info_all_seats`; existing random-play, sim and e2e tests stay green.
+**Tests (first):** engine `round_end_waits_for_start_next_round`, `win_event_deltas_sum_zero_except_deposits` (sum of deltas = deposits taken from the table), `draw_event_deltas_match_noten`, `leftover_deposits_in_result`; server `next_round_after_all_ready`, `next_round_after_30s` (paused time; formerly `next_round_after_10s`), `reconnect_resends_wall_history`, `timer_info_all_seats`; existing random-play, sim and e2e tests stay green.
 
 Commit `feat: round pause, settled deltas, wall history and full timer info`.
 
@@ -104,7 +106,7 @@ Commit `feat(client): table screen and actions`.
 
 **Files:** Create `client/src/ui/result.ts`, tests.
 
-- Hand result (overlay, `다음` button closes it; it also closes when the next round's `Update` arrives after 10 s):
+- Hand result (overlay, `다음` button closes it; it also closes when the next round's `Update` arrives after the server `result_ms` cap, currently 30 s):
   - Win: winner name, 쯔모/론 (from whom), winning hand + melds + winning tile highlighted, dora/ura indicators, yaku list with han (Korean names; one map `yakuName(Yaku)` covering every variant of the generated `Yaku` type — a test fails if a variant is missing), dora/red/ura/honba han lines, total `N판 M부`, points (`toLocaleString("ko-KR")`), and per-seat deltas (`+1,234,500` / `−…`).
   - Draw: `유국`, tenpai seats with their hands, noten penalty deltas.
 - Game over: final ranking (1–4위), final scores, placement points with one decimal, uma shown, seed hex and a note "패산 검증: 모든 국 일치" when every reveal matched (else a warning), `로비로` button (clears session).

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. One commit per task, report in `.superpowers/sdd/ui-3d-table/task-N-report.md`.
 
+**Status (2026-11-19):** Task 0 complete. Task 1 (three.js + tween) has uncommitted work in the tree. Parallel with M5; no priority set — see [master plan](00_master-plan.md).
+
 **Goal:** Replace the DOM table board with a three.js 3D table that animates every server event (deal, draw, discard, tsumogiri, riichi, calls, dora) and plays tiered win presentations with 2D cut-ins, without ever delaying player input.
 
 **Architecture:** `state.ts` keeps applying `update` immediately (input always uses the newest `view`). A new `client/src/scene/` layer turns `view` into a pure layout (`layout.ts`), and a `Director` (`director.ts`) plays `events` from a queue as tweens between layouts on a `TableScene` (three.js, `scene/table3d.ts`). HUD, buttons, cut-ins and result screens stay DOM on top of the canvas (`client/src/overlay/`). Win/draw presentations finish before the client sends the existing `next_round` ready message; the server already waits for all humans (`server/src/room.rs` `advance_if_ready`), so **no protocol change**.
@@ -38,9 +40,9 @@
 - Modify: `server/src/config.rs:15`
 - Test: existing config test or new `#[test] fn result_wait_cap_is_30s()` in `server/src/config.rs`
 
-- [ ] **Step 1:** Write test asserting `TimerConfig::default().result_ms == 30_000`. Run `cargo test -p server result_wait_cap` → FAIL.
-- [ ] **Step 2:** Change default to `30_000`. Run `cargo test -p server` → PASS.
-- [ ] **Step 3:** Commit `feat(server): wait up to 30s for win presentations`.
+- [x] **Step 1:** Write test asserting `TimerConfig::default().result_ms == 30_000`. Run `cargo test -p server result_wait_cap` → FAIL.
+- [x] **Step 2:** Change default to `30_000`. Run `cargo test -p server` → PASS.
+- [x] **Step 3:** Commit `feat(server): wait up to 30s for win presentations` (done 2026-11-19; report `.superpowers/sdd/ui-3d-table/task-0-report.md`).
 
 ### Task 1: three.js dependency and scene scaffolding
 

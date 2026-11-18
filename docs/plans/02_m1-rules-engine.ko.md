@@ -1,5 +1,7 @@
 # M1 규칙 엔진 (능력 없음) — 세부 계획 (한국어판)
 
+**상태:** 완료 (`.superpowers/sdd/02_m1-rules-engine/`).
+
 원문: [02_m1-rules-engine.md](02_m1-rules-engine.md). 테스트 이름과 수치는 원문이 기준입니다. 구현은 Codex, 보고는 `.superpowers/sdd/02_m1-rules-engine/task-N-report.md`.
 
 **목표:** 능력 없는 아오텐조 리치 마작 반장전·동풍전 한 판을 끝까지 진행하고, 모든 국을 규칙 문서대로 정확히 계산하는 결정적 Rust 엔진.

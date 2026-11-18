@@ -1,6 +1,18 @@
 # Master plan — Trickcal Fantasy Mahjong
 
-Status: approved direction (2026-11-18). Each milestone gets its own detailed plan (`docs/plans/NN_<name>.md` + `.ko.md`) written by Claude before Codex starts it. Design source of truth: `docs/design/`, `data/abilities.csv`.
+Status: approved direction (2026-11-18). Milestone progress synced 2026-11-19. Each milestone gets its own detailed plan (`docs/plans/NN_<name>.md` + `.ko.md`) written by Claude before Codex starts it. Design source of truth: `docs/design/`, `data/abilities.csv`.
+
+**Detailed plans:** [M0](01_m0-scaffold.md) … [M5](06_m5-lobby.md); parallel track [ui-3d-table](ui-3d-table.md) (3D presentation; not numbered M0–M9).
+
+## Milestone status (2026-11-19)
+
+| # | Milestone | Status |
+|---|---|---|
+| M0–M3 | Bootstrap through server | **Complete** (reports under `.superpowers/sdd/01_m0-scaffold/` … `04_m3-server/`) |
+| M4 | Web client (first playable) | **Complete** 2026-11-18 (`.superpowers/sdd/05_m4-web-client/`) |
+| M5 | Lobby | **Planned**; Codex not started (`.superpowers/sdd/06_m5-lobby/` empty) |
+| M6–M9 | Abilities through launch | Not started |
+| — | [ui-3d-table](ui-3d-table.md) | **In progress** — Task 0 done; Task 1+ pending (no priority vs M5) |
 
 ## Architecture
 
@@ -30,7 +42,7 @@ Rule references: `01_대국규칙.md` (scoring, han order, yakuman, M-League tab
 | M8 | Balance | Sim-driven win-rate report per 사도; SP numbers and limits proposed to the user |
 | M9 | Accounts and launch | Social login + auto-matching alongside guest play; hosting; abuse limits; **Epid Games inquiry answered before going public** |
 
-Order: M0 → M1 → M2 → M3 → M4 is the first target the user chose. M5–M9 follow in order; M6 may start after M4.
+**First target (M0–M4):** complete as of 2026-11-18. Next numbered milestones are M5–M9 in order; M6 may start after M4. **ui-3d-table** may run in parallel with M5 (user did not set priority between them).
 
 ## Working rules
 
@@ -42,5 +54,5 @@ Order: M0 → M1 → M2 → M3 → M4 is the first target the user chose. M5–M
 ## Open items carried forward
 
 - Hosting provider and social-login providers (decide in the M9 plan).
-- Client renderer (DOM vs canvas/Pixi) — decide in the M4 plan.
+- Client renderer: M4 shipped **DOM + inline SVG** tiles. **three.js** table layer is specified in [ui-3d-table](ui-3d-table.md) (in progress).
 - SP numbers and ability tuning — M8.

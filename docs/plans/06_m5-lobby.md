@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. One commit per task, report in `.superpowers/sdd/06_m5-lobby/task-N-report.md`.
 
+**Status:** Planned; Codex not started (no reports under `.superpowers/sdd/06_m5-lobby/`). **Interim client only:** commit `0492fb1` adds `봇과 바로 대국` (create room + auto `start_game`, no apostle/Catalog). Replace with the Quick play flow below when implementing Task 3.
+
 **Goal:** A public room board, apostle selection per seat (duplicates allowed, 공명 apostles also pick a personality, locked when the table is full), every seat's apostle and ability shown to all, and a clear unofficial fan-game notice.
 
 **Architecture:** The apostle catalog comes from `data/abilities.csv` through the existing Rust parser (`bot::ability::all_abilities`); the server sends it to clients as one `Catalog` message, so the CSV stays the single source. Rooms gain a `public` flag and per-seat apostle choice. A `Lobby` registry task keeps the public board and pushes changes to subscribed clients. Apostles have no in-game effect yet (abilities are M6); the chosen apostle and personality are stored on the seat and carried into the game for M6.

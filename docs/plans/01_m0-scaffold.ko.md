@@ -1,5 +1,7 @@
 # M0 저장소 기본 구성 — 세부 계획 (한국어판)
 
+**상태:** 완료 (`.superpowers/sdd/01_m0-scaffold/`).
+
 원문: [01_m0-scaffold.md](01_m0-scaffold.md). 구현은 Codex가 작업 하나당 커밋 하나로 진행하고, `.superpowers/sdd/01_m0-scaffold/task-N-report.md`에 보고합니다.
 
 **목표:** Rust 작업 공간과 TypeScript 웹 앱이 빌드되고, 명령 하나로 모든 테스트가 돌아가는 상태.
