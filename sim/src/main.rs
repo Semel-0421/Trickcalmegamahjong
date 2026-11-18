@@ -3,7 +3,7 @@
 
 use bot::BotProfile;
 use engine::rules::GameLength;
-use sim::{ErrorKind, SimConfig, SimReport, run, wall_uniformity};
+use sim::{ApostleMode, ErrorKind, SimConfig, SimReport, run, wall_uniformity};
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -18,6 +18,7 @@ struct Args {
     waits: Option<u8>,
     fold: Option<f32>,
     defend: Option<bool>,
+    apostles: ApostleMode,
 }
 
 fn parse() -> Result<Args, String> {
@@ -32,6 +33,7 @@ fn parse() -> Result<Args, String> {
         waits: None,
         fold: None,
         defend: None,
+        apostles: ApostleMode::None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -58,6 +60,17 @@ fn parse() -> Result<Args, String> {
                 }
             }
             "--json" => a.json = Some(value()?),
+            "--apostles" => {
+                a.apostles = match value()?.as_str() {
+                    "none" => ApostleMode::None,
+                    "random-representatives" => ApostleMode::RandomRepresentatives,
+                    other => {
+                        return Err(format!(
+                            "--apostles: expected none or random-representatives, got {other}"
+                        ));
+                    }
+                }
+            }
             other => return Err(format!("unknown flag {other}")),
         }
     }
@@ -117,6 +130,14 @@ fn print_summary(r: &SimReport, secs: f64, p_value: f64) {
     for (name, n) in yaku.iter().take(15) {
         println!("  {name:<20} {n}");
     }
+    if !r.ability_uses.is_empty() {
+        println!("능력 발동 횟수:");
+        let mut uses: Vec<_> = r.ability_uses.iter().collect();
+        uses.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        for (name, n) in uses {
+            println!("  {name:<16} {n}");
+        }
+    }
     for e in r.errors.iter().take(20) {
         let what = match &e.kind {
             ErrorKind::Panic(m) => format!("패닉: {m}"),
@@ -149,6 +170,7 @@ fn main() -> ExitCode {
     if let Some(d) = args.defend {
         standard.defend = d;
     }
+    config.apostle_mode = args.apostles;
     config.profile = std::array::from_fn(|seat| match args.profile.as_str() {
         "weak" => BotProfile::weak(),
         // seats 0 and 2 standard, seats 1 and 3 weak

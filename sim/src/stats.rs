@@ -46,6 +46,8 @@ pub struct SimReport {
     pub riichi_rate: f64,
     /// Seat-hands with at least one open meld, per seat-hand.
     pub call_rate: f64,
+    /// `AbilityUsed` events per apostle name.
+    pub ability_uses: BTreeMap<String, u64>,
 }
 
 /// Counters of one finished game; merged in seed order into the report.
@@ -66,6 +68,7 @@ pub(crate) struct GameStats {
     // per-hand flags
     riichi_flag: [bool; 4],
     call_flag: [bool; 4],
+    ability_uses: BTreeMap<String, u64>,
 }
 
 impl GameStats {
@@ -105,6 +108,9 @@ impl GameStats {
                 Event::Draw { .. } => {
                     self.draws += 1;
                     self.end_hand();
+                }
+                Event::AbilityUsed { apostle, .. } => {
+                    *self.ability_uses.entry(apostle.clone()).or_default() += 1;
                 }
                 _ => {}
             }
@@ -150,6 +156,9 @@ impl Accumulator {
         }
         for (y, n) in stats.yaku_counts {
             *r.yaku_counts.entry(y).or_default() += n;
+        }
+        for (name, n) in stats.ability_uses {
+            *r.ability_uses.entry(name).or_default() += n;
         }
         r.yakuman_count += stats.yakuman_count;
         if stats.max_han > r.max_han {

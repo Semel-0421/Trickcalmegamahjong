@@ -1,5 +1,6 @@
 import { abilityCard, personalityNames, portrait } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
+import type { Event } from "../protocol/Event";
 import type { Meld } from "../protocol/Meld";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
@@ -38,9 +39,15 @@ function seatArea(view: PlayerView, seat: number): HTMLElement {
   river.className = "river";
   river.setAttribute("aria-label", "버림패");
   for (const entry of view.rivers[seat]) {
+    const faceBack = entry.face_down === true;
     const item = document.createElement("span");
     item.dataset.tile = String(entry.tile);
-    item.append(tileSvg(entry.tile, { dim: entry.tsumogiri, sideways: entry.riichi_declare }));
+    item.append(tileSvg(faceBack ? 0 : entry.tile, {
+      back: faceBack,
+      dim: entry.tsumogiri,
+      sideways: entry.riichi_declare,
+    }));
+    if (faceBack) item.classList.add("river-face-down");
     if (entry.called_by !== null) {
       const direction = relative(entry.called_by, seat);
       item.classList.add("called-away");
@@ -115,6 +122,14 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) row.append(" ", portrait(apostle), ` ${apostle.name}`);
     row.append(` · ${points.format(view.scores[seat])}`);
+    const spBar = document.createElement("progress");
+    spBar.className = "sp-bar";
+    spBar.max = 100;
+    spBar.value = view.sp[seat];
+    spBar.title = `SP ${view.sp[seat]}/100`;
+    const uses = view.uses_left[seat];
+    if (uses !== null) spBar.title += ` · 남은 능력 ${uses}회`;
+    row.append(" ", spBar);
     if (view.riichi[seat]) row.append(" · 리치");
     if (state.timer?.acting.includes(seat)) {
       row.classList.add("acting");
@@ -127,6 +142,16 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   board.append(center);
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
   screen.append(board, ownActions(view, state.pending, send, ownMelds));
+  const recent = [...state.log].reverse().find(
+    (e): e is Extract<Event, { AbilityUsed: unknown }> => "AbilityUsed" in e,
+  );
+  if (recent) {
+    const cutin = document.createElement("p");
+    cutin.className = "ability-cutin";
+    cutin.setAttribute("role", "status");
+    cutin.textContent = `${recent.AbilityUsed.apostle} 능력 발동!`;
+    screen.append(cutin);
+  }
   if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
     const details = document.createElement("details");
     details.className = "table-abilities panel";

@@ -6,7 +6,7 @@ use crate::{
     config::TimerConfig,
     rooms::{Outbox, Registry, error},
 };
-use bot::{BotProfile, choose};
+use bot::{BotProfile, choose_with};
 use engine::action::Action;
 use engine::{rules::GameLength, seed::GameSeed, tile::Seat};
 use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatInfo, SeatKind, ServerMsg};
@@ -558,7 +558,9 @@ impl Room {
             }) else {
                 break;
             };
-            let action = choose(&play.game.view(seat), &BotProfile::standard());
+            let view = play.game.view(seat);
+            let apostle = play.apostle_name(seat);
+            let action = choose_with(&view, &BotProfile::standard(), Some(apostle));
             self.apply(seat, action)?;
         }
         Ok(())

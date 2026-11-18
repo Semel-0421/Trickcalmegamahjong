@@ -88,6 +88,82 @@ test("chi_choice_when_multiple", () => {
   expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: second });
 });
 
+test("hud_shows_sp_and_uses", () => {
+  const send = vi.fn(() => true);
+  const base: PlayerView = {
+    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
+    dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    legal_actions: [], sp: [80, 0, 0, 0], uses_left: [2, null, null, null], effects: [],
+  };
+  const screen = tableScreen(base, { ...initialState, pending: false }, send);
+  const bar = screen.querySelector<HTMLProgressElement>(".sp-bar");
+  expect(bar?.value).toBe(80);
+  expect(bar?.title).toContain("2회");
+});
+
+test("ability_button_with_target_picker", () => {
+  const send = vi.fn(() => true);
+  const view: PlayerView = {
+    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
+    dora_indicators: [27], scores: [30_000_000, 25_000_000, 20_000_000, 25_000_000],
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    legal_actions: [
+      { UseAbility: { target: 1, choice: null } },
+      { UseAbility: { target: 2, choice: null } },
+    ],
+    sp: [100, 0, 0, 0], uses_left: [1, null, null, null], effects: [],
+  };
+  const screen = tableScreen(view, { ...initialState, pending: false }, send);
+  screen.querySelector<HTMLButtonElement>('[data-action="UseAbility"]')!.click();
+  const choices = screen.querySelectorAll<HTMLButtonElement>("[data-choice]");
+  expect(choices.length).toBe(2);
+  choices[0].click();
+  expect(send).toHaveBeenCalledExactlyOnceWith({
+    type: "act",
+    action: { UseAbility: { target: 1, choice: null } },
+  });
+});
+
+test("cutin_shown_on_ability_used", () => {
+  const send = vi.fn(() => true);
+  const view: PlayerView = {
+    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
+    dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    legal_actions: [], sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
+  };
+  const withCutin = tableScreen(
+    view,
+    {
+      ...initialState,
+      pending: false,
+      log: [{ AbilityUsed: { seat: 0, apostle: "요미", ability: "보름달", target: null } }],
+    },
+    send,
+  );
+  const cutin = withCutin.querySelector(".ability-cutin");
+  expect(cutin?.textContent).toBe("요미 능력 발동!");
+});
+
+test("hidden_river_tile_rendered_as_back", () => {
+  const send = vi.fn(() => true);
+  const view: PlayerView = {
+    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    melds: [[], [], [], []],
+    rivers: [[{ tile: 255, tsumogiri: true, riichi_declare: false, called_by: null, face_down: true }], [], [], []],
+    riichi: [false, false, false, false],
+    dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    legal_actions: [], sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
+  };
+  const screen = tableScreen(view, { ...initialState, pending: false }, send);
+  expect(screen.querySelector(".river-face-down .tile-back")).not.toBeNull();
+});
+
 test("inputs_disabled_while_pending", () => {
   const { action, send, tile } = setup([{ Discard: 4 }, "Tsumo"], true);
   expect(tile(4)?.disabled).toBe(true);
