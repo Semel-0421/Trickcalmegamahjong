@@ -1,0 +1,182 @@
+//! Command line: `sim --games 10000 --seed 1 --length hanchan --threads 8 --profile standard
+//! --json out.json`. Prints a Korean summary; exits with 1 when any game errored.
+
+use bot::BotProfile;
+use engine::rules::GameLength;
+use sim::{ErrorKind, SimConfig, SimReport, run, wall_uniformity};
+use std::process::ExitCode;
+use std::time::Instant;
+
+struct Args {
+    games: u32,
+    seed: u64,
+    length: GameLength,
+    threads: usize,
+    profile: String,
+    json: Option<String>,
+    walls: u32,
+    waits: Option<u8>,
+    fold: Option<f32>,
+    defend: Option<bool>,
+}
+
+fn parse() -> Result<Args, String> {
+    let mut a = Args {
+        games: 100,
+        seed: 1,
+        length: GameLength::Hanchan,
+        threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
+        profile: "standard".into(),
+        json: None,
+        walls: 20_000,
+        waits: None,
+        fold: None,
+        defend: None,
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(flag) = it.next() {
+        let mut value = || it.next().ok_or(format!("{flag} needs a value"));
+        match flag.as_str() {
+            "--games" => a.games = value()?.parse().map_err(|e| format!("--games: {e}"))?,
+            "--seed" => a.seed = value()?.parse().map_err(|e| format!("--seed: {e}"))?,
+            "--threads" => a.threads = value()?.parse().map_err(|e| format!("--threads: {e}"))?,
+            "--waits" => a.waits = Some(value()?.parse().map_err(|e| format!("--waits: {e}"))?),
+            "--fold" => a.fold = Some(value()?.parse().map_err(|e| format!("--fold: {e}"))?),
+            "--defend" => a.defend = Some(value()?.parse().map_err(|e| format!("--defend: {e}"))?),
+            "--walls" => a.walls = value()?.parse().map_err(|e| format!("--walls: {e}"))?,
+            "--length" => {
+                a.length = match value()?.as_str() {
+                    "hanchan" => GameLength::Hanchan,
+                    "tonpuu" => GameLength::Tonpuu,
+                    other => return Err(format!("--length: unknown value {other}")),
+                }
+            }
+            "--profile" => {
+                a.profile = value()?;
+                if !["standard", "weak", "mixed"].contains(&a.profile.as_str()) {
+                    return Err(format!("--profile: unknown value {}", a.profile));
+                }
+            }
+            "--json" => a.json = Some(value()?),
+            other => return Err(format!("unknown flag {other}")),
+        }
+    }
+    Ok(a)
+}
+
+fn pct(n: u64, d: u64) -> f64 {
+    if d == 0 {
+        0.0
+    } else {
+        100.0 * n as f64 / d as f64
+    }
+}
+
+fn print_summary(r: &SimReport, secs: f64, p_value: f64) {
+    println!("== 시뮬레이션 결과 ==");
+    println!(
+        "게임 {}판, 완료 {}판, 오류 {}건, 소요 {secs:.1}초",
+        r.games,
+        r.completed,
+        r.errors.len()
+    );
+    println!("패산 균일성 카이제곱 p값: {p_value:.4}");
+    println!("국 수 {} (화료 {}, 유국 {})", r.hands, r.wins, r.draws);
+    println!(
+        "화료율 {:.2}% (쯔모 {:.2}%, 론 {:.2}%), 유국률 {:.2}%",
+        pct(r.wins, r.hands),
+        pct(r.tsumo_wins, r.hands),
+        pct(r.ron_wins, r.hands),
+        pct(r.draws, r.hands)
+    );
+    println!(
+        "리치율 {:.2}%, 후로율 {:.2}% (자리-국 기준)",
+        100.0 * r.riichi_rate,
+        100.0 * r.call_rate
+    );
+    println!(
+        "역만 {}회, 최고 판수 {} (시드 {})",
+        r.yakuman_count, r.max_han, r.max_han_seed
+    );
+    println!("자리  화료  방총  1위  2위  3위  4위  평균 순위점수");
+    for s in 0..4 {
+        println!(
+            "{s:>4} {:>5} {:>5} {:>4} {:>4} {:>4} {:>4}  {:>10.3}",
+            r.wins_by_seat[s],
+            r.deal_ins_by_seat[s],
+            r.rank_counts[s][0],
+            r.rank_counts[s][1],
+            r.rank_counts[s][2],
+            r.rank_counts[s][3],
+            r.avg_placement_points[s]
+        );
+    }
+    let mut yaku: Vec<_> = r.yaku_counts.iter().collect();
+    yaku.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    println!("상위 역:");
+    for (name, n) in yaku.iter().take(15) {
+        println!("  {name:<20} {n}");
+    }
+    for e in r.errors.iter().take(20) {
+        let what = match &e.kind {
+            ErrorKind::Panic(m) => format!("패닉: {m}"),
+            ErrorKind::Stuck => "진행 불능".into(),
+            ErrorKind::Conservation => "점수 보존 위반".into(),
+            ErrorKind::NoResult => "결과 없음".into(),
+        };
+        println!("오류 시드 {}: {what}", e.seed);
+    }
+}
+
+fn main() -> ExitCode {
+    let args = match parse() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut config = SimConfig::new(args.games, args.seed, args.length);
+    config.threads = args.threads;
+    let mut standard = BotProfile::standard();
+    // Sweep overrides of the standard profile.
+    if let Some(w) = args.waits {
+        standard.riichi_min_waits = w;
+    }
+    if let Some(f) = args.fold {
+        standard.fold_threshold = f;
+    }
+    if let Some(d) = args.defend {
+        standard.defend = d;
+    }
+    config.profile = std::array::from_fn(|seat| match args.profile.as_str() {
+        "weak" => BotProfile::weak(),
+        // seats 0 and 2 standard, seats 1 and 3 weak
+        "mixed" if seat % 2 == 1 => BotProfile::weak(),
+        _ => standard.clone(),
+    });
+    let started = Instant::now();
+    let report = run(&config);
+    let secs = started.elapsed().as_secs_f64();
+    let p_value = wall_uniformity(args.walls, args.seed);
+    print_summary(&report, secs, p_value);
+    if let Some(path) = &args.json {
+        match serde_json::to_string_pretty(&report) {
+            Ok(text) => {
+                if let Err(e) = std::fs::write(path, text) {
+                    eprintln!("cannot write {path}: {e}");
+                    return ExitCode::from(2);
+                }
+            }
+            Err(e) => {
+                eprintln!("cannot serialize report: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    if report.errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}

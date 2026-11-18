@@ -1,8 +1,16 @@
 [workspace]
 resolver = "3"
-members = ["engine", "engine-wasm", "bot"]
+members = ["engine", "engine-wasm", "bot", "sim"]
 
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
 publish = false
+
+# Simulation tests play whole games; optimise the game crates even in debug builds.
+[profile.dev.package.engine]
+opt-level = 3
+[profile.dev.package.bot]
+opt-level = 3
+[profile.dev.package.sim]
+opt-level = 3
