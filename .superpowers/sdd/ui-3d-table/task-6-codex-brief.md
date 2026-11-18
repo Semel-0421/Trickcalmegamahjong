@@ -42,3 +42,10 @@ Win/draw presentation and the `next_round` handshake (Task 7), 3D models and til
 
 ## Report must include
 What changed, test output summary, file sizes of the generated PNGs, the font used and its license, how `artFor` maps apostles, screenshots, deviations from this brief, open questions.
+
+## Updates (2026-11-19, after M6 merge and the 2D cut-in decision; these override older lines)
+- Branch and sync: see `work-split.md`. Work on `Semel-0421/ui3d-presentation`, `git merge master` first.
+- **2D cut-ins, not 3D**: `docs/design/05_결정기록.md` (2026-11-19, 사도 연출은 2D) says apostle cut-ins use flat 2D frames that always face the camera; the 3D feel comes from a floor shadow, the near edge of the table in front, and a small camera shift. No 3D meshes for apostles. Do not use or touch `asset-work/`, `client/public/models/apostles/` or the Daya preview PNGs in `.superpowers/sdd/ui-3d-table/`; they belong to the user's own art track. Your generated placeholder standing art is the stand-in until that art exists, same file sizes.
+- **Existing M6 text cut-in**: `client/src/ui/table.ts` (around the `AbilityUsed` handling, search "능력 발동!") already shows a text banner for ability use and `table.test.ts` covers it. Route this through the new `cutIn(seat, "ability")` (icon, standing art, ability name) and keep the tests passing or update them to the new behavior; mention it in the report.
+- `PlayerView` now has `sp`, `uses_left`, `effects`; `Event` has `AbilityUsed`; `RiverTile` has optional `face_down`. The Director ignores unknown events, which is fine.
+- Master was fixed to pass `npm run typecheck`; keep it green.

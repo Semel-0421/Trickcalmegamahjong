@@ -49,3 +49,9 @@ Task 6 art generation beyond what the win cut-in needs, Task 8/8a assets, Task 9
 
 ## Report must include
 What changed, test output summary, the chosen tier durations, the reconnect decision, screenshots, deviations from this brief, open questions.
+
+## Updates (2026-11-19, after M6 merge; these override older lines)
+- Branch and sync: see `work-split.md`. Continue on `Semel-0421/ui3d-presentation` after Task 6 is committed and reported; `git merge master` before you start.
+- Task 6 now exists as a real overlay (`client/src/overlay/`); use its `cutIn(seat, "win", tier)` and its duration constants for the win cut-ins. Cut-ins are flat 2D frames facing the camera (see the Task 6 brief update); do not add 3D apostle meshes.
+- `PlayerView` has `sp`, `uses_left`, `effects`; `RiverTile` has optional `face_down`. Nothing in the win flow depends on them, but test fixtures (`scene/fixtures.ts`) were extended; build new fixtures on `dealtView()`.
+- Task 9 (Cursor) will edit `table3d.ts` and `ui/table.ts` after your branch is merged, so keep your `table3d.ts` changes grouped (one clearly named section for the win/draw effects) to make that merge easy.
