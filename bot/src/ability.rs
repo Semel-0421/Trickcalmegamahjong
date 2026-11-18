@@ -78,60 +78,11 @@ impl AbilityKind {
 pub struct AbilityMeta {
     pub apostle: String,
     pub race: String,
-    /// CSV `성격` column (e.g. 순수, 공명).
-    pub personality: String,
     pub eldain: bool,
     pub name: String,
     pub trigger: String,
-    pub effect: String,
     pub limit: Limit,
     pub kind: AbilityKind,
-}
-
-/// Apostles that pick a play personality in the lobby (`03_종족과설정.md`).
-pub fn is_resonance_apostle(name: &str) -> bool {
-    matches!(name, "우로스" | "비비(신성)")
-}
-
-/// User-facing limit text (matches generated ability doc).
-pub fn limit_display(limit: &Limit) -> String {
-    match limit {
-        Limit::PerGame(n) => n.to_string(),
-        Limit::Stack(s) => s.clone(),
-    }
-}
-
-impl AbilityKind {
-    pub fn label_ko(self) -> &'static str {
-        match self {
-            Self::Bonus => "가산",
-            Self::Replace => "치환",
-            Self::Defense => "방어",
-            Self::Wall => "패산",
-            Self::Seal => "봉인",
-            Self::Odds => "확률",
-            Self::Relax => "완화",
-            Self::Reversal => "역전",
-            Self::Furiten => "후리텐",
-            Self::Sp => "SP",
-            Self::Special => "특수",
-            Self::Random => "랜덤",
-            Self::Info => "정보",
-            Self::Disrupt => "교란",
-            Self::Dora => "도라",
-            Self::DoubleEdged => "양날",
-            Self::Release => "해제",
-            Self::Counter => "반격",
-            Self::Score => "점수",
-            Self::Predict => "예측",
-            Self::Delay => "지연",
-            Self::Cost => "비용",
-        }
-    }
-}
-
-pub fn find_apostle(name: &str) -> Option<&'static AbilityMeta> {
-    all_abilities().iter().find(|m| m.apostle == name)
 }
 
 /// Parses the whole CSV text (header included). Errors name the bad line.
@@ -179,11 +130,9 @@ pub fn parse_abilities(text: &str) -> Result<Vec<AbilityMeta>, String> {
         out.push(AbilityMeta {
             race: fields[0].clone(),
             apostle: fields[1].clone(),
-            personality: fields[2].clone(),
             eldain,
             name: fields[4].clone(),
             trigger: fields[5].clone(),
-            effect: fields[7].clone(),
             limit,
             kind,
         });
@@ -324,13 +273,9 @@ mod tests {
         assert_eq!(first.race, "요정");
         assert_eq!(first.apostle, "클로에");
         assert!(first.eldain);
-        assert_eq!(first.personality, "광기");
-        assert!(!first.effect.is_empty());
         assert_eq!(first.name, "쁘띠 세바스티안");
         assert_eq!(first.limit, Limit::PerGame(1));
         assert_eq!(first.kind, AbilityKind::Odds);
-        assert!(is_resonance_apostle("우로스"));
-        assert!(!is_resonance_apostle("클로에"));
         let stack = all.iter().find(|m| m.name == "이젠 피하지 않아").unwrap();
         assert_eq!(stack.limit, Limit::Stack("잎 수".to_string()));
     }

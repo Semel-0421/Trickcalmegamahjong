@@ -1,7 +1,7 @@
 use bot::{BotProfile, choose};
 use engine::{event::Event, rules::GameLength, tile::Seat};
 use futures_util::{SinkExt, StreamExt};
-use protocol::{ApostleChoice, ClientMsg, ServerMsg};
+use protocol::{ClientMsg, ServerMsg};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, time::Duration};
 use tokio::net::{TcpListener, TcpStream};
@@ -125,11 +125,6 @@ async fn full_game_over_websocket() {
         ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
-            public: false,
-            apostle: Some(ApostleChoice {
-                apostle: "클로에".into(),
-                personality: None,
-            }),
         },
     )
     .await;
@@ -153,22 +148,6 @@ async fn full_game_over_websocket() {
         recv(&mut guest).await,
         ServerMsg::Joined { seat: Seat(1), .. }
     ));
-    let _ = recv(&mut host).await; // catalog
-    let _ = recv(&mut guest).await; // catalog
-    send(
-        &mut guest,
-        ClientMsg::ChooseApostle {
-            apostle: "죠안".into(),
-            personality: None,
-        },
-    )
-    .await;
-    loop {
-        match recv(&mut guest).await {
-            ServerMsg::Room(room) if room.seats[1].apostle.is_some() => break,
-            _ => {}
-        }
-    }
     send(&mut host, ClientMsg::StartGame).await;
     tokio::time::timeout(Duration::from_secs(30), async {
         tokio::join!(play(host, Seat(0)), play(guest, Seat(1)));

@@ -12,7 +12,7 @@ use engine::{
     tile::Seat,
     view::PlayerView,
 };
-use protocol::{ClientMsg, Personality, ServerMsg};
+use protocol::{ClientMsg, ServerMsg};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -42,41 +42,17 @@ impl Peer {
     }
 }
 
-pub(crate) async fn choose_apostle(
-    peer: &mut Peer,
-    apostle: &str,
-    personality: Option<Personality>,
-) {
-    peer.session
-        .send(ClientMsg::ChooseApostle {
-            apostle: apostle.into(),
-            personality,
-        })
-        .await;
-    loop {
-        match peer.next().await {
-            ServerMsg::Room(_) => break,
-            ServerMsg::Catalog { .. } => {}
-            ServerMsg::Error { code, .. } => panic!("choose apostle failed: {code:?}"),
-            _ => {}
-        }
-    }
-}
-
 pub(crate) async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
-            public: false,
-            apostle: None,
         })
         .await;
     let ServerMsg::Joined { code, .. } = host.next().await else {
         panic!("joined")
     };
-    let _ = host.next().await; // catalog
     let mut peers = vec![host];
     for _ in 1..humans {
         let mut p = Peer::new(rooms);
@@ -87,11 +63,7 @@ pub(crate) async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
             })
             .await;
         assert!(matches!(p.next().await, ServerMsg::Joined { .. }));
-        let _ = p.next().await; // catalog
         peers.push(p);
-    }
-    for peer in &mut peers {
-        choose_apostle(peer, "클로에", None).await;
     }
     (peers, code)
 }
@@ -331,15 +303,11 @@ async fn reconnect_restores_control_and_view() {
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
-            public: false,
-            apostle: None,
         })
         .await;
     let ServerMsg::Joined { code, token, .. } = host.next().await else {
         panic!("joined")
     };
-    let _ = host.next().await;
-    choose_apostle(&mut host, "클로에", None).await;
     let mut other = Peer::new(&rooms);
     other
         .session
@@ -349,8 +317,6 @@ async fn reconnect_restores_control_and_view() {
         })
         .await;
     other.next().await;
-    let _ = other.next().await;
-    choose_apostle(&mut other, "죠안", None).await;
     host.session.send(ClientMsg::StartGame).await;
     let draw = host.update().await.0.my_draw.unwrap();
     other.update().await;
@@ -427,8 +393,6 @@ async fn reconnect_mid_response_window() {
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
-            public: false,
-            apostle: None,
         })
         .await;
     let ServerMsg::Joined { code, token, .. } = host.next().await else {
@@ -447,13 +411,9 @@ async fn reconnect_mid_response_window() {
         let ServerMsg::Joined { token, .. } = peer.next().await else {
             panic!("joined")
         };
-        let _ = peer.next().await;
-        choose_apostle(&mut peer, "죠안", None).await;
         tokens.push(token);
         peers.push(peer);
     }
-    let _ = peers[0].next().await;
-    choose_apostle(&mut peers[0], "클로에", None).await;
     peers[0].session.send(ClientMsg::StartGame).await;
     let mut views = Vec::new();
     for peer in &mut peers {
@@ -577,21 +537,11 @@ async fn reconnect_resends_wall_history() {
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
-            public: false,
-            apostle: Some(protocol::ApostleChoice {
-                apostle: "클로에".into(),
-                personality: None,
-            }),
         })
         .await;
-    let ServerMsg::Joined {
-        code, token, room, ..
-    } = host.next().await
-    else {
+    let ServerMsg::Joined { code, token, .. } = host.next().await else {
         panic!("joined")
     };
-    assert_eq!(room.seats[0].apostle.as_deref(), Some("클로에"));
-    let _ = host.next().await;
     paused_round(std::slice::from_mut(&mut host)).await;
     let mut replacement = Peer::new(&rooms);
     replacement
@@ -607,11 +557,5 @@ async fn reconnect_resends_wall_history() {
         replacement.next().await,
         ServerMsg::WallReveal { round_index: 0, .. }
     ));
-    loop {
-        match replacement.next().await {
-            ServerMsg::Update { .. } => break,
-            ServerMsg::Catalog { .. } => {}
-            msg => panic!("expected update after reconnect history, got {msg:?}"),
-        }
-    }
+    assert!(matches!(replacement.next().await, ServerMsg::Update { .. }));
 }

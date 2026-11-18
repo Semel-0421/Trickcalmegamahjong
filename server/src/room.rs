@@ -1,4 +1,3 @@
-use crate::catalog::{self, catalog};
 use crate::play::{Delivery, Play};
 use crate::timer::Clocks;
 use crate::{
@@ -9,10 +8,7 @@ use bot::{BotProfile, choose};
 use engine::action::Action;
 use engine::{rules::GameLength, seed::GameSeed, tile::Seat};
 use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatInfo, SeatKind, ServerMsg};
-use rand::{
-    SeedableRng, TryRng,
-    rngs::{StdRng, SysRng},
-};
+use rand::{TryRng, rngs::SysRng};
 use std::{sync::Weak, time::Duration};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
@@ -110,13 +106,10 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_room(
     code: String,
     length: GameLength,
     host: String,
-    public: bool,
-    host_apostle: Option<protocol::ApostleChoice>,
     out: Outbox,
     timer: TimerConfig,
     #[cfg(test)] seed: Option<GameSeed>,
@@ -132,11 +125,7 @@ pub(crate) fn spawn_room(
             seats: std::array::from_fn(|_| SeatInfo {
                 nickname: None,
                 kind: SeatKind::Empty,
-                apostle: None,
-                personality: None,
             }),
-            public,
-            locked: false,
             started: false,
         },
         players: std::array::from_fn(|_| None),
@@ -152,7 +141,7 @@ pub(crate) fn spawn_room(
         disconnected_deadline: None,
         game_over_deadline: None,
     };
-    room.add(Seat(0), host, out, token, host_apostle)?;
+    room.add(Seat(0), host, out, token);
     let mut idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
     tokio::spawn(async move {
         loop {
@@ -238,24 +227,12 @@ impl Room {
         }
     }
 
-    fn add(
-        &mut self,
-        seat: Seat,
-        nickname: String,
-        out: Outbox,
-        token: String,
-        apostle: Option<protocol::ApostleChoice>,
-    ) -> Result<(), ErrorCode> {
+    fn add(&mut self, seat: Seat, nickname: String, out: Outbox, token: String) {
         let i = seat.0 as usize;
         self.info.seats[i] = SeatInfo {
             nickname: Some(nickname),
             kind: SeatKind::Human,
-            apostle: None,
-            personality: None,
         };
-        if let Some(choice) = apostle {
-            catalog::apply_choice(&mut self.info.seats[i], choice.apostle, choice.personality)?;
-        }
         self.watch(seat, out.clone());
         self.disconnected_deadline = None;
         self.players[i] = Some(Player {
@@ -272,14 +249,7 @@ impl Room {
                 room: self.info.clone(),
             },
         );
-        self.send(
-            seat,
-            ServerMsg::Catalog {
-                apostles: catalog().to_vec(),
-            },
-        );
         self.broadcast(ServerMsg::Room(self.info.clone()));
-        Ok(())
     }
 
     fn watch(&self, seat: Seat, out: Outbox) {
@@ -338,12 +308,6 @@ impl Room {
         for msg in self.wall_history.clone() {
             self.send(seat, msg);
         }
-        self.send(
-            seat,
-            ServerMsg::Catalog {
-                apostles: catalog().to_vec(),
-            },
-        );
         if let Some(play) = &self.play {
             let msg = ServerMsg::Update {
                 view: play.game.view(seat),
@@ -367,7 +331,7 @@ impl Room {
             .ok_or(ErrorCode::RoomFull)?;
         let token = hex(&random_bytes::<16>()?);
         let seat = Seat(index as u8);
-        self.add(seat, nickname, out, token, None)?;
+        self.add(seat, nickname, out, token);
         Ok(seat)
     }
 
@@ -376,28 +340,6 @@ impl Room {
             ClientMsg::StartGame if seat != self.info.host => Err(ErrorCode::NotHost),
             ClientMsg::StartGame if self.info.started => Err(ErrorCode::AlreadyStarted),
             ClientMsg::StartGame => self.start(),
-            ClientMsg::ChooseApostle {
-                apostle,
-                personality,
-            } => {
-                if self.info.locked {
-                    Err(ErrorCode::Locked)
-                } else if !matches!(self.info.seats[seat.0 as usize].kind, SeatKind::Human) {
-                    Err(ErrorCode::BadMessage)
-                } else {
-                    match catalog::apply_choice(
-                        &mut self.info.seats[seat.0 as usize],
-                        apostle,
-                        personality,
-                    ) {
-                        Ok(()) => {
-                            self.broadcast(ServerMsg::Room(self.info.clone()));
-                            Ok(())
-                        }
-                        Err(code) => Err(code),
-                    }
-                }
-            }
             ClientMsg::NextRound => {
                 if self.result_deadline.is_some() {
                     self.ready[seat.0 as usize] = true;
@@ -462,11 +404,10 @@ impl Room {
     }
 
     fn start(&mut self) -> Result<(), ErrorCode> {
-        let apostles = self.prepare_apostles_for_start()?;
         let seed = GameSeed(random_bytes()?);
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
-        let play = Play::new(self.info.length, seed, apostles)?;
+        let play = Play::new(self.info.length, seed)?;
         let opening = play.opening();
         self.play = Some(play);
         self.info.started = true;
@@ -536,35 +477,6 @@ impl Room {
         };
         self.apply(seat, action)?;
         self.drive_bots()
-    }
-
-    fn prepare_apostles_for_start(&mut self) -> Result<[protocol::SeatApostle; 4], ErrorCode> {
-        let mut rng = StdRng::try_from_rng(&mut SysRng).map_err(|_| ErrorCode::BadMessage)?;
-        for seat in &mut self.info.seats {
-            match seat.kind {
-                SeatKind::Human if seat.apostle.is_none() => {
-                    return Err(ErrorCode::ApostleMissing);
-                }
-                SeatKind::Human => {
-                    let meta = bot::ability::find_apostle(seat.apostle.as_ref().unwrap())
-                        .ok_or(ErrorCode::UnknownApostle)?;
-                    if bot::ability::is_resonance_apostle(&meta.apostle)
-                        && seat.personality.is_none()
-                    {
-                        return Err(ErrorCode::NeedPersonality);
-                    }
-                }
-                SeatKind::Disconnected if seat.apostle.is_none() => {
-                    catalog::assign_random_apostle(seat, &mut rng);
-                }
-                SeatKind::Empty | SeatKind::Bot if seat.apostle.is_none() => {
-                    catalog::assign_random_apostle(seat, &mut rng);
-                }
-                _ => {}
-            }
-        }
-        self.info.locked = true;
-        catalog::seat_apostles(&self.info.seats)
     }
 
     fn drive_bots(&mut self) -> Result<(), ErrorCode> {

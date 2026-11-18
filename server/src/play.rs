@@ -7,7 +7,7 @@ use engine::{
     seed::GameSeed,
     tile::Seat,
 };
-use protocol::{ErrorCode, SeatApostle, ServerMsg};
+use protocol::{ErrorCode, ServerMsg};
 use sha2::{Digest, Sha256};
 
 // None broadcasts public data; Some(seat) carries that seat's filtered snapshot.
@@ -17,16 +17,10 @@ pub(crate) struct Play {
     pub game: Game,
     seed: GameSeed,
     salt: [u8; 16],
-    #[allow(dead_code)]
-    pub apostles: [SeatApostle; 4],
 }
 
 impl Play {
-    pub fn new(
-        length: GameLength,
-        seed: GameSeed,
-        apostles: [SeatApostle; 4],
-    ) -> Result<Self, ErrorCode> {
+    pub fn new(length: GameLength, seed: GameSeed) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
         Ok(Self {
             game: Game::new(
@@ -38,7 +32,6 @@ impl Play {
             ),
             seed,
             salt,
-            apostles,
         })
     }
 
@@ -128,15 +121,10 @@ mod tests {
     #[test]
     fn entropy_failure_preserves_action_and_commitment() {
         let seed = GameSeed::from(1);
-        let apostles = std::array::from_fn(|_| protocol::SeatApostle {
-            apostle: "클로에".into(),
-            personality: protocol::Personality::Mad,
-        });
         let mut play = Play {
             game: Game::new(Rules::default(), seed),
             seed,
             salt: [3; 16],
-            apostles,
         };
         for _ in 0..10_000 {
             let seat = (0..4)

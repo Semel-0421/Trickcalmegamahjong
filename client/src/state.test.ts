@@ -9,7 +9,7 @@ import type { ServerMsg } from "./protocol/ServerMsg";
 
 const empty = { nickname: null, kind: "empty" } as const;
 const room: RoomInfo = {
-  code: "ABCDEF", length: "Tonpuu", host: 0, started: false, public: false, locked: false,
+  code: "ABCDEF", length: "Tonpuu", host: 0, started: false,
   seats: [{ nickname: "호스트", kind: "human" }, empty, empty, empty],
 };
 const joined = { type: "joined", code: room.code, token: "token", seat: 0, room } as const;

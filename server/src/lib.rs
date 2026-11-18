@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-mod catalog;
 pub mod code;
 pub mod config;
 mod play;
