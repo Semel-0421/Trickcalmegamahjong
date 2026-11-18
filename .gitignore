@@ -10,3 +10,6 @@ Thumbs.db
 __pycache__/
 .superpowers/sdd/**/scratch/
 client/src/wasm/
+
+# Hungeul font: private dev only until Epid permission (05_결정기록 2026-11-19)
+client/assets-private/
