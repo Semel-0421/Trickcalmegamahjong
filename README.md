@@ -59,3 +59,13 @@ cargo run -p server --release
 $env:TRICKCAL_BIND = '127.0.0.1:9000'
 cargo run -p server --release
 ```
+
+## 브라우저에서 해보기
+
+저장소 루트에서 처음 한 번 `python tools/check.py`를 실행해 WASM과 클라이언트 의존성을 준비합니다. 그다음 아래 명령으로 게임 서버와 Vite를 함께 실행합니다.
+
+```powershell
+python tools/dev.py
+```
+
+터미널에 표시된 Vite 주소(기본 `http://localhost:5173`)를 브라우저에서 엽니다. 닉네임을 입력하고 **동풍전 → 방 만들기 → 시작**을 선택하면 빈 좌석은 봇이 채웁니다. 다른 사람과 하려면 방 코드를 공유합니다. 터미널에서 Ctrl+C를 누르면 두 서버가 함께 종료됩니다.
