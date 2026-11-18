@@ -29,16 +29,20 @@ export type Slot = {
 export const LIVE_WALL = 122;
 export const DEAD_WALL = 14;
 const WALL_SIDE = 34;
-const HAND_Z = 12.5;
+const HAND_Z = 16.2;
 const HAND_X0 = -8;
-const MELD_X0 = 8.5;
-const WALL_Z = 9.5;
-const RIVER_Z = 3.2;
+const MELD_X0 = 10.5;
+const WALL_Z = 12.6;
+// 1 unit = 21 mm (AMOS automatic-tile width). Centers stay 1.5 apart so a
+// sideways riichi tile (1.4 long) does not touch its neighbors.
+const RIVER_PITCH = 1.5;
+const RIVER_ROW = 1.55;
+const RIVER_Z = 6.4;
 const FLAT_Y = 0.35;
 const STAND_Y = 0.7;
 /** My concealed hand is drawn bigger, like the reference games, so it stays readable. */
 export const MY_HAND_SCALE = 1.3;
-const MY_HAND_Z = 13.2;
+const MY_HAND_Z = 17.2;
 
 type Layout = Map<string, Slot>;
 type Quad<T> = [T, T, T, T];
@@ -117,7 +121,7 @@ export function layout(view: PlayerView): Layout {
     river.forEach((r, i) => {
       out.set(
         `t${r.tile}`,
-        slot(me, seat, "river", r.tile, -2.5 + (i % 6), FLAT_Y, RIVER_Z + Math.floor(i / 6) * 1.4, true,
+        slot(me, seat, "river", r.tile, (i % 6 - 2.5) * RIVER_PITCH, FLAT_Y, RIVER_Z + Math.floor(i / 6) * RIVER_ROW, true,
           { sideways: r.riichi_declare, dim: r.tsumogiri }),
       );
     });

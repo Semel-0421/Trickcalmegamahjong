@@ -171,10 +171,14 @@ def build_stick():
 
 # ---- table -----------------------------------------------------------------------------------
 def build_table():
-    """Top surface at y = 0. Playing area +-16, wall ring at 9.5, hands at 12.5 (see layout.ts)."""
+    """Top at y = 0. 1 unit = 21 mm. Outer 940 mm (REXX3) => half 22.4.
+
+    The published spec has no inner-felt size; the rail is taken as 55 mm,
+    so the felt half is 19.8. Wall ring 12.6, hands 16.2 (see layout.ts).
+    """
     bm = bmesh.new()
     S = {"felt": 0, "dark": 1, "wood": 2, "gold": 3, "panel": 4, "sprout": 5, "glow": 6}
-    HALF, OUT = 16.0, 17.8
+    HALF, OUT = 19.8, 22.4
     # felt slab and cabinet
     add_box(bm, (0, -0.15, 0), (2 * HALF, 0.3, 2 * HALF), S["felt"])
     add_box(bm, (0, -1.6, 0), (2 * OUT - 1.0, 2.6, 2 * OUT - 1.0), S["wood"], bevel=0.25)
@@ -192,12 +196,12 @@ def build_table():
         add_box(bm, (x, 0.62, z), (2 * HALF if horizontal else 0.16, 0.05, 0.16 if horizontal else 2 * HALF), S["gold"])
     # sunken wall slots: the automatic table lifts the walls out of these
     for k in range(4):
-        x, z = rotate_seat(0, 9.5, k)
+        x, z = rotate_seat(0, 12.6, k)
         horizontal = k % 2 == 0
-        add_box(bm, (x, 0.012, z), (18.4 if horizontal else 1.9, 0.024, 1.9 if horizontal else 18.4), S["dark"])
+        add_box(bm, (x, 0.012, z), (18.8 if horizontal else 2.0, 0.03, 2.0 if horizontal else 18.8), S["dark"])
     # per-seat stick tray with a groove for the riichi stick
     for k in range(4):
-        x, z = rotate_seat(0, 14.7, k)
+        x, z = rotate_seat(0, 18.4, k)
         horizontal = k % 2 == 0
         w, d = (11.0, 1.7) if horizontal else (1.7, 11.0)
         add_box(bm, (x, 0.012, z), (w, 0.024, d), S["dark"])
@@ -207,13 +211,13 @@ def build_table():
             ex, ez = rotate_seat(sign * 5.6, 14.7, k)
             add_box(bm, (ex, 0.03, ez), (0.12 if horizontal else 1.7, 0.04, 1.7 if horizontal else 0.12), S["gold"])
     # central score panel with a gold ring and a soft glowing line (the table's display)
-    add_box(bm, (0, 0.04, 0), (4.8, 0.08, 4.8), S["panel"], bevel=0.05, segments=1)
+    add_box(bm, (0, 0.04, 0), (10.5, 0.08, 10.5), S["panel"], bevel=0.08, segments=1)
     for k in range(4):
-        x, z = rotate_seat(0, 2.5, k)
+        x, z = rotate_seat(0, 5.4, k)
         horizontal = k % 2 == 0
-        add_box(bm, (x, 0.09, z), (5.0 if horizontal else 0.14, 0.04, 0.14 if horizontal else 5.0), S["gold"])
-        gx, gz = rotate_seat(0, 2.05, k)
-        add_box(bm, (gx, 0.09, gz), (4.0 if horizontal else 0.06, 0.02, 0.06 if horizontal else 4.0), S["glow"])
+        add_box(bm, (x, 0.09, z), (10.7 if horizontal else 0.16, 0.04, 0.16 if horizontal else 10.7), S["gold"])
+        gx, gz = rotate_seat(0, 4.7, k)
+        add_box(bm, (gx, 0.09, gz), (9.0 if horizontal else 0.06, 0.02, 0.06 if horizontal else 9.0), S["glow"])
     # world-tree sprout caps on the four corners of the frame
     for k in range(4):
         x, z = rotate_seat(OUT - 0.9, OUT - 0.9, k)
@@ -277,23 +281,23 @@ def preview(out_dir, objs):
     # sample tiles on the table like the client: my hand standing, some river tiles flat
     for i in range(13):
         t = tile.copy()
-        t.location = (-6 + i, -12.5, 0.7)
+        t.location = (-6 + i, -16.2, 0.7)
         scene.collection.objects.link(t)
     for i in range(6):
         t = tile.copy()
-        t.location = (-2.5 + i, -3.2, 0.35)
+        t.location = (-3.75 + i * 1.5, -6.4, 0.35)
         t.rotation_euler = Euler((math.radians(90), 0, 0))
         scene.collection.objects.link(t)
     s = stick.copy()
-    s.location = (0, -14.7, 0.21)
+    s.location = (0, -18.4, 0.21)
     scene.collection.objects.link(s)
-    shot("table.png", (0, -25, 24), (0, -3, 0), 29.4)  # same view as the web camera
+    shot("table.png", (0, -34, 42), (0, -5, 0), 34)  # same view as the web camera
     for o in list(scene.objects):
         if o.name.startswith(("tile.", "riichi_stick.")):
             scene.collection.objects.unlink(o)
     shot("top.png", (0, -0.01, 45), (0, 0, 0), 29.4)
     shot("tile.png", (0.9, -2.2, 1.1), (0, 0, 0.7), 60)
-    shot("stick.png", (0, -14.7 - 3.2, 2.2), (0, -14.7, 0.2), 70)
+    shot("stick.png", (0, -18.4 - 3.2, 2.2), (0, -18.4, 0.2), 70)
 
 
 def main():

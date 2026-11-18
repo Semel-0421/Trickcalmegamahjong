@@ -1,5 +1,6 @@
 import {
   BufferGeometry, CanvasTexture, Color, Material, Mesh, MeshStandardMaterial, SRGBColorSpace, Texture,
+  TextureLoader,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { isRed, tileKind, tileLabel } from "../tiles";
@@ -21,7 +22,7 @@ export function atlasCell(id: number): number {
   return RED_FIVE_CELL[id] ?? tileKind(id);
 }
 
-/** Procedural placeholder atlas. Real art replaces it later (plan Task 8a). */
+/** Procedural stand-in used until the painted atlas image loads. */
 export function createAtlas(doc: Document = document): CanvasTexture {
   const canvas = doc.createElement("canvas");
   canvas.width = CELL_W * COLS;
@@ -65,6 +66,20 @@ export function createAtlas(doc: Document = document): CanvasTexture {
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   return texture;
+}
+
+/** Painted atlas. The dev server exposes the Hungeul build first; the public build is the fallback. */
+export function loadFaceAtlas(base = import.meta.env.BASE_URL): Promise<Texture | null> {
+  const loader = new TextureLoader();
+  const urls = [`${base}tiles/private-atlas.png`, `${base}tiles/atlas.png`];
+  const tryAt = (index: number): Promise<Texture | null> => {
+    if (index >= urls.length) return Promise.resolve(null);
+    return loader.loadAsync(urls[index]).then(texture => {
+      texture.colorSpace = SRGBColorSpace;
+      return texture;
+    }).catch(() => tryAt(index + 1));
+  };
+  return tryAt(0);
 }
 
 /** Shared resources for all tile meshes. Disposed once with the scene. */
@@ -117,8 +132,8 @@ export class TileFactory {
     return mesh;
   }
 
-  dispose(): void {
-    this.geometry.dispose();
+  dispose(disposeGeometry = true): void {
+    if (disposeGeometry) this.geometry.dispose();
     for (const m of [this.side, this.back, this.blank, ...this.owned]) m.dispose();
     for (const t of this.faces.values()) t.dispose();
   }

@@ -7,7 +7,7 @@ import type { SceneSink, Step } from "./director";
 import type { Slot } from "./layout";
 import { drawPanel, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
-import { createAtlas, TileFactory } from "./tileMesh";
+import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
 import { Tweens } from "./tween";
 
 /** The part of `WebGLRenderer` the scene uses; tests inject a fake. */
@@ -81,6 +81,13 @@ class Table3D implements TableScene, SceneSink {
     this.height = canvas.clientHeight || canvas.height || 360;
     this.atlas = createAtlas(canvas.ownerDocument);
     this.tiles = new TileFactory(this.atlas);
+    loadFaceAtlas().then(atlas => {
+      if (!atlas || this.disposed) {
+        atlas?.dispose();
+        return;
+      }
+      this.useAtlas(atlas);
+    }).catch(() => undefined);
     this.scene.background = new Color("#0a1a17");
     this.scene.add(new AmbientLight(0xffffff, 1.0));
     this.light.position.set(6, 30, 10);
@@ -96,20 +103,31 @@ class Table3D implements TableScene, SceneSink {
     this.panelTexture = new CanvasTexture(canvas.ownerDocument.createElement("canvas"));
     this.panelTexture.colorSpace = SRGBColorSpace;
     this.panelMesh = new Mesh(
-      new PlaneGeometry(4.5, 4.5),
+      new PlaneGeometry(9.6, 9.6),
       new MeshBasicMaterial({ map: this.panelTexture, transparent: true }),
     );
     this.panelMesh.rotation.x = -Math.PI / 2;
     this.panelMesh.position.y = 0.1;
     this.scene.add(this.panelMesh);
     // steep, tight view like Mahjong Soul / Tenhou: walls fill the screen, my hand is large at the bottom
-    this.camera.position.set(0, 31, 24);
-    this.camera.lookAt(0, 0, 6);
+    this.camera.position.set(0, 42, 34);
+    this.camera.lookAt(0, 0, 5);
     this.setLowSpec(lowSpec);
     this.resize(this.width, this.height);
     this.loop();
     // Blender assets arrive later; if they fail the procedural table and tiles stay
     loader().then(models => this.useModels(models), () => undefined);
+  }
+
+  private useAtlas(atlas: Texture): void {
+    for (const mesh of this.meshes.values()) this.scene.remove(mesh);
+    this.meshes.clear();
+    const keepModel = this.models.tile !== undefined;
+    this.tiles.dispose(!keepModel);
+    this.atlas?.dispose();
+    this.atlas = atlas;
+    this.tiles = new TileFactory(atlas, this.models.tile);
+    if (this.lastLayout.size) this.snap(this.lastLayout);
   }
 
   private useModels(models: Models): void {
