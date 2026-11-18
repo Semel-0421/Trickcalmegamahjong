@@ -12,7 +12,7 @@ impl Default for TimerConfig {
         Self {
             turn_ms: 5_000,
             reserve_ms: 20_000,
-            result_ms: 10_000,
+            result_ms: 30_000,
         }
     }
 }
@@ -54,5 +54,10 @@ mod tests {
         assert_eq!(config.bind, "127.0.0.1:8787".parse::<SocketAddr>().unwrap());
         assert_eq!(config.timer.turn_ms, 5_000);
         assert_eq!(config.timer.reserve_ms, 20_000);
+    }
+
+    #[test]
+    fn result_wait_cap_is_30s() {
+        assert_eq!(TimerConfig::default().result_ms, 30_000);
     }
 }

@@ -512,11 +512,11 @@ async fn next_round_after_all_ready() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn next_round_after_10s() {
+async fn next_round_after_30s() {
     let rooms = Rooms::with_seed(TimerConfig::default(), 1.into());
     let (mut peers, _) = lobby(&rooms, 1).await;
     paused_round(&mut peers).await;
-    tokio::time::advance(Duration::from_millis(9_999)).await;
+    tokio::time::advance(Duration::from_millis(29_999)).await;
     assert!(peers[0].rx.try_recv().is_err());
     tokio::time::advance(Duration::from_millis(1)).await;
     assert!(
