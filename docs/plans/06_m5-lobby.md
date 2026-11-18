@@ -17,7 +17,8 @@
 - Same apostle may be chosen by several seats.
 - Lock rule ("탁이 차면 고정", revised after Builder preflight): the table becomes full only at start (bots fill empty seats), so choices stay editable until the host starts and lock at start. After the lock, `ChooseApostle` → `Error{Locked}`.
 - Quick play: `ClientMsg::CreateRoom` gains `apostle: Option<ApostleChoice>` (`ApostleChoice { apostle: String, personality: Option<Personality> }`), validated like `ChooseApostle`. The lobby `봇과 바로 대국` button first opens the apostle picker (catalog from the board subscription), then sends `CreateRoom{public: false, apostle: Some(..)}` and `StartGame` after `Joined`.
-- Start requires every human seat to have an apostle (and a personality for 공명). Bots get a uniformly random apostle (server `OsRng`; 공명 → random personality) at start.
+- A human seat that is disconnected at start and has no apostle gets a random one like a bot (test `disconnected_unchosen_gets_random_on_start`); on reconnect the player keeps it.
+- Start requires every connected human seat to have an apostle (and a personality for 공명). Bots get a uniformly random apostle (server `OsRng`; 공명 → random personality) at start.
 - Public board shows only public, not-started rooms: code, host nickname, length, humans/4. Private rooms are joinable by code only (unchanged).
 - Placeholder apostle portrait: a circle in the race color with the first character of the name. No game art.
 - Fan notice: a first-visit modal with the full notice text (see Task 4) and `확인`; remembered in `localStorage` key `trickcal.notice.v1` (wrapped in try/catch); the footer notice stays.
