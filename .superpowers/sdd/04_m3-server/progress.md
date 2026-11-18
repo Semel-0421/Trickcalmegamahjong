@@ -22,3 +22,10 @@ Final: minor (deferred): concurrent-response integration test uses OS seed and s
 Final: Ruling: timer execution, disconnect/reconnect takeover, all-disconnected closure, and Task 7 full-game WebSocket e2e/run docs are excluded by the user's explicit Tasks 1?4 scope.
 
 Task 4: complete ? 5 requested tests plus 2 review regressions RED -> GREEN; final python tools/check.py -> OK; server 19/19, workspace 197 passed / 1 existing ignored, client 2/2. Tasks 5?7 not started.
+
+Follow-up assignment: deterministic response fixture first, then Tasks 5?7. Base 373c5b9; same linked branch, no push.
+Pre-flight 5 -> 6 -> 7: per-seat clocks must retain a response decision deadline across unrelated responses; room owns disconnect/reconnect commands and connection identity; end-to-end driver must avoid duplicate actions from intermediate bot snapshots.
+Seed fixture: RED initial views differed from GameSeed(1); GREEN seeded actor reproduced all four views and a shared response window.
+
+Seed fixture: complete; python tools/check.py -> OK; server 19, workspace 197 passed / 1 existing ignored, client 2 passed.
+Task 5: stopped before implementation on a reproduced conflict between rightmost-hand timeout discard and kuikae prohibition; see uncommitted task-5-report.md. Tasks 6?7 not started, per the user's stop-on-open-design instruction.

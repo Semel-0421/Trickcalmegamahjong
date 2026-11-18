@@ -48,6 +48,8 @@ pub(crate) async fn run_until_closed<T>(
 pub struct Rooms {
     registry: Arc<Registry>,
     timer: TimerConfig,
+    #[cfg(test)]
+    seed: Option<engine::seed::GameSeed>,
 }
 
 impl Rooms {
@@ -55,6 +57,16 @@ impl Rooms {
         Self {
             registry: Arc::default(),
             timer,
+            #[cfg(test)]
+            seed: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_seed(timer: TimerConfig, seed: engine::seed::GameSeed) -> Self {
+        Self {
+            seed: Some(seed),
+            ..Self::new(timer)
         }
     }
 
@@ -73,6 +85,8 @@ impl Rooms {
             nickname,
             out,
             self.timer,
+            #[cfg(test)]
+            self.seed,
             Arc::downgrade(&self.registry),
         )?;
         registry.insert(code, handle.clone());

@@ -24,8 +24,7 @@ pub(crate) struct Play {
 }
 
 impl Play {
-    pub fn new(length: GameLength, timer: TimerConfig) -> Result<Self, ErrorCode> {
-        let seed = GameSeed(random_bytes()?);
+    pub fn new(length: GameLength, timer: TimerConfig, seed: GameSeed) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
         Ok(Self {
             game: Game::new(

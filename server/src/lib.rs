@@ -71,3 +71,6 @@ async fn socket(mut ws: WebSocket, rooms: rooms::Rooms) {
     }
     }).await;
 }
+
+#[cfg(test)]
+mod testkit;

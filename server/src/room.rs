@@ -5,7 +5,7 @@ use crate::{
 };
 use bot::{BotProfile, choose};
 use engine::action::Action;
-use engine::{rules::GameLength, tile::Seat};
+use engine::{rules::GameLength, seed::GameSeed, tile::Seat};
 use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatInfo, SeatKind, ServerMsg};
 use rand::{TryRng, rngs::SysRng};
 use std::{sync::Weak, time::Duration};
@@ -63,6 +63,8 @@ struct Room {
     info: RoomInfo,
     players: [Option<Player>; 4],
     timer: TimerConfig,
+    #[cfg(test)]
+    seed: Option<GameSeed>,
     play: Option<Play>,
     game_over_deadline: Option<tokio::time::Instant>,
 }
@@ -85,6 +87,7 @@ pub(crate) fn spawn_room(
     host: String,
     out: Outbox,
     timer: TimerConfig,
+    #[cfg(test)] seed: Option<GameSeed>,
     registry: Weak<Registry>,
 ) -> Result<RoomHandle, ErrorCode> {
     let token = hex(&random_bytes::<16>()?);
@@ -102,6 +105,8 @@ pub(crate) fn spawn_room(
         },
         players: std::array::from_fn(|_| None),
         timer,
+        #[cfg(test)]
+        seed,
         play: None,
         game_over_deadline: None,
     };
@@ -225,7 +230,10 @@ impl Room {
     }
 
     fn start(&mut self) -> Result<(), ErrorCode> {
-        let play = Play::new(self.info.length, self.timer)?;
+        let seed = GameSeed(random_bytes()?);
+        #[cfg(test)]
+        let seed = self.seed.unwrap_or(seed);
+        let play = Play::new(self.info.length, self.timer, seed)?;
         let opening = play.opening();
         self.play = Some(play);
         self.info.started = true;

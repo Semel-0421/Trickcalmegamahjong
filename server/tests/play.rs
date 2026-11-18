@@ -221,60 +221,6 @@ async fn illegal_action_only_errors_sender() {
 }
 
 #[tokio::test]
-async fn simultaneous_responses_serialized() {
-    let rooms = Rooms::new(TimerConfig::default());
-    let (mut peers, _) = lobby(&rooms, 4).await;
-    peers[0].session.send(ClientMsg::StartGame).await;
-    let mut views = Vec::new();
-    for p in &mut peers {
-        views.push(p.update().await.0);
-    }
-    // The engine only asks seats that can actually call/ron; find a real shared window.
-    let mut steps = 0;
-    let responders = loop {
-        let responders: Vec<usize> = views
-            .iter()
-            .enumerate()
-            .filter(|(_, v)| v.legal_actions.contains(&Action::Pass))
-            .map(|(i, _)| i)
-            .collect();
-        if responders.len() >= 2 {
-            break responders;
-        }
-        let (i, view) = views
-            .iter()
-            .enumerate()
-            .find(|(_, v)| !v.legal_actions.is_empty())
-            .expect("game should reach a shared response window");
-        let action = choose(view, &BotProfile::standard());
-        peers[i].session.send(ClientMsg::Act { action }).await;
-        for (i, p) in peers.iter_mut().enumerate() {
-            views[i] = p.update().await.0;
-        }
-        steps += 1;
-        assert!(steps < 10_000);
-    };
-    let first = responders[0];
-    let second = responders[1];
-    let (left, right) = peers.split_at_mut(second);
-    tokio::join!(
-        left[first].session.send(ClientMsg::Act {
-            action: Action::Pass
-        }),
-        right[0].session.send(ClientMsg::Act {
-            action: Action::Pass
-        })
-    );
-    for (i, p) in peers.iter_mut().enumerate() {
-        p.update().await;
-        let (view, _) = p.update().await;
-        if i == first || i == second {
-            assert!(!view.legal_actions.contains(&Action::Pass));
-        }
-    }
-}
-
-#[tokio::test]
 async fn views_never_leak() {
     let rooms = Rooms::new(TimerConfig::default());
     let (mut peers, _) = lobby(&rooms, 4).await;
