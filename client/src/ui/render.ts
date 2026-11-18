@@ -8,11 +8,11 @@ import { gameOver, handOverlay } from "./result";
 
 export function render(
   state: AppState, root: HTMLElement, send: (msg: ClientMsg) => boolean,
-  version: string, back: () => void,
+  version: string, back: () => void, practice?: (msg: ClientMsg) => void,
 ): void {
   const main = document.createElement("main");
   if (state.screen === "lobby") {
-    main.append(lobby(state.nickname, send));
+    main.append(lobby(state.nickname, send, practice ?? send));
   } else if (state.screen === "room" && state.room) {
     main.append(roomScreen(state.room, state.seat, send));
   } else if (state.screen === "table" && state.view) {

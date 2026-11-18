@@ -13,6 +13,7 @@ const saved = savedSession();
 let state: AppState = { ...initialState, seat: saved?.seat, token: saved?.token };
 let incoming = Promise.resolve();
 let connection = 0;
+let autoStart = false;
 const net = new Net(msg => {
   const source = connection;
   incoming = incoming.then(async () => {
@@ -21,6 +22,11 @@ const net = new Net(msg => {
     const next = msg.type === "wall_reveal" ? await verifyReveal(state, msg) : reduce(state, msg);
     if (source !== connection) return;
     state = next;
+    if (msg.type === "joined" && autoStart) {
+      autoStart = false;
+      net.send({ type: "start_game" });
+    }
+    if (msg.type === "error") autoStart = false;
     if (state.error && (msg.type === "error" || state.error !== previousError)) showToast(state.error);
     if (["joined", "room", "started", "update", "game_over"].includes(msg.type)
       || (msg.type === "error" && state.screen === "table")) draw();
@@ -39,6 +45,9 @@ function send(msg: ClientMsg): boolean {
   }
   return true;
 }
+function practice(msg: ClientMsg): void {
+  autoStart = send(msg);
+}
 function back(): void {
   sessionStorage.removeItem(SESSION_KEY);
   connection++;
@@ -48,7 +57,7 @@ function back(): void {
 }
 function draw(): void {
   const snapshot = state.view;
-  render(state, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg), engine_version(), back);
+  render(state, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg), engine_version(), back, practice);
 }
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";

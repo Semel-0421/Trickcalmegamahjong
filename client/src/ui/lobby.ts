@@ -1,7 +1,9 @@
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { GameLength } from "../protocol/GameLength";
 
-export function lobby(name: string, send: (msg: ClientMsg) => void): HTMLElement {
+export function lobby(
+  name: string, send: (msg: ClientMsg) => void, practice: (msg: ClientMsg) => void = send,
+): HTMLElement {
   const screen = document.createElement("section");
   screen.className = "lobby";
   screen.innerHTML = `
@@ -17,6 +19,8 @@ export function lobby(name: string, send: (msg: ClientMsg) => void): HTMLElement
             <label><input type="radio" name="length" value="Tonpuu"> 동풍전</label>
           </fieldset>
           <button data-create>방 만들기</button>
+          <button type="button" data-practice>봇과 바로 대국</button>
+          <p class="hint">방 코드 없이 봇 3명과 바로 시작합니다.</p>
         </form>
         <form>
           <h2>방 참가</h2>
@@ -30,12 +34,14 @@ export function lobby(name: string, send: (msg: ClientMsg) => void): HTMLElement
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
   const join = screen.querySelector<HTMLButtonElement>("[data-join]")!;
+  const practiceButton = screen.querySelector<HTMLButtonElement>("[data-practice]")!;
   nickname.value = name;
 
   const validate = () => {
     const size = Array.from(nickname.value.trim()).length;
     const valid = size >= 1 && size <= 12 && !/\p{Cc}/u.test(nickname.value);
     create.disabled = !valid;
+    practiceButton.disabled = !valid;
     join.disabled = !valid || !/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(code.value);
   };
   nickname.addEventListener("input", validate);
@@ -48,6 +54,11 @@ export function lobby(name: string, send: (msg: ClientMsg) => void): HTMLElement
     if (create.disabled) return;
     const length = create.form!.querySelector<HTMLInputElement>("input:checked")!.value as GameLength;
     send({ type: "create_room", nickname: nickname.value.trim(), length });
+  });
+  practiceButton.addEventListener("click", () => {
+    if (practiceButton.disabled) return;
+    const length = create.form!.querySelector<HTMLInputElement>("input:checked")!.value as GameLength;
+    practice({ type: "create_room", nickname: nickname.value.trim(), length });
   });
   join.form!.addEventListener("submit", event => {
     event.preventDefault();

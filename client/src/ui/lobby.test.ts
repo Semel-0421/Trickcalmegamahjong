@@ -59,3 +59,19 @@ test("only_host_sees_start", () => {
   expect(roomScreen(room, 1, send).querySelector("[data-start]")).toBeNull();
   expect(roomScreen(room, 1, send).textContent).toContain("방장이 시작하기를 기다리는 중");
 });
+
+test("practice_sends_create_room_via_practice", () => {
+  const send = vi.fn();
+  const practice = vi.fn();
+  const screen = lobby("손님", send, practice);
+  document.body.append(screen);
+  screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
+  screen.querySelector<HTMLButtonElement>("[data-practice]")!.click();
+  expect(practice).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu" });
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("practice_disabled_without_nickname", () => {
+  const screen = lobby("", vi.fn(), vi.fn());
+  expect(screen.querySelector<HTMLButtonElement>("[data-practice]")!.disabled).toBe(true);
+});
