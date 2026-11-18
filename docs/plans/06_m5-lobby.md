@@ -15,7 +15,8 @@
 - Catalog = 137 apostles from `abilities.csv` (fields: race, apostle, personality, eldain, ability name, trigger, limit, effect, kind). Do not copy the CSV into the client.
 - Personalities: 순수, 냉정, 광기, 활발, 우울; 공명 apostles (우로스, 비비(신성)) must pick one of these five.
 - Same apostle may be chosen by several seats.
-- Lock rule ("탁이 차면 고정"): choices lock when the 4th seat is taken by a human, or when the host starts (bots fill the rest). After the lock, `ChooseApostle` → `Error{Locked}`.
+- Lock rule ("탁이 차면 고정", revised after Builder preflight): the table becomes full only at start (bots fill empty seats), so choices stay editable until the host starts and lock at start. After the lock, `ChooseApostle` → `Error{Locked}`.
+- Quick play: `ClientMsg::CreateRoom` gains `apostle: Option<ApostleChoice>` (`ApostleChoice { apostle: String, personality: Option<Personality> }`), validated like `ChooseApostle`. The lobby `봇과 바로 대국` button first opens the apostle picker (catalog from the board subscription), then sends `CreateRoom{public: false, apostle: Some(..)}` and `StartGame` after `Joined`.
 - Start requires every human seat to have an apostle (and a personality for 공명). Bots get a uniformly random apostle (server `OsRng`; 공명 → random personality) at start.
 - Public board shows only public, not-started rooms: code, host nickname, length, humans/4. Private rooms are joinable by code only (unchanged).
 - Placeholder apostle portrait: a circle in the race color with the first character of the name. No game art.
@@ -25,7 +26,7 @@
 ## Review Focus
 
 1. A room disappears from the board the moment it starts, fills, or closes; the board never lists a room that `JoinRoom` would reject (Task 2 test).
-2. Lock race: a `ChooseApostle` arriving after the 4th join is rejected even if sent earlier on the client (Task 1 test).
+2. Lock race: a `ChooseApostle` arriving after `StartGame` was processed is rejected (Task 1 test).
 3. A reconnecting player gets the current apostle choices (Room) and the catalog again (Task 1/3 test).
 4. Many board subscribers: a slow socket must not block the lobby task (reuse the M3 bounded outbox; Task 2 test).
 5. A 공명 apostle chosen without a personality cannot start the game; switching away from 공명 clears the personality (Task 1 test).
@@ -45,7 +46,7 @@
 - `ErrorCode` gains `UnknownApostle`, `NeedPersonality`, `Locked`, `ApostleMissing`.
 - The room stores choices; `StartGame` checks `ApostleMissing`/`NeedPersonality`, assigns bots, locks, and keeps `[SeatApostle; 4]` on the game state (unused until M6).
 
-**Tests (first):** `catalog_has_137`; `choose_updates_room`; `duplicate_apostles_allowed`; `unknown_apostle_rejected`; `resonance_needs_personality`; `switch_from_resonance_clears_personality`; `locks_on_fourth_human`; `locks_on_start`; `choose_after_lock_rejected`; `start_requires_all_humans_chosen`; `bots_get_random_apostles`; `reconnect_gets_catalog_and_choices`.
+**Tests (first):** `catalog_has_137`; `choose_updates_room`; `duplicate_apostles_allowed`; `unknown_apostle_rejected`; `resonance_needs_personality`; `switch_from_resonance_clears_personality`; `fourth_human_can_still_choose`; `locks_on_start`; `create_room_with_apostle`; `choose_after_lock_rejected`; `start_requires_all_humans_chosen`; `bots_get_random_apostles`; `reconnect_gets_catalog_and_choices`.
 
 Commit `feat(server): apostle choice and catalog`.
 
@@ -63,7 +64,7 @@ Commit `feat(server): public room board`.
 
 **Files:** `client/src/ui/{lobby,room,apostle}.ts`, `client/src/state.ts`, tests.
 
-- Lobby: board list (code, host, 반장전/동풍전, `n/4`) with `참가` per row; empty state "열린 방이 없습니다"; create form gains `공개 방` checkbox (default on); the M4 `봇과 바로 대국` stays (creates a private room).
+- Lobby: board list (code, host, 반장전/동풍전, `n/4`) with `참가` per row; empty state "열린 방이 없습니다"; create form gains `공개 방` checkbox (default on); the M4 `봇과 바로 대국` stays: it opens the apostle picker first, then creates a private room with that apostle and starts (test `practice_picks_apostle_then_starts`).
 - Room: own seat has an apostle picker — search box (name), race filter chips, grid of portraits; selecting shows ability card (ability name, trigger, limit, effect, kind, eldain badge); for 공명 a 5-personality selector appears and is required. Every seat shows its portrait, name, personality and ability card (visible to everyone). After lock: picker disabled with "탁이 찼습니다. 사도를 바꿀 수 없습니다." Host `시작` disabled with the reason until all humans chose.
 - Table (from M4): each seat label shows the portrait and apostle name next to the nickname.
 
