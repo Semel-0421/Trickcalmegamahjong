@@ -64,6 +64,11 @@ async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
         .send(ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         })
         .await;
     let ServerMsg::Joined { code, .. } = host.next().await else {
@@ -79,6 +84,12 @@ async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
             })
             .await;
         assert!(matches!(p.next().await, ServerMsg::Joined { .. }));
+        p.session
+            .send(ClientMsg::ChooseApostle {
+                apostle: "클로에".into(),
+                personality: None,
+            })
+            .await;
         peers.push(p);
     }
     (peers, code)
@@ -332,11 +343,16 @@ async fn other_rooms_unaffected_by_bad_message() {
         let msg = ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         };
         ws.send(Message::Text(serde_json::to_string(&msg).unwrap().into()))
             .await
             .unwrap();
-        for _ in 0..2 {
+        for _ in 0..3 {
             let reply = tokio::time::timeout(Duration::from_secs(3), ws.next())
                 .await
                 .unwrap()
@@ -345,7 +361,7 @@ async fn other_rooms_unaffected_by_bad_message() {
             let parsed: ServerMsg = serde_json::from_str(reply.to_text().unwrap()).unwrap();
             assert!(matches!(
                 parsed,
-                ServerMsg::Joined { .. } | ServerMsg::Room(_)
+                ServerMsg::Joined { .. } | ServerMsg::Room(_) | ServerMsg::Catalog { .. }
             ));
         }
         clients.push(ws);

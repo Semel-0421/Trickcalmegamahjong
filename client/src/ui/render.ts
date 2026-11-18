@@ -10,14 +10,30 @@ export function render(
   state: AppState, root: HTMLElement, send: (msg: ClientMsg) => boolean,
   version: string, back: () => void, practice?: (msg: ClientMsg) => void,
 ): void {
+  if (state.screen === "lobby") {
+    const existing = root.querySelector<ReturnType<typeof lobby>>(".lobby");
+    if (existing) {
+      existing.refresh(state.board, state.catalog);
+      return;
+    }
+  }
   const main = document.createElement("main");
   if (state.screen === "lobby") {
-    main.append(lobby(state.nickname, send, practice ?? send));
+    const screen = lobby(state.nickname, send, practice ?? send);
+    screen.refresh(state.board, state.catalog);
+    main.append(screen);
   } else if (state.screen === "room" && state.room) {
-    main.append(roomScreen(state.room, state.seat, send));
+    const screen = roomScreen(state.room, state.seat, send, state.catalog);
+    const existing = root.querySelector(".room-picker .apostle-picker");
+    if (existing && !state.room.locked) screen.querySelector(".room-picker")?.replaceChildren(existing);
+    main.append(screen);
   } else if (state.screen === "table" && state.view) {
     main.className = "table-main";
-    main.append(tableScreen(state.view, state, send));
+    const screen = tableScreen(state.view, state, send);
+    if (root.querySelector(".table-abilities[open]")) {
+      screen.querySelector(".table-abilities")?.setAttribute("open", "");
+    }
+    main.append(screen);
   } else if (state.screen === "gameover" && state.game) {
     main.append(gameOver(state, state.game, back));
   } else {

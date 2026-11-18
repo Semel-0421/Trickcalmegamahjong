@@ -1,3 +1,4 @@
+import { abilityCard, personalityNames, portrait } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Meld } from "../protocol/Meld";
 import type { PlayerView } from "../protocol/PlayerView";
@@ -110,7 +111,10 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   for (let seat = 0; seat < 4; seat++) {
     const row = document.createElement("li");
     const wind = tileLabel(27 + relative(seat, view.round[1] - 1));
-    row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""} · ${points.format(view.scores[seat])}`;
+    row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
+    const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
+    if (apostle) row.append(" ", portrait(apostle), ` ${apostle.name}`);
+    row.append(` · ${points.format(view.scores[seat])}`);
     if (view.riichi[seat]) row.append(" · 리치");
     if (state.timer?.acting.includes(seat)) {
       row.classList.add("acting");
@@ -123,5 +127,21 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   board.append(center);
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
   screen.append(board, ownActions(view, state.pending, send, ownMelds));
+  if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
+    const details = document.createElement("details");
+    details.className = "table-abilities panel";
+    const summary = document.createElement("summary");
+    summary.textContent = "참가 사도와 능력";
+    details.append(summary);
+    for (const [seat, info] of state.room.seats.entries()) {
+      const apostle = state.catalog.find(entry => entry.name === info.apostle);
+      if (!apostle) continue;
+      const title = document.createElement("p");
+      const personality = info.personality ? personalityNames[info.personality] : "";
+      title.textContent = `${seatName(state.room, seat)} · ${apostle.name} · ${personality}`;
+      details.append(title, abilityCard(apostle));
+    }
+    screen.append(details);
+  }
   return screen;
 }

@@ -125,6 +125,11 @@ async fn full_game_over_websocket() {
         ClientMsg::CreateRoom {
             nickname: "host".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         },
     )
     .await;
@@ -148,6 +153,20 @@ async fn full_game_over_websocket() {
         recv(&mut guest).await,
         ServerMsg::Joined { seat: Seat(1), .. }
     ));
+    send(
+        &mut guest,
+        ClientMsg::ChooseApostle {
+            apostle: "클로에".into(),
+            personality: None,
+        },
+    )
+    .await;
+    loop {
+        if matches!(recv(&mut host).await, ServerMsg::Room(room) if room.seats[1].apostle.is_some())
+        {
+            break;
+        }
+    }
     send(&mut host, ClientMsg::StartGame).await;
     tokio::time::timeout(Duration::from_secs(30), async {
         tokio::join!(play(host, Seat(0)), play(guest, Seat(1)));

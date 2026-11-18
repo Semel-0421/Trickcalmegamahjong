@@ -1,3 +1,5 @@
+import { abilityCard, apostlePicker, personalityNames, portrait } from "./apostle";
+import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { RoomInfo } from "../protocol/RoomInfo";
 import type { Seat } from "../protocol/Seat";
@@ -8,14 +10,17 @@ export function seatName(room: RoomInfo | undefined, seat: Seat): string {
   return info?.nickname ?? (info?.kind === "bot" ? "봇" : info?.kind === "empty" ? "빈자리" : `${seat + 1}번 좌석`);
 }
 
-export function roomScreen(room: RoomInfo, seat: Seat | undefined, send: (msg: ClientMsg) => void): HTMLElement {
+export function roomScreen(
+  room: RoomInfo, seat: Seat | undefined, send: (msg: ClientMsg) => void, catalog: ApostleInfo[] = [],
+): HTMLElement {
   const screen = document.createElement("section");
   screen.className = "panel room";
   screen.innerHTML = `
     <h1>대국 준비</h1>
     <div class="room-code"><strong></strong><button type="button">코드 복사</button></div>
     <ol class="room-seats" aria-label="좌석"></ol>
-    <div class="room-start"></div>`;
+    <div class="room-start"></div>
+    <div class="room-picker"></div>`;
   screen.querySelector("strong")!.textContent = room.code;
   screen.querySelector("button")!.addEventListener("click", async () => {
     try {
@@ -26,9 +31,17 @@ export function roomScreen(room: RoomInfo, seat: Seat | undefined, send: (msg: C
     }
   });
   const seats = screen.querySelector("ol")!;
-  room.seats.forEach((_, index) => {
+  room.seats.forEach((info, index) => {
     const item = document.createElement("li");
     item.textContent = seatName(room, index) + (index === room.host ? " · 방장" : "");
+    const apostle = catalog.find(entry => entry.name === info.apostle);
+    if (apostle) {
+      const title = document.createElement("p");
+      title.className = "seat-apostle";
+      title.append(portrait(apostle), ` ${apostle.name}`);
+      if (info.personality) title.append(` · ${personalityNames[info.personality]}`);
+      item.append(title, abilityCard(apostle));
+    }
     seats.append(item);
   });
   const start = screen.querySelector(".room-start")!;
@@ -37,9 +50,23 @@ export function roomScreen(room: RoomInfo, seat: Seat | undefined, send: (msg: C
     button.textContent = "시작";
     button.dataset.start = "";
     button.addEventListener("click", () => send({ type: "start_game" }));
+    const missing = room.seats.some(info => info.kind === "human" && !info.apostle);
+    const missingPersonality = room.seats.some(info => info.kind === "human" && !info.personality);
+    button.disabled = room.locked || missing || missingPersonality;
     start.append(button);
+    if (missing || missingPersonality) {
+      const reason = document.createElement("p");
+      reason.textContent = missing ? "모든 참가자가 사도를 골라야 합니다." : "공명 사도의 성격을 골라 주세요.";
+      start.append(reason);
+    }
   } else if (!room.started) {
     start.textContent = "방장이 시작하기를 기다리는 중";
+  }
+  const picker = screen.querySelector(".room-picker")!;
+  if (room.locked) {
+    picker.textContent = "탁이 찼습니다. 사도를 바꿀 수 없습니다.";
+  } else if (seat !== undefined && catalog.length) {
+    picker.append(apostlePicker(catalog, choice => send({ type: "choose_apostle", ...choice })));
   }
   return screen;
 }

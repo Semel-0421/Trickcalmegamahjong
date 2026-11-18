@@ -78,6 +78,9 @@ impl AbilityKind {
 pub struct AbilityMeta {
     pub apostle: String,
     pub race: String,
+    pub personality: String,
+    pub effect: String,
+    pub kind_label: String,
     pub eldain: bool,
     pub name: String,
     pub trigger: String,
@@ -130,6 +133,9 @@ pub fn parse_abilities(text: &str) -> Result<Vec<AbilityMeta>, String> {
         out.push(AbilityMeta {
             race: fields[0].clone(),
             apostle: fields[1].clone(),
+            personality: fields[2].clone(),
+            effect: fields[7].clone(),
+            kind_label: fields[8].clone(),
             eldain,
             name: fields[4].clone(),
             trigger: fields[5].clone(),

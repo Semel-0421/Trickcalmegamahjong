@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod apostle;
+mod board;
 pub mod code;
 pub mod config;
 mod play;

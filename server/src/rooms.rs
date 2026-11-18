@@ -1,17 +1,19 @@
 use crate::{
+    apostle::SeatApostle,
+    board::Lobby,
     code::new_code,
     config::TimerConfig,
     room::{RoomHandle, spawn_room},
 };
 use engine::{rules::GameLength, tile::Seat};
-use protocol::{ClientMsg, ErrorCode, ServerMsg};
+use protocol::{ApostleChoice, ClientMsg, ErrorCode, ServerMsg};
 use rand::{
     SeedableRng,
     rngs::{StdRng, SysRng},
 };
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 use tokio::sync::{mpsc, watch};
 
@@ -60,6 +62,7 @@ pub(crate) async fn run_until_closed<T>(
 #[derive(Clone)]
 pub struct Rooms {
     registry: Arc<Registry>,
+    lobby: Arc<OnceLock<Lobby>>,
     timer: TimerConfig,
     #[cfg(test)]
     seed: Option<engine::seed::GameSeed>,
@@ -69,6 +72,7 @@ impl Rooms {
     pub fn new(timer: TimerConfig) -> Self {
         Self {
             registry: Arc::default(),
+            lobby: Arc::default(),
             timer,
             #[cfg(test)]
             seed: None,
@@ -83,24 +87,34 @@ impl Rooms {
         }
     }
 
+    fn lobby(&self) -> &Lobby {
+        self.lobby.get_or_init(Lobby::spawn)
+    }
+
     fn create(
         &self,
         nickname: String,
         length: GameLength,
+        public: bool,
+        apostle: Option<ApostleChoice>,
         out: Outbox,
     ) -> Result<(RoomHandle, Seat), ErrorCode> {
+        let apostle = apostle.map(SeatApostle::validate).transpose()?;
         let mut rng = StdRng::try_from_rng(&mut SysRng).map_err(|_| ErrorCode::BadMessage)?;
         let mut registry = self.registry.lock().expect("registry lock");
         let code = new_code(&mut rng, |code| registry.contains_key(code));
         let handle = spawn_room(
             code.clone(),
-            length,
+            (length, public, apostle),
             nickname,
             out,
             self.timer,
             #[cfg(test)]
             self.seed,
-            Arc::downgrade(&self.registry),
+            (
+                Arc::downgrade(&self.registry),
+                public.then(|| self.lobby().clone()),
+            ),
         )?;
         registry.insert(code, handle.clone());
         Ok((handle, Seat(0)))
@@ -121,12 +135,16 @@ pub struct Session {
     rooms: Rooms,
     out: Outbox,
     joined: Option<(RoomHandle, Seat)>,
+    subscribed: bool,
     pub(crate) shutdown: watch::Receiver<bool>,
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
         self.out.close();
+        if self.subscribed {
+            self.rooms.lobby().unsubscribe(self.out.clone());
+        }
     }
 }
 
@@ -142,6 +160,7 @@ impl Session {
                     shutdown: shutdown_tx,
                 },
                 joined: None,
+                subscribed: false,
                 shutdown,
             },
             rx,
@@ -160,15 +179,36 @@ impl Session {
 
     async fn dispatch(&mut self, msg: ClientMsg) -> Result<(), ErrorCode> {
         match msg {
+            ClientMsg::Subscribe => {
+                if !self.subscribed {
+                    self.rooms.lobby().subscribe(self.out.clone());
+                    self.subscribed = true;
+                }
+            }
+            ClientMsg::Unsubscribe => {
+                if self.subscribed {
+                    self.rooms.lobby().unsubscribe(self.out.clone());
+                    self.subscribed = false;
+                }
+            }
             ClientMsg::Ping => {
                 let _ = self.out.try_send(ServerMsg::Pong);
             }
-            ClientMsg::CreateRoom { nickname, length } => {
+            ClientMsg::CreateRoom {
+                nickname,
+                length,
+                public,
+                apostle,
+            } => {
                 if self.joined.is_some() {
                     return Err(ErrorCode::BadMessage);
                 }
                 let nickname = nickname_checked(nickname)?;
-                self.joined = Some(self.rooms.create(nickname, length, self.out.clone())?);
+                self.joined =
+                    Some(
+                        self.rooms
+                            .create(nickname, length, public, apostle, self.out.clone())?,
+                    );
             }
             ClientMsg::JoinRoom { code, nickname } => {
                 if self.joined.is_some() {
@@ -210,6 +250,10 @@ fn nickname_checked(nickname: String) -> Result<String, ErrorCode> {
 
 pub(crate) fn error(code: ErrorCode) -> ServerMsg {
     let message = match code {
+        ErrorCode::UnknownApostle => "등록되지 않은 사도입니다.",
+        ErrorCode::NeedPersonality => "공명 사도의 성격을 골라 주세요.",
+        ErrorCode::Locked => "사도 선택이 잠겼습니다.",
+        ErrorCode::ApostleMissing => "모든 참가자가 사도를 골라야 합니다.",
         ErrorCode::BadMessage => "잘못된 메시지입니다.",
         ErrorCode::RoomNotFound => "방을 찾을 수 없습니다.",
         ErrorCode::RoomFull => "방이 가득 찼습니다.",
@@ -239,6 +283,11 @@ mod tests {
         slow.send(ClientMsg::CreateRoom {
             nickname: "slow".into(),
             length: GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
         })
         .await;
         let ServerMsg::Joined { code, .. } = slow_rx.recv().await.unwrap() else {
@@ -251,6 +300,16 @@ mod tests {
         })
         .await;
         fast_rx.recv().await.unwrap();
+        fast.send(ClientMsg::ChooseApostle {
+            apostle: "클로에".into(),
+            personality: None,
+        })
+        .await;
+        while let Some(msg) = fast_rx.recv().await {
+            if matches!(msg, ServerMsg::Room(info) if info.seats[1].apostle.is_some()) {
+                break;
+            }
+        }
         while slow_rx.try_recv().is_ok() {}
         for _ in 0..256 {
             slow.send(ClientMsg::Ping).await;

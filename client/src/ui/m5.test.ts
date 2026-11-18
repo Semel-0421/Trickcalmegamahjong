@@ -1,0 +1,168 @@
+import type { PlayerView } from "../protocol/PlayerView";
+import { afterEach, expect, test, vi } from "vitest";
+import type { ApostleInfo } from "../protocol/ApostleInfo";
+import type { BoardRoom } from "../protocol/BoardRoom";
+import type { RoomInfo } from "../protocol/RoomInfo";
+import { initialState } from "../state";
+import { render } from "./render";
+
+const chloe: ApostleInfo = {
+  name: "클로에", race: "요정", personality: "mad", eldain: true,
+  ability_name: "쁘띠 세바스티안", trigger: "임의", limit: "1", effect: "효과", kind: "확률",
+};
+const ouros: ApostleInfo = {
+  ...chloe, name: "우로스", race: "용족", personality: "resonance", ability_name: "압도",
+};
+const board: BoardRoom[] = [{ code: "ABC234", host: "방장", length: "Tonpuu", humans: 2 }];
+const host = { nickname: "방장", kind: "human", apostle: "클로에", personality: "mad" } as const;
+const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
+const room: RoomInfo = {
+  code: "ABC234", host: 0, length: "Tonpuu", started: false, locked: false, public: true,
+  seats: [host, { ...host, nickname: "손님", apostle: "우로스", personality: "cool" }, empty, empty],
+};
+
+afterEach(() => document.body.replaceChildren());
+
+function setup(overrides: Partial<typeof initialState> = {}) {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const send = vi.fn(() => true);
+  const practice = vi.fn();
+  const state = { ...initialState, nickname: "참가자", catalog: [chloe, ouros], board, ...overrides };
+  render(state, root, send, "test", vi.fn(), practice);
+  const button = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!;
+  return { root, send, practice, button };
+}
+
+test("board_renders_rows_and_empty_state", () => {
+  expect(setup({ board: [] }).root.textContent).toContain("열린 방이 없습니다");
+  const { root } = setup();
+  for (const text of ["ABC234", "방장", "동풍전", "2/4"]) expect(root.textContent).toContain(text);
+});
+
+test("join_from_board_sends_join_room", () => {
+  const { send, button } = setup();
+  button("[data-board-code]").click();
+  expect(send).toHaveBeenCalledWith({ type: "join_room", nickname: "참가자", code: "ABC234" });
+});
+
+test("public_checkbox_sent", () => {
+  const { root, send, button } = setup();
+  const checkbox = root.querySelector<HTMLInputElement>("[name=public]")!;
+  expect(checkbox.checked).toBe(true);
+  checkbox.click();
+  button("[data-create]").click();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "create_room", public: false }));
+});
+
+test("picker_filters_by_race_and_search", () => {
+  const { root, button } = setup({ screen: "room", room, seat: 0 });
+  button('[data-race="요정"]').click();
+  expect(root.querySelector('[data-apostle="우로스"]')).toBeNull();
+  const search = root.querySelector<HTMLInputElement>("input[type=search]")!;
+  search.value = "없는사도";
+  search.dispatchEvent(new Event("input"));
+  expect(root.querySelectorAll("[data-apostle]")).toHaveLength(0);
+});
+
+test("choose_sends_choose_apostle", () => {
+  const { send, button } = setup({ screen: "room", room, seat: 0 });
+  button('[data-apostle="클로에"]').click();
+  button("[data-select-apostle]").click();
+  expect(send).toHaveBeenCalledWith({ type: "choose_apostle", apostle: "클로에", personality: null });
+});
+
+test("resonance_requires_personality_choice", () => {
+  const { root, send, button } = setup({ screen: "room", room, seat: 0 });
+  button('[data-apostle="우로스"]').click();
+  expect(button("[data-select-apostle]").disabled).toBe(true);
+  const personality = root.querySelector<HTMLSelectElement>("[name=personality]")!;
+  personality.value = "cool";
+  personality.dispatchEvent(new Event("change"));
+  button("[data-select-apostle]").click();
+  expect(send).toHaveBeenCalledWith({ type: "choose_apostle", apostle: "우로스", personality: "cool" });
+});
+
+test("locked_disables_picker", () => {
+  const { root } = setup({ screen: "room", room: { ...room, locked: true }, seat: 0 });
+  expect(root.textContent).toContain("탁이 찼습니다. 사도를 바꿀 수 없습니다.");
+  expect(root.querySelector("[data-apostle]")).toBeNull();
+});
+
+test("start_disabled_with_reason", () => {
+  const { root, button } = setup({ screen: "room", room: {
+    ...room, seats: [host, { ...host, apostle: null, personality: null }, empty, empty],
+  }, seat: 0 });
+  expect(button("[data-start]").disabled).toBe(true);
+  expect(root.textContent).toContain("모든 참가자가 사도를 골라야 합니다.");
+});
+
+test("ability_cards_for_all_seats", () => {
+  const { root } = setup({ screen: "room", room, seat: 0 });
+  expect(root.querySelectorAll(".room-seats .ability-card")).toHaveLength(2);
+  expect(root.textContent).toContain("쁘띠 세바스티안");
+  expect(root.textContent).toContain("압도");
+});
+
+test("practice_picks_apostle_then_starts", async () => {
+  class Socket {
+    static OPEN = 1;
+    static current: Socket;
+    readyState = 1;
+    onopen?: () => void;
+    onmessage?: (event: { data: string }) => void;
+    send = vi.fn();
+    constructor() { Socket.current = this; }
+  }
+  const root = document.createElement("div");
+  root.id = "app";
+  document.body.append(root);
+  vi.useFakeTimers();
+  vi.stubGlobal("WebSocket", Socket);
+  vi.doMock("../wasm/engine_wasm.js", () => ({ default: async () => {}, engine_version: () => "test" }));
+  try {
+    localStorage.setItem("trickcal.notice.v1", "1");
+    await import("../main");
+    const socket = Socket.current;
+    socket.onopen?.();
+    expect(socket.send).toHaveBeenCalledWith(JSON.stringify({ type: "subscribe" }));
+    socket.onmessage?.({ data: JSON.stringify({ type: "catalog", apostles: [chloe] }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const nickname = root.querySelector<HTMLInputElement>("[name=nickname]")!;
+    nickname.value = "참가자";
+    nickname.dispatchEvent(new Event("input"));
+    const click = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!.click();
+    click("[data-practice]");
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    click('[data-apostle="클로에"]');
+    click("[data-select-apostle]");
+    expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({
+      type: "create_room", nickname: "참가자", length: "Hanchan", public: false,
+      apostle: { apostle: "클로에", personality: null },
+    }));
+    expect(socket.send).not.toHaveBeenCalledWith(JSON.stringify({ type: "start_game" }));
+    socket.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 0, token: "token", code: room.code, room }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "start_game" }));
+  } finally {
+    sessionStorage.clear();
+    localStorage.removeItem("trickcal.notice.v1");
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.doUnmock("../wasm/engine_wasm.js");
+  }
+});
+
+test("table_shows_apostle", () => {
+  const view: PlayerView = {
+    seat: 0, my_hand: [], my_draw: null, others_hand_sizes: [0, 0, 0, 0],
+    melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
+    scores: [25000000, 25000000, 25000000, 25000000], dora_indicators: [],
+    round: [27, 1], deposits: 0, honba: 0, wall_remaining: 70, legal_actions: [],
+  };
+  const { root } = setup({ screen: "table", room, view, seat: 0 });
+  expect(root.textContent).toContain("클로에");
+  expect(root.textContent).toContain("우로스");
+  expect(root.querySelectorAll(".apostle-portrait")).toHaveLength(2);
+});

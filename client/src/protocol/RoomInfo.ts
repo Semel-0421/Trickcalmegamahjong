@@ -3,4 +3,4 @@ import type { GameLength } from "./GameLength";
 import type { Seat } from "./Seat";
 import type { SeatInfo } from "./SeatInfo";
 
-export type RoomInfo = { code: string, length: GameLength, host: Seat, seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo], started: boolean, };
+export type RoomInfo = { code: string, length: GameLength, host: Seat, seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo], started: boolean, public: boolean, locked: boolean, };
