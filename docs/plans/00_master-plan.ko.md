@@ -2,7 +2,7 @@
 
 상태: 방향 확정 (2026-11-18). 각 단계는 시작 전에 Claude가 세부 계획(`docs/plans/NN_이름.md`와 한국어 `.ko.md`)을 쓰고, Codex가 구현합니다.
 
-세부 계획: [M0](01_m0-scaffold.ko.md), [M1](02_m1-rules-engine.ko.md)
+세부 계획: [M0](01_m0-scaffold.ko.md), [M1](02_m1-rules-engine.ko.md), [M2](03_m2-bot-sim.ko.md)
 
 ## 구조
 
