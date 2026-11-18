@@ -1,0 +1,18 @@
+.tile {
+  display: inline-block;
+  flex: none;
+  width: 2rem;
+  height: 2.75rem;
+  vertical-align: middle;
+  color: #242623;
+}
+
+.tile rect { fill: #fff8e7; stroke: #a38d6d; stroke-width: 2; }
+.tile text { fill: currentColor; font: 700 13px system-ui, sans-serif; }
+.tile-suit-0 { color: #8d3b28; }
+.tile-suit-1 { color: #245384; }
+.tile-suit-2 { color: #24623b; }
+.tile-red rect { stroke: #c22d38; }
+.tile-back rect { fill: #315f51; stroke: #163e32; }
+.tile-sideways { transform: rotate(-90deg) scale(.84); }
+.tile-dim { opacity: .66; }
