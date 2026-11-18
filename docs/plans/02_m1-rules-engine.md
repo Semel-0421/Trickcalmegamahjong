@@ -120,7 +120,7 @@ Commit per file group is allowed but the task's report is one: `feat(engine): ya
 
 **Produces:** `pub struct WinResult { yaku: Vec<(Yaku, u32)>, dora: u32, red: u32, ura: u32, honba_han: u32, han: u32, fu: u32, base: i64 }` and `pub fn evaluate(closed: &Counts, closed_ids: &[TileId], melds: &[Meld], ctx: &WinContext, dora_kinds: &[TileKind], ura_kinds: &[TileKind], honba: u32, rules: &Rules) -> Option<WinResult>` — `None` when no yaku. Tries every shape × wait reading and returns the max `base` (tie → more han). Dora counted per tile including melds; ura only when `ctx.riichi`. Han = yaku + dora + red + ura + honba_han.
 
-**Tests:** `no_yaku_returns_none` (open hand, no yaku, 3 dora); `dora_does_not_enable_win`; `honba_adds_han` (1 han 30 fu hand, honba 2 → han 3, child ron 3,900 via Task 4); `honba_cap` (honba 5 → +3, 7,700); `yakuman_plus_dora` (daisangen 13 + 2 dora = 15); `best_reading_chosen` (`22334455667788p` ron: compare chiitoi vs ryanpeikou readings, assert the higher base is returned).
+**Tests:** `no_yaku_returns_none` (open hand, no yaku, 3 dora); `dora_does_not_enable_win`; `honba_adds_han` (1 han 30 fu hand, honba 2 → han 3, child ron 3,900 via Task 4); `honba_cap` (honba 5 → +3, 7,700); `yakuman_plus_dora` (kokushi 13 + 2 dora = 15); `best_reading_chosen` (`22334455667788p` ron: compare chiitoi vs ryanpeikou readings, assert the higher base is returned).
 
 Commit `feat(engine): win evaluation`.
 
@@ -161,7 +161,7 @@ Commit `feat(engine): calls and kans`.
 - `atamahane_first_seat_wins`: discarder seat 0, ron claims by seats 2 and 3 → only seat 2 wins and takes all deposits; seat 3 gets nothing.
 - `winner_takes_deposits` (3 sticks → +3,000,000).
 - Noten: 1 tenpai `[+3_000_000, -1M, -1M, -1M]`; 2 tenpai ±1,500,000; 3 tenpai noten −3,000,000; 0/4 tenpai all zero.
-- Pao tsumo (09 §9 example): dealer seat 0, seat 1 tsumo daisangen 15 han 40 fu, pao seat 2 → deltas seat0 −7,864,400, seat2 −9,175,100, seat3 −3,932,200, seat1 = sum of those.
+- Pao tsumo (09 §9 example): dealer seat 0, seat 1 tsumo daisangen + 3 yakuhai = 16 han 40 fu, pao seat 2 → deltas seat0 −18,350,100, seat2 −14,418,000, seat3 −9,175,100, seat1 = sum of those.
 - `pao_ron_by_other_splits_half` (single yakuman, no extra han: each pays half of the ron amount, rounded up to 100).
 - `pao_suukantsu_only_on_daiminkan`.
 
