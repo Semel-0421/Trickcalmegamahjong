@@ -1,0 +1,113 @@
+//! Rules configuration and numeric constants.
+
+use serde::{Deserialize, Serialize};
+
+/// Numbers from the implementation rules (docs/design/09_구현규칙.md).
+pub mod consts {
+    pub const START_SCORE: i64 = 25_000_000;
+    pub const RIICHI_DEPOSIT: i64 = 1_000_000;
+    /// Total moved by the noten penalty.
+    pub const NOTEN_PENALTY_TOTAL: i64 = 3_000_000;
+    /// Honba adds `min(honba, HONBA_HAN_CAP)` han.
+    pub const HONBA_HAN_CAP: u32 = 3;
+    /// Uma added to the placement score for 1st..4th.
+    pub const UMA: [i64; 4] = [30, 10, -10, -30];
+    pub const PLACEMENT_DIVISOR: i64 = 500_000;
+    /// Sum of all scores plus deposits on the table, always.
+    pub const TOTAL_POINTS: i64 = 4 * START_SCORE;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GameLength {
+    Hanchan,
+    Tonpuu,
+}
+
+/// One switch per local yakuman; the original (Trickcal) yaku are always on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalYakumanSet {
+    pub renhou: bool,
+    pub sekijou_sannen: bool,
+    pub daisharin: bool,
+    pub daichikurin: bool,
+    pub daisuurin: bool,
+    pub benikujaku: bool,
+    pub hyakumangoku: bool,
+    pub kinmonkyou: bool,
+    pub suurenkou: bool,
+    pub kokuiisou: bool,
+    pub daichisei: bool,
+}
+
+impl Default for LocalYakumanSet {
+    fn default() -> Self {
+        LocalYakumanSet {
+            renhou: true,
+            sekijou_sannen: true,
+            daisharin: true,
+            daichikurin: true,
+            daisuurin: true,
+            benikujaku: true,
+            hyakumangoku: true,
+            kinmonkyou: true,
+            suurenkou: true,
+            kokuiisou: true,
+            daichisei: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rules {
+    pub length: GameLength,
+    pub local_yakuman: LocalYakumanSet,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Rules {
+            length: GameLength::Hanchan,
+            local_yakuman: LocalYakumanSet::default(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_rules_enable_all_local_yakuman() {
+        let r = Rules::default();
+        assert_eq!(r.length, GameLength::Hanchan);
+        let l = r.local_yakuman;
+        assert!(
+            l.renhou
+                && l.sekijou_sannen
+                && l.daisharin
+                && l.daichikurin
+                && l.daisuurin
+                && l.benikujaku
+                && l.hyakumangoku
+                && l.kinmonkyou
+                && l.suurenkou
+                && l.kokuiisou
+                && l.daichisei
+        );
+    }
+
+    #[test]
+    fn constants_match_design() {
+        assert_eq!(consts::TOTAL_POINTS, 100_000_000);
+        assert_eq!(consts::UMA.iter().sum::<i64>(), 0);
+    }
+
+    #[test]
+    fn rules_types_derive_serde() {
+        // Compile-time check that the serde derives exist on the public types.
+        fn needs_serde<T: Serialize + for<'a> Deserialize<'a>>() {}
+        needs_serde::<Rules>();
+        needs_serde::<GameLength>();
+        needs_serde::<LocalYakumanSet>();
+    }
+}

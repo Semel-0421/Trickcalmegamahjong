@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod hand;
+pub mod rules;
 pub mod tile;
 pub mod wall;
 
