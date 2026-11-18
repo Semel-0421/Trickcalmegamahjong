@@ -13,6 +13,7 @@ use crate::win::{WinResult, evaluate};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct RiverTile {
     pub tile: TileId,
     pub tsumogiri: bool,

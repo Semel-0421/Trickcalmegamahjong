@@ -4,6 +4,7 @@ use crate::tile::{TileId, TileKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Action {
     /// Discard a tile from the hand.
     Discard(TileId),

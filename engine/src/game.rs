@@ -11,6 +11,7 @@ use crate::wall::Wall;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct GameResult {
     /// Scores after leftover deposits went to 1st.
     pub final_scores: [i64; 4],

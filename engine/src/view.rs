@@ -10,6 +10,7 @@ use crate::tile::{Seat, TileId, TileKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PlayerView {
     pub seat: Seat,
     /// Own concealed tiles, without the tile just drawn.

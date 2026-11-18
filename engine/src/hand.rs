@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 pub type Counts = [u8; 34];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Meld {
     /// `tiles` are sorted by id; `called` is the tile taken from `from`.
     Chi {

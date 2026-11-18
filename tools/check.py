@@ -34,6 +34,9 @@ def build_steps() -> list[tuple[str, list[str], Path]]:
             ROOT,
         ),
         ("cargo test --workspace", ["cargo", "test", "--workspace"], ROOT),
+        ("cargo test -p protocol export_ts", ["cargo", "test", "-p", "protocol", "export_ts"], ROOT),
+        ("protocol TS drift", ["git", "diff", "--exit-code", "--", "client/src/protocol"], ROOT),
+        ("protocol wasm build", ["cargo", "build", "-p", "protocol", "--target", "wasm32-unknown-unknown"], ROOT),
         ("python tools/build_wasm.py", [sys.executable, str(ROOT / "tools" / "build_wasm.py")], ROOT),
     ]
     if needs_npm_ci():

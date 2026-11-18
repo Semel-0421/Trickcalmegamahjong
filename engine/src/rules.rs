@@ -18,6 +18,7 @@ pub mod consts {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum GameLength {
     Hanchan,
     Tonpuu,

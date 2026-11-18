@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// A yakuman that can make one seat pay for another (09 section 9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum PaoYaku {
     Daisangen,
     Daisuushii,
@@ -14,6 +15,7 @@ pub enum PaoYaku {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Event {
     Dealt {
         dealer: Seat,

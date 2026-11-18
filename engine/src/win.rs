@@ -9,6 +9,7 @@ use crate::yaku::{Yaku, detect_with_wait, han as yaku_han};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct WinResult {
     /// Each yaku with its han (open-hand reduction applied).
     pub yaku: Vec<(Yaku, u32)>,
