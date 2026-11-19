@@ -29,7 +29,7 @@ const net = new Net(msg => {
       net.send({ type: "start_game" });
     }
     if (msg.type === "error") autoStart = false;
-    if (msg.type === "update") feedStage({ view: msg.view, events: msg.events });
+    if (msg.type === "update") feedStage({ view: msg.view, events: msg.events }, state);
     if (state.error && (msg.type === "error" || state.error !== previousError)) showToast(state.error);
     if (["board", "catalog", "joined", "room", "started", "update", "game_over"].includes(msg.type)
       || (msg.type === "error" && state.screen === "table")) draw();

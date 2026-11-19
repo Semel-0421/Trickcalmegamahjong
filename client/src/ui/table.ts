@@ -4,6 +4,8 @@ import type { Event } from "../protocol/Event";
 import type { Meld } from "../protocol/Meld";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
+import { clipActions, DAYA, preloadClips } from "../overlay/clips";
+import { clipLabels } from "../overlay/cutin";
 import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
 import { Sfx } from "../scene/sfx";
@@ -116,15 +118,20 @@ function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement 
 }
 
 type Stage = {
-  canvas: HTMLCanvasElement; scene: TableScene & SceneSink; sfx: Sfx; director: Director; fed: boolean;
+  canvas: HTMLCanvasElement; scene: TableScene & SceneSink; sfx: Sfx;
   observer?: ResizeObserver;
 };
 let stage: Stage | null | undefined; // undefined: WebGL not tried yet; null: unavailable, DOM board
 let mySeat = 0;
-
-function makeDirector(scene: SceneSink): Director {
-  return new Director(scene, domOverlay(() => document.querySelector<HTMLElement>(".table-stage")), () => mySeat);
-}
+let director: Director | undefined;
+let seated: Pick<AppState, "room" | "catalog"> | undefined;
+const overlayHost = () => document.querySelector<HTMLElement>(".table-stage, .table-screen .board");
+const overlay = domOverlay(overlayHost, seat => {
+  const name = seated?.room?.seats[seat].apostle;
+  if (!name) return undefined;
+  return { name, ability: seated?.catalog.find(entry => entry.name === name)?.ability_name };
+}, () => mySeat);
+const domScene: SceneSink = { snap() {}, async animate() {}, setSpeed() {}, flush() {} };
 
 /** The 3D scene lives outside the screen DOM, which render() rebuilds on every update. */
 function getStage(): Stage | null {
@@ -133,26 +140,50 @@ function getStage(): Stage | null {
     canvas.className = "table-canvas";
     const sfx = new Sfx(() => loadSettings().soundOff);
     const scene = createTableScene(canvas, { lowSpec: false, sfx });
-    stage = scene ? { canvas, scene, sfx, director: makeDirector(scene), fed: false } : null;
+    stage = scene ? { canvas, scene, sfx } : null;
   }
   return stage;
 }
 
 /** Every server `update` goes through here: the Director animates its events on the 3D table. */
-export function feedStage(update: { view: PlayerView; events: Event[] }): void {
-  const gl = getStage();
-  if (!gl) return;
+export function feedStage(update: { view: PlayerView; events: Event[] }, state: Pick<AppState, "room" | "catalog">): void {
+  seated = state;
   mySeat = update.view.seat;
-  gl.fed = true;
-  gl.director.push(update);
+  void preloadClips(state.room?.seats.map(seat => seat.apostle) ?? []);
+  director ??= new Director(getStage()?.scene ?? domScene, overlay, () => mySeat);
+  director.push(update);
 }
 
 /** Back to the lobby: forget the old game so the next one starts on an empty table. */
 export function resetStage(): void {
-  if (!stage) return;
-  stage.director = makeDirector(stage.scene);
-  stage.scene.snap(new Map());
-  stage.fed = false;
+  director = undefined;
+  seated = undefined;
+  stage?.scene.snap(new Map());
+}
+
+function debugCutIns(view: PlayerView, state: AppState): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "cutin-debug";
+  const daya = domOverlay(overlayHost, () => ({
+    name: DAYA, ability: state.catalog.find(entry => entry.name === DAYA)?.ability_name,
+  }), () => view.seat);
+  const fallback = domOverlay(overlayHost, () => ({ name: "요미", ability: "보름달" }), () => view.seat);
+  for (const action of clipActions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = clipLabels[action];
+    button.onclick = async () => {
+      await preloadClips([DAYA]);
+      await daya.cutIn(view.seat, action === "ability" ? "ability" : "riichi", undefined, action);
+    };
+    group.append(button);
+  }
+  const still = document.createElement("button");
+  still.type = "button";
+  still.textContent = "대체 이미지";
+  still.onclick = () => { void fallback.cutIn(view.seat, "ability"); };
+  group.append(still);
+  return group;
 }
 
 const quickLabels: [keyof QuickSettings, string, string][] = [
@@ -254,7 +285,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     openMelds.className = "open-melds";
     openMelds.append(...ownMelds);
     wrap.append(gl.canvas, ...hud3d(view, state, clock), actions, openMelds);
-    if (!gl.fed) feedStage({ view, events: [] });
+    if (!director) feedStage({ view, events: [] }, state);
     let latest: number | null = null;
     for (let i = state.log.length - 1; i >= 0 && latest === null; i--) {
       const event = state.log[i];
@@ -306,16 +337,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   };
   screen.append(quickBar(settings, autoPlay));
   autoPlay();
-  const recent = [...state.log].reverse().find(
-    (e): e is Extract<Event, { AbilityUsed: unknown }> => "AbilityUsed" in e,
-  );
-  if (recent) {
-    const cutin = document.createElement("p");
-    cutin.className = "ability-cutin";
-    cutin.setAttribute("role", "status");
-    cutin.textContent = `${recent.AbilityUsed.apostle} 능력 발동!`;
-    screen.append(cutin);
-  }
+  if (new URLSearchParams(location.search).get("debug") === "cutin") screen.append(debugCutIns(view, state));
   if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
     const details = document.createElement("details");
     details.className = "table-abilities panel";
