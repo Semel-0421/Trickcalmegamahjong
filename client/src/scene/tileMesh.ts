@@ -69,12 +69,14 @@ export function createAtlas(doc: Document = document): CanvasTexture {
 }
 
 /** Painted atlas. The dev server exposes the Hungeul build first; the public build is the fallback. */
-export function loadFaceAtlas(base = import.meta.env.BASE_URL): Promise<Texture | null> {
-  const loader = new TextureLoader();
+export function loadFaceAtlas(
+  base = import.meta.env.BASE_URL,
+  load: (url: string) => Promise<Texture> = url => new TextureLoader().loadAsync(url),
+): Promise<Texture | null> {
   const urls = [`${base}tiles/private-atlas.png`, `${base}tiles/atlas.png`];
   const tryAt = (index: number): Promise<Texture | null> => {
     if (index >= urls.length) return Promise.resolve(null);
-    return loader.loadAsync(urls[index]).then(texture => {
+    return load(urls[index]).then(texture => {
       texture.colorSpace = SRGBColorSpace;
       return texture;
     }).catch(() => tryAt(index + 1));

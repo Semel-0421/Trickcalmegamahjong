@@ -36,6 +36,8 @@ export interface TableScene {
   setLatestDiscard(id: number | null): void;
   /** Which Blender assets replaced the procedural stand-ins (for tests and debugging). */
   usingModels(): { tile: boolean; table: boolean };
+  /** Atlas currently printed on tile faces (procedural stand-in until the painted one loads). */
+  faceAtlas(): Texture | null;
   /** Number of meshes currently on the table (for tests and debugging). */
   meshCount(): number;
   /** Canvas pixel position of a world point (for tests and debugging). */
@@ -54,6 +56,8 @@ type Options = {
   renderer?: RendererLike;
   lowSpec: boolean;
   models?: ModelLoader;
+  /** Painted face atlas. Default loads the private build, then the public atlas. */
+  faces?: () => Promise<Texture | null>;
   sfx?: Pick<Sfx, "play">;
   /** Tests drive `tick` themselves. Default true: run on requestAnimationFrame. */
   autoRun?: boolean;
@@ -72,7 +76,10 @@ export function createTableScene(
 ): (TableScene & SceneSink) | null {
   const renderer = opts.renderer ?? makeRenderer(canvas);
   if (!renderer) return null;
-  return new Table3D(canvas, renderer, opts.lowSpec, opts.models ?? loadModels, opts.sfx ?? new Sfx(), opts.autoRun ?? true);
+  return new Table3D(
+    canvas, renderer, opts.lowSpec, opts.models ?? loadModels, opts.faces ?? loadFaceAtlas,
+    opts.sfx ?? new Sfx(), opts.autoRun ?? true,
+  );
 }
 
 type Pose = { x: number; y: number; z: number; rx: number; ry: number; s: number };
@@ -109,13 +116,13 @@ class Table3D implements TableScene, SceneSink {
 
   constructor(
     private canvas: HTMLCanvasElement, private renderer: RendererLike, private lowSpec: boolean,
-    loader: ModelLoader, private sfx: Pick<Sfx, "play">, autoRun: boolean,
+    loader: ModelLoader, faces: () => Promise<Texture | null>, private sfx: Pick<Sfx, "play">, autoRun: boolean,
   ) {
     this.width = canvas.clientWidth || canvas.width || 640;
     this.height = canvas.clientHeight || canvas.height || 360;
     this.atlas = createAtlas(canvas.ownerDocument);
     this.tiles = new TileFactory(this.atlas);
-    loadFaceAtlas().then(atlas => {
+    faces().then(atlas => {
       if (!atlas || this.disposed) {
         atlas?.dispose();
         return;
@@ -209,6 +216,10 @@ class Table3D implements TableScene, SceneSink {
 
   usingModels(): { tile: boolean; table: boolean } {
     return { tile: this.models.tile !== undefined, table: this.tableModel !== null };
+  }
+
+  faceAtlas(): Texture | null {
+    return this.atlas;
   }
 
   setLowSpec(lowSpec: boolean): void {
