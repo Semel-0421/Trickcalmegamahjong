@@ -69,3 +69,7 @@ Task 6 now delivers real animated cut-in clips for apostles that have them (toda
 - Tier 1: text only, no cut-in, as in the plan.
 - The cut-in lasts the manifest `milliseconds`; the presentation length per tier must include the cut-in time (a 1.7 s declaration plus the effects), so revisit the suggested tier lengths: tier 2 about 3 s, tier 3 about 4 s, tier 4 about 5.5 s, tier 5 about 8 s. State the final numbers in the report.
 - Win/draw steps still wait for their whole overlay (the 700 ms wait cap from Task 6 is for non-win steps only).
+
+## Planner decision 2 (2026-11-19, user approved)
+Last hand (`game_over` follows the last `Win`/`Draw`): keep the table, play the full presentation and the result overlay, then open the final standings on confirm or 4 s after the overlay appears. Do not send `next_round` in this case. No server or protocol change. Test: `last hand shows presentation then standings without next_round`.
+
