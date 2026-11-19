@@ -1,4 +1,4 @@
-//! 네티 — +1 han per dora she discarded, judged when it was discarded.
+//! 네티 — +1 han per discarded tile that is dora now, including tiles thrown earlier.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 

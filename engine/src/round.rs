@@ -155,8 +155,6 @@ pub struct Round {
     ability_rng: ChaCha20Rng,
     /// Discards each seat has made this round, including tiles later called.
     discards: [u8; 4],
-    /// Dora this seat discarded, judged by the indicators at that moment.
-    dora_discarded: [u8; 4],
     riichi_order: Vec<Seat>,
     draws_at_riichi: [Option<u8>; 4],
     discards_at_riichi: [Option<u8>; 4],
@@ -307,7 +305,6 @@ impl Round {
             force_block: None,
             ability_rng: round_rng(&GameSeed::from(0), STREAM_ABILITY, 0),
             discards: [0; 4],
-            dora_discarded: [0; 4],
             riichi_order: Vec::new(),
             draws_at_riichi: [None; 4],
             discards_at_riichi: [None; 4],
@@ -804,9 +801,6 @@ impl Round {
             face_down,
         });
         self.discards[i] += 1;
-        if self.tile_is_dora(tile) {
-            self.dora_discarded[i] += 1;
-        }
         let mut events = vec![Event::Discarded {
             seat,
             tile,
@@ -1414,7 +1408,7 @@ impl Round {
                 self.melds[k].iter().filter(|m| m.is_open()).count() as u8
             }),
             dora_kinds: self.dora_kinds(),
-            dora_discarded: self.dora_discarded[i],
+            dora_discarded: self.discarded_dora(seat),
             draws_since_riichi: self.draws_at_riichi[i].map(|at| self.draws[i].saturating_sub(at)),
             discards_after_riichi: self.discards_at_riichi[i]
                 .map(|at| self.discards[i].saturating_sub(at)),
@@ -1447,6 +1441,14 @@ impl Round {
 
     fn tile_is_dora(&self, tile: TileId) -> bool {
         tile.is_red() || self.dora_kinds().contains(&tile.kind())
+    }
+
+    /// Discarded tiles that are dora under the current indicators, called tiles included.
+    fn discarded_dora(&self, seat: Seat) -> u8 {
+        self.rivers[ix(seat)]
+            .iter()
+            .filter(|tile| self.tile_is_dora(tile.tile))
+            .count() as u8
     }
 
     /// Chi, pon, daiminkan and kakan already on the table. Ankan is not a call.
@@ -2176,7 +2178,7 @@ impl Round {
             } else {
                 0
             },
-            first_round: self.discards.iter().all(|d| *d <= 1),
+            first_round: self.discards[ix(self.dealer)] < 2,
             payer: from,
             payer_score,
             payer_rank: from.map(|s| self.rank_of(s)).unwrap_or(0),

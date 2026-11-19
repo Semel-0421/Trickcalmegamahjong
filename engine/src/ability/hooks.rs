@@ -47,6 +47,7 @@ pub struct ScoreSnap {
     /// Winning tiles, melds included.
     pub tiles: Vec<TileId>,
     pub unseen_waits: u8,
+    /// Before the dealer's second discard. That discard itself is outside.
     pub first_round: bool,
     pub payer: Option<Seat>,
     pub payer_score: i64,
@@ -103,7 +104,8 @@ pub struct AbilityCtx {
     /// Open calls (not ankan) per seat.
     pub open_of: [u8; 4],
     pub dora_kinds: Vec<TileKind>,
-    /// Dora tiles this seat has discarded, judged when they were discarded.
+    /// Tiles this seat has discarded that are dora under the indicators in force now.
+    /// A later kan indicator recounts tiles already in the river, called tiles included.
     pub dora_discarded: u8,
     /// Own draws after this seat's riichi. `None` when this seat has not declared.
     pub draws_since_riichi: Option<u8>,

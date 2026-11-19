@@ -1,4 +1,4 @@
-//! 레비 — a menzen ron in the first round of discards gains +3 han.
+//! 레비 — a menzen ron before the dealer's second discard gains +3 han.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 

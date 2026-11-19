@@ -4,12 +4,11 @@
 // only indicator dora. A child who has not drawn has `draws` set to 1 so the
 // ron is not renhou.
 //
-// First round (사리/레비): every seat's discard count is at most 1.
-// Discards include tiles that were later called. The spec chain does not
-// define the first go-around beyond that; this is the reading under test.
+// First round (사리/레비): before the dealer's second discard. That discard
+// itself is outside. Other seats' discards do not close it.
 //
-// Neti's dora count is fixed when the tile is discarded. A later kan indicator
-// does not recount earlier discards (see `neti_dora_count_is_fixed_at_discard`).
+// Neti's dora count follows the indicators in force now. A later indicator
+// recounts tiles already in her river (`neti_later_dora_recounts_old_discards`).
 
 use crate::points::round_up_100;
 
@@ -82,8 +81,9 @@ fn seat2_leads(r: &mut Round) {
     r.scores[2] = consts::START_SCORE + 5_000;
 }
 
-fn second_lap(r: &mut Round) {
-    r.discards[2] = 2;
+fn dealer_second_discard(r: &mut Round) {
+    // `play` discards from the dealer, so one previous discard makes that the second.
+    r.discards[0] = 1;
 }
 
 fn payer_riichi(r: &mut Round) {
@@ -95,7 +95,8 @@ fn winner1_riichi(r: &mut Round) {
 }
 
 fn dora_thrown(r: &mut Round) {
-    r.dora_discarded[1] = 1;
+    // East is the indicator dora after `no_dora`. Called or not, it stays a discard.
+    r.rivers[1].push(ghost(TileId(27 * 4 + 1)));
 }
 
 fn prior_nine(r: &mut Round) {
@@ -895,7 +896,7 @@ pair!(
     SHORT,
     "9s",
     1,
-    second_lap,
+    dealer_second_discard,
     nop
 );
 pair!(
@@ -914,7 +915,7 @@ pair!(
     SHORT,
     "9s",
     1,
-    second_lap,
+    dealer_second_discard,
     nop
 );
 pair!(
@@ -1439,14 +1440,73 @@ fn eshur_four_triplets_add_three() {
 }
 
 #[test]
-fn neti_dora_count_is_fixed_at_discard() {
+fn neti_later_dora_recounts_old_discards() {
     let (mut r, _) = fresh([IDLE9, HAKU, IDLE, IDLE], SHORT, 0);
     no_dora(&mut r);
     let east = tile(&r, 0, "1z");
     act(&mut r, 0, Action::Discard(east));
-    assert_eq!(r.dora_discarded[0], 1);
+    pass_all(&mut r);
+    assert_eq!(r.discarded_dora(Seat(0)), 1);
+    // 8p indicator: dora is 9p. The east already in the river is no longer dora.
     r.wall.set_indicators(TileId(16 * 4 + 1), TileId(121));
-    assert_eq!(r.dora_discarded[0], 1);
+    assert_eq!(r.discarded_dora(Seat(0)), 0);
+    // 8s indicator: dora is 9s, which she has not thrown. East stays out.
+    r.wall.set_indicators(TileId(25 * 4 + 1), TileId(121));
+    assert_eq!(r.discarded_dora(Seat(0)), 0);
+    let nine = tile(&r, 1, "9s");
+    // Seat 1 has drawn. Discarding 9s makes that old kind a dora only for seat 1.
+    act(&mut r, 1, Action::Discard(nine));
+    assert_eq!(r.discarded_dora(Seat(1)), 1);
+    assert_eq!(r.discarded_dora(Seat(0)), 0);
+}
+
+#[test]
+fn neti_called_discard_is_recounted_too() {
+    let (mut r, _) = fresh([IDLE9, HAKU, IDLE, IDLE], SHORT, 0);
+    no_dora(&mut r);
+    r.rivers[1].push(ghost(TileId(27 * 4 + 1)));
+    r.rivers[1][0].called_by = Some(Seat(2));
+    assert_eq!(r.discarded_dora(Seat(1)), 1);
+    r.wall.set_indicators(TileId(16 * 4 + 1), TileId(121));
+    assert_eq!(r.discarded_dora(Seat(1)), 0);
+}
+
+#[test]
+fn sari_other_discards_stay_inside_until_the_dealer_throws_again() {
+    let run = |on: bool| {
+        let (mut r, _) = fresh([IDLE, HAKU, IDLE9, IDLE], "1z2z3z", 0);
+        no_dora(&mut r);
+        r.draws[1] = 1;
+        if on {
+            r.test_arm([None, Some("사리"), None, None], 100);
+        }
+        discard_drawn(&mut r);
+        discard_drawn(&mut r);
+        discard_kind(&mut r, 2, "9s");
+        take_ron(&mut r, 1)
+    };
+    let with = han_of(&run(true));
+    let plain = han_of(&run(false));
+    assert_eq!(with, plain + 2);
+}
+
+#[test]
+fn rebi_other_discards_stay_inside_until_the_dealer_throws_again() {
+    let run = |on: bool| {
+        let (mut r, _) = fresh([IDLE, HAKU, IDLE9, IDLE], "1z2z3z", 0);
+        no_dora(&mut r);
+        r.draws[1] = 1;
+        if on {
+            r.test_arm([None, Some("레비"), None, None], 100);
+        }
+        discard_drawn(&mut r);
+        discard_drawn(&mut r);
+        discard_kind(&mut r, 2, "9s");
+        take_ron(&mut r, 1)
+    };
+    let with = han_of(&run(true));
+    let plain = han_of(&run(false));
+    assert_eq!(with, plain + 3);
 }
 
 #[allow(clippy::too_many_arguments)]

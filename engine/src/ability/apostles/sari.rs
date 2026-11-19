@@ -1,4 +1,4 @@
-//! 사리 — a ron in the first round of discards gains +2 han.
+//! 사리 — a ron before the dealer's second discard gains +2 han.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
