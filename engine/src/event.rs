@@ -88,6 +88,15 @@ pub enum Event {
         ability: String,
         target: Option<Seat>,
     },
+    /// 벨라 traded a river tile (public: the river is open). `index` is the position in
+    /// `from`'s river that now holds `placed`.
+    RiverExchanged {
+        seat: Seat,
+        from: Seat,
+        index: u8,
+        taken: TileId,
+        placed: TileId,
+    },
     /// Exhaustive draw. Tenpai hands are revealed (other seats' vectors are empty).
     Draw {
         tenpai: [bool; 4],

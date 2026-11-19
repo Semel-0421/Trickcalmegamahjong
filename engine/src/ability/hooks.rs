@@ -213,6 +213,13 @@ pub enum Effect {
         draw_index: u8,
         tile: TileId,
     },
+    /// 벨라: the source's `give` goes into `from`'s river in place of `take`, and `take` becomes
+    /// the source's next draw.
+    RiverExchange {
+        from: Seat,
+        take: TileId,
+        give: TileId,
+    },
     /// Move own river tile to the source's next draw and erase it from the river.
     LoadDraw(TileId),
     /// Send the next live tile to the haitei end (우로스).

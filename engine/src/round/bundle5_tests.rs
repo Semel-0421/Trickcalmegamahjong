@@ -695,7 +695,7 @@ fn random_play_with_wall_abilities_never_loses_or_duplicates_a_tile() {
     use rand::SeedableRng;
     let names = [
         "클로에", "네르(빡침)", "에르핀(왕도)", "티그(영웅)", "우이", "우이(기억)", "시온 더 다크불릿",
-        "우로스", "죠안", "란", "리뉴아", "비비", "비비(신성)", "실비아",
+        "우로스", "죠안", "란", "리뉴아", "비비", "비비(신성)", "실비아", "벨라",
     ];
     let mut used = 0;
     for seed in 0..60u64 {
@@ -733,13 +733,13 @@ fn random_play_with_wall_abilities_never_loses_or_duplicates_a_tile() {
             else {
                 break;
             };
-            let uses: Vec<_> = actions.iter().filter(|a| matches!(a, Action::UseAbility { .. })).collect();
+            let uses: Vec<_> = actions.iter().filter(|a| matches!(a, Action::UseAbility { .. } | Action::RiverExchange { .. })).collect();
             let pick = if !uses.is_empty() && rng.random_range(0..2u8) == 0 {
                 *uses[rng.random_range(0..uses.len())]
             } else {
                 actions[rng.random_range(0..actions.len())]
             };
-            if matches!(pick, Action::UseAbility { .. }) {
+            if matches!(pick, Action::UseAbility { .. } | Action::RiverExchange { .. }) {
                 used += 1;
             }
             r.apply(Seat(seat), pick).expect("a legal action");

@@ -98,6 +98,7 @@ impl AbilityMeta {
     /// Active when the trigger contains `임의` or starts with `내 차례`.
     pub fn activation_kind(&self) -> ActivationKind {
         if self.apostle == "셀리네"
+            || self.apostle == "벨라"
             || self.trigger.contains("임의")
             || self.trigger.starts_with("내 차례")
         {

@@ -694,6 +694,7 @@ impl Round {
             }
         }
         v.extend(self.use_actions(s));
+        v.extend(self.bella_actions(t));
         v.extend(self.copy_actions(s));
         if self.mods.predict_open[i] {
             v.extend(other_seats(s).map(|target| Action::UseAbility {
@@ -702,6 +703,68 @@ impl Round {
             }));
         }
         v
+    }
+
+    /// 벨라 may trade a hand tile for an opponent's river tile once her gauge is full and the
+    /// opponents' rivers hold 6 tiles together. A riichi hand may only give the drawn tile.
+    /// Face-down and cleared tiles cannot be taken, and four live tiles must remain so the
+    /// taken tile can sit behind the other three draws.
+    fn bella_actions(&self, t: &Turn) -> Vec<Action> {
+        let s = t.seat;
+        let i = ix(s);
+        let Some(drawn) = t.drawn else {
+            return Vec::new();
+        };
+        if self.apostles[i].as_deref() != Some("벨라")
+            || !self.can_spend(s)
+            || self.wall.remaining() < 4
+        {
+            return Vec::new();
+        }
+        let remains = |o: Seat| -> Vec<&RiverTile> {
+            self.rivers[ix(o)]
+                .iter()
+                .filter(|r| {
+                    r.called_by.is_none() && !self.mods.cleaned_rivers[ix(o)].contains(&r.tile)
+                })
+                .collect()
+        };
+        let total: usize = other_seats(s).into_iter().map(|o| remains(o).len()).sum();
+        if total < 6 {
+            return Vec::new();
+        }
+        let mut gives: Vec<TileId> = Vec::new();
+        if self.riichi[i] || self.mods.hidden_riichi[i] {
+            gives.push(drawn);
+        } else {
+            for &tile in &self.hands[i] {
+                if !gives
+                    .iter()
+                    .any(|g| g.kind() == tile.kind() && g.is_red() == tile.is_red())
+                {
+                    gives.push(tile);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for from in other_seats(s) {
+            if self.mods.immune[ix(from)] {
+                continue;
+            }
+            for river in remains(from)
+                .into_iter()
+                .filter(|r| r.face_down != Some(true))
+            {
+                for &give in &gives {
+                    out.push(Action::RiverExchange {
+                        from,
+                        take: river.tile,
+                        give,
+                    });
+                }
+            }
+        }
+        out
     }
 
     /// Kans need a live tile left (no kan on the last tile) and fewer than 4 kans this round.
@@ -774,6 +837,9 @@ impl Round {
             Action::Ron | Action::Pass | Action::Pon(_) | Action::Chi(_) | Action::Daiminkan => {
                 Ok(self.answer(seat, action))
             }
+            Action::RiverExchange { from, take, give } => {
+                Ok(self.do_river_exchange(seat, from, take, give))
+            }
             Action::Ankan(k) => Ok(self.do_ankan(seat, k)),
             Action::Kakan(t) => Ok(self.do_kakan(seat, t)),
             Action::UseAbility { target, choice } => {
@@ -784,6 +850,37 @@ impl Round {
                 }
             }
         }
+    }
+
+    /// 벨라's trade replaces her discard: no pending phase (nobody may ron or call the placed
+    /// tile) and the next seat draws. A nullified use (A9) spends and leaves her turn open.
+    fn do_river_exchange(
+        &mut self,
+        seat: Seat,
+        from: Seat,
+        take: TileId,
+        give: TileId,
+    ) -> Vec<Event> {
+        let mut events = self.execute_ability(
+            seat,
+            "벨라".to_owned(),
+            vec![Effect::RiverExchange { from, take, give }],
+            Some(from),
+            false,
+        );
+        if events.is_empty() {
+            return events;
+        }
+        let i = ix(seat);
+        self.phase = Phase::Ended;
+        if self.ippatsu[i] && self.ippatsu_grace[i] > 0 {
+            self.ippatsu_grace[i] -= 1;
+        } else {
+            self.ippatsu[i] = false;
+        }
+        self.furiten_temp[i] = false;
+        events.extend(self.start_draw(seat.next()));
+        events
     }
 
     fn do_tsumo(&mut self, seat: Seat) -> Vec<Event> {
@@ -2354,6 +2451,33 @@ impl Round {
                 self.mods.reserved[i] = Some(tile);
                 self.ability[i].round_flags |= FLAG_WALL_CHOICE;
             }
+            Effect::RiverExchange { from, take, give } => {
+                let hand_pos = self.hands[i].iter().position(|&t| t == give);
+                let river_pos = self.rivers[ix(from)]
+                    .iter()
+                    .position(|r| r.tile == take && r.called_by.is_none());
+                if let (Some(hand_pos), Some(river_pos)) = (hand_pos, river_pos) {
+                    self.hands[i].remove(hand_pos);
+                    let old = self.rivers[ix(from)][river_pos];
+                    self.rivers[ix(from)][river_pos] = RiverTile {
+                        tile: give,
+                        tsumogiri: false,
+                        riichi_declare: old.riichi_declare,
+                        called_by: None,
+                        face_down: None,
+                    };
+                    self.wall.insert_at(3, take);
+                    self.mods.reserved[i] = Some(take);
+                    self.queued.push(Event::RiverExchanged {
+                        seat: source,
+                        from,
+                        index: river_pos.min(255) as u8,
+                        taken: take,
+                        placed: give,
+                    });
+                    self.ability[i].round_flags |= FLAG_WALL_CHOICE;
+                }
+            }
             Effect::LoadDraw(tile) => {
                 if let Some(pos) = self.rivers[i]
                     .iter()
@@ -3015,7 +3139,8 @@ fn effect_target(effect: &Effect) -> Option<Seat> {
         Effect::ReduceWinnerHan { seat, .. }
         | Effect::DisableDora { seat }
         | Effect::ExtraPayerHan { seat, .. } => Some(*seat),
-        Effect::FixedTransfer { from, .. }
+        Effect::RiverExchange { from, .. }
+        | Effect::FixedTransfer { from, .. }
         | Effect::TransferSp { from }
         | Effect::CopyAbility { from } => Some(*from),
         Effect::ChangeSp { seat, .. } | Effect::NullifyNext { seat } => Some(*seat),

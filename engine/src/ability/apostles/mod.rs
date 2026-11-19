@@ -14,6 +14,7 @@ mod aurora;
 mod aya;
 mod bana;
 mod belita;
+mod bella;
 mod beni;
 mod beni_honey;
 mod beru;
@@ -136,6 +137,7 @@ use super::hooks::Ability;
 
 pub(super) fn by_name(name: &str) -> Option<&'static dyn Ability> {
     match name {
+        "벨라" => Some(bella::BELLA),
         "벨리타" => Some(belita::BELITA),
         "다야(퓨어샤인)" => Some(daya_pureshine::DAYA_PURESHINE),
         "에피카" => Some(epica::EPICA),

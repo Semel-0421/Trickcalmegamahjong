@@ -20,6 +20,9 @@ pub struct Wall {
     indicators: [TileId; MAX_INDICATORS],
     ura: [TileId; MAX_INDICATORS],
     revealed: usize,
+    /// Tiles an ability parked in the dead wall (이드). They are out of play: no draw, no
+    /// indicator and no exchange ever uses them.
+    parked: Vec<TileId>,
 }
 
 impl Wall {
@@ -34,6 +37,7 @@ impl Wall {
             indicators: [dead[4], dead[5], dead[6], dead[7], dead[8]],
             ura: [dead[9], dead[10], dead[11], dead[12], dead[13]],
             revealed: 1,
+            parked: Vec::new(),
         }
     }
 
@@ -106,15 +110,17 @@ impl Wall {
         };
         let tile = self.live.remove(pos).expect("the tile was just found");
         self.rinshan.push_back(tile);
+        self.parked.push(tile);
         true
     }
 
     /// Exchange only rinshan tiles, leaving every indicator and both wall sizes intact.
     pub(crate) fn exchange_front_with_rinshan(&mut self, count: usize) {
+        let parked = &self.parked;
         for (live, dead) in self
             .live
             .iter_mut()
-            .zip(self.rinshan.iter_mut())
+            .zip(self.rinshan.iter_mut().filter(|t| !parked.contains(t)))
             .take(count)
         {
             std::mem::swap(live, dead);
@@ -185,7 +191,11 @@ impl Wall {
 
     /// Rinshan tiles, front first. Only these may be exchanged with the live wall.
     pub(crate) fn rinshan_tiles(&self) -> Vec<TileId> {
-        self.rinshan.iter().copied().collect()
+        self.rinshan
+            .iter()
+            .copied()
+            .filter(|t| !self.parked.contains(t))
+            .collect()
     }
 
     /// Swap the live tile at `index` with the first rinshan tile of `suit`. The dora and ura
@@ -198,7 +208,7 @@ impl Wall {
         let slot = self
             .rinshan
             .iter()
-            .position(|t| t.kind().suit() == Some(suit))?;
+            .position(|t| t.kind().suit() == Some(suit) && !self.parked.contains(t))?;
         let live = self.live.get_mut(index)?;
         std::mem::swap(live, &mut self.rinshan[slot]);
         Some(*live)
