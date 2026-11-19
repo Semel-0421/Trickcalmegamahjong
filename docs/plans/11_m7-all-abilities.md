@@ -60,7 +60,7 @@ Tests: per apostle; stack carry-over across rounds per CSV; copy uses its own li
 
 **Files:** `engine/src/round.rs` legal-action generation and call resolution (one hook point each: `on_legal_calls`, `on_call_resolution`, `on_win_check` furiten exceptions), new effects (`ForbidCalls{seat|all, draws}`, `AllowChiFromAny`, `InterceptCall`, `TreatPonAsConcealed` (B15), `FuritenException{tile|from_seat}`, `ForbidRonOnMyDiscard{draws}`).
 
-Apostles: 디아나(왕년) (no calls after), 우로스 (B? no calls / no ron on my discards), 리뉴아 (no calls one go-around, A3), 아야 (frozen tile forced tsumogiri), 티그, 모모, 베니(베니), 그윈 (B16), 림(혼돈) (B17), 스피키(메이드), 에스피 (B25), 셀리네 (B2, B17), 프리클, 롤렛 (legality part).
+Apostles: 디아나(왕년) (no calls after), 우로스 (opponents cannot call or ron my discards for 3 of my draws, A2), 리뉴아 (no calls one go-around, A3), 아야 (frozen tile forced tsumogiri), 티그, 모모, 베니(베니), 그윈 (B16), 림(혼돈) (B17), 스피키(메이드), 에스피 (B25), 셀리네 (B2, B17), 프리클, 롤렛 (legality part).
 
 Tests: per apostle; server-side: an action made illegal by an ability is rejected by `Game::apply` and absent from `legal_actions`.
 
