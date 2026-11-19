@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, Vector3 } from "three";
+import { BoxGeometry, Group, Texture, Vector3 } from "three";
 import { dealtView } from "./fixtures";
 import { layout } from "./layout";
 import { createTableScene, type RendererLike } from "./table3d";
@@ -45,6 +45,20 @@ describe("table3d", () => {
       expect(scene.meshCount()).toBe(136);
       scene.dispose();
     }
+  });
+
+  it("replaces the procedural faces with the painted atlas", async () => {
+    const painted = new Texture();
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer: fakeRenderer(), lowSpec: true, autoRun: false,
+      models: () => new Promise(() => undefined),
+      faces: async () => painted,
+    })!;
+    scene.snap(layout(dealtView()));
+    await flush();
+    expect(scene.faceAtlas()).toBe(painted);
+    expect(scene.meshCount()).toBe(136);
+    scene.dispose();
   });
 
   it("swaps in the Blender tile and table when they load", async () => {
