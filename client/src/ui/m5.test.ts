@@ -56,6 +56,20 @@ test("picker opens as dialog and Esc closes it returning focus", () => {
   expect(document.activeElement).toBe(trigger);
 });
 
+test("public room toggle updates its count and exposes expanded state", () => {
+  const { root, button, send, practice } = setup();
+  const toggle = button("[aria-controls=public-rooms]");
+  expect(toggle?.textContent).toBe("공개 방 1개");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  toggle.click();
+  render({ ...initialState, board: [...board, { ...board[0]!, code: "XYZ234" }] },
+    root, send, "test", vi.fn(), practice);
+  expect(toggle.textContent).toBe("공개 방 2개");
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  toggle.click();
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+});
+
 test("join_from_board_sends_join_room", () => {
   const { send, button } = setup();
   button("[data-board-code]").click();

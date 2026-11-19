@@ -50,7 +50,8 @@ export function lobby(
       </form>
       <section class="home-card home-board board-panel" aria-label="공개 방 목록">
         <h2>공개 방</h2>
-        <ul class="board-list"></ul>
+        <button type="button" aria-controls="public-rooms" aria-expanded="false"></button>
+        <ul id="public-rooms" class="board-list"></ul>
       </section>
     </div>
     <dialog class="practice-picker panel" role="dialog" aria-modal="true" aria-label="사도 선택">
@@ -63,10 +64,14 @@ export function lobby(
   const practiceButton = screen.querySelector<HTMLButtonElement>("[data-practice]")!;
   const publicRoom = screen.querySelector<HTMLInputElement>("[name=public]")!;
   const list = screen.querySelector(".board-list")!;
+  const boardToggle = screen.querySelector<HTMLButtonElement>("[aria-controls=public-rooms]")!;
   const practicePicker = screen.querySelector("dialog")!;
   const closeButton = practicePicker.querySelector<HTMLButtonElement>("[data-close-practice]")!;
   let catalog: ApostleInfo[] = [];
   nickname.value = name;
+  boardToggle.addEventListener("click", () => {
+    boardToggle.setAttribute("aria-expanded", String(boardToggle.getAttribute("aria-expanded") === "false"));
+  });
 
   const validate = () => {
     const size = Array.from(nickname.value.trim()).length;
@@ -128,6 +133,7 @@ export function lobby(
   });
   function refresh(rooms: BoardRoom[], apostles: ApostleInfo[]): void {
     catalog = apostles;
+    boardToggle.textContent = `공개 방 ${rooms.length}개`;
     const rows = rooms.map(room => {
       const row = document.createElement("li");
       const summary = document.createElement("span");
