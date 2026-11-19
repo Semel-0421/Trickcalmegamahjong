@@ -63,6 +63,7 @@ async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,
@@ -352,6 +353,7 @@ async fn other_rooms_unaffected_by_bad_message() {
     for _ in 0..2 {
         let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
         let msg = ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,

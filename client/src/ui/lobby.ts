@@ -3,6 +3,16 @@ import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { BoardRoom } from "../protocol/BoardRoom";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { GameLength } from "../protocol/GameLength";
+import type { RoomSettings } from "../protocol/RoomSettings";
+
+/** Timer choices offered at room creation (plan 12 task 4). Default 30 + 10. */
+export const BASE_SECONDS = [30, 60, 300] as const;
+export const BONUS_SECONDS = [5, 10, 15] as const;
+
+/** "기본 30초 + 턴당 10초" */
+export function timerLabel(settings: Pick<RoomSettings, "base_s" | "bonus_s">): string {
+  return `기본 ${settings.base_s}초 + 턴당 ${settings.bonus_s}초`;
+}
 
 export function lobby(
   name: string, send: (msg: ClientMsg) => void, practice: (msg: ClientMsg) => void = send,
@@ -39,6 +49,12 @@ export function lobby(
         <fieldset aria-label="대국 길이" class="home-seg">
           <label><input type="radio" name="length" value="Hanchan" checked> 반장전</label>
           <label><input type="radio" name="length" value="Tonpuu"> 동풍전</label>
+        </fieldset>
+        <fieldset aria-label="기본 시간" class="home-seg home-timer">
+          ${BASE_SECONDS.map(s => `<label><input type="radio" name="base" value="${s}"${s === 30 ? " checked" : ""}> ${s}초</label>`).join("")}
+        </fieldset>
+        <fieldset aria-label="턴당 추가 시간" class="home-seg home-timer">
+          ${BONUS_SECONDS.map(s => `<label><input type="radio" name="bonus" value="${s}"${s === 10 ? " checked" : ""}> +${s}초</label>`).join("")}
         </fieldset>
         <label class="home-check"><input type="checkbox" role="switch" name="public" checked> 공개 방</label>
         <button data-create>방 만들기</button>
@@ -78,6 +94,10 @@ export function lobby(
   const closeButton = practicePicker.querySelector<HTMLButtonElement>("[data-close-practice]")!;
   const lengthLabel = screen.querySelector(".home-practice-length")!;
   const selectedLength = () => create.form!.querySelector<HTMLInputElement>("[name=length]:checked")!.value as GameLength;
+  const settings = (): RoomSettings => ({
+    base_s: Number(create.form!.querySelector<HTMLInputElement>("[name=base]:checked")!.value),
+    bonus_s: Number(create.form!.querySelector<HTMLInputElement>("[name=bonus]:checked")!.value),
+  });
   const updateLength = () => { lengthLabel.textContent = selectedLength() === "Tonpuu" ? "동풍전" : "반장전"; };
   screen.querySelector(".home-seg")!.addEventListener("change", updateLength);
   updateLength();
@@ -119,7 +139,7 @@ export function lobby(
   create.form!.addEventListener("submit", event => {
     event.preventDefault();
     if (create.disabled) return;
-    send({ type: "create_room", nickname: nickname.value.trim(), length: selectedLength(), public: publicRoom.checked, apostle: null });
+    send({ type: "create_room", nickname: nickname.value.trim(), length: selectedLength(), public: publicRoom.checked, apostle: null, settings: settings() });
   });
   const closePicker = () => {
     practicePicker.close();
@@ -143,7 +163,7 @@ export function lobby(
     const picker = apostlePicker(catalog, apostle => {
       validate();
       if (practiceButton.disabled) return;
-      practice({ type: "create_room", nickname: nickname.value.trim(), length, public: false, apostle });
+      practice({ type: "create_room", nickname: nickname.value.trim(), length, public: false, apostle, settings: settings() });
       closePicker();
     });
     practicePicker.append(picker);

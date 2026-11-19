@@ -123,6 +123,7 @@ async fn full_game_over_websocket() {
     send(
         &mut host,
         ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,

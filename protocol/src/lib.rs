@@ -14,6 +14,9 @@ pub enum ClientMsg {
         #[serde(default)]
         public: bool,
         apostle: Option<ApostleChoice>,
+        /// Room options chosen at creation. Absent = server defaults.
+        #[serde(default)]
+        settings: Option<RoomSettings>,
     },
     JoinRoom {
         code: String,
@@ -96,6 +99,36 @@ pub struct RoomInfo {
     pub started: bool,
     pub public: bool,
     pub locked: bool,
+    /// Options chosen at creation; None when the creator sent none (server defaults).
+    #[serde(default)]
+    pub settings: Option<RoomSettings>,
+}
+
+/// Room options picked at creation (plan 12 tasks 4-5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+pub struct RoomSettings {
+    /// Time bank in seconds: 30, 60 or 300.
+    pub base_s: u16,
+    /// Per-turn time in seconds, used before the bank: 5, 10 or 15.
+    pub bonus_s: u8,
+}
+
+impl RoomSettings {
+    pub const BASE_S: [u16; 3] = [30, 60, 300];
+    pub const BONUS_S: [u8; 3] = [5, 10, 15];
+
+    pub fn is_valid(&self) -> bool {
+        Self::BASE_S.contains(&self.base_s) && Self::BONUS_S.contains(&self.bonus_s)
+    }
+}
+
+impl Default for RoomSettings {
+    fn default() -> Self {
+        Self {
+            base_s: 30,
+            bonus_s: 10,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -181,12 +214,13 @@ mod tests {
         let cases = [
             (
                 ClientMsg::CreateRoom {
+                    settings: None,
                     nickname: "host".into(),
                     length: GameLength::Tonpuu,
                     public: false,
                     apostle: None,
                 },
-                json!({"type":"create_room","nickname":"host","length":"Tonpuu","public":false,"apostle":null}),
+                json!({"type":"create_room","nickname":"host","length":"Tonpuu","public":false,"apostle":null,"settings":null}),
             ),
             (
                 ClientMsg::JoinRoom {
@@ -244,6 +278,7 @@ mod tests {
             started: false,
             public: false,
             locked: false,
+            settings: None,
         };
         let msg = ServerMsg::Room(room.clone());
         let value = serde_json::to_value(&msg).unwrap();

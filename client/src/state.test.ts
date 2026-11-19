@@ -10,7 +10,7 @@ import { profileFrame } from "./profile-motion";
 
 const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
 const room: RoomInfo = {
-  code: "ABCDEF", length: "Tonpuu", host: 0, started: false, public: false, locked: false,
+  code: "ABCDEF", length: "Tonpuu", host: 0, started: false, public: false, locked: false, settings: null,
   seats: [{ nickname: "호스트", kind: "human", apostle: null, personality: null }, empty, empty, empty],
 };
 const joined = { type: "joined", code: room.code, token: "token", seat: 0, room } as const;

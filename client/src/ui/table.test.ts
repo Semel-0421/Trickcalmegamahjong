@@ -127,7 +127,7 @@ test("ability_choice_is_named_and_survives_rerender", () => {
   const state = {
     ...initialState,
     room: {
-      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false,
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false, settings: null,
       seats: [seat, seat, seat, seat],
     },
     catalog: [{
@@ -159,7 +159,7 @@ test("ability_button_explains_why_it_is_disabled", () => {
   const state = {
     ...initialState,
     room: {
-      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false,
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false, settings: null,
       seats: [seat, seat, seat, seat],
     },
     catalog: [{

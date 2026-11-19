@@ -47,6 +47,7 @@ async fn create(rooms: &Rooms) -> (Peer, String) {
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "  host  ".into(),
             length: GameLength::Tonpuu,
             public: false,
@@ -180,6 +181,7 @@ async fn bad_nickname_rejected() {
             let mut p = Peer::new(&rooms);
             let msg = if create {
                 ClientMsg::CreateRoom {
+                    settings: None,
                     nickname: nickname.into(),
                     length: GameLength::Tonpuu,
                     public: false,
@@ -227,4 +229,40 @@ async fn idle_room_closed() {
         })
         .await;
     p.error(ErrorCode::RoomNotFound).await;
+}
+
+#[tokio::test]
+async fn room_settings_shown_and_validated() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let settings = protocol::RoomSettings {
+        base_s: 60,
+        bonus_s: 15,
+    };
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(ClientMsg::CreateRoom {
+            settings: Some(settings),
+            nickname: "host".into(),
+            length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
+        })
+        .await;
+    let (_, _, info) = host.joined().await;
+    assert_eq!(info.settings, Some(settings));
+
+    let mut bad = Peer::new(&rooms);
+    bad.session
+        .send(ClientMsg::CreateRoom {
+            settings: Some(protocol::RoomSettings {
+                base_s: 45,
+                bonus_s: 10,
+            }),
+            nickname: "bad".into(),
+            length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
+        })
+        .await;
+    bad.error(ErrorCode::BadMessage).await;
 }

@@ -17,7 +17,7 @@ const board: BoardRoom[] = [{ code: "ABC234", host: "방장", length: "Tonpuu", 
 const host = { nickname: "방장", kind: "human", apostle: "클로에", personality: "mad" } as const;
 const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
 const room: RoomInfo = {
-  code: "ABC234", host: 0, length: "Tonpuu", started: false, locked: false, public: true,
+  code: "ABC234", host: 0, length: "Tonpuu", started: false, locked: false, settings: null, public: true,
   seats: [host, { ...host, nickname: "손님", apostle: "우로스", personality: "cool" }, empty, empty],
 };
 
@@ -211,6 +211,7 @@ test("practice starts after joining and both pickers update the next lobby avata
     expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({
       type: "create_room", nickname: "참가자", length: "Hanchan", public: false,
       apostle: { apostle: "클로에", personality: null },
+      settings: { base_s: 30, bonus_s: 10 },
     }));
     expect(socket.send).not.toHaveBeenCalledWith(JSON.stringify({ type: "start_game" }));
     socket.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 0, token: "token", code: room.code, room }) });

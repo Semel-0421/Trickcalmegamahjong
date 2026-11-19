@@ -28,7 +28,7 @@ test("seat_cards_show_sp_and_my_uses", () => {
   const state = {
     ...initialState,
     room: {
-      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false,
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false, settings: null,
       seats: [seat, seat, seat, seat],
     },
     catalog: [{
@@ -63,7 +63,7 @@ test("selected apostle icon sits in the seat profile header", () => {
   };
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
   const room: RoomInfo = {
-    code: "ABC234", host: 0, length: "Tonpuu", started: true, locked: true, public: false,
+    code: "ABC234", host: 0, length: "Tonpuu", started: true, locked: true, settings: null, public: false,
     seats: [{ nickname: "참가자", kind: "human", apostle: yomi.name, personality: "gloomy" }, empty, empty, empty],
   };
   const cards = hud3d(dealtView(), { ...initialState, room, catalog: [yomi] }, clock);

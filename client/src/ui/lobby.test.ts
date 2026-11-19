@@ -34,7 +34,7 @@ test("create_sends_create_room", () => {
   document.body.append(screen);
   screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: true, apostle: null });
+  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: true, apostle: null, settings: { base_s: 30, bonus_s: 10 } });
 });
 
 test("join_sends_join_room", () => {
@@ -49,7 +49,7 @@ test("join_sends_join_room", () => {
 test("only_host_sees_start", () => {
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
   const room: RoomInfo = {
-    code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu",
+    code: "ABC234", host: 0, started: false, public: false, locked: false, settings: null, length: "Tonpuu",
     seats: [{ nickname: "방장", kind: "human", apostle: "클로에", personality: "mad" }, empty, empty, empty],
   };
   const send = vi.fn();
@@ -86,7 +86,7 @@ test("card actions show the nickname requirement and restore their labels on inp
 test("room_leave_confirms_for_the_host", () => {
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
   const room: RoomInfo = {
-    code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu",
+    code: "ABC234", host: 0, started: false, public: false, locked: false, settings: null, length: "Tonpuu",
     seats: [{ nickname: "방장", kind: "human", apostle: null, personality: null }, empty, empty, empty],
   };
   const back = vi.fn();
@@ -105,4 +105,15 @@ test("room_leave_confirms_for_the_host", () => {
   guest.querySelector<HTMLButtonElement>("[data-leave]")!.click();
   expect(back).toHaveBeenCalledTimes(2);
   expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+test("create_sends_chosen_timer", () => {
+  const send = vi.fn();
+  const screen = lobby("손님", send);
+  document.body.append(screen);
+  screen.querySelector<HTMLInputElement>('[name=base][value="300"]')!.click();
+  screen.querySelector<HTMLInputElement>('[name=bonus][value="15"]')!.click();
+  screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ settings: { base_s: 300, bonus_s: 15 } }));
+  screen.remove();
 });

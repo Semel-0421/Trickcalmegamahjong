@@ -6,7 +6,7 @@ use crate::{
     room::{RoomHandle, spawn_room},
 };
 use engine::{rules::GameLength, tile::Seat};
-use protocol::{ApostleChoice, ClientMsg, ErrorCode, ServerMsg};
+use protocol::{ApostleChoice, ClientMsg, ErrorCode, RoomSettings, ServerMsg};
 use rand::{
     SeedableRng,
     rngs::{StdRng, SysRng},
@@ -97,18 +97,27 @@ impl Rooms {
         length: GameLength,
         public: bool,
         apostle: Option<ApostleChoice>,
+        settings: Option<RoomSettings>,
         out: Outbox,
     ) -> Result<(RoomHandle, Seat), ErrorCode> {
+        if settings.is_some_and(|s| !s.is_valid()) {
+            return Err(ErrorCode::BadMessage);
+        }
+        let mut timer = self.timer;
+        if let Some(s) = settings {
+            timer.reserve_ms = u32::from(s.base_s) * 1_000;
+            timer.turn_ms = u32::from(s.bonus_s) * 1_000;
+        }
         let apostle = apostle.map(SeatApostle::validate).transpose()?;
         let mut rng = StdRng::try_from_rng(&mut SysRng).map_err(|_| ErrorCode::BadMessage)?;
         let mut registry = self.registry.lock().expect("registry lock");
         let code = new_code(&mut rng, |code| registry.contains_key(code));
         let handle = spawn_room(
             code.clone(),
-            (length, public, apostle),
+            (length, public, apostle, settings),
             nickname,
             out,
-            self.timer,
+            timer,
             #[cfg(test)]
             self.seed,
             (
@@ -199,16 +208,20 @@ impl Session {
                 length,
                 public,
                 apostle,
+                settings,
             } => {
                 if self.joined.is_some() {
                     return Err(ErrorCode::BadMessage);
                 }
                 let nickname = nickname_checked(nickname)?;
-                self.joined =
-                    Some(
-                        self.rooms
-                            .create(nickname, length, public, apostle, self.out.clone())?,
-                    );
+                self.joined = Some(self.rooms.create(
+                    nickname,
+                    length,
+                    public,
+                    apostle,
+                    settings,
+                    self.out.clone(),
+                )?);
             }
             ClientMsg::JoinRoom { code, nickname } => {
                 if self.joined.is_some() {
@@ -281,6 +294,7 @@ mod tests {
         let rooms = Rooms::new(TimerConfig::default());
         let (mut slow, mut slow_rx) = Session::new(rooms.clone());
         slow.send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "slow".into(),
             length: GameLength::Tonpuu,
             public: false,
