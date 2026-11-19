@@ -124,7 +124,13 @@ function getStage(): Stage | null {
     const canvas = document.createElement("canvas");
     canvas.className = "table-canvas";
     const sfx = new Sfx(() => loadSettings().soundOff);
-    const scene = createTableScene(canvas, { lowSpec: false, sfx });
+    const choice = loadLowSpec();
+    const scene = createTableScene(canvas, {
+      lowSpec: effectiveLowSpec(),
+      watchPerf: choice === null && runtimeLowSpec === null,
+      onAutoLowSpec: () => applyLowSpec(true, false),
+      sfx,
+    });
     stage = scene ? { canvas, scene, sfx } : null;
   }
   return stage;
@@ -214,6 +220,66 @@ function debugPresentation(debug: string, view: PlayerView, state: AppState): HT
     getStage()?.sfx.resume();
     feedStage({ view, events: [event] }, state);
   };
+  return button;
+}
+
+const LOW_SPEC_KEY = "trickcal.lowSpec";
+/** Session override. Null until the player toggles or the frame check decides. */
+let runtimeLowSpec: boolean | null = null;
+
+function settingsStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Saved choice: true on, false off, null when the player has not chosen (auto). */
+export function loadLowSpec(storage: Pick<Storage, "getItem"> | undefined = settingsStorage()): boolean | null {
+  try {
+    const raw = storage?.getItem(LOW_SPEC_KEY);
+    if (raw === "1") return true;
+    if (raw === "0") return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLowSpec(on: boolean, storage: Pick<Storage, "setItem"> | undefined = settingsStorage()): void {
+  try {
+    storage?.setItem(LOW_SPEC_KEY, on ? "1" : "0");
+  } catch {
+    // private mode or blocked storage: the toggle still applies to this page
+  }
+}
+
+function effectiveLowSpec(): boolean {
+  return runtimeLowSpec ?? loadLowSpec() === true;
+}
+
+function applyLowSpec(on: boolean, persist: boolean): void {
+  runtimeLowSpec = on;
+  if (persist) saveLowSpec(on);
+  if (stage) stage.scene.setLowSpec(on);
+  document.querySelectorAll<HTMLButtonElement>('[data-setting="lowSpec"]').forEach(button => {
+    button.setAttribute("aria-pressed", String(on));
+  });
+}
+
+function lowSpecButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quick-toggle";
+  button.dataset.setting = "lowSpec";
+  button.textContent = "저사양 모드";
+  button.title = "그림자와 파티클을 끕니다. 처음 3초가 느리면 자동으로 켜집니다.";
+  button.setAttribute("aria-pressed", String(effectiveLowSpec()));
+  button.addEventListener("click", () => {
+    applyLowSpec(!effectiveLowSpec(), true);
+    button.setAttribute("aria-pressed", String(effectiveLowSpec()));
+  });
   return button;
 }
 
@@ -366,7 +432,9 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     // a short beat so the draw is visible; main.ts drops the send if a newer view arrived meanwhile
     setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
   };
-  screen.append(quickBar(settings, autoPlay));
+  const bar = quickBar(settings, autoPlay);
+  bar.append(lowSpecButton());
+  screen.append(bar);
   autoPlay();
   const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));

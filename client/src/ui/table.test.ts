@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import type { Action } from "../protocol/Action";
 import type { PlayerView } from "../protocol/PlayerView";
 import { initialState } from "../state";
-import { feedStage, resetStage, tableScreen } from "./table";
+import { feedStage, loadLowSpec, resetStage, saveLowSpec, tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
   const view: PlayerView = {
@@ -194,6 +194,25 @@ test("falls_back_to_dom_board_without_webgl", () => {
   const { screen } = setup();
   expect(screen.querySelector(".board")).not.toBeNull();
   expect(screen.querySelector("canvas")).toBeNull();
+});
+
+test("low_spec_toggle_is_saved", () => {
+  localStorage.removeItem("trickcal.lowSpec");
+  const first = setup().screen;
+  const button = first.querySelector<HTMLButtonElement>('[data-setting="lowSpec"]')!;
+  expect(button.textContent).toBe("저사양 모드");
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  button.click();
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  expect(localStorage.getItem("trickcal.lowSpec")).toBe("1");
+  expect(setup().screen.querySelector('[data-setting="lowSpec"]')!.getAttribute("aria-pressed")).toBe("true");
+  button.click();
+  localStorage.removeItem("trickcal.lowSpec");
+});
+
+test("low_spec_storage_failures_are_ignored", () => {
+  expect(loadLowSpec({ getItem() { throw new Error("blocked"); } })).toBeNull();
+  expect(() => saveLowSpec(true, { setItem() { throw new Error("blocked"); } })).not.toThrow();
 });
 
 test("quick_toggle_auto_discards_the_drawn_tile_once", async () => {
