@@ -41,6 +41,24 @@ pub struct AbilityState {
     pub stored: i64,
     /// The next win by this seat collects `stored` from that win's payers.
     pub collect_stored: bool,
+    /// Stack resource (leaves, bullets, coffee, boasts, …). 0 when unset.
+    pub stacks: u8,
+    /// When false, `stacks` is cleared at the end of the round (A6).
+    pub stacks_persist: bool,
+    /// 헤일리(멀쩡) medals. Persist. Cap 4.
+    pub medals: u8,
+    /// 피라 recorded dora draws. Persist. Cap 4.
+    pub dora_drawn: u8,
+    /// Wins by this seat this game. 레비(졸업) reads it.
+    pub own_wins: u8,
+    /// Seat who won off this seat. Consumed on the next round's first tsumo.
+    pub pending_angry: Option<Seat>,
+    /// 아네트's nomination for this round. Cleared at the round boundary.
+    pub prediction: Option<Seat>,
+    /// Han waiting on this seat's next win. Persists. 0 or 2.
+    pub prediction_bonus: u8,
+    /// 스키아: the next ability use is nullified. Stays until that use.
+    pub knot: bool,
 }
 
 impl AbilityState {
@@ -48,12 +66,8 @@ impl AbilityState {
     pub fn from_apostle(name: Option<&str>) -> Self {
         let uses_left = name.and_then(uses_of);
         Self {
-            sp: 0,
             uses_left,
-            sealed_draws: 0,
-            round_flags: 0,
-            stored: 0,
-            collect_stored: false,
+            ..Self::default()
         }
     }
 }
@@ -100,6 +114,20 @@ pub(crate) struct AbilityMods {
     /// Confirmed rank-rise han. Pending requests are not spent until confirmed.
     pub rank_rise: [u32; 4],
     pub rank_rise_pending: [u32; 4],
+    /// Seats a kotsu blessing does not touch. Set when the bless is applied.
+    pub kotsu_skip: [bool; 4],
+    /// New effects do not land on this seat (비비(신성), while riichi).
+    pub immune: [bool; 4],
+    /// Hidden riichi. Not the public riichi flag: no ippatsu and no ura.
+    pub hidden_riichi: [bool; 4],
+    /// 아네트 must nominate before any other action this turn.
+    pub predict_open: [bool; 4],
+    /// 네르(빡침): a ron from this seat is +2 after the ability fired.
+    pub angry_from: [Option<Seat>; 4],
+    /// Apostle copied by 슈로 for this round, and the copy's own remaining use.
+    pub copy_from: [Option<String>; 4],
+    pub copy_uses: [u8; 4],
+    pub sion_river_groups: [u8; 4],
 }
 
 /// A public effect every seat may see.

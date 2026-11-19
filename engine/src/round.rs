@@ -3,9 +3,9 @@
 //! the round ends with a `Win` or `Draw` event (see `Round::outcome`).
 
 use crate::ability::cond;
-use crate::ability::hooks::{AbilityCtx, CallKind, Effect, Hook, ScoreBody, ScoreSnap};
+use crate::ability::hooks::{AbilityCtx, CallKind, Effect, Hook, ScoreBody, ScoreSnap, SpDelta};
 use crate::ability::meta::{self, ActivationKind};
-use crate::ability::registry::{activation_of, implementation};
+use crate::ability::registry::{activation_of, copyable, implementation};
 use crate::ability::state::{
     AbilityMods, AbilityState, FLAG_ADD_HAN, FLAG_DEAD_WALL, FLAG_ERASE_RIVER, FLAG_EXTRA_DORA,
     FLAG_HIDE_DISCARDS, FLAG_ODDS_BOOST, FLAG_PAYMENT, FLAG_REDUCE_PAYMENT, FLAG_REPLACE_YAKU,
@@ -163,6 +163,9 @@ pub struct Round {
     pending_call: Option<(CallKind, Option<Seat>)>,
     /// Win being scored, so a rank-rise check can preview the payment.
     pending_win: Option<WinResult>,
+    /// The discard in progress is a riichi declaration.
+    declaring_riichi: bool,
+    pira_draws: [Vec<TileId>; 4],
 }
 
 impl Opts {
@@ -312,6 +315,8 @@ impl Round {
             scoring_seat: None,
             pending_call: None,
             pending_win: None,
+            declaring_riichi: false,
+            pira_draws: std::array::from_fn(|_| Vec::new()),
         }
     }
 
@@ -322,11 +327,17 @@ impl Round {
         }
     }
 
-    /// SP and uses for the next round. Per-round flags clear; seals keep their remaining draws.
+    /// SP, uses, seals and game history for the next round.
+    /// Round flags, a nomination, and a stack that is not marked persistent all clear (A6).
     pub(crate) fn carried_ability(&self) -> [AbilityState; 4] {
         let mut ability = self.ability;
-        for st in &mut ability {
+        for (i, st) in ability.iter_mut().enumerate() {
+            st.dora_drawn = self.pira_dora_count(i);
             st.round_flags = 0;
+            st.prediction = None;
+            if !st.stacks_persist {
+                st.stacks = 0;
+            }
         }
         ability
     }
@@ -447,9 +458,10 @@ impl Round {
             tsumo,
             menzen,
         );
-        ctx.riichi = self.riichi[i];
+        let hidden = self.mods.hidden_riichi[i];
+        ctx.riichi = self.riichi[i] || hidden;
         ctx.double_riichi = self.double_riichi[i];
-        ctx.ippatsu = self.ippatsu[i];
+        ctx.ippatsu = self.ippatsu[i] && !hidden;
         ctx
     }
 
@@ -460,12 +472,18 @@ impl Round {
             .iter()
             .map(|t| t.kind().dora_from_indicator())
             .collect();
-        let ura: Vec<TileKind> = self
-            .wall
-            .ura_indicators()
-            .iter()
-            .map(|t| t.kind().dora_from_indicator())
-            .collect();
+        let hidden_only = self.mods.hidden_riichi[ix(seat)]
+            && !self.riichi[ix(seat)]
+            && !self.double_riichi[ix(seat)];
+        let ura: Vec<TileKind> = if hidden_only {
+            Vec::new()
+        } else {
+            self.wall
+                .ura_indicators()
+                .iter()
+                .map(|t| t.kind().dora_from_indicator())
+                .collect()
+        };
         evaluate(
             &counts(closed),
             closed,
@@ -536,7 +554,7 @@ impl Round {
     }
 
     fn mark_miss(&mut self, seat: Seat) {
-        if self.riichi[ix(seat)] {
+        if self.riichi[ix(seat)] || self.mods.hidden_riichi[ix(seat)] {
             self.furiten_riichi[ix(seat)] = true;
         } else {
             self.furiten_temp[ix(seat)] = true;
@@ -577,7 +595,7 @@ impl Round {
         let i = ix(s);
         let mut v = Vec::new();
         for &tile in &self.hands[i] {
-            if self.riichi[i] && Some(tile) != t.drawn {
+            if (self.riichi[i] || self.mods.hidden_riichi[i]) && Some(tile) != t.drawn {
                 continue;
             }
             if t.forbidden.contains(&tile.kind()) {
@@ -607,7 +625,7 @@ impl Round {
                     v.push(Action::Ankan(TileKind(k)));
                 }
             }
-            if !self.riichi[i] {
+            if !self.riichi[i] && !self.mods.hidden_riichi[i] {
                 for &tile in &self.hands[i] {
                     let pon = self.melds[i]
                         .iter()
@@ -619,6 +637,13 @@ impl Round {
             }
         }
         v.extend(self.use_actions(s));
+        v.extend(self.copy_actions(s));
+        if self.mods.predict_open[i] {
+            v.extend(other_seats(s).map(|target| Action::UseAbility {
+                target: Some(target),
+                choice: None,
+            }));
+        }
         v
     }
 
@@ -630,7 +655,7 @@ impl Round {
     /// A riichi seat may ankan only the tile it just drew, and only when the waits do not change.
     fn ankan_allowed(&self, s: Seat, t: &Turn, kind: TileKind) -> bool {
         let i = ix(s);
-        if !self.riichi[i] {
+        if !self.riichi[i] && !self.mods.hidden_riichi[i] {
             return true;
         }
         let Some(drawn) = t.drawn else {
@@ -650,7 +675,10 @@ impl Round {
 
     fn can_declare_riichi(&self, s: Seat) -> bool {
         let i = ix(s);
-        !self.riichi[i] && self.melds[i].iter().all(|m| !m.is_open()) && self.wall.remaining() > 0
+        !self.riichi[i]
+            && !self.mods.hidden_riichi[i]
+            && self.melds[i].iter().all(|m| !m.is_open())
+            && self.wall.remaining() > 0
     }
 
     pub fn apply(&mut self, seat: Seat, action: Action) -> Result<Vec<Event>, ActionError> {
@@ -677,6 +705,9 @@ impl Round {
             } else {
                 ActionError::NotYourTurn
             });
+        }
+        if !matches!(action, Action::UseAbility { .. }) {
+            self.mods.predict_open[ix(seat)] = false;
         }
         match action {
             Action::Discard(t) => Ok(self.do_discard(seat, t, false)),
@@ -768,6 +799,13 @@ impl Round {
             &self.payment_mods(winner),
         );
         self.remember_payment(&ev);
+        self.ability[i].prediction_bonus = 0;
+        self.ability[i].own_wins = self.ability[i].own_wins.saturating_add(1);
+        for st in &mut self.ability {
+            if st.prediction == Some(winner) {
+                st.prediction_bonus = 2;
+            }
+        }
         self.phase = Phase::Ended;
         self.outcome = Some(ev.clone());
         events.push(ev);
@@ -801,6 +839,7 @@ impl Round {
             face_down,
         });
         self.discards[i] += 1;
+        self.accrue_river_bullet(seat);
         let mut events = vec![Event::Discarded {
             seat,
             tile,
@@ -816,7 +855,9 @@ impl Round {
                 from: None,
                 rinshan: false,
             };
+            self.declaring_riichi = riichi;
             events.extend(self.try_fire(seat, Hook::Discard));
+            self.declaring_riichi = false;
         }
         events.extend(self.open_pending(seat, tile, declare));
         self.force_block = None;
@@ -926,7 +967,7 @@ impl Round {
     /// Nothing is offered to a riichi seat, or on the last tile (only ron then).
     fn call_options(&self, s: Seat, from: Seat, tile: TileId) -> Opts {
         let mut o = Opts::default();
-        if self.riichi[ix(s)] || self.wall.remaining() == 0 {
+        if self.riichi[ix(s)] || self.mods.hidden_riichi[ix(s)] || self.wall.remaining() == 0 {
             return o;
         }
         let hand = &self.hands[ix(s)];
@@ -970,6 +1011,7 @@ impl Round {
 
     /// Execute a pon, daiminkan or chi on the last discard of `from`.
     fn claim(&mut self, seat: Seat, from: Seat, tile: TileId, resp: Resp) -> Vec<Event> {
+        let bodies_before = self.body_progress(seat);
         let i = ix(seat);
         {
             let river = self.rivers[ix(from)]
@@ -1042,6 +1084,7 @@ impl Round {
             }
         };
         let mut events = vec![Event::Called { seat, meld }];
+        self.accrue_body_progress(seat, bodies_before);
         events.extend(self.fire_call_hooks(seat, tile, kind, Some(from)));
         if matches!(meld, Meld::Daiminkan { .. }) {
             events.push(self.reveal_dora());
@@ -1124,6 +1167,7 @@ impl Round {
     }
 
     fn do_ankan(&mut self, seat: Seat, kind: TileKind) -> Vec<Event> {
+        let bodies_before = self.body_progress(seat);
         let i = ix(seat);
         let four: Vec<TileId> = self.hands[i]
             .iter()
@@ -1142,6 +1186,7 @@ impl Round {
             self.force_block = Some(seat);
         }
         let mut events = vec![Event::Called { seat, meld }];
+        self.accrue_body_progress(seat, bodies_before);
         events.extend(self.fire_call_hooks(seat, four[0], CallKind::Ankan, None));
         self.force_block = None;
         events.push(self.reveal_dora());
@@ -1150,6 +1195,7 @@ impl Round {
     }
 
     fn do_kakan(&mut self, seat: Seat, tile: TileId) -> Vec<Event> {
+        let bodies_before = self.body_progress(seat);
         let i = ix(seat);
         self.remove_from_hand(i, &[tile]);
         let idx = self.melds[i]
@@ -1198,6 +1244,7 @@ impl Round {
             }
         }
         let mut events = vec![Event::Called { seat, meld }];
+        self.accrue_body_progress(seat, bodies_before);
         events.extend(self.fire_call_hooks(seat, tile, CallKind::Kakan, Some(from)));
         events.extend(self.settle_pending(p));
         self.force_block = None;
@@ -1239,6 +1286,7 @@ impl Round {
 
     /// Push a known tile into the hand and open the turn. Shared by a normal draw and a wall pick.
     fn complete_draw(&mut self, seat: Seat, tile: TileId, rinshan: bool) -> Vec<Event> {
+        let bodies_before = self.body_progress(seat);
         let i = ix(seat);
         self.hands[i].push(tile);
         self.hands[i].sort();
@@ -1251,6 +1299,7 @@ impl Round {
             sealed: false,
         });
         let mut events = vec![Event::Drew { seat, tile }];
+        self.accrue_body_progress(seat, bodies_before);
         events.extend(self.on_drawn(seat, tile, rinshan));
         events
     }
@@ -1316,6 +1365,12 @@ impl Round {
         }
         let i = ix(seat);
         self.gain_sp(seat);
+        self.trigger = Trigger {
+            tile: Some(tile),
+            from: None,
+            rinshan,
+        };
+        self.accrue(seat, Hook::Draw);
         let sealed_now = self.ability[i].sealed_draws > 0;
         if sealed_now {
             self.ability[i].sealed_draws -= 1;
@@ -1325,17 +1380,19 @@ impl Round {
         {
             t.sealed = sealed_now;
         }
+        if self.draws[i] == 1 && !rinshan && sealed_now {
+            self.ability[i].pending_angry = None;
+        }
         if sealed_now {
             return Vec::new();
         }
-        self.trigger = Trigger {
-            tile: Some(tile),
-            from: None,
-            rinshan,
-        };
         let mut events = Vec::new();
         if self.draws[i] == 1 && !rinshan {
             events.extend(self.try_fire(seat, Hook::HandStart));
+            if self.mods.angry_from[i].is_none() {
+                self.ability[i].pending_angry = None;
+            }
+            self.open_prediction(seat);
         }
         events.extend(self.try_fire(seat, Hook::Draw));
         events
@@ -1374,6 +1431,83 @@ impl Round {
         st.sp = 0;
         if let Some(left) = st.uses_left {
             st.uses_left = Some(left.saturating_sub(1));
+        }
+    }
+
+    fn accrue(&mut self, seat: Seat, hook: Hook) {
+        let Some(ability) = self.apostles[ix(seat)].as_deref().and_then(implementation) else {
+            return;
+        };
+        let effects = ability.accrue(hook, &self.ability_ctx(seat));
+        for effect in effects.into_iter().filter(Effect::is_accrual) {
+            self.apply_effect(seat, effect);
+        }
+    }
+
+    fn open_prediction(&mut self, seat: Seat) {
+        if self.apostles[ix(seat)].as_deref() == Some("아네트") && self.can_spend(seat) {
+            self.mods.predict_open[ix(seat)] = true;
+        }
+    }
+
+    fn angry_han(&self, winner: Seat, from: Option<Seat>) -> u32 {
+        if from.is_some() && self.mods.angry_from[ix(winner)] == from {
+            2
+        } else {
+            0
+        }
+    }
+
+    fn accrue_river_bullet(&mut self, seat: Seat) {
+        let i = ix(seat);
+        if self.apostles[i].as_deref() != Some("시온 더 다크불릿") {
+            return;
+        }
+        let groups = (self.rivers[i]
+            .iter()
+            .filter(|tile| tile.called_by.is_none())
+            .count()
+            / 4) as u8;
+        if groups > self.mods.sion_river_groups[i] {
+            self.mods.sion_river_groups[i] = groups;
+            self.apply_effect(
+                seat,
+                Effect::GainStack {
+                    cap: 5,
+                    persist: false,
+                },
+            );
+        }
+    }
+
+    fn pira_dora_count(&self, i: usize) -> u8 {
+        let this_round = self.pira_draws[i]
+            .iter()
+            .filter(|&&tile| self.tile_is_dora(tile))
+            .take(4)
+            .count() as u8;
+        self.ability[i].dora_drawn.saturating_add(this_round).min(4)
+    }
+
+    fn body_progress(&self, seat: Seat) -> Option<(usize, u8, bool)> {
+        let i = ix(seat);
+        let hand = &self.hands[i];
+        let melds = &self.melds[i];
+        match self.apostles[i].as_deref()? {
+            "클로에" => Some((cond::body_count(hand, melds), u8::MAX, true)),
+            "코페" => Some((cond::kotsu_total(hand, melds), 2, false)),
+            "쥬비" => Some((cond::shuntsu_total(hand, melds), 3, false)),
+            _ => None,
+        }
+    }
+
+    fn accrue_body_progress(&mut self, seat: Seat, before: Option<(usize, u8, bool)>) {
+        if let (Some((before, cap, persist)), Some((after, _, _))) =
+            (before, self.body_progress(seat))
+        {
+            for _ in before..after {
+                self.apply_effect(seat, Effect::GainStack { cap, persist });
+            }
         }
     }
 
@@ -1428,6 +1562,18 @@ impl Round {
             } else {
                 None
             },
+            winner: self.scoring_seat,
+            declaring_riichi: self.declaring_riichi,
+            hidden_riichi: self.mods.hidden_riichi[i],
+            stacks: st.stacks,
+            medals: st.medals,
+            dora_drawn: self.pira_dora_count(i),
+            own_wins: st.own_wins,
+            pending_angry: st.pending_angry,
+            han_down: self.mods.winner_reduce[i],
+            sp_of: self.ability_sp(),
+            immune: self.mods.immune,
+            apostles: self.apostles.clone(),
         }
     }
 
@@ -1506,6 +1652,8 @@ impl Round {
             .saturating_add(self.mods.bonus_han[i])
             .saturating_add(bless)
             .saturating_add(self.mods.rank_rise[i])
+            .saturating_add(self.angry_han(winner, from))
+            .saturating_add(u32::from(self.ability[i].prediction_bonus))
             .saturating_add(result.honba_han);
         let reduce = from
             .map(|seat| self.mods.reduce_han[ix(seat)])
@@ -1575,22 +1723,11 @@ impl Round {
             return Vec::new();
         };
         let effects = call(ability, &self.ability_ctx(seat));
-        if self.queue_rank_rise(seat, &effects) || effects.is_empty() {
+        let effects = self.applicable_effects(seat, effects);
+        if self.queue_rank_rise(seat, &effects) {
             return Vec::new();
         }
-        self.spend(seat);
-        let target = effects.iter().find_map(effect_target);
-        let ability_name = ability_label(&name, ability);
-        let events = vec![Event::AbilityUsed {
-            seat,
-            apostle: name,
-            ability: ability_name,
-            target,
-        }];
-        for effect in effects {
-            self.apply_effect(seat, effect);
-        }
-        events
+        self.execute_ability(seat, name, effects, None, false)
     }
 
     /// One tick of an odds boost: with probability 1/3, bring the nearest winning tile to the front.
@@ -1623,6 +1760,29 @@ impl Round {
 
     /// Reactive hooks. Empty effects do not spend SP. Active apostles never fire here.
     fn try_fire(&mut self, seat: Seat, hook: Hook) -> Vec<Event> {
+        let mut events = self.try_fire_own(seat, hook);
+        if let Some(name) = self
+            .copy_ready(seat, ActivationKind::Reactive)
+            .map(str::to_owned)
+            && let Some(ability) = implementation(&name)
+        {
+            let effects = hook.call(ability, &self.ability_ctx(seat));
+            let effects = self
+                .applicable_effects(seat, effects)
+                .into_iter()
+                .filter_map(|effect| match effect {
+                    Effect::RankRiseHan(han) => {
+                        self.rank_rises(seat).then_some(Effect::AddHan(han))
+                    }
+                    effect => Some(effect),
+                })
+                .collect();
+            events.extend(self.execute_ability(seat, name, effects, None, true));
+        }
+        events
+    }
+
+    fn try_fire_own(&mut self, seat: Seat, hook: Hook) -> Vec<Event> {
         if matches!(hook, Hook::Score) && self.mods.score_arm[ix(seat)] {
             return self.fire_armed_score(seat);
         }
@@ -1639,22 +1799,11 @@ impl Round {
             return Vec::new();
         };
         let effects = hook.call(ability, &self.ability_ctx(seat));
-        if self.queue_rank_rise(seat, &effects) || effects.is_empty() {
+        let effects = self.applicable_effects(seat, effects);
+        if self.queue_rank_rise(seat, &effects) {
             return Vec::new();
         }
-        self.spend(seat);
-        let target = effects.iter().find_map(effect_target);
-        let ability_name = ability_label(&name, ability);
-        let events = vec![Event::AbilityUsed {
-            seat,
-            apostle: name,
-            ability: ability_name,
-            target,
-        }];
-        for effect in effects {
-            self.apply_effect(seat, effect);
-        }
-        events
+        self.execute_ability(seat, name, effects, None, false)
     }
 
     fn fire_call_hooks(
@@ -1714,6 +1863,7 @@ impl Round {
                 events.extend(self.try_fire(s, Hook::Score));
             }
             if from == Some(s) {
+                self.accrue(s, Hook::DealIn);
                 events.extend(self.try_fire(s, Hook::DealIn));
             }
         }
@@ -1768,25 +1918,111 @@ impl Round {
         expand_use(opt)
     }
 
+    fn copy_ready(&self, seat: Seat, kind: ActivationKind) -> Option<&str> {
+        let i = ix(seat);
+        let name = self.mods.copy_from[i].as_deref()?;
+        (self.mods.copy_uses[i] > 0
+            && self.ability[i].sp >= self.rules.ability.sp_max
+            && !self.ability_blocked(seat)
+            && activation_of(name) == kind)
+            .then_some(name)
+    }
+
+    fn copy_actions(&self, seat: Seat) -> Vec<Action> {
+        self.copy_ready(seat, ActivationKind::Active)
+            .and_then(implementation)
+            .and_then(|ability| ability.active_option(&self.ability_ctx(seat)))
+            .map_or_else(Vec::new, expand_use)
+    }
+
     fn do_use(&mut self, seat: Seat, target: Option<Seat>, choice: Option<u8>) -> Vec<Event> {
-        let name = self.apostles[ix(seat)]
-            .clone()
-            .expect("an ability action is only offered to an apostle");
-        let ability =
-            implementation(&name).expect("an ability action is only offered when implemented");
+        let i = ix(seat);
+        if self.mods.predict_open[i] {
+            self.mods.predict_open[i] = false;
+            if let Some(target) = target {
+                return self.execute_ability(
+                    seat,
+                    "아네트".to_owned(),
+                    vec![Effect::Nominate { seat: target }],
+                    None,
+                    false,
+                );
+            }
+            return Vec::new();
+        }
+        let copy = self
+            .copy_ready(seat, ActivationKind::Active)
+            .map(str::to_owned);
+        let copied = copy.is_some();
+        let Some(name) = copy.or_else(|| self.apostles[i].clone()) else {
+            return Vec::new();
+        };
+        let Some(ability) = implementation(&name) else {
+            return Vec::new();
+        };
         let effects = ability.on_use(&self.ability_ctx(seat), target, choice);
-        self.spend(seat);
-        let ability_name = ability_label(&name, ability);
-        let events = vec![Event::AbilityUsed {
-            seat,
-            apostle: name,
-            ability: ability_name,
-            target,
-        }];
+        let effects = self.applicable_effects(seat, effects);
+        self.execute_ability(seat, name, effects, target, copied)
+    }
+
+    fn applicable_effects(&self, source: Seat, mut effects: Vec<Effect>) -> Vec<Effect> {
+        effects.retain(|effect| {
+            if matches!(effect, Effect::PoisonHan) {
+                return other_seats(source)
+                    .into_iter()
+                    .any(|seat| !self.mods.immune[ix(seat)]);
+            }
+            effect_target(effect)
+                .is_none_or(|target| target == source || !self.mods.immune[ix(target)])
+        });
+        effects
+    }
+
+    fn execute_ability(
+        &mut self,
+        seat: Seat,
+        name: String,
+        effects: Vec<Effect>,
+        target: Option<Seat>,
+        copied: bool,
+    ) -> Vec<Event> {
+        if effects.is_empty() {
+            return Vec::new();
+        }
+        let i = ix(seat);
+        if copied {
+            self.ability[i].sp = 0;
+            self.mods.copy_uses[i] -= 1;
+        } else {
+            self.spend(seat);
+        }
+        for other in other_seats(seat) {
+            if self.apostles[ix(other)].as_deref() == Some("마요(멋짐)") {
+                self.apply_effect(
+                    other,
+                    Effect::GainStack {
+                        cap: 5,
+                        persist: false,
+                    },
+                );
+            }
+        }
+        if std::mem::take(&mut self.ability[i].knot) {
+            return Vec::new();
+        }
+        let target = target.or_else(|| effects.iter().find_map(effect_target));
+        let ability = implementation(&name)
+            .map(|ability| ability_label(&name, ability))
+            .unwrap_or_default();
         for effect in effects {
             self.apply_effect(seat, effect);
         }
-        events
+        vec![Event::AbilityUsed {
+            seat,
+            apostle: name,
+            ability,
+            target,
+        }]
     }
 
     fn apply_effect(&mut self, source: Seat, effect: Effect) {
@@ -1850,6 +2086,7 @@ impl Round {
             }
             Effect::KotsuBless => {
                 self.mods.kotsu_bless = Some(source);
+                self.mods.kotsu_skip = self.mods.immune;
                 self.ability[i].round_flags |= FLAG_ADD_HAN;
             }
             Effect::HalvePayment => {
@@ -1885,6 +2122,68 @@ impl Round {
             Effect::Spotlight => self.apply_spotlight(source),
             Effect::Fortune => self.apply_fortune(source),
             Effect::PoisonHan => self.apply_poison(source),
+            Effect::ChangeSp { seat, delta } => {
+                let sp = &mut self.ability[ix(seat)].sp;
+                *sp = match delta {
+                    SpDelta::Half => *sp / 2,
+                    SpDelta::Add(delta) => (i16::from(*sp) + delta)
+                        .clamp(0, i16::from(self.rules.ability.sp_max))
+                        as u8,
+                };
+            }
+            Effect::TransferSp { from } => {
+                let amount = self.ability[ix(from)].sp / 2;
+                self.ability[ix(from)].sp -= amount;
+                self.ability[i].sp = self.ability[i]
+                    .sp
+                    .saturating_add(amount)
+                    .min(self.rules.ability.sp_max);
+            }
+            Effect::NullifyNext { seat } => self.ability[ix(seat)].knot = true,
+            Effect::Immunity => self.mods.immune[i] = true,
+            Effect::ClearDebuffs => {
+                self.ability[i].sealed_draws = 0;
+                self.mods.winner_reduce[i] = 0;
+            }
+            Effect::CopyAbility { from } => {
+                self.mods.copy_from[i] = self.apostles[ix(from)]
+                    .clone()
+                    .filter(|name| copyable(name));
+                self.mods.copy_uses[i] = u8::from(self.mods.copy_from[i].is_some());
+            }
+            Effect::RiichiWithoutDeposit => {
+                self.scores[i] += consts::RIICHI_DEPOSIT;
+                self.deposits -= consts::RIICHI_DEPOSIT;
+            }
+            Effect::HiddenRiichi => self.mods.hidden_riichi[i] = true,
+            Effect::GainStack { cap, persist } => {
+                self.ability[i].stacks = self.ability[i].stacks.saturating_add(1).min(cap);
+                self.ability[i].stacks_persist = persist;
+            }
+            Effect::ScoreStacks => {
+                let stacks = std::mem::take(&mut self.ability[i].stacks);
+                self.apply_effect(source, Effect::AddHan(u32::from(stacks)));
+            }
+            Effect::GainMedal => {
+                self.ability[i].medals = self.ability[i].medals.saturating_add(1).min(4)
+            }
+            Effect::ScoreMedals => {
+                let medals = std::mem::take(&mut self.ability[i].medals);
+                self.apply_effect(source, Effect::AddHan(u32::from(medals)));
+            }
+            Effect::GainDoraDrawn(tile) => self.pira_draws[i].push(tile),
+            Effect::ScoreDoraDrawn => {
+                let drawn = self.pira_dora_count(i);
+                self.ability[i].dora_drawn = 0;
+                self.pira_draws[i].clear();
+                self.apply_effect(source, Effect::AddHan(u32::from(drawn)));
+            }
+            Effect::RememberAngry { winner } => self.ability[i].pending_angry = Some(winner),
+            Effect::ArmAngry { from } => {
+                self.mods.angry_from[i] = Some(from);
+                self.ability[i].pending_angry = None;
+            }
+            Effect::Nominate { seat } => self.ability[i].prediction = Some(seat),
         }
     }
 
@@ -1915,8 +2214,9 @@ impl Round {
                 self.ability[i].round_flags |= FLAG_ADD_HAN;
             }
             _ => {
-                let others = other_seats(seat);
-                let pick = others[self.ability_rng.random_range(0..3usize)];
+                let Some(pick) = self.random_exposed_opponent(seat) else {
+                    return;
+                };
                 let t = ix(pick);
                 self.mods.extra_ron_han[t] = self.mods.extra_ron_han[t].saturating_add(1);
                 self.ability[i].round_flags |= FLAG_PAYMENT;
@@ -1924,9 +2224,21 @@ impl Round {
         }
     }
 
+    fn random_exposed_opponent(&mut self, seat: Seat) -> Option<Seat> {
+        let eligible: Vec<_> = other_seats(seat)
+            .into_iter()
+            .filter(|&other| !self.mods.immune[ix(other)])
+            .collect();
+        if eligible.is_empty() {
+            return None;
+        }
+        Some(eligible[self.ability_rng.random_range(0..eligible.len())])
+    }
+
     fn apply_poison(&mut self, seat: Seat) {
-        let others = other_seats(seat);
-        let pick = others[self.ability_rng.random_range(0..3usize)];
+        let Some(pick) = self.random_exposed_opponent(seat) else {
+            return;
+        };
         let t = ix(pick);
         self.mods.extra_han[t] = self.mods.extra_han[t].saturating_add(1);
         self.ability[ix(seat)].round_flags |= FLAG_PAYMENT;
@@ -1936,7 +2248,9 @@ impl Round {
         let Some(source) = self.mods.kotsu_bless else {
             return 0;
         };
-        if !cond::has_kotsu_yaku(&result.yaku) {
+        if (winner != source && self.mods.kotsu_skip[ix(winner)])
+            || !cond::has_kotsu_yaku(&result.yaku)
+        {
             return 0;
         }
         if winner == source { 2 } else { 1 }
@@ -1951,6 +2265,7 @@ impl Round {
             fixed: self.mods.fixed,
             stored: if st.collect_stored { st.stored } else { 0 },
             spread_ron: self.mods.spread_ron[ix(winner)],
+            spread_ron_skip: self.mods.immune,
         }
     }
 
@@ -1979,18 +2294,15 @@ impl Round {
         if n == 0 || !self.rank_rises(winner) {
             return;
         }
-        self.spend(winner);
         let name = self.apostles[i].clone().unwrap_or_default();
-        let ability = implementation(&name)
-            .map(|a| ability_label(&name, a))
-            .unwrap_or_default();
-        events.push(Event::AbilityUsed {
-            seat: winner,
-            apostle: name,
-            ability,
-            target: None,
-        });
-        self.mods.rank_rise[i] = n;
+        events.extend(self.execute_ability(
+            winner,
+            name,
+            vec![Effect::RankRiseHan(n)],
+            None,
+            false,
+        ));
+        self.mods.rank_rise[i] = std::mem::take(&mut self.mods.rank_rise_pending[i]);
     }
 
     fn rank_rises(&self, seat: Seat) -> bool {
@@ -2294,7 +2606,23 @@ fn effect_target(effect: &Effect) -> Option<Seat> {
         Effect::ReduceWinnerHan { seat, .. }
         | Effect::DisableDora { seat }
         | Effect::ExtraPayerHan { seat, .. } => Some(*seat),
-        Effect::FixedTransfer { from, .. } => Some(*from),
+        Effect::FixedTransfer { from, .. }
+        | Effect::TransferSp { from }
+        | Effect::CopyAbility { from } => Some(*from),
+        Effect::ChangeSp { seat, .. } | Effect::NullifyNext { seat } => Some(*seat),
+        Effect::Immunity
+        | Effect::ClearDebuffs
+        | Effect::RiichiWithoutDeposit
+        | Effect::HiddenRiichi
+        | Effect::GainStack { .. }
+        | Effect::ScoreStacks
+        | Effect::GainMedal
+        | Effect::ScoreMedals
+        | Effect::GainDoraDrawn(_)
+        | Effect::ScoreDoraDrawn
+        | Effect::RememberAngry { .. }
+        | Effect::ArmAngry { .. }
+        | Effect::Nominate { .. } => None,
     }
 }
 

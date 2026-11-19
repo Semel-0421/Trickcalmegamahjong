@@ -122,6 +122,28 @@ pub struct AbilityCtx {
     /// Seat who discarded the tile just called.
     pub called_from: Option<Seat>,
     pub snap: Option<ScoreSnap>,
+    /// Winner being scored. Set on score and deal-in hooks.
+    pub winner: Option<Seat>,
+    /// This discard is a real riichi declaration.
+    pub declaring_riichi: bool,
+    pub hidden_riichi: bool,
+    pub stacks: u8,
+    pub medals: u8,
+    pub dora_drawn: u8,
+    pub own_wins: u8,
+    pub pending_angry: Option<Seat>,
+    /// Han already taken off this seat's wins this round.
+    pub han_down: u32,
+    pub sp_of: [u8; 4],
+    pub immune: [bool; 4],
+    pub apostles: [Option<String>; 4],
+}
+
+/// How `ChangeSp` rewrites one seat's gauge. Half truncates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpDelta {
+    Add(i16),
+    Half,
 }
 
 /// Typed result of a hook. The round is the only code that applies these.
@@ -185,6 +207,70 @@ pub enum Effect {
     Fortune,
     /// 마요: one random payer of this tsumo pays one extra han of their share.
     PoisonHan,
+    /// Add `delta` to `seat`, or replace that gauge with its truncated half.
+    ChangeSp {
+        seat: Seat,
+        delta: SpDelta,
+    },
+    /// Take half of `from` (truncated) and add it to the source, capped at SP max.
+    TransferSp {
+        from: Seat,
+    },
+    /// The seat's next ability use spends its cost and applies nothing (A9).
+    NullifyNext {
+        seat: Seat,
+    },
+    /// While this is set, newly applied effects skip this seat (B20).
+    Immunity,
+    /// Clear this seat's seal and win-han reduction.
+    ClearDebuffs,
+    /// Copy `from`'s ability for one use this round. The owner is not charged.
+    CopyAbility {
+        from: Seat,
+    },
+    /// Give back the riichi deposit just taken.
+    RiichiWithoutDeposit,
+    /// Score as riichi. No ippatsu, no ura, and the public riichi flag stays off.
+    HiddenRiichi,
+    /// +1 stack, not past `cap`. `persist` keeps it past the round (A6).
+    GainStack {
+        cap: u8,
+        persist: bool,
+    },
+    /// Add the stack count as han and clear the stack (A7).
+    ScoreStacks,
+    /// +1 medal, not past 4. No SP.
+    GainMedal,
+    /// Add the medal count as han and clear the medals.
+    ScoreMedals,
+    /// Record a draw for later dora recounting. No SP.
+    GainDoraDrawn(TileId),
+    /// Add the recorded dora draws as han (capped at 4) and clear them.
+    ScoreDoraDrawn,
+    /// Remember who won off this seat. No SP.
+    RememberAngry {
+        winner: Seat,
+    },
+    /// This round, a ron from `from` is +2. The first-tsumo use already paid.
+    ArmAngry {
+        from: Seat,
+    },
+    /// 아네트 names `seat`. Replaces any earlier nomination and its bonus (B4).
+    Nominate {
+        seat: Seat,
+    },
+}
+
+impl Effect {
+    pub(crate) fn is_accrual(&self) -> bool {
+        matches!(
+            self,
+            Self::GainStack { .. }
+                | Self::GainMedal
+                | Self::GainDoraDrawn(_)
+                | Self::RememberAngry { .. }
+        )
+    }
 }
 
 /// One apostle ability. Default hooks do nothing; `active_option` declines.
@@ -228,6 +314,11 @@ pub trait Ability: Sync {
         Vec::new()
     }
 
+    /// Record a stack or a history fact. The round applies these without spending (A6).
+    fn accrue(&self, _hook: Hook, _ctx: &AbilityCtx) -> Vec<Effect> {
+        Vec::new()
+    }
+
     /// Offered as `Action::UseAbility` when this is `Some` and SP, uses and seal allow it.
     fn active_option(&self, _ctx: &AbilityCtx) -> Option<UseOption> {
         None
@@ -239,8 +330,8 @@ pub trait Ability: Sync {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Hook {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hook {
     HandStart,
     Draw,
     Discard,

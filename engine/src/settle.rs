@@ -101,6 +101,7 @@ pub struct PaymentMods {
     /// Ron only: the two seats who are not the discarder each pay half of the
     /// discarder's unadjusted ron amount.
     pub spread_ron: bool,
+    pub spread_ron_skip: [bool; 4],
 }
 
 /// Like [`settle_win`], then applies the personality multiplier to each payment when enabled.
@@ -184,7 +185,7 @@ pub fn settle_win_adjusted(
         }
         if pay.spread_ron {
             if let Some(discarder) = from {
-                if seat != discarder {
+                if seat != discarder && !pay.spread_ron_skip[s as usize] {
                     let full = payer_share(rest, winner_is_dealer, from, dealer, discarder);
                     amount = amount.saturating_add(round_up_100(full / 2));
                 }

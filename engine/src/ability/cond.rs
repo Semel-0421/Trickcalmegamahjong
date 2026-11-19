@@ -1,6 +1,6 @@
 //! Shared ability conditions (M7 A1, A2, A10, A11, A12).
 
-use crate::hand::Meld;
+use crate::hand::{self, Meld};
 use crate::tile::{Seat, Suit, TileId, TileKind};
 use crate::yaku::Yaku;
 
@@ -236,6 +236,38 @@ pub fn is_suji(wait: TileKind, discarded: TileKind) -> bool {
     let w = wait.number().unwrap_or(0);
     let d = discarded.number().unwrap_or(0);
     w + 3 == d || d + 3 == w
+}
+
+/// Menzen, and the closed hand is tenpai or one discard from tenpai.
+/// A 14-tile turn is tenpai when some discard leaves a tenpai hand.
+pub fn menzen_can_discard_tenpai(hand: &[TileId], melds: &[Meld]) -> bool {
+    if melds.iter().any(|m| m.is_open()) {
+        return false;
+    }
+    let closed = 13usize.saturating_sub(melds.len() * 3);
+    if hand.len() == closed {
+        return tenpai_counts(&counts_of(hand), melds);
+    }
+    if hand.len() != closed + 1 {
+        return false;
+    }
+    let mut counts = counts_of(hand);
+    for kind in 0..34 {
+        if counts[kind] == 0 {
+            continue;
+        }
+        counts[kind] -= 1;
+        if tenpai_counts(&counts, melds) {
+            return true;
+        }
+        counts[kind] += 1;
+    }
+    false
+}
+
+fn tenpai_counts(counts: &[u8; 34], melds: &[Meld]) -> bool {
+    let waits = hand::waits(counts, melds.len());
+    !waits.is_empty() && !hand::is_pure_karaten(counts, melds, &waits)
 }
 
 /// 2, 4 or 8 pin, or a wind. Dragons are not winds.

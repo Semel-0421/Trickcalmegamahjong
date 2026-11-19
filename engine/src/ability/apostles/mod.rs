@@ -5,6 +5,8 @@ mod aishia;
 mod alette;
 mod alice;
 mod amelia;
+mod amelia_r41;
+mod anette;
 mod aragnia;
 mod arco;
 mod asana;
@@ -17,6 +19,9 @@ mod bigwood;
 mod blanche;
 mod butter;
 mod cache;
+mod caesar;
+mod carrot;
+mod chloe;
 mod chopi;
 mod cui;
 mod daya;
@@ -33,11 +38,14 @@ mod festa;
 mod gabia;
 mod haidi;
 mod hailey;
+mod hailey_sane;
 mod hilde;
 mod ide;
 mod ide_rehab;
 mod ifrit;
 mod inkl;
+mod jade;
+mod jubi;
 mod kanna;
 mod kanta;
 mod karen;
@@ -45,12 +53,14 @@ mod kidian;
 mod kisha;
 mod komi;
 mod komi_swimsuit;
+mod kope;
 mod lim;
 mod maestro;
 mod mago;
 mod makasha;
 mod marie;
 mod mayo;
+mod mayo_cool;
 mod mejong;
 mod meluna;
 mod mings;
@@ -58,15 +68,19 @@ mod miro;
 mod mute;
 mod naia;
 mod ner;
+mod ner_angry;
 mod neti;
 mod nicole;
 mod orr;
 mod patra;
 mod picora;
+mod pira;
 mod polang;
+mod posher;
 mod rage;
 mod raika;
 mod rebi;
+mod rebi_grad;
 mod rete;
 mod ricotta;
 mod rion;
@@ -74,21 +88,28 @@ mod ritz;
 mod rone;
 mod rone_mayor;
 mod roni;
+mod roulette;
 mod rud;
 mod rupo;
 mod sari;
 mod shasha;
 mod sherum;
 mod shupang;
+mod shuro;
 mod sila;
+mod sion_dark_bullet;
+mod skia;
 mod snoki;
 mod sparat;
+mod spiky;
 mod sylph;
 mod syst;
 mod taida;
+mod ui_memory;
 mod varie;
 mod velvet;
 mod vivi;
+mod vivi_holy;
 mod yomi;
 mod yumimi;
 
@@ -187,6 +208,27 @@ pub(super) fn by_name(name: &str) -> Option<&'static dyn Ability> {
         "아일라" => Some(aila::AILA),
         "앨리스" => Some(alice::ALICE),
         "시스트" => Some(syst::SYST),
+        "캬롯" => Some(carrot::CARROT),
+        "시저" => Some(caesar::CAESAR),
+        "스피키" => Some(spiky::SPIKY),
+        "클로에" => Some(chloe::CHLOE),
+        "우이(기억)" => Some(ui_memory::UI_MEMORY),
+        "시온 더 다크불릿" => Some(sion_dark_bullet::SION),
+        "마요(멋짐)" => Some(mayo_cool::MAYO_COOL),
+        "코페" => Some(kope::KOPE),
+        "쥬비" => Some(jubi::JUBI),
+        "제이드" => Some(jade::JADE),
+        "네르(빡침)" => Some(ner_angry::NER_ANGRY),
+        "헤일리(멀쩡)" => Some(hailey_sane::HAILEY_SANE),
+        "피라" => Some(pira::PIRA),
+        "아네트" => Some(anette::ANETTE),
+        "레비(졸업)" => Some(rebi_grad::REBI_GRAD),
+        "스키아" => Some(skia::SKIA),
+        "비비(신성)" => Some(vivi_holy::VIVI_HOLY),
+        "아멜리아(R41)" => Some(amelia_r41::AMELIA_R41),
+        "슈로" => Some(shuro::SHURO),
+        "포셔" => Some(posher::POSHER),
+        "롤렛" => Some(roulette::ROULETTE),
         _ => None,
     }
 }
