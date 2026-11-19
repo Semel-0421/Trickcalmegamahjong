@@ -19,7 +19,7 @@ export function lobby(
           <input id="nickname" name="nickname" placeholder="1~12자" autocomplete="nickname" aria-describedby="nickname-help">
         </div>
       </div>
-      <h1 class="home-title">트릭컬 판타지 마작 대전</h1>
+      <h1 class="home-title">트릭컬 메가 마작</h1>
     </header>
     <p id="nickname-help" class="form-help home-help"></p>
     <div class="home-hero">
