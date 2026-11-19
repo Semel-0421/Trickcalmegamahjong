@@ -1,14 +1,18 @@
 import { abilityCard, personalityNames, portrait } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
+import type { Event } from "../protocol/Event";
 import type { Meld } from "../protocol/Meld";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
 import type { SceneSink } from "../scene/director";
-import { layout } from "../scene/layout";
+import { Director } from "../scene/director";
+import { Sfx } from "../scene/sfx";
 import { createTableScene, type TableScene } from "../scene/table3d";
-import { tileLabel, tileSvg } from "../tiles";
+import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { ownActions } from "./actions";
-import { hud3d, toPoints } from "./hud3d";
+import { hud3d } from "./hud3d";
+import { domOverlay } from "./overlay";
+import { autoActionFor, loadSettings, saveSettings, type QuickSettings } from "./settings";
 import { seatName } from "./room";
 
 const relative = (seat: number, base: number) => (seat - base + 4) % 4;
@@ -20,7 +24,7 @@ export function meldTiles(meld: Meld, seat: number): HTMLElement {
   const group = document.createElement("div");
   group.className = "meld";
   if ("Ankan" in meld) {
-    group.append(...meld.Ankan.tiles.map((id, index) => tileSvg(id, { back: index === 0 || index === 3 })));
+    group.append(...meld.Ankan.tiles.map((id, index) => tileFace(id, { back: index === 0 || index === 3 })));
     return group;
   }
   const { from, tiles, called } = "Chi" in meld ? meld.Chi
@@ -29,7 +33,7 @@ export function meldTiles(meld: Meld, seat: number): HTMLElement {
   const order = tiles.filter(id => id !== called);
   order.splice(source === 3 ? 0 : source === 2 ? 1 : order.length, 0, called);
   group.title = `${directions[source]}에서 가져온 패`;
-  group.append(...order.map(id => tileSvg(id, { sideways: id === called })));
+  group.append(...order.map(id => tileFace(id, { sideways: id === called })));
   return group;
 }
 
@@ -42,9 +46,15 @@ function seatArea(view: PlayerView, seat: number): HTMLElement {
   river.className = "river";
   river.setAttribute("aria-label", "버림패");
   for (const entry of view.rivers[seat]) {
+    const faceBack = entry.face_down === true;
     const item = document.createElement("span");
     item.dataset.tile = String(entry.tile);
-    item.append(tileSvg(entry.tile, { dim: entry.tsumogiri, sideways: entry.riichi_declare }));
+    item.append(tileSvg(faceBack ? 0 : entry.tile, {
+      back: faceBack,
+      dim: entry.tsumogiri,
+      sideways: entry.riichi_declare,
+    }));
+    if (faceBack) item.classList.add("river-face-down");
     if (entry.called_by !== null) {
       const direction = relative(entry.called_by, seat);
       item.classList.add("called-away");
@@ -72,42 +82,108 @@ function seatArea(view: PlayerView, seat: number): HTMLElement {
   return area;
 }
 
-function clock(turnMs: number, reserveMs: number): HTMLElement {
+function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement {
   const element = document.createElement("div");
-  element.className = "clock";
-  const label = document.createElement("span");
+  element.className = numeric ? "clock hand-clock" : "clock";
+  const turnLabel = document.createElement("span");
+  turnLabel.className = "turn";
+  const reserveLabel = document.createElement("span");
+  reserveLabel.className = "reserve";
   const bar = document.createElement("progress");
   const total = turnMs + reserveMs;
   bar.max = Math.max(total, 1);
   bar.setAttribute("aria-label", "행동 잔여 시간");
-  element.append(label, bar);
+  element.append(turnLabel, reserveLabel, bar);
+  const write = (turn: number, reserve: number) => {
+    const turnSec = Math.ceil(turn / 1000);
+    const reserveSec = Math.ceil(reserve / 1000);
+    turnLabel.textContent = numeric ? String(turnSec) : `${turnSec}초`;
+    reserveLabel.textContent = numeric ? `+${reserveSec}` : ` + ${reserveSec}초`;
+  };
   const start = performance.now();
   const tick = () => {
     const elapsed = performance.now() - start;
     const turn = Math.max(0, turnMs - elapsed);
     const reserve = Math.max(0, reserveMs - Math.max(0, elapsed - turnMs));
-    label.textContent = `${Math.ceil(turn / 1000)}초 + ${Math.ceil(reserve / 1000)}초`;
+    write(turn, reserve);
     bar.value = turn + reserve;
     if (element.isConnected && bar.value > 0) requestAnimationFrame(tick);
   };
   bar.value = total;
-  label.textContent = `${Math.ceil(turnMs / 1000)}초 + ${Math.ceil(reserveMs / 1000)}초`;
+  write(turnMs, reserveMs);
   requestAnimationFrame(tick);
   return element;
 }
 
-type Stage = { canvas: HTMLCanvasElement; scene: TableScene & SceneSink; observer?: ResizeObserver };
+type Stage = {
+  canvas: HTMLCanvasElement; scene: TableScene & SceneSink; sfx: Sfx; director: Director; fed: boolean;
+  observer?: ResizeObserver;
+};
 let stage: Stage | null | undefined; // undefined: WebGL not tried yet; null: unavailable, DOM board
+let mySeat = 0;
+
+function makeDirector(scene: SceneSink): Director {
+  return new Director(scene, domOverlay(() => document.querySelector<HTMLElement>(".table-stage")), () => mySeat);
+}
 
 /** The 3D scene lives outside the screen DOM, which render() rebuilds on every update. */
 function getStage(): Stage | null {
   if (stage === undefined) {
     const canvas = document.createElement("canvas");
     canvas.className = "table-canvas";
-    const scene = createTableScene(canvas, { lowSpec: false });
-    stage = scene ? { canvas, scene } : null;
+    const sfx = new Sfx(() => loadSettings().soundOff);
+    const scene = createTableScene(canvas, { lowSpec: false, sfx });
+    stage = scene ? { canvas, scene, sfx, director: makeDirector(scene), fed: false } : null;
   }
   return stage;
+}
+
+/** Every server `update` goes through here: the Director animates its events on the 3D table. */
+export function feedStage(update: { view: PlayerView; events: Event[] }): void {
+  const gl = getStage();
+  if (!gl) return;
+  mySeat = update.view.seat;
+  gl.fed = true;
+  gl.director.push(update);
+}
+
+/** Back to the lobby: forget the old game so the next one starts on an empty table. */
+export function resetStage(): void {
+  if (!stage) return;
+  stage.director = makeDirector(stage.scene);
+  stage.scene.snap(new Map());
+  stage.fed = false;
+}
+
+const quickLabels: [keyof QuickSettings, string, string][] = [
+  ["autoWin", "자동화료", "화료할 수 있게 되면 확인 없이 바로 론이나 쯔모를 합니다. 점수와 역은 따지지 않습니다"],
+  ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
+  ["autoDiscard", "자동버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
+  ["soundOff", "효과음끔", "패 소리와 리치·울기 효과음을 끕니다"],
+];
+
+/** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
+function quickBar(settings: QuickSettings, changed: () => void): HTMLElement {
+  const bar = document.createElement("div");
+  bar.className = "quick-settings";
+  bar.setAttribute("aria-label", "빠른 설정");
+  for (const [key, label, help] of quickLabels) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "quick-toggle";
+    button.dataset.setting = key;
+    button.textContent = label;
+    button.title = help;
+    button.setAttribute("aria-pressed", String(settings[key]));
+    button.addEventListener("click", () => {
+      settings[key] = !settings[key];
+      button.setAttribute("aria-pressed", String(settings[key]));
+      saveSettings(settings);
+      changed();
+    });
+    bar.append(button);
+  }
+  return bar;
 }
 
 export function tableScreen(view: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
@@ -124,7 +200,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   counts.textContent = `본장 ${view.honba} · 공탁 ${view.deposits / 1_000_000} · 남은 패 ${view.wall_remaining}`;
   const dora = document.createElement("div");
   dora.className = "dora";
-  dora.append("도라 표시패 ", ...view.dora_indicators.map(id => tileSvg(id)));
+  dora.append("도라 표시패 ", ...view.dora_indicators.map(id => tileFace(id)));
   const scores = document.createElement("ul");
   scores.className = "table-scores";
   for (let seat = 0; seat < 4; seat++) {
@@ -133,7 +209,15 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) row.append(" ", portrait(apostle), ` ${apostle.name}`);
-    row.append(` · ${points.format(toPoints(view.scores[seat]))}`);
+    row.append(` · ${points.format(view.scores[seat])}`);
+    const spBar = document.createElement("progress");
+    spBar.className = "sp-bar";
+    spBar.max = 100;
+    spBar.value = view.sp[seat];
+    spBar.title = `SP ${view.sp[seat]}/100`;
+    const uses = view.uses_left[seat];
+    if (uses !== null) spBar.title += ` · 남은 능력 ${uses}회`;
+    row.append(" ", spBar);
     if (view.riichi[seat]) row.append(" · 리치");
     if (state.timer?.acting.includes(seat)) {
       row.classList.add("acting");
@@ -144,24 +228,55 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   }
   center.append(round, counts, dora, scores);
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
-  const actions = ownActions(view, state.pending, send, ownMelds);
+  const preview = (kind: number | null) => {
+    screen.querySelectorAll<HTMLElement>(".river [data-tile], .meld [data-tile]").forEach(node => {
+      const id = Number(node.dataset.tile);
+      node.classList.toggle("kind-match", kind !== null && tileKind(id) === kind);
+    });
+    getStage()?.scene.highlightKind(kind);
+  };
+  const actions = ownActions(view, state.pending, send, ownMelds, preview);
   if (gl) {
     screen.classList.add("is3d");
     const wrap = document.createElement("div");
     wrap.className = "table-stage";
-    wrap.append(gl.canvas, ...hud3d(view, state, clock));
-    gl.scene.snap(layout(view));
+    const row = document.createElement("div");
+    row.className = "hand-row";
+    const hand = actions.querySelector(".own-hand");
+    if (hand) {
+      hand.before(row);
+      row.append(hand);
+      if (state.timer?.acting.includes(view.seat)) {
+        row.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
+      }
+    }
+    const openMelds = document.createElement("div");
+    openMelds.className = "open-melds";
+    openMelds.append(...ownMelds);
+    wrap.append(gl.canvas, ...hud3d(view, state, clock), actions, openMelds);
+    if (!gl.fed) feedStage({ view, events: [] });
+    let latest: number | null = null;
+    for (let i = state.log.length - 1; i >= 0 && latest === null; i--) {
+      const event = state.log[i];
+      if (!("Discarded" in event)) continue;
+      const id = event.Discarded.tile;
+      if (view.rivers.some(river => river.some(tile => tile.tile === id && tile.called_by === null))) latest = id;
+    }
+    gl.scene.setLatestDiscard(latest);
     gl.scene.setPanel({
       round: `${tileLabel(view.round[0])}${view.round[1]}국`,
       wallRemaining: view.wall_remaining,
       honba: view.honba,
       sticks: view.deposits / 1_000_000,
-      scores: view.scores.map(toPoints) as [number, number, number, number],
+      scores: view.scores,
       winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.round[1] - 1))) as [string, string, string, string],
       riichi: view.riichi,
+      dealer: view.round[1] - 1,
       me: view.seat,
+      acting: state.timer?.acting ?? [],
     });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
+    gl.canvas.onpointerdown = () => gl.sfx.resume();
     gl.canvas.onclick = event => {
       const rect = gl.canvas.getBoundingClientRect();
       const id = gl.scene.pick(event.clientX - rect.left, event.clientY - rect.top);
@@ -174,10 +289,32 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       gl.observer.disconnect();
       gl.observer.observe(wrap);
     }
-    screen.append(wrap, actions);
+    screen.append(wrap);
   } else {
     board.append(center);
+    actions.querySelector(".own-hand")?.append(...ownMelds);
     screen.append(board, actions);
+  }
+  const settings = loadSettings();
+  let scheduled = false;
+  const autoPlay = () => {
+    const action = autoActionFor(view, settings);
+    if (!action || state.pending || scheduled) return;
+    scheduled = true;
+    // a short beat so the draw is visible; main.ts drops the send if a newer view arrived meanwhile
+    setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
+  };
+  screen.append(quickBar(settings, autoPlay));
+  autoPlay();
+  const recent = [...state.log].reverse().find(
+    (e): e is Extract<Event, { AbilityUsed: unknown }> => "AbilityUsed" in e,
+  );
+  if (recent) {
+    const cutin = document.createElement("p");
+    cutin.className = "ability-cutin";
+    cutin.setAttribute("role", "status");
+    cutin.textContent = `${recent.AbilityUsed.apostle} 능력 발동!`;
+    screen.append(cutin);
   }
   if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
     const details = document.createElement("details");

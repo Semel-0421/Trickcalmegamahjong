@@ -23,7 +23,7 @@ export function render(
     screen.refresh(state.board, state.catalog);
     main.append(screen);
   } else if (state.screen === "room" && state.room) {
-    const screen = roomScreen(state.room, state.seat, send, state.catalog);
+    const screen = roomScreen(state.room, state.seat, send, state.catalog, back);
     const existing = root.querySelector(".room-picker .apostle-picker");
     if (existing && !state.room.locked) screen.querySelector(".room-picker")?.replaceChildren(existing);
     main.append(screen);

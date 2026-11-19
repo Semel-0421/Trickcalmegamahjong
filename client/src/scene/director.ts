@@ -58,6 +58,7 @@ function callText(event: Event): "치" | "퐁" | "깡" {
 }
 
 const BURST_LIMIT = 6;
+const KEEP_ON_MY_TURN = new Set<Step["kind"]>(["deal", "riichi", "call"]);
 const FAST_LIMIT = 2;
 
 export class Director {
@@ -149,10 +150,19 @@ export class Director {
   private catchUp(view: PlayerView): void {
     if (this.currentIsPresentation()) return;
     const pendingPlain = this.queue.filter(i => !isPresentation(i.step)).length;
-    if (this.myTurn(view) || pendingPlain > BURST_LIMIT) {
+    if (pendingPlain > BURST_LIMIT) {
       this.dropPending(true);
       this.finishCurrent();
       this.sink.snap(layout(view));
+    } else if (this.myTurn(view)) {
+      // Input never waits for animation (hand clicks use the newest view), so most steps just finish.
+      // The deal, a riichi declaration and a call are short and happen once; they still play.
+      this.queue = this.queue.filter(i => isPresentation(i.step) || KEEP_ON_MY_TURN.has(i.step.kind));
+      const keeping = this.queue.length > 0 || (this.current !== null && KEEP_ON_MY_TURN.has(this.current.step.kind));
+      if (!keeping) {
+        this.finishCurrent();
+        this.sink.snap(layout(view));
+      }
     }
   }
 

@@ -54,6 +54,25 @@ pub(crate) struct SeatApostle {
     pub personality: Personality,
 }
 
+pub(crate) fn to_engine_personality(p: Personality) -> engine::ability::Personality {
+    use engine::ability::Personality as E;
+    match p {
+        Personality::Pure => E::Pure,
+        Personality::Cool => E::Cool,
+        Personality::Mad => E::Mad,
+        Personality::Cheerful => E::Cheerful,
+        Personality::Gloomy => E::Gloomy,
+        Personality::Resonance => E::Resonance,
+    }
+}
+
+pub(crate) fn to_engine_seat(choice: &SeatApostle) -> engine::ability::SeatApostle {
+    engine::ability::SeatApostle {
+        apostle: choice.name.clone(),
+        personality: to_engine_personality(choice.personality),
+    }
+}
+
 impl SeatApostle {
     pub fn validate(choice: ApostleChoice) -> Result<Self, ErrorCode> {
         let apostle = apostles()

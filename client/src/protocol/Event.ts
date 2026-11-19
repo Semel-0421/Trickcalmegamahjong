@@ -5,7 +5,16 @@ import type { Seat } from "./Seat";
 import type { TileId } from "./TileId";
 import type { WinResult } from "./WinResult";
 
-export type Event = { "Dealt": { dealer: Seat, hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], dora_indicator: TileId, } } | { "Drew": { seat: Seat, tile: TileId, } } | { "DrewHidden": { seat: Seat, } } | { "Discarded": { seat: Seat, tile: TileId, tsumogiri: boolean, riichi: boolean, } } | { "Called": { seat: Seat, meld: Meld, } } | { "DoraRevealed": TileId } | { "RiichiAccepted": { seat: Seat, } } | { "Win": { winner: Seat, 
+export type Event = { "Dealt": { dealer: Seat, hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], dora_indicator: TileId, } } | { "Drew": { seat: Seat, tile: TileId, } } | { "DrewHidden": { seat: Seat, } } | { "Discarded": { seat: Seat, tile: TileId, tsumogiri: boolean, riichi: boolean, 
+/**
+ * `Some(true)` when this discard is face down for other seats.
+ * Absent on an ordinary discard so older logs still deserialize.
+ */
+face_down?: boolean, } } | { "WallSwapped": { seat: Seat, 
+/**
+ * Index in the live wall the winning tile was taken from (0 is the next draw).
+ */
+index: number, tile: TileId, } } | { "Called": { seat: Seat, meld: Meld, } } | { "DoraRevealed": TileId } | { "RiichiAccepted": { seat: Seat, } } | { "Win": { winner: Seat, 
 /**
  * `None` for tsumo, else the discarder (or the kakan player on chankan).
  */
@@ -29,4 +38,4 @@ pao: Array<[PaoYaku, Seat]>,
 /**
  * Settled transfers, including deposits taken from the table.
  */
-deltas: [number, number, number, number], scores_after: [number, number, number, number], } } | { "Draw": { tenpai: [boolean, boolean, boolean, boolean], hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], deltas: [number, number, number, number], scores_after: [number, number, number, number], } };
+deltas: [number, number, number, number], scores_after: [number, number, number, number], } } | { "AbilityUsed": { seat: Seat, apostle: string, ability: string, target: Seat | null, } } | { "Draw": { tenpai: [boolean, boolean, boolean, boolean], hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], deltas: [number, number, number, number], scores_after: [number, number, number, number], } };

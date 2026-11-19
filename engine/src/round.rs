@@ -2,14 +2,28 @@
 //! Calls and kans are added in Task 9. Settlement and game progression live elsewhere:
 //! the round ends with a `Win` or `Draw` event (see `Round::outcome`).
 
+use crate::ability::hooks::{AbilityCtx, Effect, Hook};
+use crate::ability::meta::{self, ActivationKind};
+use crate::ability::registry::{activation_of, implementation};
+use crate::ability::state::{
+    AbilityMods, AbilityState, FLAG_ADD_HAN, FLAG_DEAD_WALL, FLAG_ERASE_RIVER, FLAG_EXTRA_DORA,
+    FLAG_HIDE_DISCARDS, FLAG_ODDS_BOOST, FLAG_REDUCE_PAYMENT, FLAG_REPLACE_YAKU, FLAG_WALL_CHOICE,
+    VisibleEffect,
+};
+use crate::ability::{Personality, SeatApostle, UseOption};
 use crate::action::{Action, ActionError};
 use crate::event::{Event, PaoYaku};
 use crate::fu::WinContext;
 use crate::hand::{Counts, Meld, is_pure_karaten, waits};
+use crate::points::base_points;
 use crate::rules::{Rules, consts};
+use crate::seed::{GameSeed, STREAM_ABILITY, round_rng};
+use crate::settle::PersonalityCtx;
 use crate::tile::{Seat, TileId, TileKind};
 use crate::wall::Wall;
 use crate::win::{WinResult, evaluate};
+use rand::RngExt;
+use rand_chacha::ChaCha20Rng;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,7 +33,16 @@ pub struct RiverTile {
     pub tsumogiri: bool,
     pub riichi_declare: bool,
     pub called_by: Option<Seat>,
+    /// `Some(true)` while the discard is face down to the other seats.
+    /// Omitted from JSON when it is not, so a normal river tile stays the old shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub face_down: Option<bool>,
 }
+
+/// Tile id written into another seat's view in place of a face-down discard.
+/// Not a real tile (real ids are 0..136), so the hidden id cannot be read off the view.
+pub const FACE_DOWN_TILE: TileId = TileId(255);
 
 /// What the seat to act holds and may do.
 #[derive(Clone, Debug)]
@@ -31,6 +54,16 @@ struct Turn {
     rinshan: bool,
     /// Kinds that may not be discarded (kuikae).
     forbidden: Vec<TileKind>,
+    /// This turn began under a seal. Offers and reactive hooks stay blocked after the
+    /// counter ticks down at the start of the draw.
+    sealed: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Trigger {
+    tile: Option<TileId>,
+    from: Option<Seat>,
+    rinshan: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +106,11 @@ struct Pending {
 enum Phase {
     Turn(Turn),
     Pending(Pending),
+    /// This seat must pick one of `tiles` (the front of the live wall) as its draw.
+    WallChoice {
+        seat: Seat,
+        tiles: Vec<TileId>,
+    },
     Ended,
 }
 
@@ -102,6 +140,16 @@ pub struct Round {
     pao: [Vec<(PaoYaku, Seat)>; 4],
     phase: Phase,
     outcome: Option<Event>,
+    apostles: [Option<String>; 4],
+    /// Lobby personality. Filled only when abilities are on and the seat has an apostle.
+    personalities: [Option<Personality>; 4],
+    ability: [AbilityState; 4],
+    mods: AbilityMods,
+    trigger: Trigger,
+    /// Seat whose current turn is sealed, kept after the `Turn` value is dropped.
+    force_block: Option<Seat>,
+    /// Ability-stream RNG. Independent of the wall shuffle.
+    ability_rng: ChaCha20Rng,
 }
 
 impl Opts {
@@ -155,6 +203,7 @@ fn counts(tiles: &[TileId]) -> Counts {
 
 impl Round {
     /// Deal 13 tiles to each seat; the dealer then draws. Returns the round and the opening events.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         rules: Rules,
         wall: Wall,
@@ -163,8 +212,28 @@ impl Round {
         honba: u32,
         scores: [i64; 4],
         deposits: i64,
+        apostles: &[Option<SeatApostle>; 4],
+        mut ability: [AbilityState; 4],
+        seed: &GameSeed,
+        round_index: u32,
     ) -> (Round, Vec<Event>) {
+        let (apostle_names, personalities) = if rules.abilities {
+            for st in &mut ability {
+                st.round_flags = 0;
+            }
+            (
+                std::array::from_fn(|i| apostles[i].as_ref().map(|a| a.apostle.clone())),
+                std::array::from_fn(|i| apostles[i].as_ref().map(|a| a.personality)),
+            )
+        } else {
+            ability = [AbilityState::default(); 4];
+            (std::array::from_fn(|_| None), std::array::from_fn(|_| None))
+        };
         let mut r = Round::blank(rules, wall, dealer, round_wind, honba, scores, deposits);
+        r.ability_rng = round_rng(seed, STREAM_ABILITY, round_index);
+        r.apostles = apostle_names;
+        r.personalities = personalities;
+        r.ability = ability;
         for _ in 0..13 {
             for i in 0..4 {
                 let t = r.wall.draw().expect("a fresh wall holds the opening deal");
@@ -214,7 +283,59 @@ impl Round {
             pao: Default::default(),
             phase: Phase::Ended,
             outcome: None,
+            apostles: std::array::from_fn(|_| None),
+            personalities: std::array::from_fn(|_| None),
+            ability: [AbilityState::default(); 4],
+            mods: AbilityMods::default(),
+            trigger: Trigger::default(),
+            force_block: None,
+            ability_rng: round_rng(&GameSeed::from(0), STREAM_ABILITY, 0),
         }
+    }
+
+    fn personality_ctx(&self) -> PersonalityCtx {
+        PersonalityCtx {
+            abilities: self.rules.abilities,
+            seats: self.personalities,
+        }
+    }
+
+    /// SP and uses for the next round. Per-round flags clear; seals keep their remaining draws.
+    pub(crate) fn carried_ability(&self) -> [AbilityState; 4] {
+        let mut ability = self.ability;
+        for st in &mut ability {
+            st.round_flags = 0;
+        }
+        ability
+    }
+
+    pub(crate) fn ability_sp(&self) -> [u8; 4] {
+        std::array::from_fn(|i| self.ability[i].sp)
+    }
+
+    pub(crate) fn ability_uses(&self) -> [Option<u8>; 4] {
+        std::array::from_fn(|i| self.ability[i].uses_left)
+    }
+
+    /// Seals still in force. A turn that started sealed still counts as one draw.
+    pub(crate) fn visible_effects(&self) -> Vec<VisibleEffect> {
+        let mut out = Vec::new();
+        for i in 0..4 {
+            let mut draws = self.ability[i].sealed_draws;
+            if let Phase::Turn(t) = &self.phase
+                && t.seat == Seat(i as u8)
+                && t.sealed
+            {
+                draws = draws.saturating_add(1);
+            }
+            if draws > 0 {
+                out.push(VisibleEffect::Sealed {
+                    seat: Seat(i as u8),
+                    draws,
+                });
+            }
+        }
+        out
     }
 
     pub fn scores(&self) -> [i64; 4] {
@@ -275,6 +396,7 @@ impl Round {
     pub fn turn_seat(&self) -> Option<Seat> {
         match &self.phase {
             Phase::Turn(t) => Some(t.seat),
+            Phase::WallChoice { seat, .. } => Some(*seat),
             _ => None,
         }
     }
@@ -336,6 +458,7 @@ impl Round {
 
     /// Tsumo result for the seat to act (its drawn tile completes the hand).
     fn tsumo_result(&self, turn: &Turn) -> Option<WinResult> {
+        self.query_win_check(turn.seat);
         let drawn = turn.drawn?;
         let seat = turn.seat;
         let i = ix(seat);
@@ -351,6 +474,7 @@ impl Round {
     /// Ron result for `seat` on `tile` (a discard, or a kakan tile when `chankan`).
     /// Furiten is not considered here.
     fn ron_result(&self, seat: Seat, tile: TileId, chankan: bool) -> Option<WinResult> {
+        self.query_win_check(seat);
         let i = ix(seat);
         let mut ctx = self.base_ctx(seat, tile.kind(), false);
         ctx.chankan = chankan;
@@ -400,6 +524,12 @@ impl Round {
 
     pub fn legal_actions(&self, seat: Seat) -> Vec<Action> {
         match &self.phase {
+            Phase::WallChoice { seat: s, tiles } if *s == seat => (0..tiles.len() as u8)
+                .map(|i| Action::UseAbility {
+                    target: None,
+                    choice: Some(i),
+                })
+                .collect(),
             Phase::Turn(t) if t.seat == seat => self.turn_actions(t),
             Phase::Pending(p) if p.resp[ix(seat)] == Resp::Waiting => {
                 let o = &p.opts[ix(seat)];
@@ -465,6 +595,7 @@ impl Round {
                 }
             }
         }
+        v.extend(self.use_actions(s));
         v
     }
 
@@ -515,6 +646,7 @@ impl Round {
             let can_act = match &self.phase {
                 Phase::Turn(t) => t.seat == seat,
                 Phase::Pending(p) => p.resp[ix(seat)] == Resp::Waiting,
+                Phase::WallChoice { seat: s, .. } => *s == seat,
                 Phase::Ended => false,
             };
             return Err(if can_act {
@@ -532,6 +664,13 @@ impl Round {
             }
             Action::Ankan(k) => Ok(self.do_ankan(seat, k)),
             Action::Kakan(t) => Ok(self.do_kakan(seat, t)),
+            Action::UseAbility { target, choice } => {
+                if matches!(self.phase, Phase::WallChoice { .. }) {
+                    Ok(self.do_wall_choice(seat, choice))
+                } else {
+                    Ok(self.do_use(seat, target, choice))
+                }
+            }
         }
     }
 
@@ -539,11 +678,17 @@ impl Round {
         let Phase::Turn(turn) = std::mem::replace(&mut self.phase, Phase::Ended) else {
             unreachable!("tsumo is only legal on a turn")
         };
+        let sealed = turn.sealed;
+        if sealed {
+            self.force_block = Some(seat);
+        }
         let result = self
             .tsumo_result(&turn)
             .expect("tsumo was checked as legal");
         let tile = turn.drawn.expect("tsumo has a drawn tile");
-        self.finish_win(seat, None, tile, result)
+        let events = self.finish_win(seat, None, tile, result);
+        self.force_block = None;
+        events
     }
 
     fn finish_win(
@@ -553,12 +698,20 @@ impl Round {
         win_tile: TileId,
         result: WinResult,
     ) -> Vec<Event> {
+        let mut events = self.win_ability_events(winner, from, win_tile);
+        if let Some(from) = from {
+            self.reveal_discard(from, win_tile);
+        }
         let i = ix(winner);
         let mut hand = self.hands[i].clone();
         if from.is_some() {
             hand.push(win_tile);
         }
         hand.sort();
+        let mut result = result;
+        // Score order 01 §2: replaced yaku, dora (ability kinds stack), ability bonus,
+        // honba, then the deal-in seat's payment reduction, then points.
+        self.apply_score_mods(winner, from, &mut result, &hand);
         let in_riichi = self.riichi[i] || self.double_riichi[i];
         let mut ev = Event::Win {
             deltas: [0; 4],
@@ -579,10 +732,11 @@ impl Round {
             deposits: self.deposits,
             pao: self.pao[i].clone(),
         };
-        ev.settle(self.scores);
+        ev.settle_with(self.scores, self.personality_ctx());
         self.phase = Phase::Ended;
         self.outcome = Some(ev.clone());
-        vec![ev]
+        events.push(ev);
+        events
     }
 
     fn do_discard(&mut self, seat: Seat, tile: TileId, riichi: bool) -> Vec<Event> {
@@ -599,19 +753,33 @@ impl Round {
         self.ippatsu[i] = false;
         self.furiten_temp[i] = false;
         let declare = riichi.then(|| self.rivers[i].is_empty() && !self.any_call);
+        let face_down = (tsumogiri && self.riichi[i] && self.mods.hide_discards[i]).then_some(true);
         self.rivers[i].push(RiverTile {
             tile,
             tsumogiri,
             riichi_declare: riichi,
             called_by: None,
+            face_down,
         });
         let mut events = vec![Event::Discarded {
             seat,
             tile,
             tsumogiri,
             riichi,
+            face_down,
         }];
+        if turn.sealed {
+            self.force_block = Some(seat);
+        } else {
+            self.trigger = Trigger {
+                tile: Some(tile),
+                from: None,
+                rinshan: false,
+            };
+            events.extend(self.try_fire(seat, Hook::Discard));
+        }
         events.extend(self.open_pending(seat, tile, declare));
+        self.force_block = None;
         events
     }
 
@@ -688,6 +856,13 @@ impl Round {
         if let Some(double) = p.declare {
             self.accept_riichi(p.from, double);
             events.push(Event::RiichiAccepted { seat: p.from });
+            let tile = self.rivers[ix(p.from)].last().map(|r| r.tile);
+            self.trigger = Trigger {
+                tile,
+                from: None,
+                rinshan: false,
+            };
+            events.extend(self.try_fire(p.from, Hook::Riichi));
         }
         // Pon and daiminkan outrank chi; at most one seat can hold the pair or triplet.
         let claim = (1..4)
@@ -756,10 +931,13 @@ impl Round {
     /// Execute a pon, daiminkan or chi on the last discard of `from`.
     fn claim(&mut self, seat: Seat, from: Seat, tile: TileId, resp: Resp) -> Vec<Event> {
         let i = ix(seat);
-        self.rivers[ix(from)]
-            .last_mut()
-            .expect("the claimed discard is in the river")
-            .called_by = Some(seat);
+        {
+            let river = self.rivers[ix(from)]
+                .last_mut()
+                .expect("the claimed discard is in the river");
+            river.called_by = Some(seat);
+            river.face_down = None;
+        }
         self.note_call();
         let k = tile.kind();
         let (meld, forbidden) = match resp {
@@ -816,15 +994,17 @@ impl Round {
         self.melds[i].push(meld);
         self.track_pao(seat, from, &meld);
         let mut events = vec![Event::Called { seat, meld }];
+        events.extend(self.fire_call_hooks(seat, tile));
         if matches!(meld, Meld::Daiminkan { .. }) {
             events.push(self.reveal_dora());
-            events.push(self.rinshan_draw(seat));
+            events.extend(self.rinshan_draw(seat));
         } else {
             self.phase = Phase::Turn(Turn {
                 seat,
                 drawn: None,
                 rinshan: false,
                 forbidden,
+                sealed: self.ability[i].sealed_draws > 0,
             });
         }
         events
@@ -877,7 +1057,7 @@ impl Round {
         Event::DoraRevealed(ind)
     }
 
-    fn rinshan_draw(&mut self, seat: Seat) -> Event {
+    fn rinshan_draw(&mut self, seat: Seat) -> Vec<Event> {
         let tile = self.wall.draw_rinshan();
         let i = ix(seat);
         self.hands[i].push(tile);
@@ -888,8 +1068,11 @@ impl Round {
             drawn: Some(tile),
             rinshan: true,
             forbidden: Vec::new(),
+            sealed: false,
         });
-        Event::Drew { seat, tile }
+        let mut events = vec![Event::Drew { seat, tile }];
+        events.extend(self.on_drawn(seat, tile, true));
+        events
     }
 
     fn do_ankan(&mut self, seat: Seat, kind: TileKind) -> Vec<Event> {
@@ -906,9 +1089,15 @@ impl Round {
         self.melds[i].push(meld);
         self.kans += 1;
         self.note_call();
+        let sealed = matches!(&self.phase, Phase::Turn(t) if t.seat == seat && t.sealed);
+        if sealed {
+            self.force_block = Some(seat);
+        }
         let mut events = vec![Event::Called { seat, meld }];
+        events.extend(self.fire_call_hooks(seat, four[0]));
+        self.force_block = None;
         events.push(self.reveal_dora());
-        events.push(self.rinshan_draw(seat));
+        events.extend(self.rinshan_draw(seat));
         events
     }
 
@@ -937,6 +1126,10 @@ impl Round {
         self.melds[i][idx] = meld;
         self.kans += 1;
         self.note_call();
+        let sealed = matches!(&self.phase, Phase::Turn(t) if t.seat == seat && t.sealed);
+        if sealed {
+            self.force_block = Some(seat);
+        }
         // Other seats may rob the kan (ron only).
         let mut p = Pending {
             from: seat,
@@ -957,13 +1150,17 @@ impl Round {
             }
         }
         let mut events = vec![Event::Called { seat, meld }];
+        events.extend(self.fire_call_hooks(seat, tile));
         events.extend(self.settle_pending(p));
+        self.force_block = None;
         events
     }
 
     /// Nobody robbed the kakan: reveal the dora and draw the rinshan tile.
     fn finish_kakan(&mut self, seat: Seat) -> Vec<Event> {
-        vec![self.reveal_dora(), self.rinshan_draw(seat)]
+        let mut events = vec![self.reveal_dora()];
+        events.extend(self.rinshan_draw(seat));
+        events
     }
 
     fn accept_riichi(&mut self, seat: Seat, double: bool) {
@@ -976,9 +1173,21 @@ impl Round {
     }
 
     fn start_draw(&mut self, seat: Seat) -> Vec<Event> {
+        if self.offer_wall_choice(seat) {
+            return Vec::new();
+        }
+        let mut events = self.fire_before_draw(seat);
+        events.extend(self.boost_draw(seat));
         let Some(tile) = self.wall.draw() else {
-            return self.end_draw();
+            events.extend(self.end_draw());
+            return events;
         };
+        events.extend(self.complete_draw(seat, tile, false));
+        events
+    }
+
+    /// Push a known tile into the hand and open the turn. Shared by a normal draw and a wall pick.
+    fn complete_draw(&mut self, seat: Seat, tile: TileId, rinshan: bool) -> Vec<Event> {
         let i = ix(seat);
         self.hands[i].push(tile);
         self.hands[i].sort();
@@ -986,10 +1195,42 @@ impl Round {
         self.phase = Phase::Turn(Turn {
             seat,
             drawn: Some(tile),
-            rinshan: false,
+            rinshan,
             forbidden: Vec::new(),
+            sealed: false,
         });
-        vec![Event::Drew { seat, tile }]
+        let mut events = vec![Event::Drew { seat, tile }];
+        events.extend(self.on_drawn(seat, tile, rinshan));
+        events
+    }
+
+    /// The first draw after a wall-choice effect: show the front tiles and wait for a pick.
+    /// Returns true when the seat is now choosing instead of drawing.
+    fn offer_wall_choice(&mut self, seat: Seat) -> bool {
+        let Some(n) = self.mods.wall_choice[ix(seat)].filter(|n| *n > 0) else {
+            return false;
+        };
+        let tiles = self.wall.peek_front(n as usize);
+        if tiles.is_empty() {
+            return false;
+        }
+        self.mods.wall_choice[ix(seat)] = None;
+        self.phase = Phase::WallChoice { seat, tiles };
+        true
+    }
+
+    fn do_wall_choice(&mut self, seat: Seat, choice: Option<u8>) -> Vec<Event> {
+        let Phase::WallChoice { tiles, .. } = std::mem::replace(&mut self.phase, Phase::Ended)
+        else {
+            unreachable!("a wall pick is only legal while choosing")
+        };
+        let index = choice.map(|c| c as usize).unwrap_or(0);
+        let index = index.min(tiles.len().saturating_sub(1));
+        let tile = self
+            .wall
+            .take_at(index)
+            .expect("the chosen index is inside the live wall");
+        self.complete_draw(seat, tile, false)
     }
 
     /// Exhaustive draw after the last tile.
@@ -1011,8 +1252,531 @@ impl Round {
         ev.settle(self.scores);
         self.phase = Phase::Ended;
         self.outcome = Some(ev.clone());
-        vec![ev]
+        let mut events = self.hand_end_events();
+        events.push(ev);
+        events
     }
+
+    // ---- abilities (no events and no state changes when Rules.abilities is false) ----
+
+    fn on_drawn(&mut self, seat: Seat, tile: TileId, rinshan: bool) -> Vec<Event> {
+        if !self.rules.abilities {
+            return Vec::new();
+        }
+        let i = ix(seat);
+        self.gain_sp(seat);
+        let sealed_now = self.ability[i].sealed_draws > 0;
+        if sealed_now {
+            self.ability[i].sealed_draws -= 1;
+        }
+        if let Phase::Turn(t) = &mut self.phase
+            && t.seat == seat
+        {
+            t.sealed = sealed_now;
+        }
+        if sealed_now {
+            return Vec::new();
+        }
+        self.trigger = Trigger {
+            tile: Some(tile),
+            from: None,
+            rinshan,
+        };
+        let mut events = Vec::new();
+        if self.draws[i] == 1 && !rinshan {
+            events.extend(self.try_fire(seat, Hook::HandStart));
+        }
+        events.extend(self.try_fire(seat, Hook::Draw));
+        events
+    }
+
+    fn gain_sp(&mut self, seat: Seat) {
+        if self.apostles[ix(seat)].is_none() {
+            return;
+        }
+        let add = self.rules.ability.sp_per_draw;
+        let max = self.rules.ability.sp_max;
+        let sp = &mut self.ability[ix(seat)].sp;
+        *sp = sp.saturating_add(add).min(max);
+    }
+
+    fn ability_blocked(&self, seat: Seat) -> bool {
+        if !self.rules.abilities || self.apostles[ix(seat)].is_none() {
+            return true;
+        }
+        if self.ability[ix(seat)].sealed_draws > 0 || self.force_block == Some(seat) {
+            return true;
+        }
+        matches!(&self.phase, Phase::Turn(t) if t.seat == seat && t.sealed)
+    }
+
+    fn can_spend(&self, seat: Seat) -> bool {
+        if self.ability_blocked(seat) {
+            return false;
+        }
+        let st = &self.ability[ix(seat)];
+        st.sp >= self.rules.ability.sp_max && st.uses_left != Some(0)
+    }
+
+    fn spend(&mut self, seat: Seat) {
+        let st = &mut self.ability[ix(seat)];
+        st.sp = 0;
+        if let Some(left) = st.uses_left {
+            st.uses_left = Some(left.saturating_sub(1));
+        }
+    }
+
+    fn ability_ctx(&self, seat: Seat) -> AbilityCtx {
+        let i = ix(seat);
+        let st = &self.ability[i];
+        AbilityCtx {
+            seat,
+            dealer: self.dealer,
+            hand: self.hands[i].clone(),
+            melds: self.melds[i].clone(),
+            draws: self.draws[i],
+            rinshan: self.trigger.rinshan,
+            tile: self.trigger.tile,
+            from: self.trigger.from,
+            sp: st.sp,
+            uses_left: st.uses_left,
+            sealed_draws: st.sealed_draws,
+            round_flags: st.round_flags,
+            wall_remaining: self.wall.remaining(),
+            calls: self.open_calls(),
+            rank: self.rank_of(seat),
+            river: self.rivers[i]
+                .iter()
+                .filter(|r| r.called_by.is_none())
+                .map(|r| r.tile)
+                .collect(),
+            live_back: self.wall.live_back(),
+        }
+    }
+
+    /// Chi, pon, daiminkan and kakan already on the table. Ankan is not a call.
+    fn open_calls(&self) -> u8 {
+        self.melds.iter().flatten().filter(|m| m.is_open()).count() as u8
+    }
+
+    /// Higher score first. An equal score goes to the lower seat index.
+    fn rank_of(&self, seat: Seat) -> u8 {
+        let mut order = [0usize, 1, 2, 3];
+        order.sort_by_key(|&i| (std::cmp::Reverse(self.scores[i]), i));
+        (order.iter().position(|&i| i == ix(seat)).unwrap() as u8) + 1
+    }
+
+    /// Fold stored ability mods into a win that was evaluated before the score hooks.
+    fn apply_score_mods(
+        &self,
+        winner: Seat,
+        from: Option<Seat>,
+        result: &mut WinResult,
+        closed: &[TileId],
+    ) {
+        let i = ix(winner);
+        for (yaku, han) in &mut result.yaku {
+            if let Some(&(_, replaced)) =
+                self.mods.yaku_han[i].iter().rev().find(|(y, _)| y == yaku)
+            {
+                *han = replaced;
+            }
+        }
+        let mut tiles = closed.to_vec();
+        for meld in &self.melds[i] {
+            tiles.extend(meld.tiles().iter().copied());
+        }
+        let extra: u32 = self.mods.extra_dora[i]
+            .iter()
+            .map(|kind| tiles.iter().filter(|t| t.kind() == *kind).count() as u32)
+            .sum();
+        result.dora = result.dora.saturating_add(extra);
+        let yaku_total: u32 = result.yaku.iter().map(|(_, han)| *han).sum();
+        let gross = yaku_total
+            .saturating_add(result.dora)
+            .saturating_add(result.red)
+            .saturating_add(result.ura)
+            .saturating_add(self.mods.bonus_han[i])
+            .saturating_add(result.honba_han);
+        let reduce = from.map(|seat| self.mods.reduce_han[ix(seat)]).unwrap_or(0);
+        let han = gross.saturating_sub(reduce);
+        result.han = han;
+        result.base = base_points(result.fu, han);
+    }
+
+    /// A face-down discard is shown once it is the winning tile.
+    fn reveal_discard(&mut self, seat: Seat, tile: TileId) {
+        if let Some(river) = self.rivers[ix(seat)]
+            .iter_mut()
+            .rev()
+            .find(|r| r.tile == tile && r.called_by.is_none())
+        {
+            river.face_down = None;
+        }
+    }
+
+    /// River as `viewer` may see it. Another seat's face-down discard is replaced.
+    pub(crate) fn river_for(&self, viewer: Seat, owner: Seat) -> Vec<RiverTile> {
+        self.rivers[ix(owner)]
+            .iter()
+            .map(|r| {
+                let hidden = r.face_down == Some(true) && viewer != owner && r.called_by.is_none();
+                RiverTile {
+                    tile: if hidden { FACE_DOWN_TILE } else { r.tile },
+                    tsumogiri: r.tsumogiri,
+                    riichi_declare: r.riichi_declare,
+                    called_by: r.called_by,
+                    face_down: r.face_down.filter(|_| hidden || viewer == owner),
+                }
+            })
+            .collect()
+    }
+
+    /// Tiles offered as this seat's next draw. Empty for everyone else.
+    pub(crate) fn wall_choice_for(&self, seat: Seat) -> Option<Vec<TileId>> {
+        match &self.phase {
+            Phase::WallChoice { seat: s, tiles } if *s == seat => Some(tiles.clone()),
+            _ => None,
+        }
+    }
+
+    /// `before_draw` for a reactive ability, before the tile is taken.
+    fn fire_before_draw(&mut self, seat: Seat) -> Vec<Event> {
+        self.fire_effects(seat, |ability, ctx| ability.before_draw(ctx))
+    }
+
+    fn fire_effects(
+        &mut self,
+        seat: Seat,
+        call: impl FnOnce(&dyn crate::ability::Ability, &AbilityCtx) -> Vec<Effect>,
+    ) -> Vec<Event> {
+        if !self.can_spend(seat) {
+            return Vec::new();
+        }
+        let Some(name) = self.apostles[ix(seat)].clone() else {
+            return Vec::new();
+        };
+        if activation_of(&name) != ActivationKind::Reactive {
+            return Vec::new();
+        }
+        let Some(ability) = implementation(&name) else {
+            return Vec::new();
+        };
+        let effects = call(ability, &self.ability_ctx(seat));
+        if effects.is_empty() {
+            return Vec::new();
+        }
+        self.spend(seat);
+        let target = effects.iter().find_map(effect_target);
+        let ability_name = ability_label(&name, ability);
+        let events = vec![Event::AbilityUsed {
+            seat,
+            apostle: name,
+            ability: ability_name,
+            target,
+        }];
+        for effect in effects {
+            self.apply_effect(seat, effect);
+        }
+        events
+    }
+
+    /// One tick of an odds boost: with probability 1/3, bring the nearest winning tile to the front.
+    fn boost_draw(&mut self, seat: Seat) -> Vec<Event> {
+        if self.wall.remaining() == 0 {
+            return Vec::new();
+        }
+        let i = ix(seat);
+        if self.mods.odds_left[i] == 0 {
+            return Vec::new();
+        }
+        self.mods.odds_left[i] -= 1;
+        let roll = self.ability_rng.random_range(0..3u8);
+        if roll != 0 {
+            return Vec::new();
+        }
+        let wins = self.hand_waits(seat);
+        let Some(index) = self.wall.nearest_ahead(&wins) else {
+            return Vec::new();
+        };
+        let Some(tile) = self.wall.swap_with_front(index) else {
+            return Vec::new();
+        };
+        vec![Event::WallSwapped {
+            seat,
+            index: index as u16,
+            tile,
+        }]
+    }
+
+    /// Reactive hooks. Empty effects do not spend SP. Active apostles never fire here.
+    fn try_fire(&mut self, seat: Seat, hook: Hook) -> Vec<Event> {
+        if !self.can_spend(seat) {
+            return Vec::new();
+        }
+        let Some(name) = self.apostles[ix(seat)].clone() else {
+            return Vec::new();
+        };
+        if activation_of(&name) != ActivationKind::Reactive {
+            return Vec::new();
+        }
+        let Some(ability) = implementation(&name) else {
+            return Vec::new();
+        };
+        let effects = hook.call(ability, &self.ability_ctx(seat));
+        if effects.is_empty() {
+            return Vec::new();
+        }
+        self.spend(seat);
+        let target = effects.iter().find_map(effect_target);
+        let ability_name = ability_label(&name, ability);
+        let events = vec![Event::AbilityUsed {
+            seat,
+            apostle: name,
+            ability: ability_name,
+            target,
+        }];
+        for effect in effects {
+            self.apply_effect(seat, effect);
+        }
+        events
+    }
+
+    fn fire_call_hooks(&mut self, caller: Seat, tile: TileId) -> Vec<Event> {
+        if !self.rules.abilities {
+            return Vec::new();
+        }
+        self.trigger = Trigger {
+            tile: Some(tile),
+            from: Some(caller),
+            rinshan: false,
+        };
+        let mut events = Vec::new();
+        let dealer = self.dealer.0;
+        for k in 0..4u8 {
+            let s = Seat((dealer + k) % 4);
+            if s == caller {
+                events.extend(self.try_fire(s, Hook::Call));
+            } else {
+                events.extend(self.try_fire(s, Hook::OpponentCall));
+            }
+        }
+        events
+    }
+
+    fn win_ability_events(
+        &mut self,
+        winner: Seat,
+        from: Option<Seat>,
+        win_tile: TileId,
+    ) -> Vec<Event> {
+        if !self.rules.abilities {
+            return Vec::new();
+        }
+        self.trigger = Trigger {
+            tile: Some(win_tile),
+            from,
+            rinshan: false,
+        };
+        let mut events = Vec::new();
+        let dealer = self.dealer.0;
+        for k in 0..4u8 {
+            let s = Seat((dealer + k) % 4);
+            if s == winner {
+                events.extend(self.try_fire(s, Hook::Score));
+            }
+            if from == Some(s) {
+                events.extend(self.try_fire(s, Hook::DealIn));
+            }
+        }
+        events.extend(self.hand_end_events());
+        events
+    }
+
+    fn hand_end_events(&mut self) -> Vec<Event> {
+        if !self.rules.abilities {
+            return Vec::new();
+        }
+        let mut events = Vec::new();
+        let dealer = self.dealer.0;
+        for k in 0..4u8 {
+            events.extend(self.try_fire(Seat((dealer + k) % 4), Hook::HandEnd));
+        }
+        events
+    }
+
+    /// `on_win_check` is a query. Its effects are not applied here: legal-action polling
+    /// must not spend SP. A later task folds a concrete legality effect into the win check.
+    fn query_win_check(&self, seat: Seat) {
+        if !self.can_spend(seat) {
+            return;
+        }
+        let Some(name) = self.apostles[ix(seat)].as_deref() else {
+            return;
+        };
+        if activation_of(name) != ActivationKind::Reactive {
+            return;
+        }
+        let Some(ability) = implementation(name) else {
+            return;
+        };
+        let _effects = ability.on_win_check(&self.ability_ctx(seat));
+    }
+
+    fn use_actions(&self, seat: Seat) -> Vec<Action> {
+        if !self.can_spend(seat) {
+            return Vec::new();
+        }
+        let name = self.apostles[ix(seat)].as_deref().unwrap();
+        if activation_of(name) != ActivationKind::Active {
+            return Vec::new();
+        }
+        let Some(ability) = implementation(name) else {
+            return Vec::new();
+        };
+        let Some(opt) = ability.active_option(&self.ability_ctx(seat)) else {
+            return Vec::new();
+        };
+        expand_use(opt)
+    }
+
+    fn do_use(&mut self, seat: Seat, target: Option<Seat>, choice: Option<u8>) -> Vec<Event> {
+        let name = self.apostles[ix(seat)]
+            .clone()
+            .expect("an ability action is only offered to an apostle");
+        let ability =
+            implementation(&name).expect("an ability action is only offered when implemented");
+        let effects = ability.on_use(&self.ability_ctx(seat), target, choice);
+        self.spend(seat);
+        let ability_name = ability_label(&name, ability);
+        let events = vec![Event::AbilityUsed {
+            seat,
+            apostle: name,
+            ability: ability_name,
+            target,
+        }];
+        for effect in effects {
+            self.apply_effect(seat, effect);
+        }
+        events
+    }
+
+    fn apply_effect(&mut self, source: Seat, effect: Effect) {
+        let i = ix(source);
+        match effect {
+            Effect::AddHan(n) => {
+                self.mods.bonus_han[i] = self.mods.bonus_han[i].saturating_add(n);
+                self.ability[i].round_flags |= FLAG_ADD_HAN;
+            }
+            Effect::ReplaceYakuHan(yaku, han) => {
+                self.mods.yaku_han[i].push((yaku, han));
+                self.ability[i].round_flags |= FLAG_REPLACE_YAKU;
+            }
+            Effect::ReducePaymentHan(n) => {
+                self.mods.reduce_han[i] = self.mods.reduce_han[i].saturating_add(n);
+                self.ability[i].round_flags |= FLAG_REDUCE_PAYMENT;
+            }
+            Effect::ExtraDoraKind(kind) => {
+                self.mods.extra_dora[i].push(kind);
+                self.ability[i].round_flags |= FLAG_EXTRA_DORA;
+            }
+            Effect::Seal { seat, draws } => {
+                let t = ix(seat);
+                self.ability[t].sealed_draws = self.ability[t].sealed_draws.max(draws);
+            }
+            Effect::EraseRiverTile(id) => {
+                if let Some(pos) = self.rivers[i].iter().rposition(|r| r.tile == id) {
+                    self.rivers[i].remove(pos);
+                }
+                self.ability[i].round_flags |= FLAG_ERASE_RIVER;
+            }
+            Effect::HideDiscards => {
+                self.mods.hide_discards[i] = true;
+                self.ability[i].round_flags |= FLAG_HIDE_DISCARDS;
+            }
+            Effect::WallChoice(n) => {
+                self.mods.wall_choice[i] = Some(n);
+                self.ability[i].round_flags |= FLAG_WALL_CHOICE;
+            }
+            Effect::MoveTileToDeadWall(id) => {
+                self.wall.move_to_dead(id);
+                self.mods.dead_wall.push((source, id));
+                self.ability[i].round_flags |= FLAG_DEAD_WALL;
+            }
+            Effect::OddsBoost { draws } => {
+                self.mods.odds_left[i] = self.mods.odds_left[i].max(draws);
+                self.ability[i].round_flags |= FLAG_ODDS_BOOST;
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn test_arm(&mut self, names: [Option<&str>; 4], sp: u8) {
+        self.rules.abilities = true;
+        for (i, name) in names.iter().enumerate() {
+            if let Some(name) = *name {
+                self.apostles[i] = Some(name.to_string());
+                self.ability[i] = AbilityState::from_apostle(Some(name));
+                self.ability[i].sp = sp;
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn test_odds(&self, seat: Seat) -> u8 {
+        self.mods.odds_left[ix(seat)]
+    }
+
+    #[cfg(test)]
+    fn test_boost(&mut self, seat: Seat, draws: u8) {
+        self.mods.odds_left[ix(seat)] = draws;
+    }
+
+    #[cfg(test)]
+    fn reseed_ability(&mut self, seed: GameSeed, round_index: u32) {
+        self.ability_rng = round_rng(&seed, STREAM_ABILITY, round_index);
+    }
+
+    #[cfg(test)]
+    fn dead_tiles(&self) -> usize {
+        self.wall.dead_len()
+    }
+}
+
+fn effect_target(effect: &Effect) -> Option<Seat> {
+    match effect {
+        Effect::Seal { seat, .. } => Some(*seat),
+        _ => None,
+    }
+}
+
+fn ability_label(apostle: &str, ability: &dyn crate::ability::Ability) -> String {
+    meta::by_name(apostle)
+        .map(|m| m.name.clone())
+        .unwrap_or_else(|| ability.name().to_string())
+}
+
+fn expand_use(opt: UseOption) -> Vec<Action> {
+    let targets: Vec<Option<Seat>> = if opt.targets.is_empty() {
+        vec![None]
+    } else {
+        opt.targets.into_iter().map(Some).collect()
+    };
+    let choices: Vec<Option<u8>> = if opt.choices.is_empty() {
+        vec![None]
+    } else {
+        opt.choices.into_iter().map(Some).collect()
+    };
+    let mut out = Vec::new();
+    for target in targets {
+        for choice in &choices {
+            out.push(Action::UseAbility {
+                target,
+                choice: *choice,
+            });
+        }
+    }
+    out
 }
 
 #[cfg(test)]

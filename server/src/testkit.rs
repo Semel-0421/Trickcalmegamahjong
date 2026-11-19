@@ -1,16 +1,12 @@
 use crate::{
+    apostle::SeatApostle,
     config::TimerConfig,
+    play::Play,
     rooms::{Rooms, Session},
 };
 use bot::{BotProfile, choose};
 use engine::{
-    action::Action,
-    event::Event,
-    game::Game,
-    rules::{GameLength, Rules},
-    seed::GameSeed,
-    tile::Seat,
-    view::PlayerView,
+    action::Action, event::Event, rules::GameLength, seed::GameSeed, tile::Seat, view::PlayerView,
 };
 use protocol::{ClientMsg, ServerMsg};
 use std::time::Duration;
@@ -89,13 +85,12 @@ async fn simultaneous_responses_serialized() {
     for p in &mut peers {
         views.push(p.update().await.0);
     }
-    let game = Game::new(
-        Rules {
-            length: GameLength::Tonpuu,
-            ..Rules::default()
-        },
-        seed,
-    );
+    let apostles: [SeatApostle; 4] = std::array::from_fn(|_| SeatApostle {
+        name: "클로에".into(),
+        personality: protocol::Personality::Mad,
+    });
+    let play = Play::new(GameLength::Tonpuu, seed, apostles).unwrap();
+    let game = &play.game;
     for (i, view) in views.iter().enumerate() {
         assert_eq!(
             view,
@@ -304,6 +299,56 @@ async fn bots_have_no_timer() {
         }
     }
     panic!("bot did not discard");
+}
+
+#[tokio::test(start_paused = true)]
+async fn bots_wait_bot_ms_between_actions() {
+    let timer = TimerConfig {
+        bot_ms: 500,
+        ..TimerConfig::default()
+    };
+    let rooms = Rooms::with_seed(timer, GameSeed::from(1));
+    let (mut peers, _) = lobby(&rooms, 1).await;
+    let host = &mut peers[0];
+    host.session.send(ClientMsg::StartGame).await;
+    let draw = host.update().await.0.my_draw.unwrap();
+    let start = tokio::time::Instant::now();
+    host.session
+        .send(ClientMsg::Act {
+            action: Action::Discard(draw),
+        })
+        .await;
+    let mut bot_actions = Vec::new();
+    for _ in 0..200 {
+        let (view, events) = host.update().await;
+        if events.iter().any(|e| {
+            matches!(e, Event::Discarded { seat, .. } if *seat != Seat(0))
+                || matches!(e, Event::Called { seat, .. } if *seat != Seat(0))
+        }) {
+            bot_actions.push(tokio::time::Instant::now() - start);
+            if bot_actions.len() == 2 {
+                break;
+            }
+        }
+        if view.legal_actions.contains(&Action::Pass) {
+            host.session
+                .send(ClientMsg::Act {
+                    action: Action::Pass,
+                })
+                .await;
+        }
+    }
+    assert_eq!(bot_actions.len(), 2, "two bot actions expected");
+    assert!(
+        bot_actions[0] >= Duration::from_millis(500),
+        "first bot acted after {:?}",
+        bot_actions[0]
+    );
+    assert!(
+        bot_actions[1] - bot_actions[0] >= Duration::from_millis(500),
+        "second bot acted only {:?} after the first",
+        bot_actions[1] - bot_actions[0]
+    );
 }
 
 #[tokio::test(start_paused = true)]

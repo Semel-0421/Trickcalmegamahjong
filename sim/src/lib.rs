@@ -6,8 +6,9 @@ mod stats;
 pub use stats::{ErrorKind, GameError, SimReport, wall_uniformity};
 
 use bot::BotProfile;
+use engine::ability::{Personality, SeatApostle};
 use engine::game::{Game, GameResult};
-use engine::rules::{GameLength, Rules, consts};
+use engine::rules::{AbilityConfig, GameLength, LocalYakumanSet, Rules, consts};
 use engine::tile::Seat;
 use stats::{Accumulator, GameStats};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -27,6 +28,25 @@ pub struct Fault {
     pub kind: FaultKind,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApostleMode {
+    None,
+    RandomRepresentatives,
+}
+
+const REPRESENTATIVES: [&str; 10] = [
+    "슈팡",
+    "코미",
+    "칸나",
+    "다야(퓨어샤인)",
+    "벨리타",
+    "라이카",
+    "레테",
+    "요미",
+    "이드",
+    "에피카",
+];
+
 #[derive(Clone, Debug)]
 pub struct SimConfig {
     pub games: u32,
@@ -37,6 +57,7 @@ pub struct SimConfig {
     pub max_actions: u32,
     pub profile: [BotProfile; 4],
     pub fault: Option<Fault>,
+    pub apostle_mode: ApostleMode,
 }
 
 impl SimConfig {
@@ -49,7 +70,37 @@ impl SimConfig {
             max_actions: 50_000,
             profile: std::array::from_fn(|_| BotProfile::standard()),
             fault: None,
+            apostle_mode: ApostleMode::None,
         }
+    }
+}
+
+fn personality_at(seed: u64, seat: u8) -> Personality {
+    let h = seed
+        .wrapping_mul(0x517c_c1b7_2722_0a95)
+        .wrapping_add(u64::from(seat));
+    match h % 5 {
+        0 => Personality::Pure,
+        1 => Personality::Cool,
+        2 => Personality::Mad,
+        3 => Personality::Cheerful,
+        _ => Personality::Gloomy,
+    }
+}
+
+fn apostles_for(seed: u64, mode: ApostleMode) -> [Option<SeatApostle>; 4] {
+    match mode {
+        ApostleMode::None => std::array::from_fn(|_| None),
+        ApostleMode::RandomRepresentatives => std::array::from_fn(|s| {
+            let h = seed
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                .wrapping_add(s as u64 * 31);
+            let idx = (h as usize) % REPRESENTATIVES.len();
+            Some(SeatApostle {
+                apostle: REPRESENTATIVES[idx].to_string(),
+                personality: personality_at(seed, s as u8),
+            })
+        }),
     }
 }
 
@@ -58,11 +109,15 @@ type Outcome = Result<(GameStats, GameResult), ErrorKind>;
 /// Play one game to the end.
 fn play(config: &SimConfig, seed: u64) -> Outcome {
     let fault = config.fault.filter(|f| f.seed == seed).map(|f| f.kind);
+    let abilities = config.apostle_mode != ApostleMode::None;
     let rules = Rules {
         length: config.length,
-        ..Rules::default()
+        local_yakuman: LocalYakumanSet::default(),
+        abilities,
+        ability: AbilityConfig::default(),
     };
-    let mut game = Game::new(rules, seed.into());
+    let apostles = apostles_for(seed, config.apostle_mode);
+    let mut game = Game::new_with_apostles(rules, seed.into(), apostles);
     let mut stats = GameStats::default();
     stats.record(game.opening_events());
     let mut actions = 0u32;
@@ -81,7 +136,10 @@ fn play(config: &SimConfig, seed: u64) -> Outcome {
             panic!("injected fault");
         }
         let seat = view.seat;
-        let action = bot::choose(&view, &config.profile[seat.0 as usize]);
+        let apostle = game.apostles()[seat.0 as usize]
+            .as_ref()
+            .map(|a| a.apostle.as_str());
+        let action = bot::choose_with(&view, &config.profile[seat.0 as usize], apostle);
         let events = game
             .apply(seat, action)
             .unwrap_or_else(|e| panic!("bot action {action:?} of {seat:?} refused: {e:?}"));

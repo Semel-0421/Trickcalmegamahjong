@@ -1,7 +1,7 @@
 //! Events a round emits. Views (Task 12) hide other seats' concealed tiles.
 
 use crate::hand::Meld;
-use crate::settle::{settle_draw, settle_win};
+use crate::settle::{PersonalityCtx, settle_draw, settle_win_with};
 use crate::tile::{Seat, TileId};
 use crate::win::WinResult;
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,19 @@ pub enum Event {
         tile: TileId,
         tsumogiri: bool,
         riichi: bool,
+        /// `Some(true)` when this discard is face down for other seats.
+        /// Absent on an ordinary discard so older logs still deserialize.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        face_down: Option<bool>,
+    },
+    /// A live-wall swap made by an ability. Kept in the server log only;
+    /// `Game::events_for` drops it, so no player is told which tiles moved.
+    WallSwapped {
+        seat: Seat,
+        /// Index in the live wall the winning tile was taken from (0 is the next draw).
+        index: u16,
+        tile: TileId,
     },
     Called {
         seat: Seat,
@@ -68,6 +81,13 @@ pub enum Event {
         deltas: [i64; 4],
         scores_after: [i64; 4],
     },
+    /// An ability fired. Public, including for seats that cannot see the hand.
+    AbilityUsed {
+        seat: Seat,
+        apostle: String,
+        ability: String,
+        target: Option<Seat>,
+    },
     /// Exhaustive draw. Tenpai hands are revealed (other seats' vectors are empty).
     Draw {
         tenpai: [bool; 4],
@@ -79,6 +99,10 @@ pub enum Event {
 
 impl Event {
     pub(crate) fn settle(&mut self, scores: [i64; 4]) {
+        self.settle_with(scores, PersonalityCtx::off());
+    }
+
+    pub(crate) fn settle_with(&mut self, scores: [i64; 4], personalities: PersonalityCtx) {
         let (delta, deltas, scores_after) = match self {
             Self::Win {
                 winner,
@@ -91,7 +115,16 @@ impl Event {
                 scores_after,
                 ..
             } => (
-                settle_win(*winner, *from, *dealer, result, *deposits, pao).delta,
+                settle_win_with(
+                    *winner,
+                    *from,
+                    *dealer,
+                    result,
+                    *deposits,
+                    pao,
+                    personalities,
+                )
+                .delta,
                 deltas,
                 scores_after,
             ),

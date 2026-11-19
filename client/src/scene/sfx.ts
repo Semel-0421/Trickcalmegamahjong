@@ -1,0 +1,98 @@
+export type SfxKind = "deal" | "draw" | "discard" | "tsumogiri" | "riichi" | "stick" | "call" | "dora";
+
+type Ctx = AudioContext;
+
+/** WebAudio-synthesized table sounds. No audio files. Silent where WebAudio is missing (tests, old browsers). */
+export class Sfx {
+  private ctx: Ctx | null | undefined;
+  private noise: AudioBuffer | null = null;
+
+  /** `muted` is read on every play, so a settings toggle takes effect at once. */
+  constructor(private muted: () => boolean = () => false, private factory?: () => Ctx | null) {}
+
+  private context(): Ctx | null {
+    if (this.ctx === undefined) {
+      try {
+        this.ctx = this.factory ? this.factory() : typeof AudioContext !== "undefined" ? new AudioContext() : null;
+      } catch {
+        this.ctx = null;
+      }
+    }
+    return this.ctx;
+  }
+
+  /** Browsers start audio suspended until a user gesture; call this from a click handler. */
+  resume(): void {
+    void this.context()?.resume?.();
+  }
+
+  play(kind: SfxKind): void {
+    if (this.muted()) return;
+    const ctx = this.context();
+    if (!ctx || ctx.state === "closed") return;
+    const t = ctx.currentTime;
+    switch (kind) {
+      case "deal":
+        for (let i = 0; i < 8; i++) this.click(ctx, t + i * 0.1, 2600, 0.05, 0.12);
+        break;
+      case "draw":
+        this.click(ctx, t, 3000, 0.04, 0.12);
+        break;
+      case "tsumogiri":
+        this.click(ctx, t, 2200, 0.05, 0.2);
+        break;
+      case "discard":
+        this.click(ctx, t, 1700, 0.07, 0.35);
+        this.tone(ctx, t, 150, 80, 0.09, 0.25, "sine");
+        break;
+      case "stick":
+        this.click(ctx, t, 4200, 0.04, 0.18);
+        break;
+      case "call":
+        this.tone(ctx, t, 660, 660, 0.09, 0.18, "triangle");
+        this.tone(ctx, t + 0.09, 880, 880, 0.14, 0.18, "triangle");
+        break;
+      case "riichi":
+        this.tone(ctx, t, 420, 900, 0.28, 0.2, "sawtooth");
+        this.click(ctx, t + 0.26, 3500, 0.08, 0.2);
+        break;
+      case "dora":
+        this.tone(ctx, t, 1200, 1200, 0.12, 0.14, "sine");
+        break;
+    }
+  }
+
+  private click(ctx: Ctx, at: number, freq: number, dur: number, vol: number): void {
+    if (!this.noise) {
+      const n = Math.floor(ctx.sampleRate * 0.1);
+      this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
+      const data = this.noise.getChannelData(0);
+      for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = freq;
+    filter.Q.value = 1.2;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(at);
+    src.stop(at + dur + 0.02);
+  }
+
+  private tone(ctx: Ctx, at: number, from: number, to: number, dur: number, vol: number, type: OscillatorType): void {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), at + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
+  }
+}

@@ -84,6 +84,50 @@ impl Wall {
         self.live.len()
     }
 
+    /// The next `n` live tiles, without removing them. Short when the wall is shorter.
+    pub(crate) fn peek_front(&self, n: usize) -> Vec<TileId> {
+        self.live.iter().copied().take(n).collect()
+    }
+
+    /// Remove the live tile at `index` (0 is the next draw).
+    pub(crate) fn take_at(&mut self, index: usize) -> Option<TileId> {
+        self.live.remove(index)
+    }
+
+    /// The last live tile, the one a dead-wall move sends away.
+    pub(crate) fn live_back(&self) -> Option<TileId> {
+        self.live.back().copied()
+    }
+
+    /// Move one live tile onto the rinshan side of the dead wall.
+    pub(crate) fn move_to_dead(&mut self, id: TileId) -> bool {
+        let Some(pos) = self.live.iter().position(|t| *t == id) else {
+            return false;
+        };
+        let tile = self.live.remove(pos).expect("the tile was just found");
+        self.rinshan.push_back(tile);
+        true
+    }
+
+    /// Nearest live tile strictly after the front whose kind is one of `wins`.
+    pub(crate) fn nearest_ahead(&self, wins: &[crate::tile::TileKind]) -> Option<usize> {
+        self.live
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find(|(_, t)| wins.contains(&t.kind()))
+            .map(|(i, _)| i)
+    }
+
+    /// Exchange the front live tile with `index`. Returns the tile now at the front.
+    pub(crate) fn swap_with_front(&mut self, index: usize) -> Option<TileId> {
+        if index == 0 || index >= self.live.len() {
+            return None;
+        }
+        self.live.swap(index, 0);
+        Some(self.live[0])
+    }
+
     /// Dead wall size (stays 14 while the live wall is non-empty).
     pub fn dead_len(&self) -> usize {
         self.rinshan.len() + 2 * MAX_INDICATORS
@@ -106,6 +150,13 @@ impl Wall {
     #[cfg(test)]
     pub(crate) fn set_rinshan(&mut self, tiles: Vec<TileId>) {
         self.rinshan = tiles.into_iter().collect();
+    }
+
+    /// Test helper: pin the first dora indicator and its ura indicator.
+    #[cfg(test)]
+    pub(crate) fn set_indicators(&mut self, dora: TileId, ura: TileId) {
+        self.indicators[0] = dora;
+        self.ura[0] = ura;
     }
 
     pub fn dora_indicators(&self) -> &[TileId] {

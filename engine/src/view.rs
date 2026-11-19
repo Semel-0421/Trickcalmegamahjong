@@ -1,11 +1,12 @@
 //! What one seat may see: its own tiles, everything public, never other hands, the wall or
 //! the ura indicators (those appear only inside a `Win` event).
 
+use crate::ability::VisibleEffect;
 use crate::action::Action;
 use crate::event::Event;
 use crate::game::Game;
 use crate::hand::Meld;
-use crate::round::RiverTile;
+use crate::round::{FACE_DOWN_TILE, RiverTile};
 use crate::tile::{Seat, TileId, TileKind};
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +31,19 @@ pub struct PlayerView {
     pub round: (TileKind, u8),
     pub wall_remaining: usize,
     pub legal_actions: Vec<Action>,
+    /// Current SP per seat. All zero when abilities are off.
+    #[serde(default)]
+    pub sp: [u8; 4],
+    /// Remaining uses per seat. `None` when that seat has no numeric cap.
+    #[serde(default)]
+    pub uses_left: [Option<u8>; 4],
+    /// Public ability effects still in force (seals, and later the visible ones).
+    #[serde(default)]
+    pub effects: Vec<VisibleEffect>,
+    /// Tiles this seat may pick as its next draw. Absent for every other seat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub wall_choice: Option<Vec<TileId>>,
 }
 
 impl Game {
@@ -47,7 +61,7 @@ impl Game {
             my_draw: drawn,
             others_hand_sizes: seats.map(|s| r.hand(s).len() as u8),
             melds: seats.map(|s| r.melds(s).to_vec()),
-            rivers: seats.map(|s| r.river(s).to_vec()),
+            rivers: seats.map(|s| r.river_for(seat, s)),
             riichi: seats.map(|s| r.in_riichi(s)),
             dora_indicators: r.dora_indicators().to_vec(),
             scores: self.scores(),
@@ -56,15 +70,20 @@ impl Game {
             round: self.round_label(),
             wall_remaining: r.wall_remaining(),
             legal_actions: self.legal_actions(seat),
+            sp: r.ability_sp(),
+            uses_left: r.ability_uses(),
+            effects: r.visible_effects(),
+            wall_choice: r.wall_choice_for(seat),
         }
     }
 
     /// The events as `seat` may see them: other seats' dealt hands are removed and their draws
-    /// become `DrewHidden`. `Win` and `Draw` reveal what the rules reveal.
+    /// become `DrewHidden`. Face-down discards stay hidden until a ron or a call reveals them.
+    /// Wall swaps are omitted entirely.
     pub fn events_for(seat: Seat, events: &[Event]) -> Vec<Event> {
         events
             .iter()
-            .map(|e| match e {
+            .filter_map(|e| match e {
                 Event::Dealt {
                     dealer,
                     hands,
@@ -76,16 +95,57 @@ impl Game {
                             h.clear();
                         }
                     }
-                    Event::Dealt {
+                    Some(Event::Dealt {
                         dealer: *dealer,
                         hands,
                         dora_indicator: *dora_indicator,
-                    }
+                    })
                 }
-                Event::Drew { seat: s, .. } if *s != seat => Event::DrewHidden { seat: *s },
-                other => other.clone(),
+                Event::Drew { seat: s, .. } if *s != seat => Some(Event::DrewHidden { seat: *s }),
+                Event::Discarded {
+                    seat: s,
+                    tile,
+                    tsumogiri,
+                    riichi,
+                    face_down,
+                } => {
+                    let hidden = *face_down == Some(true)
+                        && *s != seat
+                        && !discard_revealed(events, *s, *tile);
+                    Some(Event::Discarded {
+                        seat: *s,
+                        tile: if hidden { FACE_DOWN_TILE } else { *tile },
+                        tsumogiri: *tsumogiri,
+                        riichi: *riichi,
+                        face_down: if hidden { Some(true) } else { None },
+                    })
+                }
+                Event::WallSwapped { .. } => None,
+                other => Some(other.clone()),
             })
             .collect()
+    }
+}
+
+/// A later ron or call has made this discard public.
+fn discard_revealed(events: &[Event], discarder: Seat, tile: TileId) -> bool {
+    events.iter().any(|e| match e {
+        Event::Win {
+            from: Some(seat),
+            win_tile,
+            ..
+        } => *seat == discarder && *win_tile == tile,
+        Event::Called { meld, .. } => meld_shows(meld, discarder, tile),
+        _ => false,
+    })
+}
+
+fn meld_shows(meld: &Meld, discarder: Seat, tile: TileId) -> bool {
+    match meld {
+        Meld::Chi { called, from, .. }
+        | Meld::Pon { called, from, .. }
+        | Meld::Daiminkan { called, from, .. } => *called == tile && *from == discarder,
+        _ => false,
     }
 }
 

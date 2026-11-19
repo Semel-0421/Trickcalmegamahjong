@@ -1,6 +1,7 @@
 //! Decision modules. Each looks at the view and either decides or leaves it to the next one:
 //! win, riichi, call, kan, discard.
 
+mod ability;
 mod call;
 mod discard;
 mod kan;
@@ -17,6 +18,16 @@ use engine::view::PlayerView;
 /// Pick an action from `view.legal_actions`. In a response window the bot passes unless a
 /// rule says otherwise; with nothing to decide it returns `Pass`.
 pub fn choose(view: &PlayerView, profile: &BotProfile) -> Action {
+    choose_with(view, profile, None)
+}
+
+/// Same as [`choose`], but uses `apostle` for active `UseAbility` decisions.
+pub fn choose_with(view: &PlayerView, profile: &BotProfile, apostle: Option<&str>) -> Action {
+    if let Some(name) = apostle
+        && let Some(action) = ability::decide(view, name)
+    {
+        return action;
+    }
     win::decide(view)
         .or_else(|| riichi::decide(view, profile))
         .or_else(|| call::decide(view, profile))
@@ -45,7 +56,10 @@ pub(crate) fn closed_counts(view: &PlayerView) -> Counts {
 pub(crate) fn visible_counts(view: &PlayerView) -> Counts {
     let mut c = [0u8; 34];
     for river in &view.rivers {
-        for r in river.iter().filter(|r| r.called_by.is_none()) {
+        for r in river
+            .iter()
+            .filter(|r| r.called_by.is_none() && r.face_down != Some(true))
+        {
             c[r.tile.kind().0 as usize] += 1;
         }
     }

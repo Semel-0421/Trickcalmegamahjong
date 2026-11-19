@@ -92,8 +92,8 @@ describe("table3d", () => {
   it("setPanel redraws without a 2D canvas", () => {
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
     expect(() => scene.setPanel({
-      round: "동1국", wallRemaining: 69, honba: 0, sticks: 0, scores: [25000, 25000, 25000, 25000],
-      winds: ["동", "남", "서", "북"], riichi: [false, false, false, false], me: 0,
+      round: "동1국", wallRemaining: 69, honba: 0, sticks: 0, scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
+      winds: ["동", "남", "서", "북"], riichi: [false, false, false, false], dealer: 0, me: 0,
     })).not.toThrow();
     scene.dispose();
   });
@@ -104,6 +104,112 @@ describe("table3d", () => {
     expect(renderer.shadowMap.enabled).toBe(false);
     scene.setLowSpec(false);
     expect(renderer.shadowMap.enabled).toBe(true);
+    scene.dispose();
+  });
+});
+
+// ---- Task 5: event animations ----
+import type { Event } from "../protocol/Event";
+import { dealtEvent } from "./fixtures";
+import { applyEvent } from "./layout";
+import { STEP_MS } from "./table3d";
+import type { Step } from "./director";
+
+const base = () => dealtView({ my_draw: 13, legal_actions: [] });
+
+function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): Step {
+  let from = base();
+  if (kind === "call") from = applyEvent(from, { Discarded: { seat: 0, tile: 13, tsumogiri: true, riichi: false } });
+  let to = applyEvent(from, event);
+  let fromLayout = layout(from);
+  if (kind === "deal") {
+    to = applyEvent(base(), event);
+    fromLayout = layout({ ...to, my_hand: [], my_draw: null, others_hand_sizes: [0, 0, 0, 0], wall_remaining: 122, dora_indicators: [] });
+  }
+  return { kind, event, from: fromLayout, to: layout(to) } as Step;
+}
+
+const cases: [Parameters<typeof stepFor>[0], Event, number][] = [
+  ["deal", dealtEvent, STEP_MS.deal],
+  ["draw", { DrewHidden: { seat: 1 } }, STEP_MS.draw],
+  ["draw", { Drew: { seat: 0, tile: 50 } }, STEP_MS.drawMine],
+  ["discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } }, STEP_MS.discard],
+  ["discard", { Discarded: { seat: 1, tile: 80, tsumogiri: false, riichi: false } }, STEP_MS.discard],
+  ["tsumogiri", { Discarded: { seat: 0, tile: 13, tsumogiri: true, riichi: false } }, STEP_MS.tsumogiri],
+  ["riichi", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: true } }, STEP_MS.riichi],
+  ["riichiStick", { RiichiAccepted: { seat: 0 } }, STEP_MS.riichiStick],
+  ["call", { Called: { seat: 1, meld: { Pon: { tiles: [13, 20, 21], called: 13, from: 0 } } } }, STEP_MS.call],
+  ["dora", { DoraRevealed: 101 }, STEP_MS.dora],
+];
+
+/** Drive the scene with a fake clock until the promise settles; returns the elapsed ms. */
+async function runToEnd(scene: ReturnType<typeof createTableScene> & object, p: Promise<void>): Promise<number> {
+  let done = false;
+  void p.then(() => { done = true; });
+  let t = 0;
+  scene.tick(t);
+  while (!done && t < 5000) {
+    t += 16;
+    scene.tick(t);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  }
+  return t;
+}
+
+describe("animations", () => {
+  it.each(cases)("each Step.kind resolves within its duration at speed 1: %s %#", async (kind, event, ms) => {
+    const sfx = { play: vi.fn() };
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false, sfx })!;
+    const step = stepFor(kind, event);
+    if ("from" in step && kind !== "deal") scene.snap(step.from);
+    const elapsed = await runToEnd(scene, scene.animate(step));
+    expect(elapsed).toBeLessThanOrEqual(ms + 32);
+    expect(elapsed).toBeGreaterThan(0);
+    if ("to" in step) expect(scene.meshCount()).toBe(step.to.size);
+    expect(sfx.play).toHaveBeenCalledTimes(1);
+    scene.dispose();
+  });
+
+  it("a flushed animation cannot overwrite a newer layout", async () => {
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false, sfx: { play: () => {} } })!;
+    const step = stepFor("discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } });
+    if ("from" in step) scene.snap(step.from);
+    const p = scene.animate(step);
+    scene.tick(0);
+    scene.tick(50);
+    scene.flush();
+    const newer = new Map([...layout(base())].slice(0, 7));
+    scene.snap(newer);
+    await runToEnd(scene, p);
+    expect(scene.meshCount()).toBe(7);
+    scene.dispose();
+  });
+
+  it("an animation still ends when no frames are drawn (background tab)", async () => {
+    vi.useFakeTimers();
+    try {
+      const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false, sfx: { play: () => {} } })!;
+      const step = stepFor("discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } });
+      if ("from" in step) scene.snap(step.from);
+      let done = false;
+      void scene.animate(step).then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(done).toBe(true);
+      expect(scene.meshCount()).toBe("to" in step ? step.to.size : -1);
+      scene.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("riichi puts a stick on the tray", () => {
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false })!;
+    const before = layout(base());
+    const after = layout(applyEvent(base(), { RiichiAccepted: { seat: 0 } }));
+    expect(before.has("s0")).toBe(false);
+    expect(after.get("s0")!.zone).toBe("stick");
+    scene.snap(after);
+    expect(scene.meshCount()).toBe(after.size);
     scene.dispose();
   });
 });

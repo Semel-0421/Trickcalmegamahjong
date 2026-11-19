@@ -1,9 +1,10 @@
-use bot::{BotProfile, choose};
+use bot::{BotProfile, choose_with};
 use engine::{
+    ability::{Personality, SeatApostle},
     action::Action,
     event::Event,
     game::Game,
-    rules::{GameLength, Rules},
+    rules::{AbilityConfig, GameLength, LocalYakumanSet, Rules},
     seed::GameSeed,
     tile::{Seat, TileId, TileKind},
     view::PlayerView,
@@ -162,7 +163,7 @@ async fn one_human_three_bots_progress() {
                     prompt = Some(key);
                     host.session
                         .send(ClientMsg::Act {
-                            action: choose(&view, &BotProfile::standard()),
+                            action: choose_with(&view, &BotProfile::standard(), Some("클로에")),
                         })
                         .await;
                 }
@@ -253,7 +254,7 @@ async fn views_never_leak() {
             .iter()
             .enumerate()
             .find(|(_, (v, _))| !v.legal_actions.is_empty())
-            .map(|(i, (v, _))| (i, choose(v, &BotProfile::standard())));
+            .map(|(i, (v, _))| (i, choose_with(v, &BotProfile::standard(), Some("클로에"))));
         snapshots.push(group);
         if let Some((i, action)) = decision {
             actions.push(Some((Seat(i as u8), action)));
@@ -286,12 +287,21 @@ async fn views_never_leak() {
         seed = Some(bytes);
     }
     // Reconstruct the authoritative state only after its seed is publicly revealed.
-    let mut game = Game::new(
+    let apostles: [Option<SeatApostle>; 4] = std::array::from_fn(|_| {
+        Some(SeatApostle {
+            apostle: "클로에".into(),
+            personality: Personality::Mad,
+        })
+    });
+    let mut game = Game::new_with_apostles(
         Rules {
             length: GameLength::Tonpuu,
-            ..Rules::default()
+            local_yakuman: LocalYakumanSet::default(),
+            abilities: true,
+            ability: AbilityConfig::default(),
         },
         GameSeed(seed.unwrap()),
+        apostles,
     );
     let mut events = game.opening_events().to_vec();
     for (step, group) in snapshots.iter().enumerate() {

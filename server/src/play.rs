@@ -1,10 +1,10 @@
-use crate::apostle::SeatApostle;
+use crate::apostle::{SeatApostle, to_engine_seat};
 use crate::room::{hex, random_bytes};
 use engine::{
     action::{Action, ActionError},
     event::Event,
     game::Game,
-    rules::{GameLength, Rules},
+    rules::{AbilityConfig, GameLength, LocalYakumanSet, Rules},
     seed::GameSeed,
     tile::Seat,
 };
@@ -16,7 +16,7 @@ pub(crate) type Delivery = (Option<Seat>, ServerMsg);
 
 pub(crate) struct Play {
     pub game: Game,
-    _apostles: [SeatApostle; 4],
+    apostles: [SeatApostle; 4],
     seed: GameSeed,
     salt: [u8; 16],
 }
@@ -28,18 +28,23 @@ impl Play {
         apostles: [SeatApostle; 4],
     ) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
+        let rules = Rules {
+            length,
+            local_yakuman: LocalYakumanSet::default(),
+            abilities: true,
+            ability: AbilityConfig::default(),
+        };
+        let engine_apostles = std::array::from_fn(|i| Some(to_engine_seat(&apostles[i])));
         Ok(Self {
-            game: Game::new(
-                Rules {
-                    length,
-                    ..Rules::default()
-                },
-                seed,
-            ),
+            game: Game::new_with_apostles(rules, seed, engine_apostles),
             seed,
             salt,
-            _apostles: apostles,
+            apostles,
         })
+    }
+
+    pub fn apostle_name(&self, seat: Seat) -> &str {
+        &self.apostles[seat.0 as usize].name
     }
 
     fn commitment(&self) -> ServerMsg {
@@ -123,7 +128,7 @@ impl Play {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bot::{BotProfile, choose};
+    use bot::{BotProfile, choose_with};
 
     #[test]
     fn entropy_failure_preserves_action_and_commitment() {
@@ -132,7 +137,7 @@ mod tests {
             game: Game::new(Rules::default(), seed),
             seed,
             salt: [3; 16],
-            _apostles: std::array::from_fn(|_| SeatApostle {
+            apostles: std::array::from_fn(|_| SeatApostle {
                 name: "test".into(),
                 personality: protocol::Personality::Pure,
             }),
@@ -142,7 +147,9 @@ mod tests {
                 .map(Seat)
                 .find(|s| !play.game.legal_actions(*s).is_empty())
                 .unwrap();
-            let action = choose(&play.game.view(seat), &BotProfile::standard());
+            let view = play.game.view(seat);
+            let apostle = play.apostle_name(seat);
+            let action = choose_with(&view, &BotProfile::standard(), Some(apostle));
             let mut candidate = play.game.clone();
             let events = candidate.apply(seat, action).unwrap();
             if events
@@ -185,5 +192,34 @@ mod tests {
             play.game = candidate;
         }
         panic!("a round must end");
+    }
+
+    #[test]
+    fn game_starts_with_chosen_apostles() {
+        let apostles = [
+            SeatApostle {
+                name: "슈팡".into(),
+                personality: protocol::Personality::Cheerful,
+            },
+            SeatApostle {
+                name: "코미".into(),
+                personality: protocol::Personality::Gloomy,
+            },
+            SeatApostle {
+                name: "칸나".into(),
+                personality: protocol::Personality::Cheerful,
+            },
+            SeatApostle {
+                name: "요미".into(),
+                personality: protocol::Personality::Gloomy,
+            },
+        ];
+        let play = Play::new(GameLength::Tonpuu, GameSeed::from(99), apostles).unwrap();
+        assert!(play.game.rules().abilities);
+        assert_eq!(
+            play.game.apostles()[0].as_ref().map(|a| a.apostle.as_str()),
+            Some("슈팡")
+        );
+        assert_eq!(play.apostle_name(Seat(2)), "칸나");
     }
 }

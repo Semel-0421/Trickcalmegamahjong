@@ -1,12 +1,36 @@
 //! Settlement of a finished round: win payments with pao, and exhaustive-draw noten payments
 //! (09 sections 8-10).
 
+use crate::ability::Personality;
+use crate::ability::personality::scale_payment;
 use crate::event::PaoYaku;
 use crate::points::{Payment, base_points, honba_han, round_up_100, win_payment};
 use crate::rules::consts::NOTEN_PENALTY_TOTAL;
 use crate::tile::Seat;
 use crate::win::WinResult;
 use crate::yaku::{Yaku, han as yaku_han};
+
+/// Personality context for the payment multiplier. Inactive when `abilities` is false.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PersonalityCtx {
+    pub abilities: bool,
+    pub seats: [Option<Personality>; 4],
+}
+
+impl PersonalityCtx {
+    pub fn off() -> Self {
+        Self::default()
+    }
+
+    fn scale(self, amount: i64, winner: Seat, payer: Seat) -> i64 {
+        scale_payment(
+            amount,
+            self.abilities,
+            self.seats[winner.0 as usize],
+            self.seats[payer.0 as usize],
+        )
+    }
+}
 
 /// Point movement of one round, per seat. `delta` sums to `deposits_taken`: the winner's entry
 /// already includes the riichi sticks taken from the table.
@@ -48,6 +72,27 @@ pub fn settle_win(
     deposits: i64,
     pao: &[(PaoYaku, Seat)],
 ) -> ScoreDelta {
+    settle_win_with(
+        winner,
+        from,
+        dealer,
+        result,
+        deposits,
+        pao,
+        PersonalityCtx::off(),
+    )
+}
+
+/// Like [`settle_win`], then applies the personality multiplier to each payment when enabled.
+pub fn settle_win_with(
+    winner: Seat,
+    from: Option<Seat>,
+    dealer: Seat,
+    result: &WinResult,
+    deposits: i64,
+    pao: &[(PaoYaku, Seat)],
+    personalities: PersonalityCtx,
+) -> ScoreDelta {
     let w = winner.0 as usize;
     let winner_is_dealer = winner == dealer;
     let mut delta = [0i64; 4];
@@ -84,18 +129,23 @@ pub fn settle_win(
         } => {
             for s in 0..4u8 {
                 if s != winner.0 {
-                    delta[s as usize] -= if Seat(s) == dealer {
+                    let payer = Seat(s);
+                    let raw = if payer == dealer {
                         dealer_pays
                     } else {
                         child_pays
                     };
+                    delta[s as usize] -= personalities.scale(raw, winner, payer);
                 }
             }
         }
-        Payment::Ron { from, amount } => delta[from.0 as usize] -= amount,
+        Payment::Ron { from, amount } => {
+            delta[from.0 as usize] -= personalities.scale(amount, winner, from);
+        }
     }
 
-    // Liable part.
+    // Liable part. Both halves of a split use the winner / liable-seat relation.
+    // The discarder's own personality applies only to an ordinary (non-pao) payment.
     for (payer, base) in liabilities {
         let Payment::Ron { amount, .. } = win_payment(base, winner_is_dealer, false, Some(payer))
         else {
@@ -104,10 +154,11 @@ pub fn settle_win(
         match from {
             Some(d) if d != payer => {
                 let half = round_up_100(amount / 2 + amount % 2);
+                let half = personalities.scale(half, winner, payer);
                 delta[payer.0 as usize] -= half;
                 delta[d.0 as usize] -= half;
             }
-            _ => delta[payer.0 as usize] -= amount,
+            _ => delta[payer.0 as usize] -= personalities.scale(amount, winner, payer),
         }
     }
 
@@ -142,6 +193,7 @@ pub fn settle_draw(tenpai: [bool; 4]) -> ScoreDelta {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ability::Personality;
 
     fn result(yaku: Vec<(Yaku, u32)>, honba: u32, fu: u32) -> WinResult {
         let han: u32 = yaku.iter().map(|y| y.1).sum::<u32>() + honba_han(honba);
@@ -255,6 +307,123 @@ mod tests {
             &[(PaoYaku::Daisangen, Seat(2))],
         );
         assert_eq!(s.delta[2], -5_242_900);
+    }
+
+    #[test]
+    fn tsumo_per_payer() {
+        // Child winner Pure, 1 han 30 fu tsumo: base dealer 500 / children 300 / 300.
+        let r = riichi_30fu_1han();
+        let ctx = PersonalityCtx {
+            abilities: true,
+            seats: [
+                Some(Personality::Cool), // dealer
+                Some(Personality::Pure), // winner
+                Some(Personality::Mad),  // child
+                Some(Personality::Pure), // child
+            ],
+        };
+        let s = settle_win_with(Seat(1), None, Seat(0), &r, 0, &[], ctx);
+        assert_eq!(s.delta[0], -600); // 500 × 1.2
+        assert_eq!(s.delta[2], -300); // 300 × 0.9 → 270 → 300
+        assert_eq!(s.delta[3], -300); // 300 × 1.0
+        assert_eq!(s.delta[1], 600 + 300 + 300);
+
+        // 3 han so ×0.9 does not round back onto the unscaled hundred.
+        let bigger = result(vec![(Yaku::Riichi, 1)], 2, 30);
+        let s = settle_win_with(Seat(1), None, Seat(0), &bigger, 0, &[], ctx);
+        assert_eq!(s.delta[0], -2_400); // 2,000 × 1.2
+        assert_eq!(s.delta[2], -900); // 1,000 × 0.9
+        assert_eq!(s.delta[3], -1_000);
+        assert_eq!(s.delta[1], 2_400 + 900 + 1_000);
+
+        let mut missing = ctx;
+        missing.seats[0] = None;
+        let s = settle_win_with(Seat(1), None, Seat(0), &r, 0, &[], missing);
+        assert_eq!(s.delta[0], -500);
+
+        let off = PersonalityCtx {
+            abilities: false,
+            seats: ctx.seats,
+        };
+        let s = settle_win_with(Seat(1), None, Seat(0), &r, 0, &[], off);
+        assert_eq!(s.delta[0], -500);
+    }
+
+    #[test]
+    fn deposits_not_multiplied() {
+        let r = riichi_30fu_1han();
+        let ctx = PersonalityCtx {
+            abilities: true,
+            seats: [
+                Some(Personality::Cool),
+                Some(Personality::Pure),
+                Some(Personality::Mad),
+                Some(Personality::Pure),
+            ],
+        };
+        let s = settle_win_with(Seat(1), None, Seat(0), &r, 3_000_000, &[], ctx);
+        assert_eq!(s.deposits_taken, 3_000_000);
+        assert_eq!(s.delta[0], -600);
+        assert_eq!(s.delta[2], -300);
+        assert_eq!(s.delta[3], -300);
+        assert_eq!(s.delta[1], 600 + 300 + 300 + 3_000_000);
+        assert_eq!(s.delta.iter().sum::<i64>(), 3_000_000);
+    }
+
+    #[test]
+    fn pao_portion_uses_liable_seat() {
+        // Child Pure, liable Cool, discarder Mad. Both halves use Pure>Cool.
+        let r = result(vec![(Yaku::Daisangen, 13)], 0, 40);
+        let ctx = PersonalityCtx {
+            abilities: true,
+            seats: [
+                Some(Personality::Cheerful),
+                Some(Personality::Pure),
+                Some(Personality::Cool),
+                Some(Personality::Mad),
+            ],
+        };
+        let s = settle_win_with(
+            Seat(1),
+            Some(Seat(3)),
+            Seat(0),
+            &r,
+            0,
+            &[(PaoYaku::Daisangen, Seat(2))],
+            ctx,
+        );
+        assert_eq!(s.delta[2], -3_145_800);
+        assert_eq!(s.delta[3], -3_145_800);
+        assert_eq!(s.delta[0], 0);
+        assert_eq!(s.delta[1], 6_291_600);
+
+        let mut missing = ctx;
+        missing.seats[2] = None;
+        let s = settle_win_with(
+            Seat(1),
+            Some(Seat(3)),
+            Seat(0),
+            &r,
+            0,
+            &[(PaoYaku::Daisangen, Seat(2))],
+            missing,
+        );
+        assert_eq!(s.delta[2], -2_621_500);
+        assert_eq!(s.delta[3], -2_621_500);
+
+        let s = settle_win_with(
+            Seat(1),
+            None,
+            Seat(0),
+            &r,
+            0,
+            &[(PaoYaku::Daisangen, Seat(2))],
+            ctx,
+        );
+        assert_eq!(s.delta[2], -6_291_500);
+        assert_eq!(s.delta[0], 0);
+        assert_eq!(s.delta[3], 0);
+        assert_eq!(s.delta[1], 6_291_500);
     }
 
     #[test]

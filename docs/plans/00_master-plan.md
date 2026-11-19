@@ -10,9 +10,10 @@ Status: approved direction (2026-11-18). Milestone progress synced 2026-11-19. E
 |---|---|---|
 | M0–M3 | Bootstrap through server | **Complete** (reports under `.superpowers/sdd/01_m0-scaffold/` … `04_m3-server/`) |
 | M4 | Web client (first playable) | **Complete** 2026-11-18 (`.superpowers/sdd/05_m4-web-client/`) |
-| M5 | Lobby | **Planned**; Codex not started (`.superpowers/sdd/06_m5-lobby/` empty) |
-| M6–M9 | Abilities through launch | Not started |
-| — | [ui-3d-table](ui-3d-table.md) | **In progress** — Task 0 done; Task 1+ pending (no priority vs M5) |
+| M5 | Lobby | **Complete** 2026-11-19 (`.superpowers/sdd/06_m5-lobby/`) |
+| M6 | Ability core | **Complete** 2026-11-19 (merge `9d3cd79`) |
+| M7–M9 | Full abilities through launch | Not started |
+| — | [ui-3d-table](ui-3d-table.md) | **In progress** — Tasks 0–5 done; **next: Task 6** (overlays) |
 
 ## Architecture
 
