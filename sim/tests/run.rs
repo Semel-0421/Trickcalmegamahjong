@@ -151,3 +151,20 @@ fn representatives_2000_games_no_errors() {
     assert!(r.errors.is_empty());
     assert!(r.ability_uses.values().sum::<u64>() > 0 || r.hands > 0);
 }
+
+#[test]
+fn random_all_is_deterministic_and_covers_many_apostles() {
+    let mut c = SimConfig::new(12, 100, GameLength::Tonpuu);
+    c.apostle_mode = ApostleMode::RandomAll;
+    let mut one = c.clone();
+    one.threads = 1;
+    let mut four = c;
+    four.threads = 4;
+    let a = run(&one);
+    let b = run(&four);
+    assert_eq!(a, b);
+    assert_eq!(a.completed, 12, "errors: {:?}", a.errors);
+    let seat_games: u64 = a.apostle_stats.values().map(|s| s.games).sum();
+    assert_eq!(seat_games, 48);
+    assert!(a.apostle_stats.len() > 10);
+}
