@@ -4,7 +4,7 @@ import type { ClientMsg } from "../protocol/ClientMsg";
 import type { RoomInfo } from "../protocol/RoomInfo";
 import type { Seat } from "../protocol/Seat";
 import { showToast } from "../toast";
-import { timerLabel } from "./lobby";
+import { settingsLabel } from "./lobby";
 
 export function seatName(room: RoomInfo | undefined, seat: Seat): string {
   const info = room?.seats[seat];
@@ -35,7 +35,7 @@ export function roomScreen(
   });
   screen.querySelector(".room-settings")!.textContent =
     `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"}${
-      room.settings ? ` · ${timerLabel(room.settings)}` : ""} · 빈자리는 시작할 때 봇이 채웁니다.`;
+      room.settings ? ` · ${settingsLabel(room.settings)}` : ""} · 빈자리는 시작할 때 봇이 채웁니다.`;
   const seats = screen.querySelector("ol")!;
   room.seats.forEach((info, index) => {
     const item = document.createElement("li");

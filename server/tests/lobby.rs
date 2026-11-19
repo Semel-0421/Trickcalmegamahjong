@@ -237,6 +237,7 @@ async fn room_settings_shown_and_validated() {
     let settings = protocol::RoomSettings {
         base_s: 60,
         bonus_s: 15,
+        local_yakuman: false,
     };
     let mut host = Peer::new(&rooms);
     host.session
@@ -257,6 +258,7 @@ async fn room_settings_shown_and_validated() {
             settings: Some(protocol::RoomSettings {
                 base_s: 45,
                 bonus_s: 10,
+                local_yakuman: false,
             }),
             nickname: "bad".into(),
             length: GameLength::Tonpuu,

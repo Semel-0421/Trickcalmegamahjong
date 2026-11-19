@@ -34,7 +34,7 @@ test("create_sends_create_room", () => {
   document.body.append(screen);
   screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: true, apostle: null, settings: { base_s: 30, bonus_s: 10 } });
+  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: true, apostle: null, settings: { base_s: 30, bonus_s: 10, local_yakuman: true } });
 });
 
 test("join_sends_join_room", () => {
@@ -114,6 +114,24 @@ test("create_sends_chosen_timer", () => {
   screen.querySelector<HTMLInputElement>('[name=base][value="300"]')!.click();
   screen.querySelector<HTMLInputElement>('[name=bonus][value="15"]')!.click();
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ settings: { base_s: 300, bonus_s: 15 } }));
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ settings: { base_s: 300, bonus_s: 15, local_yakuman: true } }));
   screen.remove();
+});
+
+test("local_yakuman_switch_defaults_on_and_shows_in_room", () => {
+  const send = vi.fn();
+  const screen = lobby("손님", send);
+  document.body.append(screen);
+  const toggle = screen.querySelector<HTMLInputElement>("[name=local_yakuman]")!;
+  expect(toggle.checked).toBe(true);
+  toggle.click();
+  screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ settings: { base_s: 30, bonus_s: 10, local_yakuman: false } }));
+  screen.remove();
+  const room = {
+    code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu" as const,
+    settings: { base_s: 60, bonus_s: 5, local_yakuman: false },
+    seats: [0, 1, 2, 3].map(() => ({ nickname: null, kind: "empty" as const, apostle: null, personality: null })) as never,
+  };
+  expect(roomScreen(room, 0, vi.fn()).querySelector(".room-settings")!.textContent).toContain("기본 60초 + 턴당 5초 · 로컬 역만 끔");
 });

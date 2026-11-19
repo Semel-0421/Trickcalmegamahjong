@@ -90,7 +90,7 @@ async fn simultaneous_responses_serialized() {
         name: "클로에".into(),
         personality: protocol::Personality::Mad,
     });
-    let play = Play::new(GameLength::Tonpuu, seed, apostles).unwrap();
+    let play = Play::new(GameLength::Tonpuu, seed, apostles, true).unwrap();
     let game = &play.game;
     for (i, view) in views.iter().enumerate() {
         assert_eq!(

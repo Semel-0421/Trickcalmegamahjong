@@ -14,6 +14,11 @@ export function timerLabel(settings: Pick<RoomSettings, "base_s" | "bonus_s">): 
   return `기본 ${settings.base_s}초 + 턴당 ${settings.bonus_s}초`;
 }
 
+/** Room info line for the chosen options. */
+export function settingsLabel(settings: RoomSettings): string {
+  return `${timerLabel(settings)} · 로컬 역만 ${settings.local_yakuman ? "켬" : "끔"}`;
+}
+
 export function lobby(
   name: string, send: (msg: ClientMsg) => void, practice: (msg: ClientMsg) => void = send,
   lastApostle?: string,
@@ -57,6 +62,7 @@ export function lobby(
           ${BONUS_SECONDS.map(s => `<label><input type="radio" name="bonus" value="${s}"${s === 10 ? " checked" : ""}> +${s}초</label>`).join("")}
         </fieldset>
         <label class="home-check"><input type="checkbox" role="switch" name="public" checked> 공개 방</label>
+        <label class="home-check"><input type="checkbox" role="switch" name="local_yakuman" checked> 로컬 역만 11종</label>
         <button data-create>방 만들기</button>
       </form>
       <form class="home-card home-join">
@@ -97,6 +103,7 @@ export function lobby(
   const settings = (): RoomSettings => ({
     base_s: Number(create.form!.querySelector<HTMLInputElement>("[name=base]:checked")!.value),
     bonus_s: Number(create.form!.querySelector<HTMLInputElement>("[name=bonus]:checked")!.value),
+    local_yakuman: create.form!.querySelector<HTMLInputElement>("[name=local_yakuman]")!.checked,
   });
   const updateLength = () => { lengthLabel.textContent = selectedLength() === "Tonpuu" ? "동풍전" : "반장전"; };
   screen.querySelector(".home-seg")!.addEventListener("change", updateLength);

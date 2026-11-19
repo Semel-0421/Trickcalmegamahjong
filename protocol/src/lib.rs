@@ -111,6 +111,13 @@ pub struct RoomSettings {
     pub base_s: u16,
     /// Per-turn time in seconds, used before the bank: 5, 10 or 15.
     pub bonus_s: u8,
+    /// All 11 local yakuman on or off (engine `LocalYakumanSet`). Default on.
+    #[serde(default = "default_true")]
+    pub local_yakuman: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl RoomSettings {
@@ -127,6 +134,7 @@ impl Default for RoomSettings {
         Self {
             base_s: 30,
             bonus_s: 10,
+            local_yakuman: true,
         }
     }
 }

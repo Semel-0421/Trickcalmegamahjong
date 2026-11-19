@@ -485,7 +485,12 @@ impl Room {
         let seed = GameSeed(random_bytes()?);
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
-        let play = Play::new(self.info.length, seed, choices.clone())?;
+        let play = Play::new(
+            self.info.length,
+            seed,
+            choices.clone(),
+            self.info.settings.is_none_or(|s| s.local_yakuman),
+        )?;
         let opening = play.opening();
         self.play = Some(play);
         self.info.started = true;

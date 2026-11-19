@@ -11,4 +11,8 @@ base_s: number,
 /**
  * Per-turn time in seconds, used before the bank: 5, 10 or 15.
  */
-bonus_s: number, };
+bonus_s: number, 
+/**
+ * All 11 local yakuman on or off (engine `LocalYakumanSet`). Default on.
+ */
+local_yakuman: boolean, };

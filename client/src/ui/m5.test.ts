@@ -211,7 +211,7 @@ test("practice starts after joining and both pickers update the next lobby avata
     expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({
       type: "create_room", nickname: "참가자", length: "Hanchan", public: false,
       apostle: { apostle: "클로에", personality: null },
-      settings: { base_s: 30, bonus_s: 10 },
+      settings: { base_s: 30, bonus_s: 10, local_yakuman: true },
     }));
     expect(socket.send).not.toHaveBeenCalledWith(JSON.stringify({ type: "start_game" }));
     socket.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 0, token: "token", code: room.code, room }) });
