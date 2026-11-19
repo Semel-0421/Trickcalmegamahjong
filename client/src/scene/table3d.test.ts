@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoxGeometry, Group, Texture, Vector3 } from "three";
 import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
-import { createTableScene, type RendererLike } from "./table3d";
+import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
 
 function fakeRenderer(): RendererLike & { renders: number; size: [number, number] } {
   return {
@@ -312,5 +312,15 @@ describe("animations", () => {
     scene.snap(after);
     expect(scene.meshCount()).toBe(after.size);
     scene.dispose();
+  });
+});
+
+describe("call-target highlight setting", () => {
+  it("is a pale, soft yellow that keeps the face readable", () => {
+    const r = (CALL_HIGHLIGHT.outline >> 16) & 255, g = (CALL_HIGHLIGHT.outline >> 8) & 255, b = CALL_HIGHLIGHT.outline & 255;
+    expect(r).toBeGreaterThan(230);
+    expect(g).toBeGreaterThan(220);
+    expect(b).toBeLessThan(r);
+    expect(CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse).toBeLessThanOrEqual(0.35);
   });
 });

@@ -1,5 +1,5 @@
 import {
-  AmbientLight, BufferGeometry, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
+  AmbientLight, BoxGeometry, BufferGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Raycaster, Scene, SRGBColorSpace, Texture,
   Vector2, Vector3, WebGLRenderer,
 } from "three";
@@ -14,6 +14,45 @@ import { tileKind } from "../tiles";
 import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
 import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 import { PRESENTATION_MS, type WinTier } from "./winTier";
+
+/**
+ * Call-target highlight: one setting for the pale yellow outline and soft light on the newest
+ * discard and on tiles matching the pre-selected hand tile. Kept low so the face stays readable.
+ */
+export const CALL_HIGHLIGHT = {
+  /** Outline color, pale yellow; reads against the green felt. */
+  outline: 0xfff2a8,
+  /** Soft emissive tint on the tile face. */
+  light: 0xfff6d6,
+  /** Emissive strength for a steady highlight. */
+  intensity: 0.18,
+  /** Extra emissive strength at the top of the newest-discard pulse. */
+  pulse: 0.12,
+  /** Lift in world units. */
+  lift: 0.3,
+};
+
+/** Toggles a pale outline box around a tile mesh, built once from its bounding box. */
+function setCallOutline(mesh: Mesh, on: boolean): void {
+  let line = mesh.children.find(c => c.name === "callOutline") as LineSegments | undefined;
+  if (!line) {
+    if (!on) return;
+    const geometry = mesh.geometry as BufferGeometry;
+    geometry.computeBoundingBox?.();
+    const box = geometry.boundingBox;
+    if (!box) return;
+    const size = new Vector3();
+    box.getSize(size);
+    const center = new Vector3();
+    box.getCenter(center);
+    const edges = new EdgesGeometry(new BoxGeometry(size.x * 1.04, size.y * 1.04, size.z * 1.04));
+    line = new LineSegments(edges, new LineBasicMaterial({ color: CALL_HIGHLIGHT.outline, transparent: true, opacity: 0.9 }));
+    line.name = "callOutline";
+    line.position.copy(center);
+    mesh.add(line);
+  }
+  line.visible = on;
+}
 
 /** The part of `WebGLRenderer` the scene uses; tests inject a fake. */
 export interface RendererLike {
@@ -576,7 +615,7 @@ class Table3D implements TableScene, SceneSink {
 
   // ---- picking and frame loop ------------------------------------------------------------
 
-  /** Gold lift on discarded and called tiles that match the pre-selected hand tile. */
+  /** Pale lift and outline on discarded and called tiles that match the pre-selected hand tile. */
   private applyMark(): void {
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
@@ -586,18 +625,19 @@ class Table3D implements TableScene, SceneSink {
         && (slot.zone === "river" || slot.zone === "meld")
         && tileKind(id) === this.markedKind;
       const match = kindMatch || (id !== null && this.markedIds?.has(id) === true);
-      mesh.position.y = slot.pos[1] + (match ? 0.45 : 0);
+      mesh.position.y = slot.pos[1] + (match ? CALL_HIGHLIGHT.lift : 0);
       mesh.userData.kindMatch = match;
+      setCallOutline(mesh, match);
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of list) {
         if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
-        material.emissive.set(match ? 0xffd677 : 0x000000);
-        material.emissiveIntensity = match ? 0.9 : 0;
+        material.emissive.set(match ? CALL_HIGHLIGHT.light : 0x000000);
+        material.emissiveIntensity = match ? CALL_HIGHLIGHT.intensity : 0;
       }
     }
   }
 
-  /** White pulse on the newest river tile, drawn after the kind highlight. */
+  /** Soft pulse and outline on the newest river tile, drawn after the kind highlight. */
   private applyLatest(pulse: number): void {
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
@@ -606,12 +646,13 @@ class Table3D implements TableScene, SceneSink {
       const on = id !== null && id === this.latestDiscard;
       if (!on && !mesh.userData.kindMatch) continue;
       if (!on) continue;
-      mesh.position.y = slot.pos[1] + 0.35;
+      mesh.position.y = slot.pos[1] + CALL_HIGHLIGHT.lift;
+      setCallOutline(mesh, true);
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of list) {
         if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
-        material.emissive.set(0xfff6d0);
-        material.emissiveIntensity = 0.45 + 0.9 * pulse;
+        material.emissive.set(CALL_HIGHLIGHT.light);
+        material.emissiveIntensity = CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse * pulse;
       }
     }
   }
