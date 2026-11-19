@@ -1,0 +1,79 @@
+import type { Seat } from "../protocol/Seat";
+import type { OverlaySink } from "../scene/director";
+import { artFor } from "./art";
+import { clipFor, type ClipAction } from "./clips";
+
+export type ResolveApostle = (seat: Seat) => { name: string; ability?: string } | undefined;
+export const CUTIN_MS = { riichi: 900, ability: 1400, win: 900 };
+export const clipLabels: Record<ClipAction, string> = {
+  idle: "대기", draw: "쯔모", discard: "타패", chi: "치", pon: "퐁", kan: "깡",
+  riichi: "리치", ron: "론", tsumo_win: "쯔모", victory: "승리", exhaustive: "유국",
+  loss: "패배", ability: "능력 발동",
+};
+const calls = new Set<ClipAction>(["chi", "pon", "kan"]);
+const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+export function makeCutIn(
+  host: () => HTMLElement | null,
+  resolveApostle: ResolveApostle,
+  mySeat: () => Seat,
+): OverlaySink["cutIn"] {
+  return async (seat, kind, tier, action = kind === "win" ? "ron" : kind) => {
+    const apostle = resolveApostle(seat);
+    if (kind === "win" && (!tier || (tier < 2 && action !== "exhaustive"))) return;
+    const art = artFor(seat, apostle?.name);
+    const rel = (seat - mySeat() + 4) % 4;
+    const play = (clipAction: ClipAction): Promise<void> => {
+      const stage = host();
+      const clip = clipFor(apostle?.name, clipAction);
+      if (!stage || (!clip && (calls.has(clipAction) || clipAction === "exhaustive"))) return Promise.resolve();
+      const rect = stage.getBoundingClientRect();
+      const reduced = reducedMotion();
+      const ms = reduced ? 200 : clip?.ms ?? CUTIN_MS[kind];
+      const node = document.createElement("div");
+      node.className = "table-cutin";
+      node.dataset.action = clipAction;
+      if (clipAction === "ability") node.setAttribute("role", "status");
+      node.dataset.side = ["bottom", "right", "top", "left"][rel];
+      node.style.left = `${rect.left}px`;
+      node.style.top = `${rect.top}px`;
+      node.style.width = `${rect.width}px`;
+      node.style.height = `${rect.height}px`;
+      node.style.setProperty("--cutin-ms", `${ms}ms`);
+      const frame = document.createElement("div");
+      frame.className = "cutin-frame";
+      const image = new Image(352, 352);
+      image.alt = "";
+      image.src = !reduced && clip ? clip.url : art.still;
+      image.onerror = () => { image.onerror = null; image.src = art.still; };
+      frame.append(image);
+      node.append(frame);
+      if (!calls.has(clipAction)) {
+        const caption = document.createElement("div");
+        caption.className = "cutin-caption";
+        const isAbility = clipAction === "ability";
+        const label = isAbility ? apostle?.ability || clipLabels.ability
+          : !clip && (clipAction === "ron" || clipAction === "tsumo_win") ? "화료"
+          : clipLabels[clipAction];
+        caption.textContent = label;
+        if (isAbility && !clip) {
+          const icon = new Image(256, 256);
+          icon.className = "cutin-icon";
+          icon.src = art.icon;
+          icon.alt = "";
+          const dialogue = document.createElement("small");
+          dialogue.textContent = `임시 대사 · ${label}`;
+          caption.prepend(icon);
+          caption.append(dialogue);
+        }
+        node.append(caption);
+      }
+      document.body.append(node);
+      return new Promise(resolve => setTimeout(() => { node.remove(); resolve(); }, ms));
+    };
+    await play(action);
+    if (kind === "win" && tier === 5 && (action === "ron" || action === "tsumo_win")) {
+      await play("victory");
+    }
+  };
+}

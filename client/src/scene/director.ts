@@ -1,6 +1,7 @@
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { Seat } from "../protocol/Seat";
+import type { ClipAction } from "../overlay/clips";
 import { applyEvent, layout, type Slot } from "./layout";
 import { drawTier, winTier, type WinTier } from "./winTier";
 
@@ -8,7 +9,7 @@ type Layout = Map<string, Slot>;
 
 export type Step =
   | {
-      kind: "draw" | "discard" | "tsumogiri" | "riichi" | "call" | "dora" | "deal" | "riichiStick";
+      kind: "draw" | "discard" | "tsumogiri" | "riichi" | "call" | "dora" | "deal" | "riichiStick" | "ability";
       event: Event;
       from: Layout;
       to: Layout;
@@ -26,7 +27,7 @@ export interface SceneSink {
 }
 
 export interface OverlaySink {
-  cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier): Promise<void>;
+  cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier, clip?: ClipAction): Promise<void>;
   callPopup(seat: Seat, text: "치" | "퐁" | "깡"): Promise<void>;
   winScreen(event: Event, tier: WinTier, index: number): Promise<void>;
 }
@@ -45,6 +46,7 @@ function stepKind(event: Event): Extract<Step, { from: Layout }>["kind"] | null 
   if ("Called" in event) return "call";
   if ("DoraRevealed" in event) return "dora";
   if ("RiichiAccepted" in event) return "riichiStick";
+  if ("AbilityUsed" in event) return "ability";
   return null;
 }
 
@@ -58,8 +60,9 @@ function callText(event: Event): "치" | "퐁" | "깡" {
 }
 
 const BURST_LIMIT = 6;
-const KEEP_ON_MY_TURN = new Set<Step["kind"]>(["deal", "riichi", "call"]);
+const KEEP_ON_MY_TURN = new Set<Step["kind"]>(["deal", "riichi", "call", "ability"]);
 const FAST_LIMIT = 2;
+const OVERLAY_WAIT_MS = 700;
 
 export class Director {
   private queue: Item[] = [];
@@ -69,7 +72,7 @@ export class Director {
   private lastWasPresentation = false;
   private cut: (() => void) | null = null;
   private idleWaiters: (() => void)[] = [];
-  private doneCallbacks: (() => void)[] = [];
+  private doneCallbacks: ((event: Event) => void)[] = [];
 
   constructor(
     private sink: SceneSink,
@@ -77,7 +80,7 @@ export class Director {
     private mySeat: () => Seat,
   ) {}
 
-  onPresentationDone(cb: () => void): void {
+  onPresentationDone(cb: (event: Event) => void): void {
     this.doneCallbacks.push(cb);
   }
 
@@ -91,7 +94,8 @@ export class Director {
     this.view = update.view;
     const startsWithDeal = update.events.length > 0 && "Dealt" in update.events[0];
 
-    if (opts.reconnect || (!prev && !startsWithDeal)) {
+    const hasPresentation = update.events.some(event => "Win" in event || "Draw" in event);
+    if (opts.reconnect || (!prev && !startsWithDeal && !hasPresentation)) {
       this.dropPending(false);
       this.finishCurrent();
       if (!this.currentIsPresentation()) this.sink.snap(layout(update.view));
@@ -191,7 +195,7 @@ export class Director {
       for (;;) {
         const item = this.queue.shift();
         if (!item) break;
-        this.sink.setSpeed(this.queue.length + 1 > FAST_LIMIT ? 2 : 1);
+        this.sink.setSpeed(!isPresentation(item.step) && this.queue.length + 1 > FAST_LIMIT ? 2 : 1);
         this.current = item;
         try {
           await this.play(item.step);
@@ -199,7 +203,7 @@ export class Director {
           this.current = null;
         }
         this.lastWasPresentation = isPresentation(item.step);
-        if (item.final) for (const cb of this.doneCallbacks) cb();
+        if (item.final) for (const cb of this.doneCallbacks) cb(item.step.event);
       }
       if (!this.lastWasPresentation && this.view) this.sink.snap(layout(this.view));
     } finally {
@@ -215,12 +219,29 @@ export class Director {
       await Promise.all([this.sink.animate(step), this.overlay.winScreen(step.event, step.tier, step.index)]);
       return;
     }
-    const parts: Promise<void>[] = [this.sink.animate(step)];
+    const scene = step.kind === "ability" ? Promise.resolve() : this.sink.animate(step);
+    const overlays: Promise<void>[] = [];
     const e = step.event;
-    if (step.kind === "riichi" && "Discarded" in e) parts.push(this.overlay.cutIn(e.Discarded.seat, "riichi"));
-    if (step.kind === "call" && "Called" in e) parts.push(this.overlay.callPopup(e.Called.seat, callText(e)));
+    if (step.kind === "riichi" && "Discarded" in e) overlays.push(this.overlay.cutIn(e.Discarded.seat, "riichi"));
+    if (step.kind === "ability" && "AbilityUsed" in e) overlays.push(this.overlay.cutIn(e.AbilityUsed.seat, "ability"));
+    if (step.kind === "call" && "Called" in e) {
+      const text = callText(e);
+      const clip = text === "치" ? "chi" : text === "퐁" ? "pon" : "kan";
+      overlays.push(this.overlay.cutIn(e.Called.seat, "riichi", undefined, clip));
+      overlays.push(this.overlay.callPopup(e.Called.seat, text));
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const parts = [scene];
+    if (overlays.length) {
+      const cap = new Promise<void>(resolve => { timer = setTimeout(resolve, OVERLAY_WAIT_MS); });
+      parts.push(Promise.race([Promise.all(overlays), cap]).then(() => {}));
+    }
     const flushed = new Promise<void>(resolve => (this.cut = resolve));
-    await Promise.race([Promise.all(parts), flushed]);
-    this.cut = null;
+    try {
+      await Promise.race([Promise.all(parts), flushed]);
+    } finally {
+      clearTimeout(timer);
+      this.cut = null;
+    }
   }
 }

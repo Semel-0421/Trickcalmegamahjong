@@ -3,6 +3,7 @@ import type { WinResult } from "../protocol/WinResult";
 export type WinTier = 1 | 2 | 3 | 4 | 5;
 
 export const drawTier: WinTier = 1;
+export const PRESENTATION_MS: Record<WinTier, number> = { 1: 1800, 2: 3000, 3: 4000, 4: 5500, 5: 8000 };
 
 export function winTier(r: WinResult): WinTier {
   if (r.yaku.some(([, han]) => han >= 13)) return 5;

@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import type { Action } from "../protocol/Action";
 import type { PlayerView } from "../protocol/PlayerView";
 import { initialState } from "../state";
-import { tableScreen } from "./table";
+import { feedStage, resetStage, tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
   const view: PlayerView = {
@@ -130,7 +130,7 @@ test("ability_button_with_target_picker", () => {
   });
 });
 
-test("cutin_shown_on_ability_used", () => {
+test("cutin_shown_on_ability_used and is not replayed on render", async () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
     seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
@@ -139,17 +139,32 @@ test("cutin_shown_on_ability_used", () => {
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
     legal_actions: [], sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
-  const withCutin = tableScreen(
-    view,
-    {
-      ...initialState,
-      pending: false,
-      log: [{ AbilityUsed: { seat: 0, apostle: "요미", ability: "보름달", target: null } }],
-    },
-    send,
-  );
-  const cutin = withCutin.querySelector(".ability-cutin");
-  expect(cutin?.textContent).toBe("요미 능력 발동!");
+  const seat = { nickname: "Player", kind: "human", apostle: "요미", personality: "pure" } as const;
+  const state = {
+    ...initialState,
+    room: { code: "TEST", length: "Hanchan", host: 0, seats: [seat, seat, seat, seat],
+      started: true, public: false, locked: false },
+    catalog: [{ name: "요미", ability_name: "보름달", personality: "pure", race: "",
+      trigger: "", limit: "", effect: "", kind: "", eldain: false }],
+  } satisfies typeof initialState;
+  const screen = tableScreen(view, state, send);
+  document.body.append(screen);
+  vi.useFakeTimers();
+  try {
+    feedStage({ view, events: [] }, state);
+    feedStage({ view, events: [{ AbilityUsed: { seat: 0, apostle: "요미", ability: "보름달", target: null } }] }, state);
+    const cutin = document.querySelector(".table-cutin");
+    expect(cutin?.textContent).toContain("보름달");
+    screen.replaceWith(tableScreen(view, state, send));
+    expect(document.querySelectorAll(".table-cutin")).toHaveLength(1);
+    expect(cutin?.isConnected).toBe(true);
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(cutin?.isConnected).toBe(false);
+  } finally {
+    vi.useRealTimers();
+    resetStage();
+    document.body.replaceChildren();
+  }
 });
 
 test("hidden_river_tile_rendered_as_back", () => {
