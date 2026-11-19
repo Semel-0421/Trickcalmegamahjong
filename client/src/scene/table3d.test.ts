@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoxGeometry, Group, Texture, Vector3 } from "three";
-import { dealtView } from "./fixtures";
+import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
 import { createTableScene, type RendererLike } from "./table3d";
 
@@ -31,6 +31,31 @@ function modelTile(): BoxGeometry {
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe("table3d", () => {
+  it("restores the camera after the tier-four watchdog finishes without frames", async () => {
+    vi.useFakeTimers();
+    const canvas = document.createElement("canvas");
+    const sfx = { play: vi.fn() };
+    const scene = createTableScene(canvas, { renderer: fakeRenderer(), lowSpec: false, autoRun: false, sfx })!;
+    try {
+      scene.resize(800, 450);
+      const point = new Vector3(7, 0, 0);
+      const before = scene.project(point);
+      scene.tick(0);
+      const done = scene.animate({ kind: "win", event: winEvent(0), tier: 4, index: 0 });
+      await vi.advanceTimersByTimeAsync(250);
+      scene.tick(250);
+      expect(scene.project(point)).not.toEqual(before);
+      expect(sfx.play).toHaveBeenCalledExactlyOnceWith("win", 4);
+      await vi.advanceTimersByTimeAsync(5250);
+      await done;
+      expect(scene.project(point)).toEqual(before);
+      expect(canvas.style.filter).toBe("");
+    } finally {
+      scene.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("falls back to procedural tile when glb fails", async () => {
     const failing = createTableScene(document.createElement("canvas"), {
       renderer: fakeRenderer(), lowSpec: true, models: () => Promise.reject(new Error("404")),
