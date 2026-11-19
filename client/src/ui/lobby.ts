@@ -10,39 +10,49 @@ export function lobby(
   const screen = document.createElement("section");
   screen.className = "lobby";
   screen.innerHTML = `
-    <header class="lobby-hero">
-      <h1>트릭컬 판타지 마작 대전</h1>
-      <p class="lobby-pitch">세계수의 탁에서 리치 마작을 둡니다.</p>
-      <div class="lobby-mark" role="img" aria-label="작탁 자리"></div>
-    </header>
-    <div class="panel lobby-panel">
-      <label for="nickname">닉네임</label>
-      <input id="nickname" name="nickname" placeholder="1~12자" autocomplete="nickname" aria-describedby="nickname-help">
-      <p id="nickname-help" class="form-help"></p>
-      <div class="lobby-options">
-        <form>
-          <h2>대국</h2>
-          <fieldset aria-label="대국 길이">
-            <label><input type="radio" name="length" value="Hanchan" checked> 반장전</label>
-            <label><input type="radio" name="length" value="Tonpuu"> 동풍전</label>
-          </fieldset>
-          <label><input type="checkbox" name="public" checked> 공개 방</label>
-          <button type="button" data-practice aria-describedby="practice-help">봇과 바로 대국</button>
-          <button data-create>방 만들기</button>
-          <p id="practice-help" class="form-help" role="status"></p>
-        </form>
-        <form>
-          <h2>방 참가</h2>
-          <label for="room-code">방 코드</label>
-          <input id="room-code" name="code" maxlength="6" placeholder="6자리" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <button data-join>참가</button>
-        </form>
+    <div class="home-sky" aria-hidden="true"><div class="home-tree"></div></div>
+    <header class="home-top">
+      <div class="home-profile">
+        <div class="home-avatar" aria-hidden="true"></div>
+        <div class="home-name">
+          <label for="nickname">닉네임</label>
+          <input id="nickname" name="nickname" placeholder="1~12자" autocomplete="nickname" aria-describedby="nickname-help">
+        </div>
       </div>
+      <h1 class="home-title">트릭컬 판타지 마작 대전</h1>
+    </header>
+    <p id="nickname-help" class="form-help home-help"></p>
+    <div class="home-hero">
+      <img class="home-apostle" src="/art/apostles/daya/clips/idle.webp" alt="" width="352" height="352">
+      <p class="home-speech lobby-pitch">세계수의 탁에서 리치 마작을 둡니다.</p>
     </div>
-    <section class="panel board-panel" aria-label="공개 방 목록">
-      <h2>공개 방</h2>
-      <ul class="board-list"></ul>
-    </section>
+    <div class="home-modes lobby-options">
+      <section class="home-card home-practice">
+        <h2>봇과 바로 대국</h2>
+        <p>사도를 고르고 지금 바로 시작합니다.</p>
+        <button type="button" data-practice aria-describedby="practice-help">사도 고르고 시작</button>
+        <p id="practice-help" class="form-help" role="status"></p>
+      </section>
+      <form class="home-card home-create">
+        <h2>방 만들기</h2>
+        <fieldset aria-label="대국 길이" class="home-seg">
+          <label><input type="radio" name="length" value="Hanchan" checked> 반장전</label>
+          <label><input type="radio" name="length" value="Tonpuu"> 동풍전</label>
+        </fieldset>
+        <label class="home-check"><input type="checkbox" name="public" checked> 공개 방</label>
+        <button data-create>방 만들기</button>
+      </form>
+      <form class="home-card home-join">
+        <h2>방 참가</h2>
+        <label for="room-code">방 코드</label>
+        <input id="room-code" name="code" maxlength="6" placeholder="6자리" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button data-join>참가</button>
+      </form>
+      <section class="home-card home-board board-panel" aria-label="공개 방 목록">
+        <h2>공개 방</h2>
+        <ul class="board-list"></ul>
+      </section>
+    </div>
     <div class="practice-picker"></div>`;
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;

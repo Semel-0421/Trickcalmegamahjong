@@ -102,39 +102,13 @@ footer {
   font-size: .75rem;
   text-align: center;
 }
-.lobby, .room { width: min(100%, 36rem); margin: 4vh auto 0; }
-.lobby:has(.apostle-picker) { width: min(100%, 52rem); }
-.lobby-hero { display: grid; gap: .4rem; margin-bottom: 1rem; }
-.lobby-pitch { margin: 0; color: #3d5348; }
-.lobby-mark {
-  height: 7.5rem;
-  border-radius: 1.1rem;
-  background: #6b4428;
-  display: grid;
-  place-items: center;
-}
-.lobby-mark::before {
-  content: "";
-  width: 74%;
-  height: 62%;
-  border-radius: .55rem;
-  background: #1c6a52;
-  box-shadow: inset 0 0 0 .35rem #e0c27a;
-}
-.lobby [data-practice] { font-weight: 700; }
-.lobby [data-create] { background: transparent; color: var(--green); }
+.room { width: min(100%, 36rem); margin: 4vh auto 0; }
 .panel {
   border: 1px solid var(--line);
   border-radius: .8rem;
   background: var(--paper);
   padding: clamp(1rem, 4vw, 1.6rem);
 }
-.lobby-panel, .lobby-options form { display: grid; align-content: start; gap: .65rem; }
-.lobby-options { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-top: .6rem; }
-.lobby-options form { min-width: 0; }
-.lobby-options fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.lobby-options fieldset label { display: block; }
-.lobby-options button { align-self: end; }
 .room-code { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
 .room-code strong { font: 700 2rem ui-monospace, monospace; letter-spacing: .08em; }
 .room-seats { padding-left: 1.5rem; }
@@ -151,11 +125,6 @@ footer {
   border-radius: .5rem;
   background: #20332b;
   color: white;
-}
-@media (max-width: 700px) {
-  .lobby-options { grid-template-columns: 1fr; }
-  .lobby-options fieldset label,
-  .lobby-options form > label { min-height: 44px; display: flex; align-items: center; gap: .55rem; }
 }
 
 .table-main { padding: .75rem; }
@@ -763,4 +732,75 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rotate-phone { animation: none; transform: rotate(-90deg); }
+}
+
+/* Home (lobby) screen: apostle on the left, mode cards on the right
+   (layout after Mahjong Soul / Mahjong Ichibangai home screens). */
+main:has(> .lobby) { padding: 0; }
+.lobby {
+  position: relative; min-height: calc(100dvh - 3rem); overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem);
+  grid-template-rows: auto auto 1fr; column-gap: 1.5rem;
+  padding: 1rem clamp(1rem, 3vw, 2.25rem) 1.5rem;
+  background: linear-gradient(180deg, #bfe3ea, #f4ead2 72%);
+}
+.home-sky { position: absolute; inset: 0; pointer-events: none; }
+.home-tree {
+  position: absolute; left: -4%; bottom: -12%; width: min(46vw, 40rem); aspect-ratio: 1;
+  border-radius: 50%; background: #a9d394; opacity: .45;
+}
+.home-top { position: relative; grid-column: 1 / -1; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.home-profile {
+  display: flex; align-items: center; gap: .6rem; padding: .35rem .9rem .35rem .35rem;
+  border-radius: 999px; background: var(--paper); box-shadow: 0 6px 18px rgba(32, 51, 43, .16);
+}
+.home-avatar { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 3px solid #d99a3a;
+  background: #fbe1e6 url(/art/placeholder/icon_3.png) center / cover; }
+.home-name { display: grid; }
+.home-name label { font-size: .75rem; color: #4e5f56; }
+.home-name input:not([type]) { width: 10rem; padding: .2rem .4rem; border-radius: .5rem; font-weight: 700; }
+.home-title { margin: 0; font-size: clamp(1.2rem, 2.4vw, 1.8rem); color: var(--ink); }
+.home-help { position: relative; grid-column: 1 / -1; min-height: 1.2em; margin: .35rem 0 0; }
+.home-hero { position: relative; grid-column: 1; grid-row: 3; display: grid; place-items: end center; min-height: 0; }
+.home-apostle { width: min(100%, 30rem); height: auto; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .2)); }
+.home-speech {
+  position: absolute; top: 8%; right: 4%; max-width: 15rem; margin: 0;
+  padding: .6rem .9rem; border-radius: 1rem 1rem 1rem .25rem;
+  background: var(--paper); box-shadow: 0 6px 18px rgba(32, 51, 43, .16);
+}
+.home-modes {
+  position: relative; grid-column: 2; grid-row: 3; align-self: start;
+  display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; margin-top: .5rem;
+}
+.home-card {
+  display: grid; align-content: start; gap: .5rem; min-width: 0;
+  padding: 1rem 1.1rem; border-radius: 1.2rem; color: #fff;
+  box-shadow: 0 6px 18px rgba(32, 51, 43, .18);
+}
+.home-card h2 { font-size: 1.35rem; }
+.home-card p { margin: 0; }
+.home-card .form-help { color: inherit; }
+.home-card label { color: inherit; }
+.home-practice { grid-column: 1 / -1; background: linear-gradient(135deg, #2f7a52, #1f5a44); }
+.home-practice h2 { font-size: 1.8rem; }
+.home-create { background: linear-gradient(135deg, #b06a1c, #8f5212); }
+.home-join { background: linear-gradient(135deg, #3f74a6, #2b5580); }
+.home-board { grid-column: 1 / -1; background: var(--paper); color: var(--ink); max-height: 14rem; overflow: auto; }
+.home-card button { justify-self: start; background: var(--paper); color: var(--ink); --btn-edge: rgba(0, 0, 0, .28); }
+.home-practice button { background: #ffd166; color: #3a2408; --btn-edge: #b5822a; font-size: 1.05rem; }
+.home-board button { background: var(--green); color: var(--paper); --btn-edge: #163a30; }
+.home-seg { display: flex; gap: .4rem; border: 0; margin: 0; padding: 0; }
+.home-seg label, .home-check { display: flex; align-items: center; gap: .35rem; min-height: 2rem; }
+.home-join input:not([type]) { max-width: 10rem; }
+.lobby .practice-picker { position: relative; grid-column: 1 / -1; }
+.lobby .practice-picker:not(:empty) { margin-top: 1rem; }
+@media (max-width: 760px), (max-height: 480px) {
+  .lobby { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); column-gap: .8rem; padding: .6rem .8rem; min-height: auto; }
+  .home-title { display: none; }
+  .home-speech { display: none; }
+  .home-modes { gap: .5rem; }
+  .home-card { padding: .6rem .75rem; gap: .35rem; }
+  .home-card h2, .home-practice h2 { font-size: 1.05rem; }
+  .home-card p:not(.form-help) { display: none; }
+  .home-board { max-height: 8rem; }
 }
