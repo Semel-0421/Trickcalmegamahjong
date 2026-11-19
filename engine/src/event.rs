@@ -1,7 +1,7 @@
 //! Events a round emits. Views (Task 12) hide other seats' concealed tiles.
 
 use crate::hand::Meld;
-use crate::settle::{PersonalityCtx, settle_draw, settle_win_with};
+use crate::settle::{PaymentMods, PersonalityCtx, settle_draw, settle_win_adjusted};
 use crate::tile::{Seat, TileId};
 use crate::win::WinResult;
 use serde::{Deserialize, Serialize};
@@ -115,7 +115,7 @@ impl Event {
                 scores_after,
                 ..
             } => (
-                settle_win_with(
+                settle_win_adjusted(
                     *winner,
                     *from,
                     *dealer,
@@ -123,6 +123,7 @@ impl Event {
                     *deposits,
                     pao,
                     personalities,
+                    &PaymentMods::default(),
                 )
                 .delta,
                 deltas,
@@ -134,6 +135,48 @@ impl Event {
                 scores_after,
                 ..
             } => (settle_draw(*tenpai).delta, deltas, scores_after),
+            _ => unreachable!("only round outcomes are settled"),
+        };
+        *deltas = delta;
+        *scores_after = std::array::from_fn(|i| scores[i] + delta[i]);
+    }
+
+    pub(crate) fn settle_adjusted(
+        &mut self,
+        scores: [i64; 4],
+        personalities: PersonalityCtx,
+        pay: &PaymentMods,
+    ) {
+        let (delta, deltas, scores_after) = match self {
+            Self::Win {
+                winner,
+                from,
+                dealer,
+                result,
+                deposits,
+                pao,
+                deltas,
+                scores_after,
+                ..
+            } => (
+                settle_win_adjusted(
+                    *winner,
+                    *from,
+                    *dealer,
+                    result,
+                    *deposits,
+                    pao,
+                    personalities,
+                    pay,
+                )
+                .delta,
+                deltas,
+                scores_after,
+            ),
+            Self::Draw { .. } => {
+                self.settle_with(scores, personalities);
+                return;
+            }
             _ => unreachable!("only round outcomes are settled"),
         };
         *deltas = delta;

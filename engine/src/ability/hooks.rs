@@ -145,6 +145,44 @@ pub enum Effect {
     ArmScore {
         mark: Option<Seat>,
     },
+    /// This seat's wins this round lose `han` before points.
+    ReduceWinnerHan {
+        seat: Seat,
+        han: u32,
+    },
+    /// This seat scores no dora, red or ura this round.
+    DisableDora {
+        seat: Seat,
+    },
+    /// Kotsu-family wins gain han: the source gains 2, everyone else gains 1.
+    KotsuBless,
+    /// This seat's next deal-in payment is halved after points.
+    HalvePayment,
+    /// This payer pays an extra `han` of their own share on the win being settled.
+    ExtraPayerHan {
+        seat: Seat,
+        han: u32,
+    },
+    /// `from` pays `points` to the winner, before the personality multiplier.
+    FixedTransfer {
+        from: Seat,
+        points: i64,
+    },
+    /// After this deal-in is settled, remember the amount this seat paid.
+    StorePayment,
+    /// On a ron, the other two seats each pay half of the discarder's amount.
+    SpreadRon,
+    /// Ippatsu survives one extra turn of this seat (A3). A call still clears it.
+    ExtendIppatsu,
+    /// Add `han` only when this menzen win raises the seat's rank. The round
+    /// confirms that after every score hook, and spends only if it does (A8).
+    RankRiseHan(u32),
+    /// 페스타: one of three lights, chosen from the ability RNG.
+    Spotlight,
+    /// 앨리스: one of three fortunes, chosen from the ability RNG.
+    Fortune,
+    /// 마요: one random payer of this tsumo pays one extra han of their share.
+    PoisonHan,
 }
 
 /// One apostle ability. Default hooks do nothing; `active_option` declines.

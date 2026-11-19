@@ -67,6 +67,19 @@ pub fn has_body_yaku(yaku: &[(Yaku, u32)]) -> bool {
     yaku.iter().any(|(y, _)| is_body_yaku(*y))
 }
 
+/// Kotsu yaku inside the A10 list: 삼색동각·대대화·삼암각·삼깡쯔.
+/// Chanta, junchan and the sequence yaku are not included. Yakuman are not included.
+pub fn is_kotsu_yaku(yaku: Yaku) -> bool {
+    matches!(
+        yaku,
+        Yaku::SanshokuDoukou | Yaku::Toitoi | Yaku::Sanankou | Yaku::Sankantsu
+    )
+}
+
+pub fn has_kotsu_yaku(yaku: &[(Yaku, u32)]) -> bool {
+    yaku.iter().any(|(y, _)| is_kotsu_yaku(*y))
+}
+
 /// Yaku whose han drops when the hand is open (쿠이사가리).
 pub fn closed_han(yaku: Yaku) -> Option<u32> {
     match yaku {
@@ -151,6 +164,21 @@ fn closed_bodies(counts: &[u8; 34]) -> usize {
     }
     let mut c = *counts;
     rec(&mut c, 0)
+}
+
+/// Triplets and quads in the closed hand plus open pons and kans (A11).
+pub fn kotsu_total(hand: &[TileId], melds: &[Meld]) -> usize {
+    let closed = counts_of(hand).iter().filter(|&&c| c >= 3).count();
+    let open = melds
+        .iter()
+        .filter(|m| {
+            matches!(
+                m,
+                Meld::Pon { .. } | Meld::Daiminkan { .. } | Meld::Kakan { .. } | Meld::Ankan { .. }
+            )
+        })
+        .count();
+    closed + open
 }
 
 /// Sequences in the closed hand plus open chis (A11).

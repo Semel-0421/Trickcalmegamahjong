@@ -1,7 +1,9 @@
 //! Representative apostles. Each file returns typed effects; the round applies them.
 
+mod aila;
 mod aishia;
 mod alette;
+mod alice;
 mod amelia;
 mod aragnia;
 mod arco;
@@ -27,15 +29,18 @@ mod epica;
 mod erpin;
 mod eshur;
 mod eshur_mado;
+mod festa;
 mod gabia;
 mod haidi;
 mod hailey;
 mod hilde;
 mod ide;
+mod ide_rehab;
 mod ifrit;
 mod inkl;
 mod kanna;
 mod kanta;
+mod karen;
 mod kidian;
 mod kisha;
 mod komi;
@@ -45,11 +50,14 @@ mod maestro;
 mod mago;
 mod makasha;
 mod marie;
+mod mayo;
 mod mejong;
 mod meluna;
 mod mings;
+mod miro;
 mod mute;
 mod naia;
+mod ner;
 mod neti;
 mod nicole;
 mod orr;
@@ -69,14 +77,18 @@ mod roni;
 mod rud;
 mod rupo;
 mod sari;
+mod shasha;
 mod sherum;
 mod shupang;
 mod sila;
 mod snoki;
 mod sparat;
 mod sylph;
+mod syst;
 mod taida;
+mod varie;
 mod velvet;
+mod vivi;
 mod yomi;
 mod yumimi;
 
@@ -163,6 +175,18 @@ pub(super) fn by_name(name: &str) -> Option<&'static dyn Ability> {
         "뮤트" => Some(mute::MUTE),
         "코미(수영복)" => Some(komi_swimsuit::KOMI_SWIMSUIT),
         "델리아" => Some(delia::DELIA),
+        "네르" => Some(ner::NER),
+        "샤샤" => Some(shasha::SHASHA),
+        "비비" => Some(vivi::VIVI),
+        "페스타" => Some(festa::FESTA),
+        "바리에" => Some(varie::VARIE),
+        "마요" => Some(mayo::MAYO),
+        "카렌" => Some(karen::KAREN),
+        "미로" => Some(miro::MIRO),
+        "이드(재활)" => Some(ide_rehab::IDE_REHAB),
+        "아일라" => Some(aila::AILA),
+        "앨리스" => Some(alice::ALICE),
+        "시스트" => Some(syst::SYST),
         _ => None,
     }
 }

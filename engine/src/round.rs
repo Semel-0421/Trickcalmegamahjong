@@ -8,8 +8,8 @@ use crate::ability::meta::{self, ActivationKind};
 use crate::ability::registry::{activation_of, implementation};
 use crate::ability::state::{
     AbilityMods, AbilityState, FLAG_ADD_HAN, FLAG_DEAD_WALL, FLAG_ERASE_RIVER, FLAG_EXTRA_DORA,
-    FLAG_HIDE_DISCARDS, FLAG_ODDS_BOOST, FLAG_REDUCE_PAYMENT, FLAG_REPLACE_YAKU, FLAG_WALL_CHOICE,
-    VisibleEffect,
+    FLAG_HIDE_DISCARDS, FLAG_ODDS_BOOST, FLAG_PAYMENT, FLAG_REDUCE_PAYMENT, FLAG_REPLACE_YAKU,
+    FLAG_WALL_CHOICE, VisibleEffect,
 };
 use crate::ability::{Personality, SeatApostle, UseOption};
 use crate::action::{Action, ActionError};
@@ -19,7 +19,7 @@ use crate::hand::{Counts, Meld, is_pure_karaten, waits};
 use crate::points::base_points;
 use crate::rules::{Rules, consts};
 use crate::seed::{GameSeed, STREAM_ABILITY, round_rng};
-use crate::settle::PersonalityCtx;
+use crate::settle::{PaymentMods, PersonalityCtx, settle_win_adjusted};
 use crate::tile::{Seat, TileId, TileKind};
 use crate::wall::Wall;
 use crate::win::{WinResult, evaluate};
@@ -130,6 +130,8 @@ pub struct Round {
     riichi: [bool; 4],
     double_riichi: [bool; 4],
     ippatsu: [bool; 4],
+    /// Extra discards that keep ippatsu. One means her next discard does not clear it.
+    ippatsu_grace: [u8; 4],
     furiten_temp: [bool; 4],
     furiten_riichi: [bool; 4],
     /// Draws taken per seat (rinshan included).
@@ -161,6 +163,8 @@ pub struct Round {
     score_snap: Option<ScoreSnap>,
     scoring_seat: Option<Seat>,
     pending_call: Option<(CallKind, Option<Seat>)>,
+    /// Win being scored, so a rank-rise check can preview the payment.
+    pending_win: Option<WinResult>,
 }
 
 impl Opts {
@@ -286,6 +290,7 @@ impl Round {
             riichi: [false; 4],
             double_riichi: [false; 4],
             ippatsu: [false; 4],
+            ippatsu_grace: [0; 4],
             furiten_temp: [false; 4],
             furiten_riichi: [false; 4],
             draws: [0; 4],
@@ -309,6 +314,7 @@ impl Round {
             score_snap: None,
             scoring_seat: None,
             pending_call: None,
+            pending_win: None,
         }
     }
 
@@ -529,6 +535,7 @@ impl Round {
     fn note_call(&mut self) {
         self.any_call = true;
         self.ippatsu = [false; 4];
+        self.ippatsu_grace = [0; 4];
     }
 
     fn mark_miss(&mut self, seat: Seat) {
@@ -717,9 +724,12 @@ impl Round {
         win_tile: TileId,
         result: WinResult,
     ) -> Vec<Event> {
+        self.pending_win = Some(result.clone());
         self.score_snap = Some(self.make_snap(winner, from, win_tile, &result));
         self.scoring_seat = Some(winner);
         let mut events = self.win_ability_events(winner, from, win_tile);
+        self.confirm_rank_rise(&mut events);
+        self.pending_win = None;
         self.score_snap = None;
         self.scoring_seat = None;
         if let Some(from) = from {
@@ -755,7 +765,12 @@ impl Round {
             deposits: self.deposits,
             pao: self.pao[i].clone(),
         };
-        ev.settle_with(self.scores, self.personality_ctx());
+        ev.settle_adjusted(
+            self.scores,
+            self.personality_ctx(),
+            &self.payment_mods(winner),
+        );
+        self.remember_payment(&ev);
         self.phase = Phase::Ended;
         self.outcome = Some(ev.clone());
         events.push(ev);
@@ -773,7 +788,11 @@ impl Round {
             .expect("the tile was checked to be in hand");
         self.hands[i].remove(pos);
         let tsumogiri = turn.drawn == Some(tile);
-        self.ippatsu[i] = false;
+        if self.ippatsu[i] && self.ippatsu_grace[i] > 0 {
+            self.ippatsu_grace[i] -= 1;
+        } else {
+            self.ippatsu[i] = false;
+        }
         self.furiten_temp[i] = false;
         let declare = riichi.then(|| self.rivers[i].is_empty() && !self.any_call);
         let face_down = (tsumogiri && self.riichi[i] && self.mods.hide_discards[i]).then_some(true);
@@ -1458,23 +1477,38 @@ impl Round {
                 *han = replaced;
             }
         }
+        if self.mods.disable_dora[i] {
+            result.dora = 0;
+            result.red = 0;
+            result.ura = 0;
+        }
         let mut tiles = closed.to_vec();
         for meld in &self.melds[i] {
             tiles.extend(meld.tiles().iter().copied());
         }
-        let extra: u32 = self.mods.extra_dora[i]
-            .iter()
-            .map(|kind| tiles.iter().filter(|t| t.kind() == *kind).count() as u32)
-            .sum();
+        let extra: u32 = if self.mods.disable_dora[i] {
+            0
+        } else {
+            self.mods.extra_dora[i]
+                .iter()
+                .map(|kind| tiles.iter().filter(|t| t.kind() == *kind).count() as u32)
+                .sum()
+        };
         result.dora = result.dora.saturating_add(extra);
         let yaku_total: u32 = result.yaku.iter().map(|(_, han)| *han).sum();
+        let bless = self.kotsu_bless_han(winner, result);
         let gross = yaku_total
             .saturating_add(result.dora)
             .saturating_add(result.red)
             .saturating_add(result.ura)
             .saturating_add(self.mods.bonus_han[i])
+            .saturating_add(bless)
+            .saturating_add(self.mods.rank_rise[i])
             .saturating_add(result.honba_han);
-        let reduce = from.map(|seat| self.mods.reduce_han[ix(seat)]).unwrap_or(0);
+        let reduce = from
+            .map(|seat| self.mods.reduce_han[ix(seat)])
+            .unwrap_or(0)
+            .saturating_add(self.mods.winner_reduce[i]);
         let han = gross.saturating_sub(reduce);
         result.han = han;
         result.base = base_points(result.fu, han);
@@ -1539,7 +1573,7 @@ impl Round {
             return Vec::new();
         };
         let effects = call(ability, &self.ability_ctx(seat));
-        if effects.is_empty() {
+        if self.queue_rank_rise(seat, &effects) || effects.is_empty() {
             return Vec::new();
         }
         self.spend(seat);
@@ -1603,7 +1637,7 @@ impl Round {
             return Vec::new();
         };
         let effects = hook.call(ability, &self.ability_ctx(seat));
-        if effects.is_empty() {
+        if self.queue_rank_rise(seat, &effects) || effects.is_empty() {
             return Vec::new();
         }
         self.spend(seat);
@@ -1803,6 +1837,227 @@ impl Round {
                 self.mods.score_arm[i] = true;
                 self.mods.mark[i] = mark;
             }
+            Effect::ReduceWinnerHan { seat, han } => {
+                let t = ix(seat);
+                self.mods.winner_reduce[t] = self.mods.winner_reduce[t].saturating_add(han);
+                self.ability[i].round_flags |= FLAG_PAYMENT;
+            }
+            Effect::DisableDora { seat } => {
+                self.mods.disable_dora[ix(seat)] = true;
+                self.ability[i].round_flags |= FLAG_PAYMENT;
+            }
+            Effect::KotsuBless => {
+                self.mods.kotsu_bless = Some(source);
+                self.ability[i].round_flags |= FLAG_ADD_HAN;
+            }
+            Effect::HalvePayment => {
+                self.mods.halve[i] = true;
+                self.ability[i].round_flags |= FLAG_PAYMENT;
+            }
+            Effect::ExtraPayerHan { seat, han } => {
+                let t = ix(seat);
+                self.mods.extra_han[t] = self.mods.extra_han[t].saturating_add(han);
+                self.ability[i].round_flags |= FLAG_PAYMENT;
+            }
+            Effect::FixedTransfer { from, points } => {
+                if from != source && points > 0 {
+                    let t = ix(from);
+                    self.mods.fixed[t] = self.mods.fixed[t].saturating_add(points);
+                }
+                self.ability[i].round_flags |= FLAG_PAYMENT;
+            }
+            Effect::StorePayment => {
+                self.mods.store_payment[i] = true;
+                self.ability[i].round_flags |= FLAG_PAYMENT;
+            }
+            Effect::SpreadRon => {
+                self.mods.spread_ron[i] = true;
+                self.ability[i].round_flags |= FLAG_PAYMENT;
+            }
+            Effect::ExtendIppatsu => {
+                self.ippatsu_grace[i] = self.ippatsu_grace[i].max(1);
+            }
+            Effect::RankRiseHan(n) => {
+                self.mods.rank_rise_pending[i] = self.mods.rank_rise_pending[i].saturating_add(n);
+            }
+            Effect::Spotlight => self.apply_spotlight(source),
+            Effect::Fortune => self.apply_fortune(source),
+            Effect::PoisonHan => self.apply_poison(source),
+        }
+    }
+
+    fn apply_spotlight(&mut self, seat: Seat) {
+        let i = ix(seat);
+        match self.ability_rng.random_range(0..3u8) {
+            0 => {
+                self.mods.reduce_han[i] = self.mods.reduce_han[i].saturating_add(2);
+                self.ability[i].round_flags |= FLAG_REDUCE_PAYMENT;
+            }
+            1 => {
+                self.mods.bonus_han[i] = self.mods.bonus_han[i].saturating_add(2);
+                self.ability[i].round_flags |= FLAG_ADD_HAN;
+            }
+            _ => self.ippatsu_grace[i] = self.ippatsu_grace[i].max(1),
+        }
+    }
+
+    fn apply_fortune(&mut self, seat: Seat) {
+        let i = ix(seat);
+        match self.ability_rng.random_range(0..3u8) {
+            0 => {
+                self.mods.reduce_han[i] = self.mods.reduce_han[i].saturating_add(1);
+                self.ability[i].round_flags |= FLAG_REDUCE_PAYMENT;
+            }
+            1 => {
+                self.mods.bonus_han[i] = self.mods.bonus_han[i].saturating_add(1);
+                self.ability[i].round_flags |= FLAG_ADD_HAN;
+            }
+            _ => {
+                let others = other_seats(seat);
+                let pick = others[self.ability_rng.random_range(0..3usize)];
+                let t = ix(pick);
+                self.mods.extra_ron_han[t] = self.mods.extra_ron_han[t].saturating_add(1);
+                self.ability[i].round_flags |= FLAG_PAYMENT;
+            }
+        }
+    }
+
+    fn apply_poison(&mut self, seat: Seat) {
+        let others = other_seats(seat);
+        let pick = others[self.ability_rng.random_range(0..3usize)];
+        let t = ix(pick);
+        self.mods.extra_han[t] = self.mods.extra_han[t].saturating_add(1);
+        self.ability[ix(seat)].round_flags |= FLAG_PAYMENT;
+    }
+
+    fn kotsu_bless_han(&self, winner: Seat, result: &WinResult) -> u32 {
+        let Some(source) = self.mods.kotsu_bless else {
+            return 0;
+        };
+        if !cond::has_kotsu_yaku(&result.yaku) {
+            return 0;
+        }
+        if winner == source { 2 } else { 1 }
+    }
+
+    fn payment_mods(&self, winner: Seat) -> PaymentMods {
+        let st = self.ability[ix(winner)];
+        PaymentMods {
+            halve: self.mods.halve,
+            extra_han: self.mods.extra_han,
+            extra_ron_han: self.mods.extra_ron_han,
+            fixed: self.mods.fixed,
+            stored: if st.collect_stored { st.stored } else { 0 },
+            spread_ron: self.mods.spread_ron[ix(winner)],
+        }
+    }
+
+    /// Rank-rise han is spent only after the preview shows the rank actually rises (A8).
+    fn queue_rank_rise(&mut self, seat: Seat, effects: &[Effect]) -> bool {
+        if effects.is_empty() || effects.iter().any(|e| !matches!(e, Effect::RankRiseHan(_))) {
+            return false;
+        }
+        for effect in effects {
+            let Effect::RankRiseHan(n) = effect else {
+                continue;
+            };
+            let pending = &mut self.mods.rank_rise_pending[ix(seat)];
+            *pending = pending.saturating_add(*n);
+        }
+        true
+    }
+
+    fn confirm_rank_rise(&mut self, events: &mut Vec<Event>) {
+        let Some(winner) = self.scoring_seat else {
+            return;
+        };
+        let i = ix(winner);
+        let n = self.mods.rank_rise_pending[i];
+        self.mods.rank_rise_pending[i] = 0;
+        if n == 0 || !self.rank_rises(winner) {
+            return;
+        }
+        self.spend(winner);
+        let name = self.apostles[i].clone().unwrap_or_default();
+        let ability = implementation(&name)
+            .map(|a| ability_label(&name, a))
+            .unwrap_or_default();
+        events.push(Event::AbilityUsed {
+            seat: winner,
+            apostle: name,
+            ability,
+            target: None,
+        });
+        self.mods.rank_rise[i] = n;
+    }
+
+    fn rank_rises(&self, seat: Seat) -> bool {
+        let Some(result) = &self.pending_win else {
+            return false;
+        };
+        if self.scoring_seat != Some(seat) {
+            return false;
+        }
+        if self.melds[ix(seat)].iter().any(|m| m.is_open()) {
+            return false;
+        }
+        let mut preview = result.clone();
+        let tiles = self.win_tiles(seat, self.trigger.from);
+        self.apply_score_mods(seat, self.trigger.from, &mut preview, &tiles);
+        let delta = settle_win_adjusted(
+            seat,
+            self.trigger.from,
+            self.dealer,
+            &preview,
+            self.deposits,
+            &self.pao[ix(seat)],
+            self.personality_ctx(),
+            &self.payment_mods(seat),
+        )
+        .delta;
+        let mut after = self.scores;
+        for i in 0..4 {
+            after[i] = after[i].saturating_add(delta[i]);
+        }
+        cond::ranks(after)[ix(seat)] < cond::ranks(self.scores)[ix(seat)]
+    }
+
+    fn win_tiles(&self, seat: Seat, from: Option<Seat>) -> Vec<TileId> {
+        let mut hand = self.hands[ix(seat)].clone();
+        if from.is_some() {
+            if let Some(tile) = self.trigger.tile {
+                hand.push(tile);
+            }
+        }
+        hand.sort();
+        hand
+    }
+
+    fn remember_payment(&mut self, ev: &Event) {
+        let Event::Win {
+            deltas,
+            from,
+            winner,
+            ..
+        } = ev
+        else {
+            return;
+        };
+        if self.ability[ix(*winner)].collect_stored && self.ability[ix(*winner)].stored > 0 {
+            self.ability[ix(*winner)].stored = 0;
+            self.ability[ix(*winner)].collect_stored = false;
+        }
+        let Some(from) = *from else {
+            return;
+        };
+        if !self.mods.store_payment[ix(from)] {
+            return;
+        }
+        let paid = -deltas[ix(from)];
+        if paid > 0 {
+            let st = &mut self.ability[ix(from)];
+            st.stored = st.stored.saturating_add(paid);
+            st.collect_stored = true;
         }
     }
 
@@ -2024,8 +2279,33 @@ fn effect_target(effect: &Effect) -> Option<Seat> {
         | Effect::WallChoice(_)
         | Effect::MoveTileToDeadWall(_)
         | Effect::OddsBoost { .. }
-        | Effect::ArmScore { .. } => None,
+        | Effect::ArmScore { .. }
+        | Effect::KotsuBless
+        | Effect::HalvePayment
+        | Effect::StorePayment
+        | Effect::SpreadRon
+        | Effect::ExtendIppatsu
+        | Effect::RankRiseHan(_)
+        | Effect::Spotlight
+        | Effect::Fortune
+        | Effect::PoisonHan => None,
+        Effect::ReduceWinnerHan { seat, .. }
+        | Effect::DisableDora { seat }
+        | Effect::ExtraPayerHan { seat, .. } => Some(*seat),
+        Effect::FixedTransfer { from, .. } => Some(*from),
     }
+}
+
+fn other_seats(seat: Seat) -> [Seat; 3] {
+    let mut out = [Seat(0); 3];
+    let mut n = 0;
+    for s in 0..4u8 {
+        if s != seat.0 {
+            out[n] = Seat(s);
+            n += 1;
+        }
+    }
+    out
 }
 
 fn ability_label(apostle: &str, ability: &dyn crate::ability::Ability) -> String {
