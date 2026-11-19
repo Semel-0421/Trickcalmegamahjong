@@ -3,7 +3,7 @@
 use crate::ability::branch::Branch;
 use crate::hand::Meld;
 use crate::settle::{PaymentMods, PersonalityCtx, settle_draw, settle_win_adjusted};
-use crate::tile::{Seat, TileId};
+use crate::tile::{Seat, TileId, TileKind};
 use crate::win::WinResult;
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +51,14 @@ pub enum Event {
         /// Index in the live wall the winning tile was taken from (0 is the next draw).
         index: u16,
         tile: TileId,
+    },
+    /// 바롱 disguised one of her river tiles. Another seat's filtered log carries the disguise
+    /// id (`TileId::disguised_as`) in `tile`, never the real tile, and every earlier
+    /// `Discarded` of that tile is rewritten to the same id (`Game::events_for`).
+    Disguised {
+        seat: Seat,
+        tile: TileId,
+        kind: TileKind,
     },
     Called {
         seat: Seat,

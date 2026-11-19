@@ -124,6 +124,21 @@ impl Game {
     /// become `DrewHidden`. Face-down discards stay hidden until a ron or a call reveals them.
     /// Wall swaps are omitted entirely.
     pub fn events_for(seat: Seat, events: &[Event]) -> Vec<Event> {
+        let disguised = |owner: Seat, tile: TileId| -> Option<TileId> {
+            if owner == seat {
+                return None;
+            }
+            events.iter().find_map(|e| match e {
+                Event::Disguised {
+                    seat: s,
+                    tile: t,
+                    kind,
+                } if *s == owner && *t == tile && !discard_revealed(events, owner, tile) => {
+                    Some(TileId::disguised_as(*kind))
+                }
+                _ => None,
+            })
+        };
         events
             .iter()
             .filter_map(|e| match e {
@@ -155,14 +170,41 @@ impl Game {
                     let hidden = *face_down == Some(true)
                         && *s != seat
                         && !discard_revealed(events, *s, *tile);
+                    let shown = if hidden {
+                        FACE_DOWN_TILE
+                    } else {
+                        disguised(*s, *tile).unwrap_or(*tile)
+                    };
                     Some(Event::Discarded {
                         seat: *s,
-                        tile: if hidden { FACE_DOWN_TILE } else { *tile },
+                        tile: shown,
                         tsumogiri: *tsumogiri,
                         riichi: *riichi,
                         face_down: if hidden { Some(true) } else { None },
                     })
                 }
+                Event::Disguised {
+                    seat: s,
+                    tile,
+                    kind,
+                } => Some(Event::Disguised {
+                    seat: *s,
+                    tile: disguised(*s, *tile).unwrap_or(*tile),
+                    kind: *kind,
+                }),
+                Event::RiverExchanged {
+                    seat: by,
+                    from,
+                    index,
+                    taken,
+                    placed,
+                } if *by != seat => Some(Event::RiverExchanged {
+                    seat: *by,
+                    from: *from,
+                    index: *index,
+                    taken: disguised(*from, *taken).unwrap_or(*taken),
+                    placed: *placed,
+                }),
                 Event::WallSwapped { .. } => None,
                 other => Some(other.clone()),
             })

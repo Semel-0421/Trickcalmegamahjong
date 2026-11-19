@@ -1,6 +1,7 @@
 // Task 6: views, choices and random branches.
 
 use crate::ability::branch::Branch;
+use crate::game::Game;
 
 fn river_of(r: &mut Round, a: &mut Alloc, seat: usize, kinds: &[&str]) -> Vec<TileId> {
     let tiles: Vec<TileId> = kinds.iter().map(|k| a.take(kind(k))).collect();
@@ -69,7 +70,7 @@ fn assert_views_leak_free(r: &Round, label: &str) {
             .disguise
             .iter()
             .flatten()
-            .map(|(_, k)| TileId(k.0 * 4 + 1))
+            .map(|(_, k)| TileId::disguised_as(*k))
             .collect();
         for o in (0..4u8).filter(|&o| o != v) {
             let allowed: Vec<TileId> = r.rivers[o as usize]
@@ -409,7 +410,84 @@ fn reversal_without_a_possible_branch_is_not_offered_and_costs_nothing() {
     assert!(uses(&r, 0).is_empty());
 }
 
+/// Filtered logs never show another seat the real id of a disguised river tile, and the
+/// disguise id never equals a real tile id.
+fn assert_events_leak_free(r: &Round, log: &[Event], label: &str) {
+    for owner in 0..4u8 {
+        for (tile, _) in &r.mods.disguise[owner as usize] {
+            let in_river = r.rivers[owner as usize]
+                .iter()
+                .any(|t| t.tile == *tile && t.called_by.is_none());
+            if !in_river {
+                continue;
+            }
+            for v in (0..4u8).filter(|&v| v != owner) {
+                for e in Game::events_for(Seat(v), log) {
+                    let shown = match &e {
+                        Event::Discarded { seat, tile, .. } if seat.0 == owner => Some(*tile),
+                        Event::Disguised { seat, tile, .. } if seat.0 == owner => Some(*tile),
+                        _ => None,
+                    };
+                    assert_ne!(shown, Some(*tile), "{label}: seat {v} reads {e:?}");
+                    if let Some(id) = shown.filter(|id| id.0 >= crate::tile::DISGUISE_BASE) {
+                        assert!(id.0 < 255, "{label}: disguise id in range");
+                    }
+                }
+                let json = serde_json::to_string(&Game::events_for(Seat(v), log)).unwrap();
+                assert!(!json.is_empty());
+            }
+        }
+    }
+}
+
 // ---- 바롱 ----
+
+#[test]
+fn baron_disguise_never_reaches_other_seats_through_events_and_never_collides() {
+    let (mut r, tiles) = baron_round(100);
+    let real = tiles[0];
+    let mut log = vec![Event::Discarded {
+        seat: Seat(0),
+        tile: real,
+        tsumogiri: false,
+        riichi: false,
+        face_down: None,
+    }];
+    log.extend(act(&mut r, 0, pick_action(0)));
+    let seven = kind("7z");
+    log.extend(act(&mut r, 0, pick_action(seven.0)));
+    let fake = TileId::disguised_as(seven);
+    assert!(fake.0 >= 136 && fake.0 != FACE_DOWN_TILE.0, "dedicated id");
+    assert_eq!(fake.kind(), seven);
+    assert!(
+        (0..136u8).all(|id| TileId(id) != fake),
+        "no collision with a real tile"
+    );
+    assert!(log.iter().any(|e| matches!(e, Event::Disguised { .. })));
+    for v in 1..4u8 {
+        let filtered = Game::events_for(Seat(v), &log);
+        assert!(matches!(
+            filtered[0],
+            Event::Discarded { tile, .. } if tile == fake
+        ));
+        assert!(filtered.iter().any(|e| matches!(
+            e,
+            Event::Disguised { tile, .. } if tile == &fake
+        )));
+        let json = serde_json::to_string(&filtered).unwrap();
+        let view = serde_json::to_string(&r.river_for(Seat(v), Seat(0))).unwrap();
+        for text in [json, view] {
+            assert!(
+                !text.contains(&format!("\"tile\":{}", real.0))
+                    && !text.contains(&format!("\"tile\":{},", real.0)),
+                "seat {v} sees the real id in {text}"
+            );
+        }
+    }
+    let own = Game::events_for(Seat(0), &log);
+    assert!(matches!(own[0], Event::Discarded { tile, .. } if tile == real));
+    assert_events_leak_free(&r, &log, "baron events");
+}
 
 fn baron_round(sp: u8) -> (Round, Vec<TileId>) {
     let (mut r, mut a) = fresh(["147m147p1347s1234z", IDLE, IDLE, IDLE], "9s1z2z3z4z5z", 0);
@@ -433,7 +511,7 @@ fn baron_shows_every_opponent_the_same_other_tile_but_judges_the_real_one() {
     let seven = kind("7z").0;
     act(&mut r, 0, pick_action(seven));
     assert_eq!(r.turn_seat(), Some(Seat(0)));
-    let fake = TileId(seven * 4 + 1);
+    let fake = TileId::disguised_as(TileKind(seven));
     for v in 1..4u8 {
         assert_eq!(
             r.river_for(Seat(v), Seat(0))[0].tile,
@@ -587,6 +665,42 @@ fn roulette_hidden_riichi_shows_nothing_to_other_seats() {
     assert!(r.visible_effects().is_empty());
 }
 
+/// Decision (user-confirmed 2026-11-20): a face-down discard from 셰이디(역전) stays hidden from
+/// the other seats for the rest of the round, however many turns pass; the owner sees it.
+#[test]
+fn reversal_face_down_discard_stays_hidden_until_the_round_ends() {
+    let (mut r, _) = fresh([IDLE, IDLE9, IDLE, IDLE], SHORT, 0);
+    let discard = tile(&r, 1, "9s");
+    r.rivers[1].push(river_tile(discard));
+    r.rivers[1][0].face_down = Some(true);
+    r.test_arm([Some("셰이디(역전)"), None, None, None], 0);
+    for step in 0..12 {
+        if r.outcome.is_some() {
+            break;
+        }
+        let Some((seat, actions)) = (0..4u8)
+            .map(|s| (s, r.legal_actions(Seat(s))))
+            .find(|(_, a)| !a.is_empty())
+        else {
+            break;
+        };
+        let pick = actions
+            .iter()
+            .copied()
+            .find(|a| matches!(a, Action::Discard(_) | Action::Pass))
+            .unwrap_or(actions[0]);
+        r.apply(Seat(seat), pick).expect("legal");
+        for v in [0u8, 2, 3] {
+            assert_eq!(
+                r.river_for(Seat(v), Seat(1))[0].tile,
+                FACE_DOWN_TILE,
+                "step {step}: seat {v} still sees it face down"
+            );
+        }
+        assert_eq!(r.river_for(Seat(1), Seat(1))[0].tile, discard);
+    }
+}
+
 #[test]
 fn espie_face_down_discard_shows_no_real_id_to_others() {
     let (mut r, _) = fresh([IDLE9, HAKU, IDLE, IDLE], SHORT, 0);
@@ -601,7 +715,7 @@ fn espie_face_down_discard_shows_no_real_id_to_others() {
 }
 
 #[test]
-fn spiky_maid_cleared_river_is_gone_from_every_view() {
+fn spiky_maid_cleared_river_is_hidden_from_other_seats_only() {
     let (mut r, mut a) = fresh([HAKU, IDLE, IDLE, IDLE], "8s9s7s6s", 0);
     r.test_arm([Some("스피키(메이드)"), None, None, None], 100);
     let kept = river_of(&mut r, &mut a, 0, &["9s"]);
@@ -614,7 +728,11 @@ fn spiky_maid_cleared_river_is_gone_from_every_view() {
             .iter()
             .map(|t| t.tile)
             .collect();
-        assert!(!shown.contains(&gone[0]), "seat {v}");
+        if v == 0 {
+            assert!(shown.contains(&gone[0]), "the owner still sees their river");
+        } else {
+            assert!(!shown.contains(&gone[0]), "seat {v}");
+        }
         assert!(shown.contains(&kept[0]), "the called history stays");
     }
 }
@@ -783,6 +901,7 @@ fn random_play_with_view_abilities_keeps_views_leak_free() {
             &gs,
             0,
         );
+        let mut log: Vec<Event> = Vec::new();
         for step in 0..800 {
             if r.outcome.is_some() {
                 break;
@@ -805,10 +924,11 @@ fn random_play_with_view_abilities_keeps_views_leak_free() {
             if matches!(pick, Action::UseAbility { .. } | Action::RiverExchange { .. }) {
                 used += 1;
             }
-            r.apply(Seat(seat), pick).expect("a legal action");
+            log.extend(r.apply(Seat(seat), pick).expect("a legal action"));
             let label = format!("seed {seed} step {step} {pick:?}");
             assert_all_tiles_once(&r, &label);
             assert_views_leak_free(&r, &label);
+            assert_events_leak_free(&r, &log, &label);
         }
     }
     assert!(used > 50, "abilities were exercised ({used} uses)");

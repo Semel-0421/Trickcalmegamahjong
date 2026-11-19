@@ -2135,13 +2135,17 @@ impl Round {
     }
 
     /// River as `viewer` may see it. Another seat's face-down discard is replaced, a cleared
-    /// tile is gone for everyone (스피키(메이드)), 바롱's disguise shows another kind to the other
+    /// tile is gone for the other seats but not its owner (스피키(메이드)), 바롱's disguise shows another kind to the other
     /// seats, and a 셰이디 shuffle reorders the river and drops the tsumogiri hints (B27).
     pub(crate) fn river_for(&self, viewer: Seat, owner: Seat) -> Vec<RiverTile> {
         let o = ix(owner);
         let mut shown: Vec<(TileId, RiverTile)> = self.rivers[o]
             .iter()
-            .filter(|r| r.called_by.is_some() || !self.mods.cleaned_rivers[o].contains(&r.tile))
+            .filter(|r| {
+                r.called_by.is_some()
+                    || viewer == owner
+                    || !self.mods.cleaned_rivers[o].contains(&r.tile)
+            })
             .map(|r| {
                 let hidden = r.face_down == Some(true) && viewer != owner && r.called_by.is_none();
                 let disguise = self.mods.disguise[o]
@@ -2151,7 +2155,7 @@ impl Round {
                 let tile = if hidden {
                     FACE_DOWN_TILE
                 } else if let Some((_, kind)) = disguise {
-                    TileId(kind.0 * 4 + 1)
+                    TileId::disguised_as(*kind)
                 } else {
                     r.tile
                 };
@@ -2916,6 +2920,11 @@ impl Round {
             Effect::Disguise { tile, kind } => {
                 self.mods.disguise[i].retain(|(t, _)| *t != tile);
                 self.mods.disguise[i].push((tile, kind));
+                self.queued.push(Event::Disguised {
+                    seat: source,
+                    tile,
+                    kind,
+                });
             }
             Effect::ShuffleRivers => {
                 for owner in 0..4 {

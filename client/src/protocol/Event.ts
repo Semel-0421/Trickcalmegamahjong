@@ -4,6 +4,7 @@ import type { Meld } from "./Meld";
 import type { PaoYaku } from "./PaoYaku";
 import type { Seat } from "./Seat";
 import type { TileId } from "./TileId";
+import type { TileKind } from "./TileKind";
 import type { WinResult } from "./WinResult";
 
 export type Event = { "Dealt": { dealer: Seat, hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], dora_indicator: TileId, } } | { "Drew": { seat: Seat, tile: TileId, } } | { "DrewHidden": { seat: Seat, } } | { "Discarded": { seat: Seat, tile: TileId, tsumogiri: boolean, riichi: boolean, 
@@ -15,7 +16,7 @@ face_down?: boolean, } } | { "WallSwapped": { seat: Seat,
 /**
  * Index in the live wall the winning tile was taken from (0 is the next draw).
  */
-index: number, tile: TileId, } } | { "Called": { seat: Seat, meld: Meld, } } | { "DoraRevealed": TileId } | { "RiichiAccepted": { seat: Seat, } } | { "Win": { winner: Seat, 
+index: number, tile: TileId, } } | { "Disguised": { seat: Seat, tile: TileId, kind: TileKind, } } | { "Called": { seat: Seat, meld: Meld, } } | { "DoraRevealed": TileId } | { "RiichiAccepted": { seat: Seat, } } | { "Win": { winner: Seat, 
 /**
  * `None` for tsumo, else the discarder (or the kakan player on chankan).
  */

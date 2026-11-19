@@ -2,7 +2,11 @@ const namespace = "http://www.w3.org/2000/svg";
 const suits = ["만", "통", "삭"];
 const honors = ["동", "남", "서", "북", "백", "발", "중"];
 
+/** 바롱's disguise ids: 136 + kind is how a disguised river tile is shown to other seats. */
+const DISGUISE_BASE = 136;
+
 export function tileKind(id: number): number {
+  if (id >= DISGUISE_BASE && id < DISGUISE_BASE + 34) return id - DISGUISE_BASE;
   return Math.floor(id / 4);
 }
 
