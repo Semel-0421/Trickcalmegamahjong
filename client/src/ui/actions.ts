@@ -1,7 +1,7 @@
 import type { Action } from "../protocol/Action";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { PlayerView } from "../protocol/PlayerView";
-import { tileFace, tileKind, tileLabel } from "../tiles";
+import { tileKind, tileLabel, tileSvg } from "../tiles";
 
 function actionLabel(action: Action): string {
   if (typeof action === "string") {
@@ -18,8 +18,7 @@ export function ownActions(
   view: PlayerView,
   pending: boolean,
   send: (msg: ClientMsg) => boolean,
-  _melds: HTMLElement[],
-  onPreview: (kind: number | null) => void = () => undefined,
+  melds: HTMLElement[],
 ): HTMLElement {
   const section = document.createElement("section");
   section.className = "own-actions";
@@ -36,7 +35,6 @@ export function ownActions(
   const ids = view.my_draw === null ? concealed : [...concealed, view.my_draw];
   let riichi = false;
   let choices: Action[] | undefined;
-  let chosen: number | null = null;
 
   const submit = (action: Action) => {
     if (!pending && send({ type: "act", action })) {
@@ -62,32 +60,21 @@ export function ownActions(
       if (!riichi && !choices && "Discard" in action) tileActions.set(action.Discard, action);
     }
     hand.replaceChildren(...ids.map(id => {
-      const face = tileFace(id);
+      const face = tileSvg(id);
       const action = tileActions.get(id);
       const control = document.createElement(action ? "button" : "span");
       control.className = "hand-tile";
       if (id === view.my_draw) control.classList.add("drawn-tile");
-      if (id === chosen) control.classList.add("is-chosen");
       control.dataset.tile = String(id);
       control.append(face);
       if (control instanceof HTMLButtonElement && action) {
         control.type = "button";
         control.disabled = pending;
-        control.setAttribute("aria-label", face.getAttribute("aria-label") ?? tileLabel(tileKind(id)));
-        control.addEventListener("click", () => {
-          if (!hand.contains(control) || pending) return;
-          if (chosen !== id) {
-            chosen = id;
-            onPreview(tileKind(id));
-            render();
-            return;
-          }
-          onPreview(null);
-          submit(action);
-        });
+        control.setAttribute("aria-label", face.querySelector("title")!.textContent!);
+        control.addEventListener("click", () => { if (hand.contains(control)) submit(action); });
       }
       return control;
-    }));
+    }), ...melds);
     bar.replaceChildren();
     if (riichi || choices) {
       if (riichi) bar.append("리치할 패를 선택하세요.");
@@ -96,13 +83,7 @@ export function ownActions(
         choice.dataset.choice = "";
         bar.append(choice);
       }
-      bar.append(button("Cancel", "취소", () => {
-        choices = undefined;
-        riichi = false;
-        chosen = null;
-        onPreview(null);
-        render();
-      }));
+      bar.append(button("Cancel", "취소", () => { choices = undefined; riichi = false; render(); }));
       return;
     }
 

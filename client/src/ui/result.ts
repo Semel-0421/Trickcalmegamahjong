@@ -1,6 +1,6 @@
 import type { AppState, HandResult } from "../state";
 import type { Yaku } from "../protocol/Yaku";
-import { tileFace } from "../tiles";
+import { tileSvg } from "../tiles";
 import { seatName } from "./room";
 import { meldTiles } from "./table";
 
@@ -43,7 +43,7 @@ function signed(value: number, decimals = 0): string {
 function tiles(label: string, ids: number[]): HTMLElement {
   const row = node("div", label);
   row.className = "result-tiles";
-  row.append(...ids.map(id => tileFace(id)));
+  row.append(...ids.map(id => tileSvg(id)));
   return row;
 }
 
@@ -66,7 +66,7 @@ export function handOverlay(result: HandResult, state: AppState, next: () => voi
     if (win.from !== null) panel.append(node("p", `방총 · ${name(win.from)}`));
     const hand = tiles("", win.hand);
     hand.classList.add("winning-hand");
-    hand.querySelectorAll(".tile")[win.hand.indexOf(win.win_tile)]?.classList.add("winning-tile");
+    hand.querySelectorAll("svg")[win.hand.indexOf(win.win_tile)]?.classList.add("winning-tile");
     hand.append(...win.melds.map(meld => meldTiles(meld, win.winner)));
     panel.append(hand, tiles("도라 표시패", state.view?.dora_indicators ?? []));
     if (win.ura_indicators.length) panel.append(tiles("뒷도라 표시패", win.ura_indicators));
