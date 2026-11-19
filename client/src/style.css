@@ -635,3 +635,30 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .table-popup { animation-name: cutin-fade; }
   .round-presentation[data-tier="5"]::before { animation: none; opacity: .4; }
 }
+
+/* Phones and tablets: landscape only. The gate covers the app in portrait. */
+#rotate-gate { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  /* Also hides the first-visit notice dialog, which sits in the top layer. */
+  body > :not(#rotate-gate) { display: none !important; }
+  #rotate-gate {
+    position: fixed; inset: 0; z-index: 1000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: .75rem; padding: 1.5rem; text-align: center;
+    background: var(--green, #245547); color: #fffcf4;
+  }
+  .rotate-title { margin: 0; font-size: 1.35rem; font-weight: 700; }
+  .rotate-help { margin: 0; font-size: 1rem; opacity: .9; }
+  .rotate-phone {
+    width: 56px; height: 92px; border: 4px solid #fffcf4; border-radius: 12px;
+    animation: rotate-hint 2.4s ease-in-out infinite;
+  }
+}
+@keyframes rotate-hint {
+  0%, 25% { transform: rotate(0deg); }
+  50%, 85% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone { animation: none; transform: rotate(-90deg); }
+}
