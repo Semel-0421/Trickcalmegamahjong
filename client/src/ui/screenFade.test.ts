@@ -12,7 +12,7 @@ const loading = (screen: AppState["screen"]): AppState => ({ ...initialState, sc
 test("changing screens fades through a view transition", () => {
   const root = document.createElement("div");
   render(loading("room"), root, () => true, "t", () => {});
-  const start = vi.fn((update: () => void) => update());
+  const start = vi.fn((update: () => void) => { update(); return { ready: Promise.resolve() }; });
   doc.startViewTransition = start;
   render(loading("table"), root, () => true, "t", () => {});
   expect(start).toHaveBeenCalledTimes(1);
@@ -22,7 +22,7 @@ test("changing screens fades through a view transition", () => {
 test("re-rendering the same screen does not fade", () => {
   const root = document.createElement("div");
   render(loading("table"), root, () => true, "t", () => {});
-  const start = vi.fn((update: () => void) => update());
+  const start = vi.fn((update: () => void) => { update(); return { ready: Promise.resolve() }; });
   doc.startViewTransition = start;
   render(loading("table"), root, () => true, "t", () => {});
   expect(start).not.toHaveBeenCalled();
@@ -32,7 +32,7 @@ test("a stale swap from an earlier fade is dropped", () => {
   const root = document.createElement("div");
   render(loading("room"), root, () => true, "t", () => {});
   let pending: (() => void) | undefined;
-  doc.startViewTransition = update => { pending = update; };
+  doc.startViewTransition = update => { pending = update; return { ready: Promise.resolve() }; };
   render(loading("table"), root, () => true, "t", () => {});
   doc.startViewTransition = undefined;
   render(loading("table"), root, () => true, "t", () => {});

@@ -66,7 +66,9 @@ export function render(
   const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   if (previous && previous !== state.screen && canFade && !reduced) {
     // Fade between screens; a newer render during the fade wins (stale swaps are dropped).
-    document.startViewTransition(() => { if (root.dataset.render === token) swap(); });
+    const transition = document.startViewTransition(() => { if (root.dataset.render === token) swap(); });
+    // Rapid screen changes can cancel the animation before it starts.
+    void transition.ready.catch(() => {});
   } else {
     swap();
   }

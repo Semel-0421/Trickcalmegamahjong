@@ -547,7 +547,12 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .sp-thin { width: 2.6rem; height: .35rem; }
 .seat-uses { color: #ffd677; }
 .rotate-prompt { display: none; }
-.stage-menu summary { display: none; }
+@media (height > 520px) {
+  @supports selector(::details-content) {
+    .stage-menu summary { display: none; }
+    .stage-menu::details-content { content-visibility: visible; }
+  }
+}
 @media (max-height: 480px) and (orientation: landscape) {
   .table-stage .seat-card {
     display: flex;
@@ -578,7 +583,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
       env(safe-area-inset-bottom)
       env(safe-area-inset-left);
   }
-  .table-screen.is3d { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .table-screen.is3d { flex: 1; display: flex; flex-direction: column; width: 100%; min-height: 0; }
   .table-screen.is3d .table-stage { flex: 1 1 auto; aspect-ratio: auto; max-height: none; min-height: 0; }
 }
 @media (orientation: portrait) {
@@ -599,6 +604,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 @media (max-height: 520px) {
   .table-screen.is3d { position: relative; }
   .table-screen.is3d .stage-menu { position: absolute; z-index: 6; top: .35rem; right: .35rem; }
+  .table-stage .table-hint { right: 5.5rem; }
   .stage-menu summary {
     display: list-item;
     padding: .35rem .7rem;
@@ -620,6 +626,13 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   }
   .stage-menu[open] .quick-toggle { color: #fff9e7; background: transparent; }
   .stage-menu[open] .quick-toggle[aria-pressed="true"] { background: #245547; }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-screen.is3d .table-stage {
+    flex: none;
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
 }
 
 @media (max-height: 430px) and (orientation: landscape) {
