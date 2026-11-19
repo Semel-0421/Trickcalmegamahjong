@@ -33,7 +33,7 @@ export function roomScreen(
     }
   });
   screen.querySelector(".room-settings")!.textContent =
-    `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"} · 빈자리는 시작 시 봇이 채웁니다.`;
+    `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"} · 빈자리는 시작할 때 봇이 채웁니다.`;
   const seats = screen.querySelector("ol")!;
   room.seats.forEach((info, index) => {
     const item = document.createElement("li");
@@ -59,8 +59,13 @@ export function roomScreen(
     button.disabled = room.locked || missing || missingPersonality;
     start.append(button);
     if (missing || missingPersonality) {
+      const names = room.seats.flatMap((info, index) =>
+        info.kind === "human" && (missing ? !info.apostle : !info.personality) ? [seatName(room, index)] : []);
       const reason = document.createElement("p");
-      reason.textContent = missing ? "모든 참가자가 사도를 골라야 합니다." : "공명 사도의 성격을 골라 주세요.";
+      reason.dataset.startHint = "";
+      reason.textContent = missing
+        ? `모든 참가자가 사도를 골라야 합니다. ${names.join(", ")}`
+        : `공명 사도의 성격을 골라 주세요. ${names.join(", ")}`;
       start.append(reason);
     }
   } else if (!room.started) {
@@ -69,8 +74,12 @@ export function roomScreen(
   if (back && !room.started) {
     const exit = document.createElement("button");
     exit.type = "button";
-    exit.textContent = "로비로";
-    exit.addEventListener("click", back);
+    exit.dataset.leave = "";
+    exit.textContent = "방 나가기";
+    exit.addEventListener("click", () => {
+      if (seat === room.host && !window.confirm("로비로 돌아갈까요?")) return;
+      back();
+    });
     screen.querySelector(".room-code")!.append(exit);
   }
   const picker = screen.querySelector(".room-picker")!;

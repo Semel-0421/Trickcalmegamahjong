@@ -10,21 +10,25 @@ export function lobby(
   const screen = document.createElement("section");
   screen.className = "lobby";
   screen.innerHTML = `
-    <h1>트릭컬 판타지 마작 대전</h1>
+    <header class="lobby-hero">
+      <h1>트릭컬 판타지 마작 대전</h1>
+      <p class="lobby-pitch">세계수의 탁에서 리치 마작을 둡니다.</p>
+      <div class="lobby-mark" role="img" aria-label="작탁 자리"></div>
+    </header>
     <div class="panel lobby-panel">
       <label for="nickname">닉네임</label>
       <input id="nickname" name="nickname" placeholder="1~12자" autocomplete="nickname" aria-describedby="nickname-help">
       <p id="nickname-help" class="form-help"></p>
       <div class="lobby-options">
         <form>
-          <h2>방 만들기</h2>
+          <h2>대국</h2>
           <fieldset aria-label="대국 길이">
             <label><input type="radio" name="length" value="Hanchan" checked> 반장전</label>
             <label><input type="radio" name="length" value="Tonpuu"> 동풍전</label>
           </fieldset>
           <label><input type="checkbox" name="public" checked> 공개 방</label>
-          <button data-create>방 만들기</button>
           <button type="button" data-practice aria-describedby="practice-help">봇과 바로 대국</button>
+          <button data-create>방 만들기</button>
           <p id="practice-help" class="form-help" role="status"></p>
         </form>
         <form>
@@ -54,7 +58,10 @@ export function lobby(
   const validate = () => {
     const size = Array.from(nickname.value.trim()).length;
     const valid = size >= 1 && size <= 12 && !/\p{Cc}/u.test(nickname.value);
-    screen.querySelector("#nickname-help")!.textContent = valid ? "" : "닉네임을 1~12자로 입력해 주세요.";
+    const help = size === 0
+      ? "닉네임을 입력하면 시작할 수 있습니다."
+      : "닉네임을 1~12자로 입력해 주세요.";
+    screen.querySelector("#nickname-help")!.textContent = valid ? "" : help;
     screen.querySelector("#practice-help")!.textContent = !catalog.length ? "사도 목록을 기다리는 중입니다." : "";
     create.disabled = !valid;
     practiceButton.disabled = !valid || !catalog.length;

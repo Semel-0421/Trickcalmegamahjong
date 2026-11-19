@@ -63,4 +63,29 @@ test("only_host_sees_start", () => {
 test("practice_disabled_without_nickname", () => {
   const screen = lobby("", vi.fn(), vi.fn());
   expect(screen.querySelector<HTMLButtonElement>("[data-practice]")!.disabled).toBe(true);
+  expect(screen.querySelector("#nickname-help")?.textContent).toBe("닉네임을 입력하면 시작할 수 있습니다.");
+});
+
+test("room_leave_confirms_for_the_host", () => {
+  const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
+  const room: RoomInfo = {
+    code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu",
+    seats: [{ nickname: "방장", kind: "human", apostle: null, personality: null }, empty, empty, empty],
+  };
+  const back = vi.fn();
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  const host = roomScreen(room, 0, vi.fn(), [], back);
+  expect(host.textContent).toContain("빈자리는 시작할 때 봇이 채웁니다.");
+  expect(host.querySelector("[data-start-hint]")?.textContent).toContain("방장");
+  host.querySelector<HTMLButtonElement>("[data-leave]")!.click();
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(back).not.toHaveBeenCalled();
+  confirm.mockReturnValue(true);
+  host.querySelector<HTMLButtonElement>("[data-leave]")!.click();
+  expect(back).toHaveBeenCalledOnce();
+  const guest = roomScreen(room, 1, vi.fn(), [], back);
+  guest.querySelector<HTMLButtonElement>("[data-leave]")!.click();
+  expect(back).toHaveBeenCalledTimes(2);
+  expect(confirm).toHaveBeenCalledTimes(2);
 });
