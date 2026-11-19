@@ -31,6 +31,17 @@ pub(crate) fn configured_uses(name: &str) -> Option<Option<u8>> {
     }
 }
 
+/// CSV type is not 패산 or 확률, and an implementation exists (B21).
+pub(crate) fn copyable(name: &str) -> bool {
+    let Some(row) = meta::by_name(name) else {
+        return false;
+    };
+    if matches!(row.kind, meta::AbilityKind::Wall | meta::AbilityKind::Odds) {
+        return false;
+    }
+    super::apostles::by_name(name).is_some()
+}
+
 pub(crate) fn activation_of(name: &str) -> ActivationKind {
     #[cfg(test)]
     if let Some((kind, _)) = test_profile(name) {

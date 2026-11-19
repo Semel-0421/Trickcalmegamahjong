@@ -38,4 +38,4 @@ pao: Array<[PaoYaku, Seat]>,
 /**
  * Settled transfers, including deposits taken from the table.
  */
-deltas: [number, number, number, number], scores_after: [number, number, number, number], } } | { "AbilityUsed": { seat: Seat, apostle: string, ability: string, target: Seat | null, } } | { "Draw": { tenpai: [boolean, boolean, boolean, boolean], hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], deltas: [number, number, number, number], scores_after: [number, number, number, number], } };
+deltas: [number, number, number, number], scores_after: [number, number, number, number], } } | { "AbilityUsed": { seat: Seat, apostle: string, ability: string, target: Seat | null, } } | { "RiverExchanged": { seat: Seat, from: Seat, index: number, taken: TileId, placed: TileId, } } | { "Draw": { tenpai: [boolean, boolean, boolean, boolean], hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], deltas: [number, number, number, number], scores_after: [number, number, number, number], } };

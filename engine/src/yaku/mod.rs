@@ -174,6 +174,10 @@ impl<'a> Analysis<'a> {
         matches!(self.shape, Shape::Standard { .. })
     }
 
+    fn concealed_triplet(&self, group: &Group) -> bool {
+        !group.shuntsu && (!group.open || self.ctx.concealed_pons & (1_u64 << group.kind.0) != 0)
+    }
+
     pub fn is_chiitoi(&self) -> bool {
         matches!(self.shape, Shape::Chiitoi { .. })
     }

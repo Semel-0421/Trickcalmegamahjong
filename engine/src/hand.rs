@@ -66,6 +66,17 @@ impl Meld {
             Meld::Daiminkan { .. } | Meld::Kakan { .. } | Meld::Ankan { .. }
         )
     }
+
+    /// Seat the called tile came from. An ankan has none.
+    pub fn called_from(&self) -> Option<Seat> {
+        match self {
+            Meld::Chi { from, .. }
+            | Meld::Pon { from, .. }
+            | Meld::Daiminkan { from, .. }
+            | Meld::Kakan { from, .. } => Some(*from),
+            Meld::Ankan { .. } => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

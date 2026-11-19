@@ -36,11 +36,10 @@ describe("layout", () => {
   });
 
   it("river tiles clear each other and the center panel", () => {
-    const rivers = [[], [], [], []] as const;
     const mine = Array.from({ length: 7 }, (_, i) => ({
       tile: 100 + i, tsumogiri: false, riichi_declare: i === 0, called_by: null,
     }));
-    const view = dealtView({ rivers: [mine, ...rivers.slice(1)] });
+    const view = dealtView({ rivers: [mine, [], [], []] });
     const l = layout(view);
     const a = l.get("t100")!.pos;
     const b = l.get("t101")!.pos;
