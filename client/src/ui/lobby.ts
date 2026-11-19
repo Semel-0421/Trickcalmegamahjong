@@ -53,7 +53,9 @@ export function lobby(
         <ul class="board-list"></ul>
       </section>
     </div>
-    <div class="practice-picker"></div>`;
+    <dialog class="practice-picker panel" role="dialog" aria-modal="true" aria-label="사도 선택">
+      <button type="button" data-close-practice>닫기</button>
+    </dialog>`;
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
@@ -61,7 +63,8 @@ export function lobby(
   const practiceButton = screen.querySelector<HTMLButtonElement>("[data-practice]")!;
   const publicRoom = screen.querySelector<HTMLInputElement>("[name=public]")!;
   const list = screen.querySelector(".board-list")!;
-  const practicePicker = screen.querySelector(".practice-picker")!;
+  const practicePicker = screen.querySelector("dialog")!;
+  const closeButton = practicePicker.querySelector<HTMLButtonElement>("[data-close-practice]")!;
   let catalog: ApostleInfo[] = [];
   nickname.value = name;
 
@@ -89,23 +92,33 @@ export function lobby(
     const length = create.form!.querySelector<HTMLInputElement>("input[name=length]:checked")!.value as GameLength;
     send({ type: "create_room", nickname: nickname.value.trim(), length, public: publicRoom.checked, apostle: null });
   });
+  const closePicker = () => {
+    practicePicker.close();
+    practicePicker.querySelector(".apostle-picker")?.remove();
+    practiceButton.setAttribute("aria-expanded", "false");
+    practiceButton.focus({ preventScroll: true });
+  };
+  closeButton.addEventListener("click", closePicker);
+  practicePicker.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    closePicker();
+  });
+  practicePicker.addEventListener("cancel", event => {
+    event.preventDefault();
+    closePicker();
+  });
   practiceButton.addEventListener("click", () => {
     if (practiceButton.disabled) return;
     const length = create.form!.querySelector<HTMLInputElement>("input[name=length]:checked")!.value as GameLength;
-    if (practicePicker.childElementCount) {
-      practicePicker.replaceChildren();
-      practiceButton.setAttribute("aria-expanded", "false");
-      return;
-    }
     const picker = apostlePicker(catalog, apostle => {
       validate();
       if (practiceButton.disabled) return;
       practice({ type: "create_room", nickname: nickname.value.trim(), length, public: false, apostle });
-      practicePicker.replaceChildren();
-      practiceButton.setAttribute("aria-expanded", "false");
+      closePicker();
     });
-    picker.classList.add("panel");
-    practicePicker.replaceChildren(picker);
+    practicePicker.append(picker);
+    practicePicker.showModal();
     practiceButton.setAttribute("aria-expanded", "true");
     picker.querySelector("input")?.focus();
   });
@@ -137,6 +150,7 @@ export function lobby(
   }
 
   practiceButton.setAttribute("aria-expanded", "false");
+  practiceButton.setAttribute("aria-haspopup", "dialog");
   refresh([], []);
   return Object.assign(screen, { refresh });
 }

@@ -23,6 +23,10 @@ const room: RoomInfo = {
 
 afterEach(() => document.body.replaceChildren());
 
+// jsdom does not implement opening or closing a native dialog.
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+HTMLDialogElement.prototype.close = function () { this.open = false; };
+
 function setup(overrides: Partial<typeof initialState> = {}) {
   const root = document.createElement("div");
   document.body.append(root);
@@ -38,6 +42,18 @@ test("board_renders_rows_and_empty_state", () => {
   expect(setup({ board: [] }).root.textContent).toContain("열린 방이 없습니다");
   const { root } = setup();
   for (const text of ["ABC234", "방장", "동풍전", "2/4"]) expect(root.textContent).toContain(text);
+});
+
+test("picker opens as dialog and Esc closes it returning focus", () => {
+  const { root, button } = setup();
+  const trigger = button("[data-practice]");
+  trigger.click();
+  const dialog = root.querySelector<HTMLDialogElement>('[role="dialog"][open]')!;
+  expect(dialog?.getAttribute("aria-modal")).toBe("true");
+  expect(document.activeElement).toBe(dialog.querySelector("input[type=search]"));
+  dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(dialog.open).toBe(false);
+  expect(document.activeElement).toBe(trigger);
 });
 
 test("join_from_board_sends_join_room", () => {

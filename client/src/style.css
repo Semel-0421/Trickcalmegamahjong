@@ -792,8 +792,12 @@ main:has(> .lobby) { padding: 0; }
 .home-seg { display: flex; gap: .4rem; border: 0; margin: 0; padding: 0; }
 .home-seg label, .home-check { display: flex; align-items: center; gap: .35rem; min-height: 2rem; }
 .home-join input:not([type]) { max-width: 10rem; }
-.lobby .practice-picker { position: relative; grid-column: 1 / -1; }
-.lobby .practice-picker:not(:empty) { margin-top: 1rem; }
+.lobby .practice-picker {
+  position: fixed; inset: .75rem; width: auto; height: auto; max-width: none; max-height: none;
+  margin: 0; padding: .75rem 1rem; overflow: auto; overscroll-behavior: contain; color: var(--ink);
+}
+.lobby .practice-picker::backdrop { background: rgb(20 39 32 / .65); }
+.practice-picker [data-close-practice] { float: right; position: sticky; top: 0; z-index: 1; }
 @media (max-width: 760px), (max-height: 480px) {
   .lobby { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); column-gap: .8rem; padding: .6rem .8rem; min-height: auto; }
   .home-title { display: none; }
