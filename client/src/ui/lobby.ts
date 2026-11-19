@@ -1,4 +1,4 @@
-import { apostlePicker } from "./apostle";
+import { apostlePicker, portraitFile } from "./apostle";
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { BoardRoom } from "../protocol/BoardRoom";
 import type { ClientMsg } from "../protocol/ClientMsg";
@@ -6,6 +6,7 @@ import type { GameLength } from "../protocol/GameLength";
 
 export function lobby(
   name: string, send: (msg: ClientMsg) => void, practice: (msg: ClientMsg) => void = send,
+  lastApostle?: string,
 ) {
   const screen = document.createElement("section");
   screen.className = "lobby";
@@ -24,7 +25,7 @@ export function lobby(
     </header>
     <div class="home-hero">
       <img class="home-apostle" src="/art/apostles/daya/clips/idle.webp" alt="" width="352" height="352">
-      <p class="home-speech lobby-pitch">세계수의 탁에서 리치 마작을 둡니다.</p>
+      <p class="home-speech lobby-pitch">교주님, 오늘도 한 판 해요!</p>
     </div>
     <div class="home-modes lobby-options">
       <section class="home-card home-practice">
@@ -57,6 +58,14 @@ export function lobby(
     <dialog class="practice-picker panel" role="dialog" aria-modal="true" aria-label="사도 선택">
       <button type="button" data-close-practice>닫기</button>
     </dialog>`;
+  const icon = lastApostle && portraitFile(lastApostle);
+  if (icon) {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = import.meta.env.BASE_URL + "apostles/portraits/" + icon + ".webp";
+    screen.querySelector(".home-avatar")!.append(image);
+  }
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;

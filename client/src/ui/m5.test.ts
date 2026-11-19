@@ -160,7 +160,7 @@ test("ability_cards_for_all_seats", () => {
   expect(root.textContent).toContain("압도");
 });
 
-test("practice_picks_apostle_then_starts", async () => {
+test("practice starts after joining and both pickers update the next lobby avatar", async () => {
   class Socket {
     static OPEN = 1;
     static current: Socket;
@@ -168,6 +168,7 @@ test("practice_picks_apostle_then_starts", async () => {
     onopen?: () => void;
     onmessage?: (event: { data: string }) => void;
     send = vi.fn();
+    close() {}
     constructor() { Socket.current = this; }
   }
   const root = document.createElement("div");
@@ -175,6 +176,7 @@ test("practice_picks_apostle_then_starts", async () => {
   document.body.append(root);
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", Socket);
+  vi.stubGlobal("confirm", () => true);
   vi.doMock("../wasm/engine_wasm.js", () => ({ default: async () => {}, engine_version: () => "test" }));
   try {
     localStorage.setItem("trickcal.notice.v1", "1");
@@ -188,6 +190,8 @@ test("practice_picks_apostle_then_starts", async () => {
     nickname.value = "참가자";
     nickname.dispatchEvent(new Event("input"));
     const click = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!.click();
+    const avatar = () => root.querySelector(".home-avatar img")?.getAttribute("src");
+    expect(avatar()).toBeUndefined();
     click("[data-practice]");
     expect(socket.send).toHaveBeenCalledTimes(1);
     click('[data-apostle="클로에"]');
@@ -200,6 +204,28 @@ test("practice_picks_apostle_then_starts", async () => {
     socket.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 0, token: "token", code: room.code, room }) });
     await vi.advanceTimersByTimeAsync(0);
     expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "start_game" }));
+    click("[data-leave]");
+    const practiceAvatar = avatar();
+
+    const regular = Socket.current;
+    regular.onopen?.();
+    regular.onmessage?.({ data: JSON.stringify({ type: "catalog", apostles: [chloe, ouros] }) });
+    await vi.advanceTimersByTimeAsync(0);
+    click("[data-create]");
+    regular.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 0, token: "token", code: room.code, room }) });
+    await vi.advanceTimersByTimeAsync(0);
+    click('[data-apostle="우로스"]');
+    const personality = root.querySelector<HTMLSelectElement>("[name=personality]")!;
+    personality.value = "cool";
+    personality.dispatchEvent(new Event("change"));
+    click("[data-select-apostle]");
+    expect(regular.send).toHaveBeenLastCalledWith(JSON.stringify({
+      type: "choose_apostle", apostle: "우로스", personality: "cool",
+    }));
+    click("[data-leave]");
+    expect([practiceAvatar, avatar()]).toEqual([
+      "/apostles/portraits/chloe.webp", "/apostles/portraits/uros.webp",
+    ]);
   } finally {
     sessionStorage.clear();
     localStorage.removeItem("trickcal.notice.v1");
