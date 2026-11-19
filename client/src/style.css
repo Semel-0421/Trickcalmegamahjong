@@ -299,7 +299,8 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .apostle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .3rem; max-height: 16rem; overflow: auto; padding: .2rem; }
 .apostle-grid button, .race-filters button { background: var(--paper); color: var(--ink); padding: .35rem; }
 .apostle-grid [aria-pressed="true"], .race-filters [aria-pressed="true"] { background: var(--green); color: var(--paper); }
-.apostle-portrait { display: inline-grid; place-items: center; vertical-align: middle; width: 1.5rem; height: 1.5rem; border-radius: 50%; color: white; font-weight: 700; }
+.apostle-portrait { display: inline-grid; place-items: center; vertical-align: middle; width: 1.5rem; height: 1.5rem; border-radius: 50%; overflow: hidden; flex: none; color: white; font-weight: 700; }
+.apostle-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .ability-card { padding: .55rem; background: #f4efe3; border-radius: .4rem; }
 .ability-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .5rem; margin: .4rem 0 0; }
 .ability-card dd { margin: 0; overflow-wrap: anywhere; }
@@ -423,7 +424,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .seat-score { font: 700 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .seat-riichi { margin-left: .4rem; font-size: .68rem; }
 .seat-ability { display: flex; align-items: center; gap: .25rem; color: #cfe0d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seat-ability .apostle-portrait { flex: none; }
+.seat-card-head .apostle-portrait { width: 1.85rem; height: 1.85rem; }
 .table-stage .dora-card {
   position: absolute;
   inset: 5.4rem auto auto .5rem;
@@ -439,10 +440,10 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .dora-card .tile, .dora-card .tile-face { width: 1.35rem; height: auto; }
 .table-stage .table-hint {
   position: absolute;
-  inset: .5rem 0 auto;
-  margin: 0 auto;
+  inset: .5rem .5rem auto auto;
+  margin: 0;
   width: max-content;
-  max-width: 40%;
+  max-width: 33%;
   padding: .2rem .7rem;
   border-radius: .4rem;
   background: #0d1f1bd9;
@@ -454,10 +455,26 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .table-stage .seat-card { width: min(9.5rem, 24%); padding: .15rem .3rem; font-size: .6rem; }
   .seat-score { font-size: .85rem; }
   .seat-ability { display: none; }
+  .seat-card-head .apostle-portrait { width: 1.4rem; height: 1.4rem; }
   .table-stage .dora-card { top: .35rem; left: .4rem; font-size: .65rem; }
   .dora-card .tile, .dora-card .tile-face { width: 1.15rem; }
   .table-stage .seat-card[data-slot="bottom"] { bottom: 4.2rem; left: .45rem; transform: none; }
   .table-stage .table-hint { font-size: .65rem; inset: .3rem .4rem auto auto; }
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .table-stage { min-height: 16rem; }
+  .table-stage .seat-card { padding: .2rem .3rem; }
+  .seat-card-head { flex-wrap: wrap; gap: .15rem; }
+  .seat-card-head .apostle-portrait { width: 1.25rem; height: 1.25rem; }
+  .seat-card-head .seat-name { order: 1; flex-basis: 100%; }
+  .seat-card-head .seat-wind, .seat-card-head .seat-oya { padding-inline: .15rem; }
+  .seat-card-head .seat-rank { margin-inline-start: auto; }
+  .seat-score { font-size: .85rem; }
+  .seat-ability { display: none; }
+  .table-stage .seat-card[data-slot="bottom"] { bottom: 2.75rem; }
+  .table-stage .dora-card { top: .45rem; font-size: .65rem; }
+  .dora-card .tile, .dora-card .tile-face { width: 1rem; }
 }
 
 .quick-settings { display: flex; flex-wrap: wrap; gap: .4rem; padding: .5rem .2rem 0; }

@@ -208,7 +208,10 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     const wind = tileLabel(27 + relative(seat, view.round[1] - 1));
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
-    if (apostle) row.append(" ", portrait(apostle), ` ${apostle.name}`);
+    if (apostle) {
+      row.prepend(portrait(apostle), " ");
+      row.append(` · ${apostle.name}`);
+    }
     row.append(` · ${points.format(view.scores[seat])}`);
     const spBar = document.createElement("progress");
     spBar.className = "sp-bar";
