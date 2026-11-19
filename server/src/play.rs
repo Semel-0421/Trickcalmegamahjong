@@ -33,6 +33,7 @@ impl Play {
             local_yakuman: LocalYakumanSet::default(),
             abilities: true,
             ability: AbilityConfig::default(),
+            ability_version: engine::rules::AbilityVersion::V2,
         };
         let engine_apostles = std::array::from_fn(|i| Some(to_engine_seat(&apostles[i])));
         Ok(Self {

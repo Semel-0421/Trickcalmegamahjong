@@ -10,6 +10,8 @@ pub enum Action {
     Discard(TileId),
     /// Declare riichi and discard the given tile.
     Riichi(TileId),
+    /// Declare riichi and use the seat's active ability in the same action (v2 리뉴아, R1).
+    RiichiAbility(TileId),
     Tsumo,
     Ron,
     /// Decline every call (ron, pon, daiminkan, chi) on the last discard or kakan.

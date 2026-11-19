@@ -3,6 +3,8 @@
 
 use super::meta::{self, Limit};
 use super::registry::configured_uses;
+use super::v2;
+use crate::rules::AbilityVersion;
 use crate::tile::{Seat, TileId, TileKind};
 use crate::yaku::Yaku;
 use serde::{Deserialize, Serialize};
@@ -64,7 +66,16 @@ pub struct AbilityState {
 impl AbilityState {
     /// Starting resources for an apostle. Unknown names get no numeric cap.
     pub fn from_apostle(name: Option<&str>) -> Self {
-        let uses_left = name.and_then(uses_of);
+        Self::for_version(name, AbilityVersion::V1)
+    }
+
+    /// Same, with the use limit of the ability set in force (pilot apostles differ in v2).
+    pub fn for_version(name: Option<&str>, version: AbilityVersion) -> Self {
+        let uses_left = match name {
+            Some(n) if version == AbilityVersion::V2 && v2::is_pilot(n) => v2::uses_of(n),
+            Some(n) => uses_of(n),
+            None => None,
+        };
         Self {
             uses_left,
             ..Self::default()
@@ -167,6 +178,12 @@ pub(crate) struct AbilityMods {
     pub dora_counts: Vec<(Seat, Seat, u8)>,
     /// Facts only one seat may read (리스티, 비비).
     pub notes: Vec<(Seat, PrivateNote)>,
+    /// v2: tile this seat fetched as its next draw (시온 loaded it, 벨라 traded for it).
+    pub fetched: [Option<TileId>; 4],
+    /// v2 시온: tiles erased from the river display. They still count for furiten (R5).
+    pub erased: [Vec<TileId>; 4],
+    /// v2 비비(신성): immunity ends once this many own draws are taken.
+    pub immune_until: [Option<u8>; 4],
 }
 
 /// A public effect every seat may see.

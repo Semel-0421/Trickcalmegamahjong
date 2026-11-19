@@ -300,6 +300,7 @@ async fn views_never_leak() {
             local_yakuman: LocalYakumanSet::default(),
             abilities: true,
             ability: AbilityConfig::default(),
+            ability_version: engine::rules::AbilityVersion::V2,
         },
         GameSeed(seed.unwrap()),
         apostles,

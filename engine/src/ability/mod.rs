@@ -9,6 +9,7 @@ pub(crate) mod odds;
 pub mod personality;
 pub mod registry;
 pub mod state;
+pub mod v2;
 
 pub use hooks::{Ability, AbilityCtx, Effect, UseOption};
 pub use personality::multiplier;

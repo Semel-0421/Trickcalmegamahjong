@@ -155,6 +155,10 @@ pub struct AbilityCtx {
     pub calls_from: [u8; 4],
     /// Revealed dora indicator tiles.
     pub indicators: Vec<TileId>,
+    /// Tile this seat fetched into its next draw this round (시온 loaded it, 벨라 traded for it).
+    pub fetched: Option<TileId>,
+    /// Kind of the silver dora indicator when this seat opened it (실비아).
+    pub silver_kind: Option<TileKind>,
     /// River tiles still on the table, all seats together (not taken by a call).
     pub river_total: usize,
 }
@@ -175,6 +179,8 @@ pub enum OddsGoal {
     Suit(Suit),
     /// Any honor tile (우이).
     Honors,
+    /// Exactly this tile kind (다야(퓨어샤인): white dragon).
+    Kind(TileKind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -354,6 +360,13 @@ pub enum Effect {
         seat: Seat,
     },
     DianaExchange(u8),
+    /// v2 디아나(왕년): swap the first `n` live tiles with rinshan tiles and shut her calls for
+    /// the round. No han and no stacks (the passive pays the han).
+    DianaSwap(u8),
+    /// v2 비비(신성): immune to newly applied effects for this many of her own draws.
+    ImmunityFor {
+        draws: u8,
+    },
     InterceptCall,
     ProtectDiscards {
         draws: u8,

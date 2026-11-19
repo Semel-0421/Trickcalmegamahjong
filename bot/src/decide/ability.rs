@@ -32,7 +32,18 @@ fn decide_unchecked(view: &PlayerView, apostle: &str) -> Option<Action> {
     {
         return answer;
     }
-    if apostle == "비비" {
+    // The free swap after 비비's active; before the active is used the generic path decides.
+    if apostle == "비비"
+        && view.legal_actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::UseAbility {
+                    target: None,
+                    choice: Some(engine::round::SWAP_CHOICE)
+                }
+            )
+        })
+    {
         return vivi_swap(view);
     }
     let meta = by_name(apostle)?;
@@ -113,7 +124,10 @@ fn answer_prompt(view: &PlayerView, kind: PromptKind, tiles: &[TileId]) -> Optio
         }
         // The disguise is for show only; any legal kind is fine.
         PromptKind::BaronDisguise => use_choice(*offered_choices.first()?),
-        PromptKind::RiverExchange | PromptKind::ViviSwap | PromptKind::Cycle => None,
+        PromptKind::RiverExchange
+        | PromptKind::ViviSwap
+        | PromptKind::Cycle
+        | PromptKind::RiichiAbility => None,
     }
 }
 
@@ -788,5 +802,72 @@ mod tests {
         }
         assert!(abilities_used > 0, "the bots used abilities");
         println!("ability actions taken by bots: {abilities_used}");
+    }
+
+    /// v2: 100 seeded games with random pilot apostles on every seat. Zero illegal bot actions,
+    /// and the actives (and 리뉴아's riichi + ability) do get used.
+    #[test]
+    fn hundred_random_pilot_v2_games_never_get_an_illegal_bot_action() {
+        use crate::profile::BotProfile;
+        use engine::ability::v2::PILOT;
+        use engine::ability::{Personality, SeatApostle};
+        use engine::game::Game;
+        use engine::rules::{AbilityVersion, GameLength, Rules};
+        let rules = Rules {
+            length: GameLength::Tonpuu,
+            abilities: true,
+            ability_version: AbilityVersion::V2,
+            ..Rules::default()
+        };
+        let mut state = 0x1234_5678_9ABC_DEF1_u64;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let mut used = std::collections::BTreeMap::<&str, u32>::new();
+        for seed in 1..=100u64 {
+            let picks: [&str; 4] = std::array::from_fn(|_| PILOT[(next() % 21) as usize]);
+            let apostles = std::array::from_fn(|i| {
+                Some(SeatApostle {
+                    apostle: picks[i].to_owned(),
+                    personality: Personality::Pure,
+                })
+            });
+            let mut g = Game::new_with_apostles(rules, seed.into(), apostles);
+            for _ in 0..60_000 {
+                if g.result().is_some() {
+                    break;
+                }
+                let seat = (0..4u8)
+                    .map(Seat)
+                    .find(|s| !g.legal_actions(*s).is_empty())
+                    .expect("someone must act");
+                let view = g.view(seat);
+                let action = crate::choose_with(
+                    &view,
+                    &BotProfile::standard(),
+                    Some(picks[seat.0 as usize]),
+                );
+                assert!(
+                    view.legal_actions.contains(&action),
+                    "{picks:?} seed {seed}: {action:?} is not legal"
+                );
+                if matches!(
+                    action,
+                    Action::UseAbility { .. }
+                        | Action::RiverExchange { .. }
+                        | Action::RiichiAbility(_)
+                ) {
+                    *used.entry(picks[seat.0 as usize]).or_default() += 1;
+                }
+                g.apply(seat, action).expect("legal action");
+                g.start_next_round();
+            }
+            assert!(g.result().is_some(), "seed {seed} did not finish");
+        }
+        eprintln!("v2 uses by apostle: {used:?}");
+        assert!(used.values().sum::<u32>() > 0);
     }
 }

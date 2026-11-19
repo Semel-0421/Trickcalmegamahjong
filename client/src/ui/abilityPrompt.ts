@@ -28,6 +28,7 @@ const TITLES: Record<PromptKind, string> = {
   shady_hide: "버림패를 숨길 상대를 고르세요",
   shady_seal: "봉인할 상대를 고르세요",
   river_exchange: "상대 버림패와 내 손패를 바꿉니다",
+  riichi_ability: "능력을 쓰며 리치합니다",
 };
 
 /** Deep equality for the plain JSON-like values that make up an Action. */
@@ -202,6 +203,16 @@ function riverExchange(ctx: Ctx): void {
   render();
 }
 
+function riichiAbility(ctx: Ctx): void {
+  const tiles = ctx.view.legal_actions.flatMap(action =>
+    typeof action !== "string" && "RiichiAbility" in action ? [action.RiichiAbility] : []);
+  const buttons = tiles.map(id => {
+    const action = findLegal(ctx, { RiichiAbility: id });
+    return action ? tileButton(ctx, id, () => submit(ctx, action)) : null;
+  });
+  ctx.section.append(captionNode("버릴 패를 고르면 리치와 능력이 함께 쓰입니다"), group("prompt-choices", buttons), group("prompt-choices", [dismissButton(ctx)]));
+}
+
 /** Builds the ability-choice panel for `view.prompt`, or null when there is no prompt. */
 export function abilityPrompt(
   view: PlayerView,
@@ -241,6 +252,9 @@ export function abilityPrompt(
       break;
     case "river_exchange":
       riverExchange(ctx);
+      break;
+    case "riichi_ability":
+      riichiAbility(ctx);
       break;
   }
   return section;

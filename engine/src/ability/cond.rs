@@ -244,6 +244,11 @@ pub fn menzen_can_discard_tenpai(hand: &[TileId], melds: &[Meld]) -> bool {
     if melds.iter().any(|m| m.is_open()) {
         return false;
     }
+    can_discard_tenpai(hand, melds)
+}
+
+/// Same, open hands allowed: tenpai now (13 tiles) or after some discard (14 tiles).
+pub fn can_discard_tenpai(hand: &[TileId], melds: &[Meld]) -> bool {
     let closed = 13usize.saturating_sub(melds.len() * 3);
     if hand.len() == closed {
         return tenpai_counts(&counts_of(hand), melds);

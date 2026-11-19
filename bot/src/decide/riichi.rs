@@ -29,5 +29,12 @@ pub(super) fn decide(view: &PlayerView, profile: &BotProfile) -> Option<Action> 
         }
     }
     best.filter(|&(w, _)| w >= profile.riichi_min_waits as u32)
-        .map(|(_, t)| Action::Riichi(t))
+        .map(|(_, t)| {
+            // v2 리뉴아: the riichi that also uses her active, when the engine offers it.
+            if view.legal_actions.contains(&Action::RiichiAbility(t)) {
+                Action::RiichiAbility(t)
+            } else {
+                Action::Riichi(t)
+            }
+        })
 }
