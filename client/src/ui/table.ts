@@ -386,15 +386,20 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     screen.classList.add("is3d");
     const wrap = document.createElement("div");
     wrap.className = "table-stage";
+    wrap.append(gl.canvas, ...hud3d(view, state, clock));
     const row = document.createElement("div");
     row.className = "hand-row";
     const hand = actions.querySelector(".own-hand");
     if (hand) {
-      hand.before(row);
-      row.append(hand);
+      const status = document.createElement("div");
+      status.className = "own-status";
+      const profile = wrap.querySelector(".seat-card.me");
+      if (profile) status.append(profile);
       if (state.timer?.acting.includes(view.seat)) {
-        row.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
+        status.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
       }
+      hand.before(status, row);
+      row.append(hand);
     }
     const openMelds = document.createElement("div");
     openMelds.className = "open-melds";
@@ -403,7 +408,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     rotate.className = "rotate-prompt";
     rotate.setAttribute("role", "status");
     rotate.textContent = "가로 화면으로 돌려 주세요";
-    wrap.append(gl.canvas, ...hud3d(view, state, clock), actions, openMelds, rotate);
+    wrap.append(actions, openMelds, rotate);
     if (!director) feedStage({ view, events: [] }, state);
     let latest: number | null = null;
     for (let i = state.log.length - 1; i >= 0 && latest === null; i--) {

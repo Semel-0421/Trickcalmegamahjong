@@ -9,6 +9,7 @@ with sync_playwright() as tools:
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.add_init_script('localStorage.setItem("trickcal.notice.v1", "1")')
+        page.add_init_script('localStorage.setItem("trickcal.lowSpec", "0")')
         page.goto("http://127.0.0.1:5177/?debug=win1")
         practice = page.locator("[data-practice]")
         expect(practice).to_be_disabled()
@@ -26,6 +27,17 @@ with sync_playwright() as tools:
         stage = page.locator(".table-stage")
         stage_width = stage.bounding_box()["width"]
         assert stage_width >= min(width, 976) * 0.9, f"table width {stage_width}px at {width}x{height}"
+        profile = page.locator(".table-stage .seat-card.me")
+        expect(profile).to_be_visible()
+        hand = page.locator(".own-hand")
+        tile = hand.locator("button.hand-tile").first
+        tile.click()
+        expect(tile).to_have_class("hand-tile is-chosen")
+        profile_box = profile.bounding_box()
+        tile_box = tile.bounding_box()
+        assert profile_box["y"] + profile_box["height"] <= tile_box["y"], (
+            f"own profile is not above the selected hand tile at {width}x{height}: {profile_box}, {tile_box}"
+        )
         menu = page.locator(".stage-menu summary")
         if height <= 520:
             hand_box = page.locator(".own-hand").bounding_box()
@@ -50,6 +62,6 @@ with sync_playwright() as tools:
         page.screenshot(path=root / f"presentation-{width}.png")
         expect(presentation).to_be_hidden(timeout=12000)
         assert not errors, errors
-        print(f"{width}x{height}: lobby/modal/focus, practice WebSocket, 3D table, low-spec toggle, debug win presentation passed")
+        print(f"{width}x{height}: lobby/modal/focus, practice WebSocket, 3D table, own profile above selected tile, low-spec toggle, debug win presentation passed")
         page.close()
     browser.close()
