@@ -31,6 +31,17 @@ pub(crate) fn configured_uses(name: &str) -> Option<Option<u8>> {
     }
 }
 
+/// CSV type is not 패산 or 확률, and an implementation exists (B21).
+pub(crate) fn copyable(name: &str) -> bool {
+    let Some(row) = meta::by_name(name) else {
+        return false;
+    };
+    if matches!(row.kind, meta::AbilityKind::Wall | meta::AbilityKind::Odds) {
+        return false;
+    }
+    super::apostles::by_name(name).is_some()
+}
+
 pub(crate) fn activation_of(name: &str) -> ActivationKind {
     #[cfg(test)]
     if let Some((kind, _)) = test_profile(name) {
@@ -158,3 +169,20 @@ static TEST_REACTIVE: TestReactive = TestReactive;
 static TEST_CALL: TestCall = TestCall;
 #[cfg(test)]
 static TEST_SEAL: TestSeal = TestSeal;
+
+#[cfg(test)]
+mod every_row_tests {
+    use super::*;
+
+    #[test]
+    fn every_csv_row_has_an_implementation() {
+        let rows = meta::all_abilities();
+        assert_eq!(rows.len(), 137);
+        let missing: Vec<&str> = rows
+            .iter()
+            .filter(|r| implementation(&r.apostle).is_none())
+            .map(|r| r.apostle.as_str())
+            .collect();
+        assert!(missing.is_empty(), "no implementation for {missing:?}");
+    }
+}

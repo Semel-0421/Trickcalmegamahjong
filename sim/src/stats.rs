@@ -48,6 +48,23 @@ pub struct SimReport {
     pub call_rate: f64,
     /// `AbilityUsed` events per apostle name.
     pub ability_uses: BTreeMap<String, u64>,
+    /// Per-apostle totals over the seats that held the apostle (empty without apostles).
+    pub apostle_stats: BTreeMap<String, ApostleStats>,
+}
+
+/// Totals for one apostle over every seat-game it played.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ApostleStats {
+    pub games: u64,
+    pub hands: u64,
+    /// `AbilityUsed` events fired by a seat holding this apostle.
+    pub uses: u64,
+    pub wins: u64,
+    /// Han of the win beyond its yaku + dora + red + ura + honba components
+    /// (ability bonuses minus payment reductions), summed over this apostle's wins.
+    pub han_added: i64,
+    pub placement_points: f64,
+    pub rank_sum: u64,
 }
 
 /// Counters of one finished game; merged in seed order into the report.
@@ -69,6 +86,8 @@ pub(crate) struct GameStats {
     riichi_flag: [bool; 4],
     call_flag: [bool; 4],
     ability_uses: BTreeMap<String, u64>,
+    uses_by_seat: [u64; 4],
+    han_added_by_seat: [i64; 4],
 }
 
 impl GameStats {
@@ -91,6 +110,13 @@ impl GameStats {
                 } => {
                     self.wins += 1;
                     self.wins_by_seat[winner.0 as usize] += 1;
+                    let shown: u32 = result.yaku.iter().map(|&(_, h)| h).sum::<u32>()
+                        + result.dora
+                        + result.red
+                        + result.ura
+                        + result.honba_han;
+                    self.han_added_by_seat[winner.0 as usize] +=
+                        i64::from(result.han) - i64::from(shown);
                     match from {
                         Some(f) => self.deal_ins_by_seat[f.0 as usize] += 1,
                         None => self.tsumo_wins += 1,
@@ -109,7 +135,8 @@ impl GameStats {
                     self.draws += 1;
                     self.end_hand();
                 }
-                Event::AbilityUsed { apostle, .. } => {
+                Event::AbilityUsed { apostle, seat, .. } => {
+                    self.uses_by_seat[seat.0 as usize] += 1;
                     *self.ability_uses.entry(apostle.clone()).or_default() += 1;
                 }
                 _ => {}
@@ -136,7 +163,13 @@ pub(crate) struct Accumulator {
 }
 
 impl Accumulator {
-    pub(crate) fn add_ok(&mut self, seed: u64, stats: GameStats, result: GameResult) {
+    pub(crate) fn add_ok(
+        &mut self,
+        seed: u64,
+        stats: GameStats,
+        result: GameResult,
+        names: [Option<String>; 4],
+    ) {
         let r = &mut self.report;
         r.games += 1;
         r.completed += 1;
@@ -145,11 +178,22 @@ impl Accumulator {
         r.tsumo_wins += stats.tsumo_wins;
         r.ron_wins += stats.wins - stats.tsumo_wins;
         r.draws += stats.draws;
+        #[allow(clippy::needless_range_loop)]
         for s in 0..4 {
             r.deal_ins_by_seat[s] += stats.deal_ins_by_seat[s];
             r.wins_by_seat[s] += stats.wins_by_seat[s];
             r.rank_counts[s][result.ranks[s] as usize - 1] += 1;
             self.placement_sum[s] += result.placement_points[s];
+            if let Some(name) = &names[s] {
+                let a = r.apostle_stats.entry(name.clone()).or_default();
+                a.games += 1;
+                a.hands += stats.hands;
+                a.uses += stats.uses_by_seat[s];
+                a.wins += stats.wins_by_seat[s];
+                a.han_added += stats.han_added_by_seat[s];
+                a.placement_points += result.placement_points[s];
+                a.rank_sum += u64::from(result.ranks[s]);
+            }
         }
         for (h, n) in stats.han_histogram {
             *r.han_histogram.entry(h).or_default() += n;

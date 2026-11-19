@@ -11,6 +11,7 @@ import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
+import { abilityPrompt } from "./abilityPrompt";
 import { ownActions } from "./actions";
 import { hud3d } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
@@ -304,6 +305,13 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     getStage()?.scene.highlightKind(kind);
   };
   const actions = ownActions(view, state.pending, send, ownMelds, preview);
+  // --- M7 ability prompt (Task 6): the choice panel replaces the plain ability buttons ---
+  const prompt = abilityPrompt(view, state.pending, send);
+  if (prompt) {
+    actions.querySelectorAll('[data-action="UseAbility"]').forEach(node => node.remove());
+    actions.append(prompt);
+  }
+  // --- end M7 ability prompt ---
   if (gl) {
     screen.classList.add("is3d");
     const wrap = document.createElement("div");
