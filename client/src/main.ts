@@ -1,12 +1,13 @@
 import init, { engine_version } from "./wasm/engine_wasm.js";
 import { Net, savedSession, SESSION_KEY } from "./net";
 import { initialState, reduce, verifyReveal } from "./state";
-import type { AppState } from "./state";
+import type { AppState, HandResult } from "./state";
 import { showToast } from "./toast";
 import { render } from "./ui/render";
 import { feedStage, resetStage } from "./ui/table";
 import { showNoticeModal } from "./ui/notice-modal";
 import type { ClientMsg } from "./protocol/ClientMsg";
+import type { Event } from "./protocol/Event";
 import "./style.css";
 
 await init();
@@ -16,11 +17,13 @@ let state: AppState = { ...initialState, seat: saved?.seat, token: saved?.token 
 let incoming = Promise.resolve();
 let connection = 0;
 let autoStart = false;
+let offer: { result?: HandResult } | undefined;
+let readyTimer: ReturnType<typeof setTimeout> | undefined;
 const net = new Net(msg => {
   const source = connection;
   incoming = incoming.then(async () => {
     if (source !== connection) return;
-    const previousError = state.error;
+    const previous = state;
     const next = msg.type === "wall_reveal" ? await verifyReveal(state, msg) : reduce(state, msg);
     if (source !== connection) return;
     state = next;
@@ -29,8 +32,24 @@ const net = new Net(msg => {
       net.send({ type: "start_game" });
     }
     if (msg.type === "error") autoStart = false;
-    if (msg.type === "update") feedStage({ view: msg.view, events: msg.events });
-    if (state.error && (msg.type === "error" || state.error !== previousError)) showToast(state.error);
+    if (state.handResult !== previous.handResult || msg.type === "joined") clearOffer();
+    if (msg.type === "update") {
+      const reconnect = msg.events.length === 0;
+      if (reconnect) {
+        const idle = !msg.view.legal_actions.length && !msg.timer.acting.length;
+        const sameRound = idle && msg.view.honba === previous.view?.honba
+          && msg.view.round.every((part, i) => part === previous.view?.round[i]);
+        if (!sameRound) state = { ...state, handResult: undefined };
+        if (!state.handResult) {
+          clearOffer();
+          if (idle && !state.game) offer = {};
+        }
+      } else if (offer && !offer.result) {
+        clearOffer();
+      }
+      feedStage({ view: msg.view, events: msg.events }, state, { reconnect, onPresentationDone });
+    }
+    if (state.error && (msg.type === "error" || state.error !== previous.error)) showToast(state.error);
     if (["board", "catalog", "joined", "room", "started", "update", "game_over"].includes(msg.type)
       || (msg.type === "error" && state.screen === "table")) draw();
   });
@@ -42,12 +61,35 @@ function send(msg: ClientMsg): boolean {
     return false;
   }
   if (msg.type === "act") state = { ...state, pending: true };
-  if (msg.type === "next_round") {
-    state = { ...state, handResult: undefined };
-    draw();
-  }
   return true;
 }
+
+function clearOffer(): void {
+  clearTimeout(readyTimer);
+  readyTimer = undefined;
+  offer = undefined;
+}
+
+function confirmRound(active: NonNullable<typeof offer>): void {
+  if (offer !== active) return;
+  clearTimeout(readyTimer);
+  readyTimer = undefined;
+  if (!state.game && !send({ type: "next_round" })) return;
+  clearOffer();
+  state = { ...state, handResult: undefined };
+  draw();
+}
+
+function onPresentationDone(event: Event): void {
+  const result = state.handResult;
+  if (!result || result.event !== event || offer?.result === result) return;
+  clearOffer();
+  const active = { result };
+  offer = active;
+  draw();
+  readyTimer = setTimeout(() => confirmRound(active), 4000);
+}
+
 function practice(msg: ClientMsg): void {
   autoStart = send(msg);
 }
@@ -55,6 +97,7 @@ function back(): void {
   sessionStorage.removeItem(SESSION_KEY);
   connection++;
   autoStart = false;
+  clearOffer();
   state = { ...initialState, nickname: state.nickname };
   resetStage();
   net.connect(url.href);
@@ -62,7 +105,11 @@ function back(): void {
 }
 function draw(): void {
   const snapshot = state.view;
-  render(state, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg), engine_version(), back, practice);
+  const active = offer;
+  const screen = state.game && state.handResult ? "table" : state.screen;
+  const display: AppState = { ...state, screen, handResult: active?.result };
+  render(display, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg),
+    engine_version(), back, practice, active ? () => confirmRound(active) : undefined);
 }
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";

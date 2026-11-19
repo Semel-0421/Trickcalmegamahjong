@@ -8,7 +8,7 @@ import { gameOver, handOverlay } from "./result";
 
 export function render(
   state: AppState, root: HTMLElement, send: (msg: ClientMsg) => boolean,
-  version: string, back: () => void, practice?: (msg: ClientMsg) => void,
+  version: string, back: () => void, practice?: (msg: ClientMsg) => void, ready?: () => void,
 ): void {
   if (state.screen === "lobby") {
     const existing = root.querySelector<ReturnType<typeof lobby>>(".lobby");
@@ -33,6 +33,14 @@ export function render(
     if (root.querySelector(".table-abilities[open]")) {
       screen.querySelector(".table-abilities")?.setAttribute("open", "");
     }
+    if (ready && !state.handResult) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "reconnect-ready";
+      button.textContent = "다음 국 준비";
+      button.addEventListener("click", ready);
+      screen.append(button);
+    }
     main.append(screen);
   } else if (state.screen === "gameover" && state.game) {
     main.append(gameOver(state, state.game, back));
@@ -42,8 +50,8 @@ export function render(
   const footer = document.createElement("footer");
   footer.textContent = `${FAN_NOTICE} · 엔진 버전 ${version}`;
   root.replaceChildren(main, footer);
-  if (state.handResult) {
-    const overlay = handOverlay(state.handResult, state, () => send({ type: "next_round" }));
+  if (state.handResult && ready) {
+    const overlay = handOverlay(state.handResult, state, ready);
     main.inert = true;
     root.append(overlay);
     overlay.querySelector("button")!.focus({ preventScroll: true });

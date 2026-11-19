@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import type { Action } from "../protocol/Action";
 import type { PlayerView } from "../protocol/PlayerView";
 import { initialState, reduce } from "../state";
-import { tableScreen } from "./table";
+import { feedStage, resetStage, tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
   const view: PlayerView = {
@@ -130,7 +130,7 @@ test("ability_button_with_target_picker", () => {
   });
 });
 
-test("ability banner, effect and tag expire three seconds after the event even after rerender", () => {
+test("ability event shows one cut-in and highlights only the actor for at most three seconds", async () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
     seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
@@ -143,23 +143,34 @@ test("ability banner, effect and tag expire three seconds after the event even a
   const mount = document.createElement("div");
   document.body.append(mount);
   try {
+    const events = [{ AbilityUsed: { seat: 1 as const, apostle: "요미", ability: "보름달", target: null } }];
     const active = reduce(initialState, {
       type: "update", view,
       timer: { acting: [], turn_ms_left: [0, 0, 0, 0], reserve_ms_left: [0, 0, 0, 0] },
-      events: [{ AbilityUsed: { seat: 1, apostle: "요미", ability: "보름달", target: null } }],
+      events,
     });
+    mount.replaceChildren(tableScreen(view, initialState, send));
+    feedStage({ view, events: [] }, initialState);
+    feedStage({ view, events }, active);
+    const cutin = document.querySelector(".table-cutin");
+    expect(cutin?.textContent).toContain("보름달");
     mount.replaceChildren(tableScreen(view, active, send));
-    expect(mount.querySelector(".ability-cutin")?.textContent).toContain("보름달");
+    expect(document.querySelectorAll(".table-cutin, .ability-cutin")).toHaveLength(1);
+    expect(cutin?.isConnected).toBe(true);
     expect(mount.querySelector('li[data-seat="1"].profile-ability-active .profile-ability-tag')?.textContent).toBe("능력 발동");
     expect(mount.querySelector('li[data-seat="0"].profile-ability-active')).toBeNull();
-    vi.advanceTimersByTime(2_999);
+    await vi.advanceTimersByTimeAsync(1_400);
+    expect(cutin?.isConnected).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_599);
     mount.replaceChildren(tableScreen(view, active, send));
-    expect(mount.querySelector(".ability-cutin")).not.toBeNull();
+    expect(mount.querySelector(".profile-ability-tag")).not.toBeNull();
     vi.advanceTimersByTime(1);
-    expect(mount.querySelector(".ability-cutin, .profile-ability-tag, .profile-ability-active")).toBeNull();
-    expect(tableScreen(view, active, send).querySelector(".ability-cutin")).toBeNull();
+    expect(mount.querySelector(".profile-ability-tag, .profile-ability-active")).toBeNull();
+    mount.replaceChildren(tableScreen(view, active, send));
+    expect(document.querySelector(".table-cutin, .ability-cutin, .profile-ability-tag")).toBeNull();
   } finally {
     mount.remove();
+    resetStage();
     vi.useRealTimers();
   }
 });

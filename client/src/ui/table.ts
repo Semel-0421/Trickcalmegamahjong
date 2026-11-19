@@ -1,42 +1,28 @@
 import { abilityCard, personalityNames } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Event } from "../protocol/Event";
-import type { Meld } from "../protocol/Meld";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
+import { clipActions, DAYA, preloadClips } from "../overlay/clips";
+import { clipLabels } from "../overlay/cutin";
 import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
+import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { ownActions } from "./actions";
 import { hud3d } from "./hud3d";
+import { directions, meldTiles, relative } from "./meld";
 import { domOverlay } from "./overlay";
-import { abilityBanner, profilePortrait, showProfileAbility } from "./profile";
+import { profilePortrait, showProfileAbility } from "./profile";
 import { autoActionFor, loadSettings, saveSettings, type QuickSettings } from "./settings";
 import { seatName } from "./room";
 
-const relative = (seat: number, base: number) => (seat - base + 4) % 4;
-const positions = ["bottom", "right", "top", "left"];
-const directions = ["", "오른쪽", "맞은편", "왼쪽"];
-const points = new Intl.NumberFormat("ko-KR");
+export { meldTiles } from "./meld";
 
-export function meldTiles(meld: Meld, seat: number): HTMLElement {
-  const group = document.createElement("div");
-  group.className = "meld";
-  if ("Ankan" in meld) {
-    group.append(...meld.Ankan.tiles.map((id, index) => tileFace(id, { back: index === 0 || index === 3 })));
-    return group;
-  }
-  const { from, tiles, called } = "Chi" in meld ? meld.Chi
-    : "Pon" in meld ? meld.Pon : "Kakan" in meld ? meld.Kakan : meld.Daiminkan;
-  const source = relative(from, seat);
-  const order = tiles.filter(id => id !== called);
-  order.splice(source === 3 ? 0 : source === 2 ? 1 : order.length, 0, called);
-  group.title = `${directions[source]}에서 가져온 패`;
-  group.append(...order.map(id => tileFace(id, { sideways: id === called })));
-  return group;
-}
+const positions = ["bottom", "right", "top", "left"];
+const points = new Intl.NumberFormat("ko-KR");
 
 function seatArea(view: PlayerView, seat: number): HTMLElement {
   const area = document.createElement("section");
@@ -117,15 +103,21 @@ function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement 
 }
 
 type Stage = {
-  canvas: HTMLCanvasElement; scene: TableScene & SceneSink; sfx: Sfx; director: Director; fed: boolean;
+  canvas: HTMLCanvasElement; scene: TableScene & SceneSink; sfx: Sfx;
   observer?: ResizeObserver;
 };
 let stage: Stage | null | undefined; // undefined: WebGL not tried yet; null: unavailable, DOM board
 let mySeat = 0;
-
-function makeDirector(scene: SceneSink): Director {
-  return new Director(scene, domOverlay(() => document.querySelector<HTMLElement>(".table-stage")), () => mySeat);
-}
+let director: Director | undefined;
+let presentationDone: ((event: Event) => void) | undefined;
+let seated: Pick<AppState, "room" | "catalog"> | undefined;
+const overlayHost = () => document.querySelector<HTMLElement>(".table-stage, .table-screen .board");
+const overlay = domOverlay(overlayHost, seat => {
+  const name = seated?.room?.seats[seat].apostle;
+  if (!name) return undefined;
+  return { name, ability: seated?.catalog.find(entry => entry.name === name)?.ability_name };
+}, () => mySeat, seat => seatName(seated?.room, seat));
+const domScene: SceneSink = { snap() {}, async animate() {}, setSpeed() {}, flush() {} };
 
 /** The 3D scene lives outside the screen DOM, which render() rebuilds on every update. */
 function getStage(): Stage | null {
@@ -134,26 +126,96 @@ function getStage(): Stage | null {
     canvas.className = "table-canvas";
     const sfx = new Sfx(() => loadSettings().soundOff);
     const scene = createTableScene(canvas, { lowSpec: false, sfx });
-    stage = scene ? { canvas, scene, sfx, director: makeDirector(scene), fed: false } : null;
+    stage = scene ? { canvas, scene, sfx } : null;
   }
   return stage;
 }
 
 /** Every server `update` goes through here: the Director animates its events on the 3D table. */
-export function feedStage(update: { view: PlayerView; events: Event[] }): void {
-  const gl = getStage();
-  if (!gl) return;
+export function feedStage(
+  update: { view: PlayerView; events: Event[] },
+  state: Pick<AppState, "room" | "catalog">,
+  options: { reconnect?: boolean; onPresentationDone?: (event: Event) => void } = {},
+): void {
+  seated = state;
   mySeat = update.view.seat;
-  gl.fed = true;
-  gl.director.push(update);
+  void preloadClips(state.room?.seats.map(seat => seat.apostle) ?? []);
+  if (options.onPresentationDone) presentationDone = options.onPresentationDone;
+  if (!director) {
+    const current = new Director(getStage()?.scene ?? domScene, overlay, () => mySeat);
+    current.onPresentationDone(event => { if (director === current) presentationDone?.(event); });
+    director = current;
+  }
+  director.push(update, options);
 }
 
 /** Back to the lobby: forget the old game so the next one starts on an empty table. */
 export function resetStage(): void {
-  if (!stage) return;
-  stage.director = makeDirector(stage.scene);
-  stage.scene.snap(new Map());
-  stage.fed = false;
+  director = undefined;
+  presentationDone = undefined;
+  seated = undefined;
+  stage?.scene.snap(new Map());
+}
+
+function debugCutIns(view: PlayerView, state: AppState): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "cutin-debug";
+  const daya = domOverlay(overlayHost, () => ({
+    name: DAYA, ability: state.catalog.find(entry => entry.name === DAYA)?.ability_name,
+  }), () => view.seat);
+  const fallback = domOverlay(overlayHost, () => ({ name: "요미", ability: "보름달" }), () => view.seat);
+  for (const action of clipActions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = clipLabels[action];
+    button.onclick = async () => {
+      await preloadClips([DAYA]);
+      await daya.cutIn(view.seat, action === "ability" ? "ability" : "riichi", undefined, action);
+    };
+    group.append(button);
+  }
+  const still = document.createElement("button");
+  still.type = "button";
+  still.textContent = "대체 이미지";
+  still.onclick = () => { void fallback.cutIn(view.seat, "ability"); };
+  group.append(still);
+  return group;
+}
+
+function debugPresentation(debug: string, view: PlayerView, state: AppState): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "presentation-debug";
+  button.textContent = debug === "draw" ? "유국 연출 보기" : `${debug.at(-1)}단계 화료 연출 보기`;
+  button.onclick = () => {
+    if (document.querySelector(".round-presentation")) return;
+    const hand = [0, 4, 8, 12, 16, 20, 36, 40, 44, 72, 76, 80, 108, 109];
+    let event: Event;
+    if (debug === "draw") {
+      const hands: [number[], number[], number[], number[]] = [[], [], [], []];
+      const tenpai: [boolean, boolean, boolean, boolean] = [false, false, false, false];
+      hands[view.seat] = hand.slice(0, 13);
+      tenpai[view.seat] = true;
+      event = { Draw: { hands, tenpai, deltas: [0, 0, 0, 0], scores_after: view.scores } };
+    } else {
+      event = winEvent(view.seat);
+      if ("Win" in event) {
+        const tier = Number(debug.at(-1));
+        const han = [1, 5, 6, 11, 13][tier - 1];
+        event.Win.from = (view.seat + 1) % 4;
+        event.Win.hand = tier === 5
+          ? [0, 32, 36, 68, 72, 104, 108, 112, 116, 120, 124, 128, 132, 1]
+          : hand;
+        event.Win.win_tile = event.Win.hand.at(-1)!;
+        event.Win.result.han = han;
+        if (tier === 5) event.Win.result.yaku = [["Kokushi", han]];
+        event.Win.deltas[view.seat] = [1_000_000, 8_000_000, 12_000_000, 24_000_000, 32_000_000][tier - 1];
+      }
+    }
+    getStage()?.sfx.resume();
+    feedStage({ view, events: [event] }, state);
+  };
+  return button;
 }
 
 const quickLabels: [keyof QuickSettings, string, string][] = [
@@ -260,7 +322,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     openMelds.className = "open-melds";
     openMelds.append(...ownMelds);
     wrap.append(gl.canvas, ...hud3d(view, state, clock), actions, openMelds);
-    if (!gl.fed) feedStage({ view, events: [] });
+    if (!director) feedStage({ view, events: [] }, state);
     let latest: number | null = null;
     for (let i = state.log.length - 1; i >= 0 && latest === null; i--) {
       const event = state.log[i];
@@ -282,7 +344,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       acting: state.timer?.acting ?? [],
     });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
-    gl.canvas.onpointerdown = () => gl.sfx.resume();
+    wrap.onpointerdown = () => gl.sfx.resume();
     gl.canvas.onclick = event => {
       const rect = gl.canvas.getBoundingClientRect();
       const id = gl.scene.pick(event.clientX - rect.left, event.clientY - rect.top);
@@ -312,8 +374,9 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   };
   screen.append(quickBar(settings, autoPlay));
   autoPlay();
-  const banner = abilityBanner(state.profiles.abilities);
-  if (banner) screen.append(banner);
+  const debug = new URLSearchParams(location.search).get("debug") ?? "";
+  if (debug === "cutin") screen.append(debugCutIns(view, state));
+  if (debug === "draw" || /^win[1-5]$/.test(debug)) screen.append(debugPresentation(debug, view, state));
   if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
     const details = document.createElement("details");
     details.className = "table-abilities panel";

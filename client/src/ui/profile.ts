@@ -71,15 +71,3 @@ export function showProfileAbility(profile: HTMLElement, notice: AbilityNotice |
     tag.remove();
   }, remaining);
 }
-
-export function abilityBanner(notices: readonly AbilityNotice[]): HTMLElement | undefined {
-  const now = Date.now();
-  const notice = notices.find(entry => entry.expires > now);
-  if (!notice) return;
-  const banner = document.createElement("p");
-  banner.className = "ability-cutin";
-  banner.setAttribute("role", "status");
-  banner.textContent = notice.apostle + " · " + notice.ability + " 발동";
-  setTimeout(() => banner.remove(), notice.expires - now);
-  return banner;
-}

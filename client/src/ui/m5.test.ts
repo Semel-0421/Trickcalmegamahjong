@@ -76,6 +76,20 @@ test("picker hides unfinished apostles and sorts the playable roster by name", (
   expect(list()).toEqual([]);
 });
 
+test("picker_confirm_stays_visible", () => {
+  const { root, button } = setup({ screen: "room", room, seat: 0 });
+  const sheet = root.querySelector(".apostle-sheet")!;
+  expect(sheet.querySelector<HTMLButtonElement>("[data-select-apostle]")!.disabled).toBe(true);
+  expect(root.querySelector(".apostle-count")?.textContent).toBe("2명");
+  expect(root.querySelector('[data-apostle="클로에"] .apostle-ability')?.textContent).toBe("쁘띠 세바스티안");
+  button('[data-apostle="클로에"]').click();
+  const confirm = root.querySelector<HTMLButtonElement>(".apostle-sheet [data-select-apostle]")!;
+  expect(confirm.textContent).toBe("클로에 선택");
+  expect(confirm.disabled).toBe(false);
+  expect(root.textContent).toContain("게임당 제한");
+  expect(root.textContent).toContain("1회");
+});
+
 test("choose_sends_choose_apostle", () => {
   const { send, button } = setup({ screen: "room", room, seat: 0 });
   button('[data-apostle="클로에"]').click();
