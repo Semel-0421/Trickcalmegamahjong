@@ -2338,10 +2338,10 @@ impl Round {
 
     fn win_tiles(&self, seat: Seat, from: Option<Seat>) -> Vec<TileId> {
         let mut hand = self.hands[ix(seat)].clone();
-        if from.is_some() {
-            if let Some(tile) = self.trigger.tile {
-                hand.push(tile);
-            }
+        if from.is_some()
+            && let Some(tile) = self.trigger.tile
+        {
+            hand.push(tile);
         }
         hand.sort();
         hand

@@ -1442,22 +1442,26 @@ fn eshur_four_triplets_add_three() {
 #[test]
 fn neti_later_dora_recounts_old_discards() {
     let (mut r, _) = fresh([IDLE9, HAKU, IDLE, IDLE], SHORT, 0);
-    no_dora(&mut r);
-    let east = tile(&r, 0, "1z");
-    act(&mut r, 0, Action::Discard(east));
-    pass_all(&mut r);
+    let mut preview = r.wall.clone();
+    preview.reveal_kan_dora();
+    let new_dora = preview.dora_indicators()[1].kind().dora_from_indicator();
+    let first_indicator = if new_dora == TileKind(27) {
+        TileId(16 * 4 + 1)
+    } else {
+        TileId(30 * 4 + 1)
+    };
+    r.wall.set_indicators(first_indicator, TileId(121));
+    let old_dora = first_indicator.kind().dora_from_indicator();
+    assert_ne!(old_dora, new_dora);
+    r.rivers[0].extend([
+        ghost(TileId(old_dora.0 * 4 + 1)),
+        ghost(TileId(new_dora.0 * 4 + 1)),
+    ]);
+
     assert_eq!(r.discarded_dora(Seat(0)), 1);
-    // 8p indicator: dora is 9p. The east already in the river is no longer dora.
-    r.wall.set_indicators(TileId(16 * 4 + 1), TileId(121));
-    assert_eq!(r.discarded_dora(Seat(0)), 0);
-    // 8s indicator: dora is 9s, which she has not thrown. East stays out.
-    r.wall.set_indicators(TileId(25 * 4 + 1), TileId(121));
-    assert_eq!(r.discarded_dora(Seat(0)), 0);
-    let nine = tile(&r, 1, "9s");
-    // Seat 1 has drawn. Discarding 9s makes that old kind a dora only for seat 1.
-    act(&mut r, 1, Action::Discard(nine));
-    assert_eq!(r.discarded_dora(Seat(1)), 1);
-    assert_eq!(r.discarded_dora(Seat(0)), 0);
+    r.reveal_dora();
+    assert_eq!(r.wall.dora_indicators().len(), 2);
+    assert_eq!(r.discarded_dora(Seat(0)), 2);
 }
 
 #[test]

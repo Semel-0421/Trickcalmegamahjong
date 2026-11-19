@@ -94,7 +94,7 @@ pub struct PaymentMods {
     pub extra_ron_han: [u32; 4],
     /// Fixed points this seat pays the winner, before personality.
     pub fixed: [i64; 4],
-    /// Extra points split across the ordinary payers in their payment ratio.
+    /// Extra points split across the payers in their pre-personality payment ratio.
     /// The remainder goes to the lowest seat index. Personality does not scale it:
     /// the amount was already a settled payment.
     pub stored: i64,
@@ -127,6 +127,7 @@ pub fn settle_win_with(
 }
 
 /// [`settle_win_with`] plus payment adjustments.
+#[allow(clippy::too_many_arguments)]
 pub fn settle_win_adjusted(
     winner: Seat,
     from: Option<Seat>,
@@ -183,13 +184,13 @@ pub fn settle_win_adjusted(
             let higher = payer_share(boosted, winner_is_dealer, from, dealer, seat);
             amount = amount.saturating_add(higher.saturating_sub(raw));
         }
-        if pay.spread_ron {
-            if let Some(discarder) = from {
-                if seat != discarder && !pay.spread_ron_skip[s as usize] {
-                    let full = payer_share(rest, winner_is_dealer, from, dealer, discarder);
-                    amount = amount.saturating_add(round_up_100(full / 2));
-                }
-            }
+        if pay.spread_ron
+            && let Some(discarder) = from
+            && seat != discarder
+            && !pay.spread_ron_skip[s as usize]
+        {
+            let full = payer_share(rest, winner_is_dealer, from, dealer, discarder);
+            amount = amount.saturating_add(round_up_100(full / 2));
         }
         if pay.halve[s as usize] {
             amount = round_up_100(amount / 2);
@@ -197,14 +198,14 @@ pub fn settle_win_adjusted(
         amount = amount.saturating_add(pay.fixed[s as usize]);
         ordinary[s as usize] = amount;
     }
-    let stored_shares = split_stored(pay.stored, &ordinary);
+    let mut stored_weights = ordinary;
     for s in 0..4u8 {
         if s == winner.0 {
             continue;
         }
         let seat = Seat(s);
         let scaled = personalities.scale(ordinary[s as usize], winner, seat);
-        delta[s as usize] -= scaled.saturating_add(stored_shares[s as usize]);
+        delta[s as usize] -= scaled;
     }
 
     // Liable part. Both halves of a split use the winner / liable-seat relation.
@@ -217,12 +218,23 @@ pub fn settle_win_adjusted(
         match from {
             Some(d) if d != payer => {
                 let half = round_up_100(amount / 2 + amount % 2);
+                stored_weights[payer.0 as usize] += half;
+                stored_weights[d.0 as usize] += half;
                 let half = personalities.scale(half, winner, payer);
                 delta[payer.0 as usize] -= half;
                 delta[d.0 as usize] -= half;
             }
-            _ => delta[payer.0 as usize] -= personalities.scale(amount, winner, payer),
+            _ => {
+                stored_weights[payer.0 as usize] += amount;
+                delta[payer.0 as usize] -= personalities.scale(amount, winner, payer);
+            }
         }
+    }
+    for (payment, stored_share) in delta
+        .iter_mut()
+        .zip(split_stored(pay.stored, &stored_weights))
+    {
+        *payment -= stored_share;
     }
 
     let paid: i64 = delta.iter().sum();
@@ -269,24 +281,24 @@ fn boosted_base(base: i64, han: u32) -> i64 {
     }
 }
 
-/// Split `stored` by the positive ordinary amounts. Remainder goes to the lowest seat.
-fn split_stored(stored: i64, ordinary: &[i64; 4]) -> [i64; 4] {
+/// Split `stored` by the positive payment weights. Remainder goes to the lowest seat.
+fn split_stored(stored: i64, weights: &[i64; 4]) -> [i64; 4] {
     let mut shares = [0i64; 4];
     if stored <= 0 {
         return shares;
     }
-    let weight: i64 = ordinary.iter().filter(|&&n| n > 0).sum();
+    let weight: i64 = weights.iter().filter(|&&n| n > 0).sum();
     if weight <= 0 {
         return shares;
     }
-    let mut order: Vec<usize> = (0..4).filter(|&i| ordinary[i] > 0).collect();
+    let mut order: Vec<usize> = (0..4).filter(|&i| weights[i] > 0).collect();
     order.sort_by_key(|&i| std::cmp::Reverse(i));
     let mut given = 0i64;
     for (n, &i) in order.iter().enumerate() {
         let share = if n + 1 == order.len() {
             stored.saturating_sub(given)
         } else {
-            stored.saturating_mul(ordinary[i]) / weight
+            stored.saturating_mul(weights[i]) / weight
         };
         given = given.saturating_add(share);
         shares[i] = share;
@@ -435,6 +447,29 @@ mod tests {
             &[(PaoYaku::Daisangen, Seat(2))],
         );
         assert_eq!(s.delta[2], -5_242_900);
+    }
+
+    #[test]
+    fn stored_payment_is_collected_from_responsibility_payers() {
+        let result = result(vec![(Yaku::Daisangen, 13)], 0, 40);
+        let pao = [(PaoYaku::Daisangen, Seat(2))];
+        let baseline = settle_win(Seat(1), Some(Seat(3)), Seat(0), &result, 0, &pao);
+        let with_stored = settle_win_adjusted(
+            Seat(1),
+            Some(Seat(3)),
+            Seat(0),
+            &result,
+            0,
+            &pao,
+            PersonalityCtx::off(),
+            &PaymentMods {
+                stored: 1_000,
+                ..PaymentMods::default()
+            },
+        );
+        let extra =
+            std::array::from_fn::<_, 4, _>(|seat| with_stored.delta[seat] - baseline.delta[seat]);
+        assert_eq!(extra, [0, 1_000, -500, -500]);
     }
 
     #[test]
@@ -595,19 +630,19 @@ mod tests {
             let han = (x % 6) as u32 + 1;
             let r = result(vec![(Yaku::Riichi, 1)], han, 30);
             let winner = Seat((x % 4) as u8);
-            let tsumo = x % 2 == 0;
+            let tsumo = x.is_multiple_of(2);
             let from = if tsumo {
                 None
             } else {
                 Some(Seat((winner.0 + 1 + (x % 3) as u8) % 4))
             };
             let mut pay = PaymentMods::default();
-            pay.halve[(x as usize) % 4] = x % 5 == 0;
+            pay.halve[(x as usize) % 4] = x.is_multiple_of(5);
             pay.extra_han[((x >> 3) as usize) % 4] = (x % 3) as u32;
             pay.extra_ron_han[((x >> 7) as usize) % 4] = ((x >> 1) % 3) as u32;
             pay.fixed[((x >> 5) as usize) % 4] = ((x % 4) as i64) * 500_000;
             pay.stored = ((x % 7) as i64) * 1_000;
-            pay.spread_ron = from.is_some() && x % 3 == 0;
+            pay.spread_ron = from.is_some() && x.is_multiple_of(3);
             let d = settle_win_adjusted(
                 winner,
                 from,
@@ -638,7 +673,7 @@ mod tests {
                 let fu = 20 + ((x >> 2) % 6) as u32 * 2;
                 let r = result(vec![(Yaku::Riichi, 1)], han, fu);
                 let winner = Seat((x % 4) as u8);
-                let tsumo = effect != 5 && x % 2 == 0;
+                let tsumo = effect != 5 && x.is_multiple_of(2);
                 let from = if tsumo {
                     None
                 } else {

@@ -632,7 +632,7 @@ fn alice_branch(index: u32) -> u8 {
         0
     } else if r.mods.bonus_han[0] == 1 {
         1
-    } else if r.mods.extra_ron_han.iter().any(|&n| n == 1) {
+    } else if r.mods.extra_ron_han.contains(&1) {
         2
     } else {
         255
