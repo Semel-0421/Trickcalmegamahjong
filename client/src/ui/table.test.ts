@@ -49,9 +49,10 @@ test("called_tile_marked", () => {
 
 test("discard_click_sends_once", () => {
   const { send, tile } = setup([{ Discard: 12 }, { Discard: 0 }]);
-  const button = tile(12)!;
-  button.click();
-  button.click();
+  tile(12)!.click();
+  expect(send).not.toHaveBeenCalled();
+  expect(tile(12)!.classList.contains("is-chosen")).toBe(true);
+  tile(12)!.click();
   tile(0)?.click();
   expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
 });
@@ -67,6 +68,8 @@ test("riichi_mode_only_legal_tiles", () => {
   action("Riichi").click();
   expect(tile(0)?.disabled ?? true).toBe(true);
   expect(tile(4)?.disabled).toBe(false);
+  tile(4)?.click();
+  expect(send).not.toHaveBeenCalled();
   tile(4)?.click();
   expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Riichi: 4 } });
 });

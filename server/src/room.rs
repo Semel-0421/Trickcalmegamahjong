@@ -311,6 +311,7 @@ impl Room {
         let i = seat.0 as usize;
         self.players[i].as_mut().unwrap().out = None;
         self.info.seats[i].kind = SeatKind::Disconnected;
+        self.update_board();
         self.clocks.finish(seat, Instant::now());
         if !self
             .info
@@ -338,6 +339,7 @@ impl Room {
         }
         self.watch(seat, out);
         self.info.seats[i].kind = SeatKind::Human;
+        self.update_board();
         self.disconnected_deadline = None;
         self.broadcast(ServerMsg::Room(self.info.clone()));
         self.send(seat, catalog());

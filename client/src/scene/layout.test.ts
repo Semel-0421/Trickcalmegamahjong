@@ -41,10 +41,13 @@ describe("layout", () => {
     }));
     const view = dealtView({ rivers: [mine, [], [], []] });
     const l = layout(view);
-    const a = l.get("t100")!.pos;
-    const b = l.get("t101")!.pos;
-    expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeGreaterThanOrEqual(1.5);
-    expect(a[2] - 0.7).toBeGreaterThan(5.25);
+    const a = l.get("t100")!;
+    const b = l.get("t101")!;
+    const aw = (a.sideways ? 1.4 : 1) * a.scale;
+    const bw = (b.sideways ? 1.4 : 1) * b.scale;
+    const gap = Math.abs(a.pos[0] - b.pos[0]) - aw / 2 - bw / 2;
+    expect(gap).toBeCloseTo(0, 5);
+    expect(a.pos[2] - 0.7 * a.scale).toBeGreaterThan(5.25);
   });
 
   it("riichi river tile is sideways", () => {
