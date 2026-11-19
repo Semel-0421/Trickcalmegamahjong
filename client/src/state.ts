@@ -21,6 +21,7 @@ export type AppState = {
   catalog: ApostleInfo[];
   screen: "lobby" | "room" | "table" | "gameover";
   nickname: string;
+  lastApostle?: string;
   room?: RoomInfo;
   seat?: Seat;
   token?: string;
@@ -47,7 +48,7 @@ export function reduce(state: AppState, msg: ServerMsg, now = Date.now()): AppSt
     case "joined":
       return {
         ...initialState, catalog: state.catalog, room: msg.room, seat: msg.seat, token: msg.token,
-        nickname: msg.room.seats[msg.seat].nickname ?? "", screen: "room",
+        nickname: msg.room.seats[msg.seat].nickname ?? "", lastApostle: state.lastApostle, screen: "room",
       };
     case "room": {
       const { type, ...room } = msg;

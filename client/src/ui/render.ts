@@ -19,7 +19,7 @@ export function render(
   }
   const main = document.createElement("main");
   if (state.screen === "lobby") {
-    const screen = lobby(state.nickname, send, practice ?? send);
+    const screen = lobby(state.nickname, send, practice ?? send, state.lastApostle);
     screen.refresh(state.board, state.catalog);
     main.append(screen);
   } else if (state.screen === "room" && state.room) {

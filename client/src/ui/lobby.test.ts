@@ -66,6 +66,23 @@ test("practice_disabled_without_nickname", () => {
   expect(screen.querySelector("#nickname-help")?.textContent).toBe("닉네임을 입력하면 시작할 수 있습니다.");
 });
 
+test("card actions show the nickname requirement and restore their labels on input", () => {
+  const screen = lobby("", vi.fn());
+  screen.refresh([{ code: "ABC234", host: "방장", length: "Tonpuu", humans: 2 }], []);
+  const reason = "닉네임을 먼저 입력하세요";
+  const actions = Array.from(screen.querySelectorAll<HTMLButtonElement>(
+    "[data-practice], [data-create], [data-join], [data-board-code]",
+  ));
+  for (const action of actions) {
+    expect(action.disabled).toBe(true);
+    expect(action.title).toBe(reason);
+    expect(action.textContent).toBe(reason);
+  }
+  enter(screen.querySelector<HTMLInputElement>("#nickname")!, "손님");
+  expect(actions.map(action => action.textContent)).toEqual(["사도 고르고 시작", "방 만들기", "참가", "참가"]);
+  expect(actions.every(action => !action.title)).toBe(true);
+});
+
 test("room_leave_confirms_for_the_host", () => {
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
   const room: RoomInfo = {

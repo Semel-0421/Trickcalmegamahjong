@@ -67,6 +67,8 @@ function send(msg: ClientMsg): boolean {
     return false;
   }
   if (msg.type === "act") state = { ...state, pending: true };
+  if (msg.type === "choose_apostle") state = { ...state, lastApostle: msg.apostle };
+  if (msg.type === "create_room" && msg.apostle) state = { ...state, lastApostle: msg.apostle.apostle };
   return true;
 }
 
@@ -104,7 +106,7 @@ function back(): void {
   connection++;
   autoStart = false;
   clearOffer();
-  state = { ...initialState, nickname: state.nickname };
+  state = { ...initialState, nickname: state.nickname, lastApostle: state.lastApostle };
   resetStage();
   net.connect(url.href);
   draw();
