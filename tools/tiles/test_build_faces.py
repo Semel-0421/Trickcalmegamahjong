@@ -45,3 +45,27 @@ class AtlasTest(unittest.TestCase):
                 self.assertGreater(len(cell.getcolors(128 * 172)), 3)
                 cells.add(cell.tobytes())
             self.assertEqual(FACE_COUNT, len(cells))
+
+
+class CornerNumberTest(unittest.TestCase):
+    """Plan 12 task 6: suited tiles carry a 1-9 numeral top-left; honors do not."""
+
+    FONT = Path(__import__("os").environ.get("TRICKCAL_PUBLIC_FONT", "MPLUSRounded1c-ExtraBold.ttf"))
+
+    def corner_ink(self, cell):
+        from PIL import ImageDraw
+        from build_faces import IVORY, INK, paint
+        if not self.FONT.is_file():
+            self.skipTest("public font not installed")
+        face = Image.new("RGB", CELL_SIZE, IVORY)
+        paint(ImageDraw.Draw(face), cell, str(self.FONT), str(self.FONT))
+        ink = tuple(int(INK[i:i + 2], 16) for i in (1, 3, 5))
+        return sum(1 for c in face.crop((4, 6, 34, 38)).getdata() if c == ink)
+
+    def test_suited_have_corner_number(self):
+        for cell in (0, 8, 9, 17, 18, 26):
+            self.assertGreater(self.corner_ink(cell), 20, cell)
+
+    def test_honors_have_none(self):
+        for cell in range(27, 34):
+            self.assertEqual(0, self.corner_ink(cell), cell)

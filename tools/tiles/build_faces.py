@@ -197,6 +197,21 @@ def parrot_one_sou(draw):
     draw.rectangle((69, 122, 73, 128), fill="#f7bf45")
 
 
+# Corner numeral on suited tiles (plan 12 task 6): readable at the small 2D tile size.
+CORNER_CENTER = (19, 22)
+CORNER_SIZE = 30
+
+
+def corner_number(draw, number, public_font, color):
+    """Small Arabic 1-9 in the top-left corner, with an ivory halo so it reads over the art."""
+    face = font(public_font, CORNER_SIZE)
+    text = str(number)
+    left, top, right, bottom = face.getbbox(text)
+    x, y = CORNER_CENTER
+    draw.text((x - (left + right) / 2, y - (top + bottom) / 2), text, font=face, fill=color,
+              stroke_width=3, stroke_fill=IVORY)
+
+
 def paint(draw, cell, public_font, man_font):
     red = 34 <= cell <= 36
     kind = (4, 13, 22)[cell-34] if red else cell
@@ -220,11 +235,13 @@ def paint(draw, cell, public_font, man_font):
             for index, (x, y) in enumerate(SOU[number-1]):
                 stalk(draw, 64 + (44 if number == 8 else 33)*x, 85 + (38 if number == 7 else 47)*y,
                       14 if number == 8 else 21, red or sou_has_red(number, index))
-    elif kind < 31:
+    if kind < 27:
+        corner_number(draw, number, public_font, RED if red else INK)
+    if 27 <= kind < 31:
         wind(draw, kind-27, public_font)
-    elif kind < 34:
+    elif 31 <= kind < 34:
         dragon(draw, kind)
-    else:
+    elif kind >= 34:
         draw.rectangle((0, 0, 127, 171), fill="#1a6b4c")
         draw.rounded_rectangle((12, 14, 115, 157), radius=15, outline="#a9be77", width=2)
         stalk(draw, 64, 91, 42)
