@@ -21,7 +21,7 @@ export function lobby(
         </div>
         <p id="nickname-help" class="form-help home-help"></p>
       </div>
-      <h1 class="home-title">트릭컬 판타지 마작 대전</h1>
+      <h1 class="home-title">트릭컬 메가 마작</h1>
     </header>
     <div class="home-hero">
       <img class="home-apostle" src="/art/apostles/daya/clips/idle.webp" alt="" width="352" height="352">

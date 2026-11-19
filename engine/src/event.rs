@@ -1,8 +1,9 @@
 //! Events a round emits. Views (Task 12) hide other seats' concealed tiles.
 
+use crate::ability::branch::Branch;
 use crate::hand::Meld;
-use crate::settle::{PersonalityCtx, settle_draw, settle_win_with};
-use crate::tile::{Seat, TileId};
+use crate::settle::{PaymentMods, PersonalityCtx, settle_draw, settle_win_adjusted};
+use crate::tile::{Seat, TileId, TileKind};
 use crate::win::WinResult;
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +52,14 @@ pub enum Event {
         index: u16,
         tile: TileId,
     },
+    /// 바롱 disguised one of her river tiles. Another seat's filtered log carries the disguise
+    /// id (`TileId::disguised_as`) in `tile`, never the real tile, and every earlier
+    /// `Discarded` of that tile is rewritten to the same id (`Game::events_for`).
+    Disguised {
+        seat: Seat,
+        tile: TileId,
+        kind: TileKind,
+    },
     Called {
         seat: Seat,
         meld: Meld,
@@ -88,6 +97,20 @@ pub enum Event {
         ability: String,
         target: Option<Seat>,
     },
+    /// A random ability drew its branch (B22). Public, before any target is chosen.
+    BranchDrawn {
+        seat: Seat,
+        branch: Branch,
+    },
+    /// 벨라 traded a river tile (public: the river is open). `index` is the position in
+    /// `from`'s river that now holds `placed`.
+    RiverExchanged {
+        seat: Seat,
+        from: Seat,
+        index: u8,
+        taken: TileId,
+        placed: TileId,
+    },
     /// Exhaustive draw. Tenpai hands are revealed (other seats' vectors are empty).
     Draw {
         tenpai: [bool; 4],
@@ -115,7 +138,7 @@ impl Event {
                 scores_after,
                 ..
             } => (
-                settle_win_with(
+                settle_win_adjusted(
                     *winner,
                     *from,
                     *dealer,
@@ -123,6 +146,7 @@ impl Event {
                     *deposits,
                     pao,
                     personalities,
+                    &PaymentMods::default(),
                 )
                 .delta,
                 deltas,
@@ -134,6 +158,48 @@ impl Event {
                 scores_after,
                 ..
             } => (settle_draw(*tenpai).delta, deltas, scores_after),
+            _ => unreachable!("only round outcomes are settled"),
+        };
+        *deltas = delta;
+        *scores_after = std::array::from_fn(|i| scores[i] + delta[i]);
+    }
+
+    pub(crate) fn settle_adjusted(
+        &mut self,
+        scores: [i64; 4],
+        personalities: PersonalityCtx,
+        pay: &PaymentMods,
+    ) {
+        let (delta, deltas, scores_after) = match self {
+            Self::Win {
+                winner,
+                from,
+                dealer,
+                result,
+                deposits,
+                pao,
+                deltas,
+                scores_after,
+                ..
+            } => (
+                settle_win_adjusted(
+                    *winner,
+                    *from,
+                    *dealer,
+                    result,
+                    *deposits,
+                    pao,
+                    personalities,
+                    pay,
+                )
+                .delta,
+                deltas,
+                scores_after,
+            ),
+            Self::Draw { .. } => {
+                self.settle_with(scores, personalities);
+                return;
+            }
             _ => unreachable!("only round outcomes are settled"),
         };
         *deltas = delta;

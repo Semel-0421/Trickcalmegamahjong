@@ -56,6 +56,8 @@ pub fn empty_view(seat: u8) -> PlayerView {
         uses_left: [None; 4],
         effects: Vec::new(),
         wall_choice: None,
+        private_notes: None,
+        prompt: None,
     }
 }
 

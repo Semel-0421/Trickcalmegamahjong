@@ -26,8 +26,20 @@ pub struct Seat(pub u8);
 
 pub const RED_FIVE_IDS: [u8; 3] = [16, 52, 88];
 
+/// First id of the disguise range: `DISGUISE_BASE + kind` is how 바롱's disguised river tile
+/// is shown to the other seats. Real tiles are 0..136, so it never equals a real tile id.
+pub const DISGUISE_BASE: u8 = 136;
+
 impl TileId {
+    /// The id other seats see for a river tile disguised as `kind` (바롱).
+    pub fn disguised_as(kind: TileKind) -> TileId {
+        TileId(DISGUISE_BASE + kind.0)
+    }
+
     pub fn kind(self) -> TileKind {
+        if (DISGUISE_BASE..DISGUISE_BASE + 34).contains(&self.0) {
+            return TileKind(self.0 - DISGUISE_BASE);
+        }
         TileKind(self.0 / 4)
     }
 

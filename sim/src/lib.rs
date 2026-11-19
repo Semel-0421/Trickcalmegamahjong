@@ -3,7 +3,7 @@
 
 mod stats;
 
-pub use stats::{ErrorKind, GameError, SimReport, wall_uniformity};
+pub use stats::{ApostleStats, ErrorKind, GameError, SimReport, wall_uniformity};
 
 use bot::BotProfile;
 use engine::ability::{Personality, SeatApostle};
@@ -32,6 +32,8 @@ pub struct Fault {
 pub enum ApostleMode {
     None,
     RandomRepresentatives,
+    /// Each seat a uniformly random apostle of all rows of `data/abilities.csv`.
+    RandomAll,
 }
 
 const REPRESENTATIVES: [&str; 10] = [
@@ -91,6 +93,40 @@ fn personality_at(seed: u64, seat: u8) -> Personality {
 fn apostles_for(seed: u64, mode: ApostleMode) -> [Option<SeatApostle>; 4] {
     match mode {
         ApostleMode::None => std::array::from_fn(|_| None),
+        ApostleMode::RandomAll => {
+            let rows = engine::ability::meta::all_abilities();
+            std::array::from_fn(|s| {
+                let mut x = seed
+                    .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                    .wrapping_add((s as u64 + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9));
+                let mut next = || {
+                    x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                    let mut z = x;
+                    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                    z ^ (z >> 31)
+                };
+                let row = &rows[(next() % rows.len() as u64) as usize];
+                let personality = match row.personality.as_str() {
+                    "순수" => Personality::Pure,
+                    "냉정" => Personality::Cool,
+                    "광기" => Personality::Mad,
+                    "활발" => Personality::Cheerful,
+                    "우울" => Personality::Gloomy,
+                    _ => match next() % 5 {
+                        0 => Personality::Pure,
+                        1 => Personality::Cool,
+                        2 => Personality::Mad,
+                        3 => Personality::Cheerful,
+                        _ => Personality::Gloomy,
+                    },
+                };
+                Some(SeatApostle {
+                    apostle: row.apostle.clone(),
+                    personality,
+                })
+            })
+        }
         ApostleMode::RandomRepresentatives => std::array::from_fn(|s| {
             let h = seed
                 .wrapping_mul(0x9e37_79b9_7f4a_7c15)
@@ -104,7 +140,7 @@ fn apostles_for(seed: u64, mode: ApostleMode) -> [Option<SeatApostle>; 4] {
     }
 }
 
-type Outcome = Result<(GameStats, GameResult), ErrorKind>;
+type Outcome = Result<(GameStats, GameResult, [Option<String>; 4]), ErrorKind>;
 
 /// Play one game to the end.
 fn play(config: &SimConfig, seed: u64) -> Outcome {
@@ -154,7 +190,11 @@ fn play(config: &SimConfig, seed: u64) -> Outcome {
         }
     }
     match game.result() {
-        Some(result) => Ok((stats, result)),
+        Some(result) => {
+            let names =
+                std::array::from_fn(|s| game.apostles()[s].as_ref().map(|a| a.apostle.clone()));
+            Ok((stats, result, names))
+        }
         None => Err(ErrorKind::NoResult),
     }
 }
@@ -201,7 +241,7 @@ pub fn run(config: &SimConfig) -> SimReport {
     for (i, outcome) in slots.into_inner().expect("slots").into_iter().enumerate() {
         let seed = config.first_seed + i as u64;
         match outcome.expect("every game ran") {
-            Ok((stats, result)) => acc.add_ok(seed, stats, result),
+            Ok((stats, result, names)) => acc.add_ok(seed, stats, result, names),
             Err(kind) => acc.add_error(GameError { seed, kind }),
         }
     }

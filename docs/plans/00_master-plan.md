@@ -1,4 +1,4 @@
-# Master plan — Trickcal Fantasy Mahjong
+# Master plan — Trickcal mega-mahjong
 
 Status: approved direction (2026-11-18). Milestone progress synced 2026-11-19. Each milestone gets its own detailed plan (`docs/plans/NN_<name>.md` + `.ko.md`) written by Claude before Codex starts it. Design source of truth: `docs/design/`, `data/abilities.csv`.
 

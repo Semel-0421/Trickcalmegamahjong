@@ -27,6 +27,13 @@ pub enum Action {
         target: Option<Seat>,
         choice: Option<u8>,
     },
+    /// 벨라: place the hand tile `give` into `from`'s river where `take` lay, and keep `take`
+    /// as the next draw. Takes the place of a discard and ends the turn.
+    RiverExchange {
+        from: Seat,
+        take: TileId,
+        give: TileId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

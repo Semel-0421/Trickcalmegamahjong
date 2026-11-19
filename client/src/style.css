@@ -970,3 +970,40 @@ main:has(> .lobby) { padding: 0; }
     background: var(--paper); box-shadow: 0 6px 18px rgba(32, 51, 43, .2);
   }
 }
+
+/* M7 ability prompt panel (client/src/ui/abilityPrompt.ts only) */
+.ability-prompt {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 0 .5rem;
+  padding: .6rem .75rem;
+  border: 2px solid var(--green);
+  border-radius: .6rem;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .18);
+}
+.ability-prompt h3 { margin: 0; font-size: .95rem; }
+.ability-prompt .prompt-caption { margin: 0; font-size: .8rem; opacity: .8; }
+.ability-prompt .prompt-body, .ability-prompt .prompt-step { display: grid; gap: .4rem; min-width: 0; }
+.ability-prompt .prompt-choices, .ability-prompt .prompt-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .4rem;
+  min-width: 0;
+}
+.ability-prompt .prompt-slot { display: grid; justify-items: center; gap: .2rem; margin: 0; font-size: .75rem; }
+.ability-prompt .prompt-slot .tile, .ability-prompt .prompt-tile > .tile { width: 2.15rem; height: auto; }
+.ability-prompt button.prompt-tile {
+  padding: .2rem;
+  border: 2px solid transparent;
+  background: transparent;
+  --btn-edge: transparent;
+  box-shadow: none;
+}
+.ability-prompt button.prompt-tile:not(:disabled):hover { background: #ffcf8d; }
+.ability-prompt button.prompt-tile.is-chosen { border-color: #c22d38; background: #ffe5a1; }
+.ability-prompt button:disabled { opacity: .55; }

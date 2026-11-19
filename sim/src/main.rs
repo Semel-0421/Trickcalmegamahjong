@@ -64,9 +64,10 @@ fn parse() -> Result<Args, String> {
                 a.apostles = match value()?.as_str() {
                     "none" => ApostleMode::None,
                     "random-representatives" => ApostleMode::RandomRepresentatives,
+                    "random-all" => ApostleMode::RandomAll,
                     other => {
                         return Err(format!(
-                            "--apostles: expected none or random-representatives, got {other}"
+                            "--apostles: expected none, random-representatives or random-all, got {other}"
                         ));
                     }
                 }
