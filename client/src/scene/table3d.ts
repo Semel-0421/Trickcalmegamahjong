@@ -33,6 +33,8 @@ export interface TableScene {
   setPanel(info: PanelInfo): void;
   /** Lifts river and open-meld tiles of this kind. Null clears the mark. */
   highlightKind(kind: number | null): void;
+  /** Lifts these tile ids (ability targets). Null clears them. */
+  highlightTiles(ids: readonly number[] | null): void;
   /** The newest discard still in a river. Null clears the glow. */
   setLatestDiscard(id: number | null): void;
   /** Which Blender assets replaced the procedural stand-ins (for tests and debugging). */
@@ -109,6 +111,7 @@ class Table3D implements TableScene, SceneSink {
   private models: Models = {};
   private lastLayout: Map<string, Slot> = new Map();
   private markedKind: number | null = null;
+  private markedIds: Set<number> | null = null;
   private panelInfo: PanelInfo | null = null;
   private latestDiscard: number | null = null;
   private tableModel: Object3D | null = null;
@@ -148,6 +151,7 @@ class Table3D implements TableScene, SceneSink {
       }
       this.useAtlas(atlas);
     }).catch(() => undefined);
+    canvas.setAttribute("aria-label", "마작 탁");
     this.scene.background = new Color("#0a1a17");
     this.scene.add(new AmbientLight(0xffffff, 1.0));
     this.light.position.set(6, 30, 10);
@@ -224,6 +228,12 @@ class Table3D implements TableScene, SceneSink {
 
   highlightKind(kind: number | null): void {
     this.markedKind = kind;
+    this.applyMark();
+    this.applyLatest(1);
+  }
+
+  highlightTiles(ids: readonly number[] | null): void {
+    this.markedIds = ids && ids.length ? new Set(ids) : null;
     this.applyMark();
     this.applyLatest(1);
   }
@@ -572,9 +582,10 @@ class Table3D implements TableScene, SceneSink {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
       const id = mesh.userData.tile as number | null;
-      const match = this.markedKind !== null && id !== null
+      const kindMatch = this.markedKind !== null && id !== null
         && (slot.zone === "river" || slot.zone === "meld")
         && tileKind(id) === this.markedKind;
+      const match = kindMatch || (id !== null && this.markedIds?.has(id) === true);
       mesh.position.y = slot.pos[1] + (match ? 0.45 : 0);
       mesh.userData.kindMatch = match;
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];

@@ -58,9 +58,14 @@ test("discard_click_sends_once", () => {
 });
 
 test("illegal_tile_not_clickable", () => {
-  const { tile } = setup([{ Discard: 4 }]);
+  const { screen, tile } = setup([{ Discard: 4 }]);
   expect(tile(4)?.disabled).toBe(false);
   expect(tile(0)?.disabled ?? true).toBe(true);
+  expect(screen.querySelector(".own-hand")?.getAttribute("role")).toBe("list");
+  const quiet = screen.querySelector<HTMLElement>('.hand-tile[data-tile="0"]')!;
+  expect(quiet.getAttribute("aria-disabled")).toBe("true");
+  expect(quiet.getAttribute("aria-label")).toContain("1만");
+  expect(tile(4)?.getAttribute("aria-label")).toContain("2만");
 });
 
 test("riichi_mode_only_legal_tiles", () => {
@@ -104,6 +109,87 @@ test("hud_shows_sp_and_uses", () => {
   const bar = screen.querySelector<HTMLProgressElement>(".sp-bar");
   expect(bar?.value).toBe(80);
   expect(bar?.title).toContain("2회");
+});
+
+test("ability_choice_is_named_and_survives_rerender", () => {
+  const send = vi.fn(() => true);
+  const view: PlayerView = {
+    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    melds: [[], [], [], []],
+    rivers: [[{ tile: 80, tsumogiri: false, riichi_declare: false, called_by: null }], [], [], []],
+    riichi: [false, false, false, false],
+    dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    legal_actions: [{ UseAbility: { target: null, choice: 0 } }],
+    sp: [100, 0, 0, 0], uses_left: [2, null, null, null], effects: [],
+  };
+  const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false,
+      seats: [seat, seat, seat, seat],
+    },
+    catalog: [{
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "내 강의 패 1장을 기록에서 지움", kind: "후리텐",
+    }],
+  } satisfies typeof initialState;
+  const screen = tableScreen(view, state, send);
+  const open = screen.querySelector<HTMLButtonElement>('[data-action="UseAbility"]')!;
+  expect(open.textContent).toBe("기습 플래시 팡");
+  open.click();
+  expect(screen.querySelector("[data-choice]")!.textContent).toBe("3삭 지우기");
+  const again = tableScreen(view, state, send);
+  expect(again.querySelector("[data-choice]")!.textContent).toBe("3삭 지우기");
+  again.querySelector<HTMLButtonElement>('[data-action="Cancel"]')!.click();
+  expect(again.querySelector("[data-choice]")).toBeNull();
+});
+
+test("ability_button_explains_why_it_is_disabled", () => {
+  const send = vi.fn(() => true);
+  const view: PlayerView = {
+    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
+    dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    legal_actions: [], sp: [40, 0, 0, 0], uses_left: [2, null, null, null], effects: [],
+  };
+  const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false,
+      seats: [seat, seat, seat, seat],
+    },
+    catalog: [{
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "지움", kind: "후리텐",
+    }],
+  } satisfies typeof initialState;
+  const button = tableScreen(view, state, send).querySelector<HTMLButtonElement>('[data-action="UseAbility"]')!;
+  expect(button.disabled).toBe(true);
+  expect(button.title).toBe("SP가 부족합니다");
+});
+
+test("one_tap_discard_sends_on_the_first_click", () => {
+  const { screen, send, tile } = setup([{ Discard: 12 }, { Discard: 0 }]);
+  screen.querySelector<HTMLButtonElement>('[data-setting="oneTapDiscard"]')!.click();
+  tile(12)!.click();
+  expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
+  localStorage.clear();
+});
+
+test("sound_toggle_reads_the_same_in_both_states", () => {
+  const { screen } = setup();
+  const button = screen.querySelector<HTMLButtonElement>('[data-setting="soundOff"]')!;
+  expect(button.textContent).toBe("효과음");
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  button.click();
+  expect(button.textContent).toBe("효과음");
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  button.click();
+  localStorage.clear();
 });
 
 test("ability_button_with_target_picker", () => {

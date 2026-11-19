@@ -28,6 +28,16 @@ test("yaku_names_cover_all_variants", () => {
   variants.forEach(name => expect(yakuName(name)).toMatch(/[가-힣]/));
 });
 
+test("result_overlay_groups_header_hand_yaku_total_and_scores", () => {
+  const overlay = handOverlay(win, initialState, vi.fn());
+  expect(overlay.querySelector(".hand-result")?.getAttribute("role")).toBe("dialog");
+  expect(overlay.querySelector(".result-header")?.textContent).toContain("론");
+  expect(overlay.querySelector(".result-hand .winning-tile")).not.toBeNull();
+  expect(overlay.querySelector(".yaku-lines")?.textContent).toContain("리치 1판");
+  expect(overlay.querySelector(".result-total")?.textContent).toContain("4판 30부");
+  expect(overlay.querySelector(".result-scores")?.tagName).toBe("TABLE");
+});
+
 test("win_overlay_shows_han_fu_points", () => {
   const next = vi.fn();
   const overlay = handOverlay(win, initialState, next);

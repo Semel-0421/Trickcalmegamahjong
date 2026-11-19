@@ -137,6 +137,13 @@ describe("table3d", () => {
     scene.dispose();
   });
 
+  it("labels the canvas for assistive tech", () => {
+    const canvas = document.createElement("canvas");
+    const scene = createTableScene(canvas, { renderer: fakeRenderer(), lowSpec: true })!;
+    expect(canvas.getAttribute("aria-label")).toBe("마작 탁");
+    scene.dispose();
+  });
+
   it("low spec turns shadows off", () => {
     const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
     const scene = createTableScene(document.createElement("canvas"), { renderer, lowSpec: true })!;

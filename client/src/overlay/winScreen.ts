@@ -1,8 +1,140 @@
 import type { Seat } from "../protocol/Seat";
+import type { Yaku } from "../protocol/Yaku";
 import type { OverlaySink } from "../scene/director";
 import { PRESENTATION_MS } from "../scene/winTier";
+import type { AppState, HandResult } from "../state";
 import { tileFace } from "../tiles";
 import { meldTiles } from "../ui/meld";
+import { seatName } from "../ui/room";
+
+const yakuNames: Record<Yaku, string> = {
+  Riichi: "리치", DoubleRiichi: "더블 리치", Ippatsu: "일발", MenzenTsumo: "멘젠 쯔모",
+  Haitei: "해저로월", Houtei: "하저로어", Rinshan: "영상개화", Chankan: "창깡",
+  Pinfu: "핑후", Tanyao: "탕야오", Iipeikou: "이페코", YakuhaiSeatWind: "자풍패",
+  YakuhaiRoundWind: "장풍패", Haku: "역패 백", Hatsu: "역패 발", Chun: "역패 중",
+  Chiitoitsu: "칠대자", SanshokuDoujun: "삼색동순", Ittsu: "일기통관", Chanta: "찬타",
+  SanshokuDoukou: "삼색동각", Sanankou: "삼안커", Sankantsu: "삼깡쯔", Toitoi: "대대화",
+  Shousangen: "소삼원", Honroutou: "혼노두", Honitsu: "혼일색", Junchan: "준찬",
+  Ryanpeikou: "량페코", Chinitsu: "청일색", Kokushi: "국사무쌍", Kokushi13: "국사무쌍 13면",
+  Suuankou: "스안커", SuuankouTanki: "스안커 단기", Daisangen: "대삼원",
+  Shousuushii: "소사희", Daisuushii: "대사희", Tsuuiisou: "자일색", Chinroutou: "청노두",
+  Ryuuiisou: "녹일색", Chuuren: "구련보등", JunseiChuuren: "순정구련보등", Suukantsu: "스깡쯔",
+  Tenhou: "천화", Chiihou: "지화", Renhou: "인화", SekijouSannen: "석상삼년",
+  Daisharin: "대차륜", Daichikurin: "대죽림", Daisuurin: "대수린", Benikujaku: "홍공작",
+  Hyakumangoku: "백만석", Kinmonkyou: "금문교", Suurenkou: "사연각", Kokuiisou: "흑일색",
+  Daichisei: "대칠성", SevenSisters: "일곱 자매", WorldTreeEldr: "세계수 엘드르",
+  Bolttagu: "볼따구", CultLeaderAdvent: "교주님 강림",
+};
+
+export function yakuName(yaku: Yaku): string {
+  return yakuNames[yaku];
+}
+
+function text<K extends keyof HTMLElementTagNameMap>(tag: K, value: string): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  return element;
+}
+
+function signed(value: number): string {
+  const sign = value < 0 ? "−" : value > 0 ? "+" : "";
+  return sign + Math.abs(value).toLocaleString("ko-KR");
+}
+
+function tileRow(ids: number[]): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "result-tiles";
+  row.append(...ids.map(id => tileFace(id)));
+  return row;
+}
+
+function scoreTable(name: (seat: number) => string, deltas: number[], scores: number[]): HTMLTableElement {
+  const table = document.createElement("table");
+  table.className = "result-scores";
+  const caption = text("caption", "점수 변화");
+  const head = document.createElement("thead");
+  const titles = document.createElement("tr");
+  for (const label of ["이름", "증감", "점수"]) titles.append(text("th", label));
+  head.append(titles);
+  const body = document.createElement("tbody");
+  deltas.forEach((delta, seat) => {
+    const row = document.createElement("tr");
+    row.append(text("td", name(seat)), text("td", signed(delta)), text("td", `${scores[seat].toLocaleString("ko-KR")}점`));
+    body.append(row);
+  });
+  table.append(caption, head, body);
+  return table;
+}
+
+/** Result dialog shown after the presentation. `next` sends `next_round` or opens the standings. */
+export function buildResultDialog(result: HandResult, state: AppState, next: () => void): HTMLElement {
+  const layer = document.createElement("div");
+  layer.className = "result-layer";
+  const panel = document.createElement("section");
+  panel.className = "panel hand-result";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-modal", "true");
+  panel.setAttribute("aria-labelledby", "result-heading");
+  const event = result.event;
+  const win = "Win" in event ? event.Win : undefined;
+  const name = (seat: number) => seatName(state.room, seat);
+  const header = document.createElement("header");
+  header.className = "result-header";
+  const title = text("h2", win ? `${name(win.winner)} · ${win.from === null ? "쯔모" : "론"}` : "유국");
+  title.id = "result-heading";
+  header.append(title);
+  if (win && win.from !== null) header.append(text("p", `방총 · ${name(win.from)}`));
+  const content = document.createElement("div");
+  content.className = "hand-result-content";
+  content.append(header);
+  const settled = win ?? ("Draw" in event ? event.Draw : undefined);
+  if (win) {
+    const hand = document.createElement("div");
+    hand.className = "result-hand";
+    const tiles = tileRow(win.hand);
+    tiles.classList.add("winning-hand");
+    tiles.querySelectorAll(".tile")[win.hand.indexOf(win.win_tile)]?.classList.add("winning-tile");
+    tiles.append(...win.melds.map(meld => meldTiles(meld, win.winner)));
+    hand.append(tiles);
+    const dora = tileRow(state.view?.dora_indicators ?? []);
+    dora.prepend("도라 표시패 ");
+    hand.append(dora);
+    if (win.ura_indicators.length) {
+      const ura = tileRow(win.ura_indicators);
+      ura.prepend("뒷도라 표시패 ");
+      hand.append(ura);
+    }
+    const lines = document.createElement("ul");
+    lines.className = "yaku-lines";
+    for (const [yaku, han] of win.result.yaku) lines.append(text("li", `${yakuName(yaku)} ${han}판`));
+    lines.append(
+      text("li", `도라 ${win.result.dora}판`), text("li", `적도라 ${win.result.red}판`),
+      text("li", `뒷도라 ${win.result.ura}판`), text("li", `본장 ${win.result.honba_han}판`),
+    );
+    const total = text("p", `${win.result.han}판 ${win.result.fu}부 · 획득 ${win.deltas[win.winner].toLocaleString("ko-KR")}점`);
+    total.className = "result-total";
+    content.append(hand, lines, total);
+  } else if ("Draw" in event) {
+    const hands = document.createElement("div");
+    hands.className = "result-hand";
+    event.Draw.tenpai.forEach((isTenpai, seat) => {
+      if (!isTenpai) return;
+      const row = tileRow(event.Draw.hands[seat]);
+      row.classList.add("tenpai-hand");
+      row.prepend(`${name(seat)} · 텐파이`);
+      hands.append(row);
+    });
+    if (!hands.hasChildNodes()) hands.append(text("p", "텐파이 없음"));
+    content.append(hands);
+  }
+  if (settled) content.append(scoreTable(name, settled.deltas, settled.scores_after));
+  const button = text("button", "다음");
+  button.type = "button";
+  button.addEventListener("click", next);
+  panel.append(content, button);
+  layer.append(panel);
+  return layer;
+}
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
