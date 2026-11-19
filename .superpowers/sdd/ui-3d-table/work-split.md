@@ -49,3 +49,7 @@ If one of you must touch a file you do not own, keep the edit tiny, mention it i
 
 ## Update (2026-11-19, apostle clips)
 Task 6 and Task 7 now build on the user's real cut-in clips (Daya Pure Shine sample, `asset-work/daya-pureshine/motion/`: 13 animated WebP clips, 352x352, plus `manifest.json`). The briefs and `docs/plans/ui-3d-table.md` (and `.ko.md`) were amended: Codex copies the clips to `client/public/art/apostles/daya/`, plays them through `clipFor(apostle, action)` and keeps generated 352x352 stills as the fallback for other apostles. `asset-work/` itself stays the user's folder: read and copy from it, never edit or commit it. `client/public/models/apostles/daya_pureshine.glb` is a leftover 3D mesh that the 2026-11-19 decision says not to use; leave it alone and mention it in your report.
+
+## Update (2026-11-19, UI critique and the Cursor patch)
+- A test-play critique and a check of Cursor's patch produced `ui-fixes-brief.md`. Order: **Part 0** (Cursor makes `8b58a65`/`a2d60a7` mergeable: those branches predate Task 5, bot pacing and the score fix, and conflict in `ui/table.ts`, `scene/table3d.ts`, `scene/panel.ts`, `scene/table3d.test.ts`, `server/src/room.rs`), then **Part 1** (Cursor: lobby, apostle picker, room), then **Part 2** (Cursor: in-game ability UI, phone layout, result overlay, accessibility) only after Codex's Task 7 and Part 0 are merged.
+- Cursor's order is now: Part 0 -> finish Task 8a -> Part 1 -> (after Task 7 merge) Task 9 and Part 2. Codex is unchanged: Task 6 -> Task 7.
