@@ -20,6 +20,9 @@ pub struct Wall {
     indicators: [TileId; MAX_INDICATORS],
     ura: [TileId; MAX_INDICATORS],
     revealed: usize,
+    /// Tiles an ability parked in the dead wall (이드). They are out of play: no draw, no
+    /// indicator and no exchange ever uses them.
+    parked: Vec<TileId>,
 }
 
 impl Wall {
@@ -34,6 +37,7 @@ impl Wall {
             indicators: [dead[4], dead[5], dead[6], dead[7], dead[8]],
             ura: [dead[9], dead[10], dead[11], dead[12], dead[13]],
             revealed: 1,
+            parked: Vec::new(),
         }
     }
 
@@ -106,7 +110,21 @@ impl Wall {
         };
         let tile = self.live.remove(pos).expect("the tile was just found");
         self.rinshan.push_back(tile);
+        self.parked.push(tile);
         true
+    }
+
+    /// Exchange only rinshan tiles, leaving every indicator and both wall sizes intact.
+    pub(crate) fn exchange_front_with_rinshan(&mut self, count: usize) {
+        let parked = &self.parked;
+        for (live, dead) in self
+            .live
+            .iter_mut()
+            .zip(self.rinshan.iter_mut().filter(|t| !parked.contains(t)))
+            .take(count)
+        {
+            std::mem::swap(live, dead);
+        }
     }
 
     /// Nearest live tile strictly after the front whose kind is one of `wins`.
@@ -126,6 +144,109 @@ impl Wall {
         }
         self.live.swap(index, 0);
         Some(self.live[0])
+    }
+
+    /// Pull the live tile at `index` to the front; the tiles before it slide back one place
+    /// (B8). Returns the tile now at the front.
+    pub(crate) fn pull_to_front(&mut self, index: usize) -> Option<TileId> {
+        if index == 0 || index >= self.live.len() {
+            return None;
+        }
+        let tile = self.live.remove(index)?;
+        self.live.push_front(tile);
+        Some(tile)
+    }
+
+    /// Move the next live tile to the very end (the haitei position). No-op under 2 tiles.
+    pub(crate) fn cycle_front(&mut self) -> bool {
+        if self.live.len() < 2 {
+            return false;
+        }
+        let tile = self.live.pop_front().expect("checked non-empty");
+        self.live.push_back(tile);
+        true
+    }
+
+    /// Put `tile` (a live tile) at live position `draw_index`, sliding the tiles in between.
+    /// Used to reserve a specific draw. `None` when the tile is not live or the move is empty.
+    pub(crate) fn reserve_draw(&mut self, draw_index: usize, tile: TileId) -> Option<usize> {
+        let from = self.live.iter().position(|t| *t == tile)?;
+        if draw_index >= self.live.len() || from == draw_index {
+            return None;
+        }
+        let t = self.live.remove(from)?;
+        self.live.insert(draw_index, t);
+        Some(from)
+    }
+
+    /// Live position of `tile`, if it is still in the live wall.
+    pub(crate) fn position(&self, tile: TileId) -> Option<usize> {
+        self.live.iter().position(|t| *t == tile)
+    }
+
+    /// Insert an outside tile into the live wall at `index` (clamped to the end).
+    pub(crate) fn insert_at(&mut self, index: usize, tile: TileId) {
+        self.live.insert(index.min(self.live.len()), tile);
+    }
+
+    /// Rinshan tiles, front first. Only these may be exchanged with the live wall.
+    pub(crate) fn rinshan_tiles(&self) -> Vec<TileId> {
+        self.rinshan
+            .iter()
+            .copied()
+            .filter(|t| !self.parked.contains(t))
+            .collect()
+    }
+
+    /// Swap the live tile at `index` with the first rinshan tile of `suit`. The dora and ura
+    /// slots are never touched. Returns the tile now at `index`.
+    pub(crate) fn swap_live_with_dead_suit(
+        &mut self,
+        index: usize,
+        suit: crate::tile::Suit,
+    ) -> Option<TileId> {
+        let slot = self
+            .rinshan
+            .iter()
+            .position(|t| t.kind().suit() == Some(suit) && !self.parked.contains(t))?;
+        let live = self.live.get_mut(index)?;
+        std::mem::swap(live, &mut self.rinshan[slot]);
+        Some(*live)
+    }
+
+    /// The indicator slot after the revealed ones (B9). `None` once all five are out.
+    pub(crate) fn next_indicator(&self) -> Option<TileId> {
+        self.indicators.get(self.revealed).copied()
+    }
+
+    /// Swap the revealed indicator at `slot` with the next unrevealed indicator slot.
+    pub(crate) fn swap_indicator_with_next(&mut self, slot: usize) -> bool {
+        if slot >= self.revealed || self.revealed >= MAX_INDICATORS {
+            return false;
+        }
+        self.indicators.swap(slot, self.revealed);
+        true
+    }
+
+    /// Reveal the next indicator slot now (B9). Returns its index, `None` when none is left.
+    pub(crate) fn reveal_extra_indicator(&mut self) -> Option<usize> {
+        if self.revealed >= MAX_INDICATORS {
+            return None;
+        }
+        self.revealed += 1;
+        Some(self.revealed - 1)
+    }
+
+    /// Every tile in the wall, live first. For invariant checks.
+    #[cfg(test)]
+    pub(crate) fn all_tiles(&self) -> Vec<TileId> {
+        self.live
+            .iter()
+            .chain(self.rinshan.iter())
+            .chain(self.indicators.iter())
+            .chain(self.ura.iter())
+            .copied()
+            .collect()
     }
 
     /// Dead wall size (stays 14 while the live wall is non-empty).
@@ -157,6 +278,12 @@ impl Wall {
     pub(crate) fn set_indicators(&mut self, dora: TileId, ura: TileId) {
         self.indicators[0] = dora;
         self.ura[0] = ura;
+    }
+
+    /// Test helper: pin an indicator slot.
+    #[cfg(test)]
+    pub(crate) fn set_indicator(&mut self, slot: usize, tile: TileId) {
+        self.indicators[slot] = tile;
     }
 
     pub fn dora_indicators(&self) -> &[TileId] {
@@ -270,5 +397,118 @@ mod tests {
             assert!(seen.insert(t));
         }
         assert_eq!(seen.len(), 136);
+    }
+
+    use crate::tile::{Suit, TileKind};
+    use rand::RngExt;
+    use rand::SeedableRng;
+
+    /// Every tile exactly once across the wall and the tiles taken out of it.
+    fn check(w: &Wall, outside: &[TileId], label: &str) {
+        let mut all = w.all_tiles();
+        assert_eq!(w.dead_len(), 14, "{label}: dead wall size");
+        assert_eq!(
+            w.remaining() + 14 + outside.len(),
+            136,
+            "{label}: tile count"
+        );
+        all.extend(outside.iter().copied());
+        let set: std::collections::HashSet<_> = all.iter().copied().collect();
+        assert_eq!(all.len(), 136, "{label}: lost or extra tile");
+        assert_eq!(set.len(), 136, "{label}: duplicated tile");
+        assert_eq!(
+            w.live_back(),
+            w.all_tiles().get(w.remaining().wrapping_sub(1)).copied()
+        );
+        assert_eq!(
+            w.notation().len() / 2,
+            w.remaining() + 14,
+            "{label}: notation"
+        );
+    }
+
+    #[test]
+    fn random_wall_effects_keep_the_wall_consistent() {
+        for seed in 0..60u64 {
+            let mut w = wall(seed);
+            let mut rng = ChaCha20Rng::seed_from_u64(seed ^ 0x5eed);
+            let mut outside: Vec<TileId> = Vec::new();
+            check(&w, &outside, "start");
+            for step in 0..300 {
+                let n = w.remaining().max(1);
+                match rng.random_range(0..12u8) {
+                    0 => outside.extend(w.draw()),
+                    1 if outside.len() < 20 && w.remaining() > 8 => outside.push(w.draw_rinshan()),
+                    2 => {
+                        w.pull_to_front(rng.random_range(0..n));
+                    }
+                    3 => {
+                        if !outside.is_empty() {
+                            let t = outside.swap_remove(rng.random_range(0..outside.len()));
+                            w.insert_at(rng.random_range(0..4), t);
+                        }
+                    }
+                    4 => {
+                        w.cycle_front();
+                    }
+                    5 if w.remaining() > 0 => {
+                        let t = w.all_tiles()[rng.random_range(0..w.remaining())];
+                        w.reserve_draw(rng.random_range(0..n), t);
+                    }
+                    6 => {
+                        let suit = [Suit::Man, Suit::Pin, Suit::Sou][rng.random_range(0..3)];
+                        w.swap_live_with_dead_suit(rng.random_range(0..4), suit);
+                    }
+                    7 => {
+                        w.swap_indicator_with_next(rng.random_range(0..5));
+                    }
+                    8 => {
+                        w.reveal_extra_indicator();
+                    }
+                    9 => {
+                        w.reveal_kan_dora();
+                    }
+                    10 => {
+                        let idx = w.nearest_ahead(&[TileKind(rng.random_range(0..34))]);
+                        if let Some(idx) = idx {
+                            w.swap_with_front(idx);
+                        }
+                    }
+                    _ => w.exchange_front_with_rinshan(rng.random_range(0..5)),
+                }
+                check(&w, &outside, &format!("seed {seed} step {step}"));
+                if w.remaining() == 0 {
+                    break;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wall_operations_move_exactly_what_they_say() {
+        let mut w = wall(5);
+        let before: Vec<_> = w.peek_front(5);
+        assert_eq!(w.pull_to_front(3), Some(before[3]));
+        assert_eq!(
+            w.peek_front(4),
+            vec![before[3], before[0], before[1], before[2]]
+        );
+        assert!(w.cycle_front());
+        assert_eq!(w.live_back(), Some(before[3]));
+        let t = w.peek_front(3)[2];
+        assert_eq!(w.reserve_draw(0, t), Some(2));
+        assert_eq!(w.peek_front(1)[0], t);
+        assert_eq!(w.reserve_draw(0, t), None, "already there: no change");
+        assert_eq!(w.pull_to_front(0), None);
+        assert_eq!(w.pull_to_front(500), None);
+    }
+
+    #[test]
+    fn untouched_wall_is_the_base_wall() {
+        let a = wall(11);
+        let mut b = wall(11);
+        b.pull_to_front(0);
+        b.reserve_draw(0, TileId(200));
+        assert_eq!(a.notation(), b.notation());
     }
 }

@@ -157,6 +157,7 @@ async fn one_human_three_bots_progress() {
                     view.my_draw,
                     &view.rivers,
                     &view.melds,
+                    &view.legal_actions,
                 ))
                 .unwrap();
                 if !view.legal_actions.is_empty() && prompt.as_ref() != Some(&key) {

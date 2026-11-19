@@ -87,7 +87,7 @@ pub(super) fn detect(an: &Analysis, out: &mut Vec<Yaku>) {
         if (0..9u8).any(|n| (0..3u8).all(|s| an.koutsu().any(|g| g.kind.0 == s * 9 + n))) {
             out.push(Yaku::SanshokuDoukou);
         }
-        if an.koutsu().filter(|g| !g.open).count() >= 3 {
+        if an.koutsu().filter(|g| an.concealed_triplet(g)).count() >= 3 {
             out.push(Yaku::Sanankou);
         }
         if an.groups.iter().filter(|g| g.kan).count() >= 3 {

@@ -1,6 +1,6 @@
 //! Win evaluation: yaku + dora + fu over every reading, best reading wins.
 
-use crate::fu::{WinContext, fu, wait_kinds};
+use crate::fu::{WinContext, fu, groups, wait_kinds};
 use crate::hand::{Counts, Meld, decompose};
 use crate::points::{base_points, honba_han};
 use crate::rules::Rules;
@@ -8,7 +8,7 @@ use crate::tile::{TileId, TileKind};
 use crate::yaku::{Yaku, detect_with_wait, han as yaku_han};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct WinResult {
     /// Each yaku with its han (open-hand reduction applied).
@@ -22,7 +22,36 @@ pub struct WinResult {
     pub fu: u32,
     /// `fu x 2^(han+2)`
     pub base: i64,
+    /// Winning wait of the chosen reading. Omitted from the protocol.
+    #[serde(skip)]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    pub wait: Option<crate::fu::WaitKind>,
+    #[serde(skip)]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    pub kotsu: u8,
+    #[serde(skip)]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    pub shuntsu: u8,
+    /// `(kind, shuntsu, kan)` of the chosen reading, melds included.
+    #[serde(skip)]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    pub bodies: Vec<(TileKind, bool, bool)>,
 }
+
+impl PartialEq for WinResult {
+    fn eq(&self, other: &Self) -> bool {
+        self.yaku == other.yaku
+            && self.dora == other.dora
+            && self.red == other.red
+            && self.ura == other.ura
+            && self.honba_han == other.honba_han
+            && self.han == other.han
+            && self.fu == other.fu
+            && self.base == other.base
+    }
+}
+
+impl Eq for WinResult {}
 
 /// `closed` holds the concealed tiles including the winning tile
 /// (`14 - 3 x melds.len()` tiles); `closed_ids` are the same tiles as ids (for red fives).
@@ -76,6 +105,12 @@ pub fn evaluate(
             let base = base_points(fu, han);
             let better = best.as_ref().is_none_or(|b| (base, han) > (b.base, b.han));
             if better {
+                let bodies: Vec<(TileKind, bool, bool)> = groups(&shape, melds, ctx, wait)
+                    .iter()
+                    .map(|g| (g.kind, g.shuntsu, g.kan))
+                    .collect();
+                let kotsu = bodies.iter().filter(|b| !b.1).count() as u8;
+                let shuntsu = bodies.iter().filter(|b| b.1).count() as u8;
                 best = Some(WinResult {
                     yaku,
                     dora,
@@ -85,6 +120,10 @@ pub fn evaluate(
                     han,
                     fu,
                     base,
+                    wait: Some(wait),
+                    kotsu,
+                    shuntsu,
+                    bodies,
                 });
             }
         }

@@ -14,7 +14,10 @@ pub(super) fn detect(an: &Analysis, out: &mut Vec<Yaku>) {
         });
     }
     if an.is_standard() {
-        if an.menzen && an.groups.len() == 4 && an.groups.iter().all(|g| !g.shuntsu && !g.open) {
+        if (an.menzen || an.ctx.concealed_pons != 0)
+            && an.groups.len() == 4
+            && an.groups.iter().all(|g| an.concealed_triplet(g))
+        {
             out.push(if an.wait == WaitKind::Tanki {
                 Yaku::SuuankouTanki
             } else {

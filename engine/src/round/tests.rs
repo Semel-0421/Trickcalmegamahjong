@@ -1566,3 +1566,11 @@ fn epica_third_call_boosts_three_draws_from_the_ability_stream() {
             .all(|e| !matches!(e, Event::WallSwapped { .. }))
     );
 }
+
+include!("bundle1_tests.rs");
+include!("bundle2_tests.rs");
+include!("bundle3_tests.rs");
+
+include!("bundle4_tests.rs");
+include!("bundle5_tests.rs");
+include!("bundle6_tests.rs");
