@@ -53,3 +53,8 @@ Task 6 and Task 7 now build on the user's real cut-in clips (Daya Pure Shine sam
 ## Update (2026-11-19, UI critique and the Cursor patch)
 - A test-play critique and a check of Cursor's patch produced `ui-fixes-brief.md`. Order: **Part 0** (Cursor makes `8b58a65`/`a2d60a7` mergeable: those branches predate Task 5, bot pacing and the score fix, and conflict in `ui/table.ts`, `scene/table3d.ts`, `scene/panel.ts`, `scene/table3d.test.ts`, `server/src/room.rs`), then **Part 1** (Cursor: lobby, apostle picker, room), then **Part 2** (Cursor: in-game ability UI, phone layout, result overlay, accessibility) only after Codex's Task 7 and Part 0 are merged.
 - Cursor's order is now: Part 0 -> finish Task 8a -> Part 1 -> (after Task 7 merge) Task 9 and Part 2. Codex is unchanged: Task 6 -> Task 7.
+
+## Update (2026-11-19, after merging the playtest fixes)
+Master is now `d0d670a` (playtest UI fixes merged; Part 0 of `ui-fixes-brief.md` done). Both Builders merge master first.
+- **Codex** (`ui3d-presentation`): Task 6, then Task 7 (briefs unchanged).
+- **Cursor** (`ui3d-tile-faces`): revert `8b58a65` on the branch, merge master, finish Task 8a, then Part 1 of `ui-fixes-brief.md` (lobby, apostle picker, room). Then wait: Task 9 and Part 2 start only after Task 7 is merged. On `m6-ability-core`, `a2d60a7` (300 ms bot pause) is superseded by master's 500 ms pacing; revert it there too.

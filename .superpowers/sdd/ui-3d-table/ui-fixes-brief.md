@@ -12,7 +12,9 @@ Sources: the Impeccable critique of a test play (`.impeccable/critique/2026-11-1
 
 Codex keeps Tasks 6 and 7 (`work-split.md`); it does not touch Parts 1-2 files except where its briefs say so. Part 2 waits because Task 7 rewrites the same table/result code.
 
-## Part 0: make the Cursor patch mergeable (blocking)
+## Part 0: make the Cursor patch mergeable (DONE 2026-11-19)
+**Done:** the same improvements were re-applied on current master as `Semel-0421/ui-playtest-fixes` `80a7a09` and merged into master as `d0d670a` (119 client tests, typecheck, build and `cargo test -p server` pass; 500 ms bot pacing, raw scores and the Director flow kept). **Do not merge** the old commits `8b58a65` (`ui3d-tile-faces`) and `a2d60a7` (`m6-ability-core`): revert them on their branches (`git revert <hash>`) before merging master in. Point 4 (hint over the top seat card) and point 5 (one-tap discard toggle) below are still open and move to Part 2. The original notes are kept for reference:
+
 `8b58a65` (readable hand, turn glow) and `a2d60a7` (300 ms bot pause) were built on an old master (before `b76b136` Task 5, `24a3063` bot pacing, `ced8c2f` score display). `git merge-tree` shows conflicts in `ui/table.ts`, `scene/table3d.ts`, `scene/table3d.test.ts`, `scene/panel.ts` and `server/src/room.rs`. Merge master into `ui3d-tile-faces` and resolve as follows:
 1. **Server: drop `a2d60a7`'s mechanism.** Master already paces bots (`TimerConfig.bot_ms`, `step_bot`, `bot_deadline`, env `TRICKCAL_BOT_MS`, default 500 ms from env, 0 in tests, test `bots_wait_bot_ms_between_actions`). Keep master's code and master's value: **the user decided 500 ms** (2026-11-19). Remove the 300 ms pause from `a2d60a7` on both `ui3d-tile-faces` and `m6-ability-core` (revert that commit on the branch or resolve the conflict to master's version); do not change `Config::from_env`.
 2. **Scores are not divided.** The branch shows "25,000"; the design uses 25,000,000 start points and 1,000,000-point riichi sticks (`01_대국규칙.md`). Master shows the raw value everywhere (`hud3d.ts`, `table.ts`, `panel.ts`); keep that. No `toPoints` division.
@@ -27,6 +29,8 @@ Observed (1280/1000 desktop, 390 x 844 phone):
 - Letter-only avatars; the ability is only visible after picking; "제한 2" has no unit.
 - Lobby: "방 만들기" and "봇과 바로 대국" have equal weight; with an empty nickname all three buttons are disabled with no reason given; radios and checkbox are 13 px targets; the page is a bare form with only the title as branding.
 - Room: no way to leave; no hint that empty seats become bots at start; the disabled "시작" only says "모든 참가자가 사도를 골라야 합니다."
+
+Already done by `d0d670a`: nickname/practice helper text in the lobby, "로비로" button and "빈자리는 시작 시 봇이 채웁니다" in the room, bot names "봇 N". Still to do:
 
 Fix:
 1. Picker layout: a selection panel that stays visible (sticky on desktop beside or above the list; on phones a bottom sheet) with the chosen apostle, ability name, trigger, limit as "게임당 N회" (`02_능력시스템.md` wording) and the confirm button. The list itself scrolls with the page or is a single scroll region, never nested in a scrolling page.
