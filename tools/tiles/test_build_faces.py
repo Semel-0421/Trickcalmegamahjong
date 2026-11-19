@@ -69,3 +69,24 @@ class CornerNumberTest(unittest.TestCase):
     def test_honors_have_none(self):
         for cell in range(27, 34):
             self.assertEqual(0, self.corner_ink(cell), cell)
+
+
+class WindGlyphTest(CornerNumberTest):
+    """Plan 12 task 7: wind glyphs are taller than wide and sit on light paper."""
+
+    def face(self, cell):
+        from PIL import ImageDraw
+        from build_faces import IVORY, paint
+        if not self.FONT.is_file():
+            self.skipTest("public font not installed")
+        face = Image.new("RGB", CELL_SIZE, IVORY)
+        paint(ImageDraw.Draw(face), cell, str(self.FONT), str(self.FONT))
+        return face
+
+    def test_winds_tall_on_light_paper(self):
+        for cell in range(27, 31):
+            face = self.face(cell)
+            dark = face.convert("L").point(lambda v: 255 if v < 110 else 0)
+            left, top, right, bottom = dark.getbbox()
+            self.assertGreater((bottom - top) / (right - left), 1.05, cell)
+            self.assertGreater(sum(face.getpixel((20, 150))) / 3, 215, cell)

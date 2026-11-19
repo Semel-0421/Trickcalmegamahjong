@@ -110,6 +110,30 @@ def stalk(draw, x, y, size, red=False):
                   (x-2, y-size*2//3)], fill=light, outline=edge, width=2)
 
 
+# Wind glyphs (plan 12 task 7): stretched taller like the reference, on lighter paper.
+WIND_STRETCH = 1.25
+WIND_LIGHTEN = 0.45
+
+
+def lighten(color, amount):
+    """Blend a #rrggbb color toward white."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (255 - c) * amount):02x}" for c in rgb)
+
+
+def tall_glyph(draw, text, center, size, path, color, stretch):
+    """Draw a glyph scaled vertically by `stretch`, centered at `center`."""
+    face = font(path, size)
+    left, top, right, bottom = face.getbbox(text)
+    w, h = right - left + 4, bottom - top + 4
+    layer = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(layer).text((2 - left, 2 - top), text, font=face, fill=255)
+    tall = layer.resize((w, round(h * stretch)), Image.LANCZOS)
+    x, y = center
+    box = (round(x - w / 2), round(y - tall.height / 2))
+    draw._image.paste(Image.new("RGB", tall.size, color), box, tall)
+
+
 def wind(draw, index, public_font):
     paper, motif, ink = (
         ("#dcedd0", "#94bf9f", "#284b3d"),
@@ -117,6 +141,7 @@ def wind(draw, index, public_font):
         ("#d3eafb", "#8abfdb", "#224e69"),
         ("#eddfbb", "#cbb47f", "#5d472e"),
     )[index]
+    paper, motif = lighten(paper, WIND_LIGHTEN), lighten(motif, WIND_LIGHTEN)
     draw.rounded_rectangle((9, 16, 118, 155), radius=27, fill=paper)
     if index == 0:
         for y in (49, 91, 125):
@@ -134,7 +159,7 @@ def wind(draw, index, public_font):
         draw.polygon([(12, 134), (36, 86), (53, 106), (78, 57),
                       (109, 101), (117, 136), (104, 146), (25, 146)], fill=motif)
         draw.line([(16, 135), (50, 118), (78, 126), (110, 110)], fill=paper, width=4)
-    glyph(draw, "東南西北"[index], (64, 85), 82, public_font, ink)
+    tall_glyph(draw, "東南西北"[index], (64, 86), 82, public_font, ink, WIND_STRETCH)
 
 
 def dragon(draw, kind):
