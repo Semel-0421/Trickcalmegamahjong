@@ -367,3 +367,42 @@ fn bundle4_roulette_hidden_riichi_forbids_calls_and_other_discards() {
     assert!(round.call_options(Seat(0), Seat(1), tile).pon.is_empty());
     assert!(round.call_options(Seat(0), Seat(1), tile).chi.is_empty());
 }
+
+#[test]
+fn bundle4_gwyn_kan_capable_seat_outranks_chi_only_seat() {
+    let (mut round, _) = fresh(
+        [IDLE, "147m12p147s12345z", "147m45p147s12345z", "147m333p147s1234z"],
+        "3p9s8s7s",
+        0,
+    );
+    round.test_arm([None, None, Some("그윈"), Some("그윈")], 100);
+    round.mods.chi_from_any[2] = true;
+    let tile = drawn(&round);
+    act(&mut round, 0, Action::Discard(tile));
+    let action = round.legal_actions(Seat(1)).into_iter().find(|a| matches!(a, Action::Chi(_))).unwrap();
+    act(&mut round, 1, action);
+    act(&mut round, 2, Action::Pass);
+    act(&mut round, 3, Action::Pass);
+    assert_eq!(round.rivers[0][0].called_by, Some(Seat(3)));
+    assert_eq!(round.ability[2].sp, 100);
+}
+
+#[test]
+fn bundle4_gwyn_tie_goes_to_the_seat_nearest_after_the_discarder() {
+    let (mut round, _) = fresh(
+        ["147m45p147s12345z", IDLE, "147m45p147s12345z", "147m45p147s12345z"],
+        "3p9s8s7s",
+        1,
+    );
+    round.test_arm([Some("그윈"), None, None, Some("그윈")], 100);
+    round.mods.chi_from_any[0] = true;
+    round.mods.chi_from_any[3] = true;
+    let tile = drawn(&round);
+    act(&mut round, 1, Action::Discard(tile));
+    let chi = round.legal_actions(Seat(2)).into_iter().find(|a| matches!(a, Action::Chi(_))).unwrap();
+    act(&mut round, 2, chi);
+    act(&mut round, 3, Action::Pass);
+    act(&mut round, 0, Action::Pass);
+    assert_eq!(round.rivers[1][0].called_by, Some(Seat(3)));
+}
+

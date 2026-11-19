@@ -1026,9 +1026,10 @@ impl Round {
         if self.mods.immune[ix(caller)] {
             return false;
         }
-        // A pon-capable Gwyn outranks a chi-only one, as in a normal call; ties follow seat order.
-        let mut order: Vec<Seat> = other_seats(pending.from)
-            .into_iter()
+        // A pon-capable Gwyn outranks a chi-only one, as in a normal call. Ties go to the seat
+        // nearest after the discarder (the sort is stable over this turn order).
+        let mut order: Vec<Seat> = (1..4u8)
+            .map(|k| Seat((pending.from.0 + k) % 4))
             .filter(|&s| s != caller)
             .collect();
         order.sort_by_key(|&s| {
