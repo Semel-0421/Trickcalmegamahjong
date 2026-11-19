@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import { Director, type OverlaySink, type SceneSink, type Step } from "./director";
@@ -62,6 +62,43 @@ function chain(n: number) {
 }
 
 describe("director", () => {
+  it("caps the non-win overlay wait without cutting the scene animation short", async () => {
+    vi.useFakeTimers();
+    try {
+      const { director, sink, overlay } = setup();
+      vi.spyOn(overlay, "cutIn").mockImplementation(() => new Promise(() => {}));
+      const view = dealtView();
+      director.push({ view, events: [] });
+      sink.hold = true;
+      const event: Event = { Discarded: { seat: 1, tile: 12, riichi: true, tsumogiri: false } };
+      director.push({ view, events: [event, drewHidden] });
+      await vi.advanceTimersByTimeAsync(699);
+      expect(sink.steps.map(step => step.kind)).toEqual(["riichi"]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sink.steps.map(step => step.kind)).toEqual(["riichi"]);
+      sink.hold = false;
+      sink.flush();
+      await director.idle();
+      expect(sink.steps.map(step => step.kind)).toEqual(["riichi", "draw"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("plays the call clip alongside its popup", async () => {
+    const { director, overlay } = setup();
+    const cutIn = vi.spyOn(overlay, "cutIn");
+    const popup = vi.spyOn(overlay, "callPopup");
+    const view = dealtView();
+    director.push({ view, events: [] });
+    director.push({ view, events: [{ Called: { seat: 1, meld: {
+      Pon: { tiles: [0, 1, 2], called: 0, from: 0 },
+    } } }] });
+    await director.idle();
+    expect(cutIn).toHaveBeenCalledExactlyOnceWith(1, "riichi", undefined, "pon");
+    expect(popup).toHaveBeenCalledExactlyOnceWith(1, "퐁");
+  });
+
   it("reconnect snaps without animation", async () => {
     const { sink, director } = setup();
     const view = dealtView();

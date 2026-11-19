@@ -1,6 +1,6 @@
 import {
   AmbientLight, BufferGeometry, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace, Texture,
+  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Raycaster, Scene, SRGBColorSpace, Texture,
   Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -13,6 +13,7 @@ import { Sfx, type SfxKind } from "./sfx";
 import { tileKind } from "../tiles";
 import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
 import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
+import { PRESENTATION_MS, type WinTier } from "./winTier";
 
 /** The part of `WebGLRenderer` the scene uses; tests inject a fake. */
 export interface RendererLike {
@@ -315,6 +316,7 @@ class Table3D implements TableScene, SceneSink {
   // ---- animation -------------------------------------------------------------------------
 
   async animate(step: Step): Promise<void> {
+    if (step.kind === "win") return this.animateWin(step.tier);
     if (!("to" in step)) return;
     const epoch = this.epoch;
     const alive = () => !this.disposed && epoch === this.epoch;
@@ -451,6 +453,79 @@ class Table3D implements TableScene, SceneSink {
       }
     }
     return moves;
+  }
+
+  // ---- win presentation effects ---------------------------------------------------------
+
+  private async animateWin(tier: WinTier): Promise<void> {
+    this.sfx.play("win", tier);
+    if (tier < 2 || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const epoch = this.epoch;
+    const duration = PRESENTATION_MS[tier];
+    const slowMs = tier >= 3 ? 500 : 0;
+    const cameraX = this.camera.position.x;
+    const zoom = this.camera.zoom;
+    const filter = this.canvas.style.filter;
+    const speed = this.tweens.speed;
+    const sparks = tier >= 3 && !this.lowSpec ? this.winSparks(tier) : null;
+    const effect = (ms: number) => {
+      if (this.disposed || epoch !== this.epoch) return;
+      const shake = (tier >= 4 ? 0.9 : 0.3) * Math.max(0, 1 - ms / 650);
+      this.camera.position.x = cameraX + shake * Math.sin(ms / 24);
+      if (tier >= 4) {
+        const emphasis = Math.min(ms / 350, 1, Math.max(0, (duration - ms) / 350));
+        this.camera.zoom = zoom * (1 + 0.14 * emphasis);
+        this.camera.updateProjectionMatrix();
+        this.canvas.style.filter = `brightness(${1 - 0.32 * emphasis})`;
+      }
+      if (tier >= 3 && ms <= 500) {
+        this.canvas.style.filter = `brightness(${1 + 0.42 * Math.sin(Math.PI * ms / 500)})`;
+      } else if (tier === 3) {
+        this.canvas.style.filter = filter;
+      }
+      if (sparks) {
+        sparks.scale.setScalar(0.24 + Math.min(1.8, ms / 750));
+        sparks.rotation.y = ms * 0.0007;
+        sparks.material.opacity = Math.max(0, Math.min(ms / 80, 1 - ms / 1300));
+      }
+    };
+    const play = async (start: number, len: number, rate: number) => {
+      this.tweens.speed = rate;
+      const watchdog = setTimeout(() => this.tweens.finishAll(), len);
+      try {
+        await this.tweens.add(len * rate, progress => effect(start + progress * len));
+      } finally {
+        clearTimeout(watchdog);
+      }
+    };
+    try {
+      if (slowMs) await play(0, slowMs, 0.5);
+      if (epoch === this.epoch && !this.disposed) await play(slowMs, duration - slowMs, 1);
+    } finally {
+      this.tweens.speed = speed;
+      this.camera.position.x = cameraX;
+      this.camera.zoom = zoom;
+      this.camera.updateProjectionMatrix();
+      this.canvas.style.filter = filter;
+      if (sparks) {
+        this.scene.remove(sparks);
+        sparks.geometry.dispose();
+        sparks.material.dispose();
+      }
+    }
+  }
+
+  private winSparks(tier: WinTier): Points<BufferGeometry, PointsMaterial> {
+    const points = Array.from({ length: tier === 5 ? 48 : 24 }, (_, i) => {
+      const angle = i * 2.4;
+      const radius = 3 + (i % 7) * 1.9;
+      return new Vector3(Math.cos(angle) * radius, 1 + (i % 5), Math.sin(angle) * radius);
+    });
+    const geometry = new BufferGeometry().setFromPoints(points);
+    const material = new PointsMaterial({ color: 0xffdf8c, size: 0.55, transparent: true, opacity: 0, depthWrite: false });
+    const sparks = new Points(geometry, material);
+    this.scene.add(sparks);
+    return sparks;
   }
 
   setSpeed(speed: number): void {

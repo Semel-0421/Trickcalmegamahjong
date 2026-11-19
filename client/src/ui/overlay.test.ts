@@ -1,8 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { artFor } from "../overlay/art";
+import { clipFor, preloadClips } from "../overlay/clips";
 import { domOverlay } from "./overlay";
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
 
@@ -23,16 +26,82 @@ test("call popup lives on body, survives the stage being rebuilt and removes its
   expect(document.querySelector(".table-popup")).toBeNull();
 });
 
-test("riichi cut-in lasts 900 ms and other cut-ins are placeholders", async () => {
+test("cutIn removes itself after resolve", async () => {
   vi.useFakeTimers();
-  const overlay = domOverlay(() => null);
-  let riichiDone = false;
-  void overlay.cutIn(0, "riichi").then(() => { riichiDone = true; });
+  const stage = document.createElement("div");
+  document.body.append(stage);
+  const overlay = domOverlay(() => stage);
+  const done = overlay.cutIn(0, "riichi");
+  const cutin = document.querySelector(".table-cutin");
+  expect(cutin?.textContent).toBe("리치");
+  stage.remove();
   await vi.advanceTimersByTimeAsync(899);
-  expect(riichiDone).toBe(false);
-  await vi.advanceTimersByTimeAsync(2);
-  expect(riichiDone).toBe(true);
-  const win = overlay.winScreen({ DoraRevealed: 1 }, 1, 0);
+  expect(cutin?.isConnected).toBe(true);
   await vi.advanceTimersByTimeAsync(1);
+  await done;
+  expect(cutin?.isConnected).toBe(false);
+});
+
+test("artFor is stable per seat and per apostle name", () => {
+  expect(artFor(2)).toEqual(artFor(2));
+  expect(artFor(0)).not.toEqual(artFor(1));
+  expect(artFor(0, "요미")).toEqual(artFor(3, "요미"));
+  expect(new Set(["요미", "다야", "에르핀", "다야(퓨어샤인)"].map(name => artFor(0, name).still)).size)
+    .toBeGreaterThan(1);
+});
+
+test("ability name and placeholder dialogue appear; tier 5 has two stages", async () => {
+  vi.useFakeTimers();
+  const overlay = domOverlay(() => document.body, () => ({ name: "요미", ability: "보름달" }));
+  const ability = overlay.cutIn(0, "ability");
+  expect(document.querySelector(".table-cutin")?.textContent).toContain("보름달");
+  expect(document.querySelector(".table-cutin")?.textContent).toContain("임시 대사");
+  await vi.advanceTimersByTimeAsync(1400);
+  await ability;
+  await overlay.cutIn(0, "win", 1);
+  expect(document.querySelector(".table-cutin")).toBeNull();
+  const win = overlay.cutIn(0, "win", 5);
+  expect(document.querySelector(".table-cutin")?.textContent).toBe("화료");
+  await vi.advanceTimersByTimeAsync(900);
+  expect(document.querySelector(".table-cutin")?.textContent).toBe("승리");
+  await vi.advanceTimersByTimeAsync(900);
   await win;
+});
+
+test("Daya clips use manifest timing and each play creates a fresh image", async () => {
+  vi.useFakeTimers();
+  const daya = "다야(퓨어샤인)";
+  const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    riichi: { file: "clips/riichi.webp", milliseconds: 1400, loop: false },
+    idle: { file: "clips/idle.webp", milliseconds: 1500, loop: true },
+  }) });
+  vi.stubGlobal("fetch", fetcher);
+  await preloadClips(["요미"]);
+  expect(fetcher).not.toHaveBeenCalled();
+  await preloadClips([daya, daya]);
+  await preloadClips([daya]);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(clipFor(daya, "idle")).toMatchObject({ ms: 1500, loop: true });
+  expect(clipFor("요미", "idle")).toBeNull();
+  const overlay = domOverlay(() => document.body, () => ({ name: daya }));
+  const first = overlay.cutIn(0, "riichi");
+  const image = document.querySelector<HTMLImageElement>(".table-cutin img");
+  expect(image?.src).toContain("/daya/clips/riichi.webp");
+  await vi.advanceTimersByTimeAsync(1399);
+  expect(image?.isConnected).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  await first;
+  expect(image?.isConnected).toBe(false);
+  const second = overlay.cutIn(0, "riichi");
+  expect(document.querySelector(".table-cutin img")).not.toBe(image);
+  await vi.advanceTimersByTimeAsync(1400);
+  await second;
+});
+
+test("a failed manifest leaves Daya on fallback art", async () => {
+  vi.resetModules();
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  const clips = await import("../overlay/clips");
+  await clips.preloadClips(["다야(퓨어샤인)"]);
+  expect(clips.clipFor("다야(퓨어샤인)", "riichi")).toBeNull();
 });
