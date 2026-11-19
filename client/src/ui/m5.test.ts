@@ -78,9 +78,10 @@ test("join_from_board_sends_join_room", () => {
 
 test("public_checkbox_sent", () => {
   const { root, send, button } = setup();
-  const checkbox = root.querySelector<HTMLInputElement>("[name=public]")!;
+  const checkbox = root.querySelector<HTMLInputElement>('input[role="switch"][name=public]')!;
+  expect(checkbox?.labels?.[0]?.textContent?.trim()).toBe("공개 방");
   expect(checkbox.checked).toBe(true);
-  checkbox.click();
+  checkbox.labels![0]!.click();
   button("[data-create]").click();
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "create_room", public: false }));
 });

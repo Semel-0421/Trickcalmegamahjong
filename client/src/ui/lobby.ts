@@ -39,7 +39,7 @@ export function lobby(
           <label><input type="radio" name="length" value="Hanchan" checked> 반장전</label>
           <label><input type="radio" name="length" value="Tonpuu"> 동풍전</label>
         </fieldset>
-        <label class="home-check"><input type="checkbox" name="public" checked> 공개 방</label>
+        <label class="home-check"><input type="checkbox" role="switch" name="public" checked> 공개 방</label>
         <button data-create>방 만들기</button>
       </form>
       <form class="home-card home-join">

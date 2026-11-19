@@ -794,12 +794,34 @@ main:has(> .lobby) { padding: 0; }
 .home-join { background: linear-gradient(135deg, #3f74a6, #2b5580); }
 .home-board { grid-column: 1 / -1; background: var(--paper); color: var(--ink); max-height: 14rem; overflow: auto; }
 .home-card button { justify-self: start; background: var(--paper); color: var(--ink); --btn-edge: rgba(0, 0, 0, .28); }
+.home-card button, .home-card input:not([type]), .home-seg label, .home-check { min-height: 44px; }
+.home-card:not(.home-board) :is(button, input):focus-visible,
+.home-card label:has(input:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
 .home-practice button { background: #ffd166; color: #3a2408; --btn-edge: #b5822a; font-size: 1.05rem; }
 .home-needs-nickname .home-card button:disabled { opacity: 1; font-size: .85rem; }
 .home-board button { background: var(--green); color: var(--paper); --btn-edge: #163a30; }
 .home-board [aria-controls] { display: none; }
-.home-seg { display: flex; gap: .4rem; border: 0; margin: 0; padding: 0; }
-.home-seg label, .home-check { display: flex; align-items: center; gap: .35rem; min-height: 2rem; }
+.home-seg { display: flex; gap: .4rem; border: 0; margin: 0; padding: 0; min-width: 0; }
+.home-seg label, .home-check {
+  position: relative; display: flex; align-items: center; gap: .35rem;
+  border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+.home-seg input, .home-check input {
+  position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%);
+}
+.home-seg label { justify-content: center; padding: 0 .75rem; border: 1px solid #fffcf4; }
+.home-seg label:has(input:checked) { color: var(--ink); background: var(--paper); font-weight: 700; }
+.home-check { justify-self: start; }
+.home-check::before {
+  content: ""; width: 2rem; height: 1.1rem; border-radius: 999px;
+  background: #3f392f; border: 1px solid var(--paper);
+}
+.home-check::after {
+  content: ""; position: absolute; left: .2rem; width: .7rem; height: .7rem;
+  border-radius: 50%; background: var(--paper);
+}
+.home-check:has(input:checked)::before { background: var(--green); }
+.home-check:has(input:checked)::after { transform: translateX(.9rem); }
 .home-join input:not([type]) { max-width: 10rem; }
 .lobby .practice-picker {
   position: fixed; inset: .75rem; width: auto; height: auto; max-width: none; max-height: none;
@@ -817,15 +839,16 @@ main:has(> .lobby) { padding: 0; }
   .lobby {
     height: calc(100dvh - var(--home-footer-height)); min-height: 0; overflow: hidden;
     grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr);
-    grid-template-rows: auto auto minmax(0, 1fr); column-gap: .8rem; padding: .5rem .8rem;
+    grid-template-rows: auto auto minmax(0, 1fr); column-gap: .8rem; padding: .35rem .8rem;
   }
   .home-apostle { max-height: 100%; max-width: 100%; width: auto; object-fit: contain; min-height: 0; }
   .home-title { display: none; }
   .home-speech { display: none; }
+  .home-top { margin-bottom: 1rem; }
   .home-name { display: flex; align-items: center; gap: .4rem; }
   .home-name label { margin: 0; }
-  .home-modes { gap: .5rem; margin-top: 0; }
-  .home-card { padding: .6rem .75rem; gap: .35rem; }
+  .home-modes { gap: .4rem; margin-top: 0; }
+  .home-card { padding: .25rem .75rem; gap: .25rem; }
   .home-card h2, .home-practice h2 { font-size: 1.05rem; }
   .home-card p:not(.form-help) { display: none; }
   .home-practice { grid-template-columns: 1fr auto; align-items: center; }
