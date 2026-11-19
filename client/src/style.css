@@ -55,6 +55,34 @@ button {
   cursor: pointer;
 }
 button:disabled { opacity: .55; cursor: default; }
+/* Casual "chunky" buttons: a hard bottom edge that sinks on press (tiles excluded). */
+button:not(.hand-tile) {
+  --btn-edge: #163a30;
+  border-width: 0;
+  border-radius: .9rem;
+  padding: .62rem 1.05rem;
+  font-weight: 800;
+  box-shadow: 0 4px 0 var(--btn-edge), 0 6px 12px rgba(32, 51, 43, .18);
+  transition: transform 50ms ease-in, box-shadow 50ms ease-in, filter 120ms ease-out;
+}
+button:not(.hand-tile):not(:disabled):hover { filter: brightness(1.07); }
+button:not(.hand-tile):not(:disabled):active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--btn-edge), 0 2px 4px rgba(32, 51, 43, .18);
+}
+button:not(.hand-tile):disabled { box-shadow: 0 2px 0 var(--btn-edge); }
+.lobby [data-create], .apostle-grid button, .race-filters button { --btn-edge: var(--line); }
+.apostle-grid button { border-left: 4px solid var(--green); }
+
+/* Screen changes fade the old screen out, then the new one in (View Transitions). */
+::view-transition-old(root) { animation: 180ms ease-in both screen-fade-out; }
+::view-transition-new(root) { animation: 220ms ease-out 140ms both screen-fade-in; }
+@keyframes screen-fade-out { to { opacity: 0; } }
+@keyframes screen-fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  button:not(.hand-tile) { transition: none; }
+}
 :focus-visible { outline: 3px solid #b25327; outline-offset: 3px; }
 input:not([type="radio"]):not([type="checkbox"]) {
   min-width: 0;

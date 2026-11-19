@@ -49,11 +49,27 @@ export function render(
   }
   const footer = document.createElement("footer");
   footer.textContent = `${FAN_NOTICE} · 엔진 버전 ${version}`;
-  root.replaceChildren(main, footer);
-  if (state.handResult && ready) {
-    const overlay = handOverlay(state.handResult, state, ready);
-    main.inert = true;
-    root.append(overlay);
-    overlay.querySelector("button")!.focus({ preventScroll: true });
+  const swap = () => {
+    root.replaceChildren(main, footer);
+    if (state.handResult && ready) {
+      const overlay = handOverlay(state.handResult, state, ready);
+      main.inert = true;
+      root.append(overlay);
+      overlay.querySelector("button")!.focus({ preventScroll: true });
+    }
+  };
+  const previous = root.dataset.screen;
+  root.dataset.screen = state.screen;
+  const token = String(++renders);
+  root.dataset.render = token;
+  const canFade = typeof document.startViewTransition === "function";
+  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  if (previous && previous !== state.screen && canFade && !reduced) {
+    // Fade between screens; a newer render during the fade wins (stale swaps are dropped).
+    document.startViewTransition(() => { if (root.dataset.render === token) swap(); });
+  } else {
+    swap();
   }
 }
+
+let renders = 0;
