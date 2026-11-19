@@ -135,3 +135,40 @@ test("local_yakuman_switch_defaults_on_and_shows_in_room", () => {
   };
   expect(roomScreen(room, 0, vi.fn()).querySelector(".room-settings")!.textContent).toContain("기본 60초 + 턴당 5초 · 로컬 역만 끔");
 });
+
+test("home_apostle_button_picks_and_preapplies", () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  localStorage.clear();
+  const send = vi.fn();
+  const practice = vi.fn();
+  const screen = lobby("손님", send, practice);
+  document.body.append(screen);
+  const catalog = [{
+    name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
+    ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
+  }];
+  screen.refresh([], catalog);
+  const open = screen.querySelector<HTMLButtonElement>("[data-home-apostle]")!;
+  // Directly under the nickname field.
+  expect(open.previousElementSibling?.getAttribute("name")).toBe("nickname");
+  open.click();
+  const dialog = screen.querySelector<HTMLDialogElement>(".apostle-dialog")!;
+  expect(dialog.open).toBe(true);
+  const ok = dialog.querySelector<HTMLButtonElement>("[data-apostle-ok]")!;
+  const close = dialog.querySelector<HTMLButtonElement>("[data-apostle-close]")!;
+  expect([ok.textContent, close.textContent]).toEqual(["확인", "닫기"]);
+  close.click();
+  expect(dialog.open).toBe(false);
+  open.click();
+  dialog.querySelector<HTMLButtonElement>('[data-apostle="클로에"]')?.click();
+  ok.click();
+  expect(dialog.open).toBe(false);
+  expect(open.textContent).toBe("사도: 클로에");
+  screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ apostle: { apostle: "클로에", personality: null } }));
+  screen.querySelector<HTMLButtonElement>("[data-practice]")!.click();
+  expect(practice).toHaveBeenCalledWith(expect.objectContaining({ apostle: { apostle: "클로에", personality: null } }));
+  screen.remove();
+  localStorage.clear();
+});

@@ -4,6 +4,8 @@ import type { BoardRoom } from "../protocol/BoardRoom";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
+import type { ApostleChoice } from "../protocol/ApostleChoice";
+import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
 
 /** Timer choices offered at room creation (plan 12 task 4). Default 30 + 10. */
 export const BASE_SECONDS = [30, 60, 300] as const;
@@ -33,6 +35,7 @@ export function lobby(
         <div class="home-name">
           <label for="nickname">닉네임</label>
           <input id="nickname" name="nickname" placeholder="1~12자" autocomplete="nickname" aria-describedby="nickname-help">
+          <button type="button" class="home-apostle-button" data-home-apostle aria-haspopup="dialog" aria-expanded="false">사도 선택</button>
         </div>
         <p id="nickname-help" class="form-help home-help"></p>
       </div>
@@ -79,15 +82,27 @@ export function lobby(
     </div>
     <dialog class="practice-picker panel" role="dialog" aria-modal="true" aria-label="사도 선택">
       <button type="button" data-close-practice>닫기</button>
+    </dialog>
+    <dialog class="apostle-dialog panel" aria-modal="true" aria-label="내 사도 선택">
+      <div class="apostle-dialog-body"></div>
+      <p class="form-help apostle-dialog-help" role="status"></p>
+      <div class="apostle-dialog-actions">
+        <button type="button" data-apostle-ok>확인</button>
+        <button type="button" data-apostle-close>닫기</button>
+      </div>
     </dialog>`;
-  const icon = lastApostle && portraitFile(lastApostle);
-  if (icon) {
+  let chosen: ApostleChoice | null = loadApostleChoice();
+  const setAvatar = (name: string | undefined) => {
+    const icon = name && portraitFile(name);
+    const avatar = screen.querySelector(".home-avatar")!;
+    if (!icon) return;
     const image = document.createElement("img");
     image.alt = "";
     image.addEventListener("error", () => image.remove(), { once: true });
     image.src = import.meta.env.BASE_URL + "apostles/portraits/" + icon + ".webp";
-    screen.querySelector(".home-avatar")!.append(image);
-  }
+    avatar.replaceChildren(image);
+  };
+  setAvatar(chosen?.apostle ?? lastApostle);
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
@@ -98,6 +113,13 @@ export function lobby(
   const boardToggle = screen.querySelector<HTMLButtonElement>("[aria-controls=public-rooms]")!;
   const practicePicker = screen.querySelector("dialog")!;
   const closeButton = practicePicker.querySelector<HTMLButtonElement>("[data-close-practice]")!;
+  const homeApostle = screen.querySelector<HTMLButtonElement>("[data-home-apostle]")!;
+  const apostleDialog = screen.querySelector<HTMLDialogElement>(".apostle-dialog")!;
+  const apostleHelp = apostleDialog.querySelector(".apostle-dialog-help")!;
+  const showChosen = () => {
+    homeApostle.textContent = chosen ? `사도: ${chosen.apostle}` : "사도 선택";
+  };
+  showChosen();
   const lengthLabel = screen.querySelector(".home-practice-length")!;
   const selectedLength = () => create.form!.querySelector<HTMLInputElement>("[name=length]:checked")!.value as GameLength;
   const settings = (): RoomSettings => ({
@@ -126,9 +148,12 @@ export function lobby(
     screen.classList.toggle("home-needs-nickname", missing);
     create.disabled = !valid;
     practiceButton.disabled = !valid || !catalog.length;
+    homeApostle.disabled = !catalog.length;
     join.disabled = !valid || !/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(code.value);
     const reason = missing ? "닉네임을 먼저 입력하세요" : "";
-    for (const [button, label] of [[practiceButton, "사도 고르고 시작"], [create, "방 만들기"], [join, "참가"]] as const) {
+    const practiceLabel = chosen && catalog.some(entry => entry.name === chosen!.apostle)
+      ? `${chosen.apostle}로 시작` : "사도 고르고 시작";
+    for (const [button, label] of [[practiceButton, practiceLabel], [create, "방 만들기"], [join, "참가"]] as const) {
       button.title = reason;
       button.textContent = reason || label;
     }
@@ -146,7 +171,7 @@ export function lobby(
   create.form!.addEventListener("submit", event => {
     event.preventDefault();
     if (create.disabled) return;
-    send({ type: "create_room", nickname: nickname.value.trim(), length: selectedLength(), public: publicRoom.checked, apostle: null, settings: settings() });
+    send({ type: "create_room", nickname: nickname.value.trim(), length: selectedLength(), public: publicRoom.checked, apostle: chosen, settings: settings() });
   });
   const closePicker = () => {
     practicePicker.close();
@@ -164,9 +189,51 @@ export function lobby(
     event.preventDefault();
     closePicker();
   });
+  const closeApostleDialog = () => {
+    apostleDialog.close?.();
+    apostleDialog.removeAttribute("open");
+    apostleDialog.querySelector(".apostle-picker")?.remove();
+    homeApostle.setAttribute("aria-expanded", "false");
+    homeApostle.focus({ preventScroll: true });
+  };
+  homeApostle.addEventListener("click", () => {
+    if (homeApostle.disabled) return;
+    const picker = apostlePicker(catalog, choice => {
+      chosen = choice;
+      saveApostleChoice(choice);
+      setAvatar(choice.apostle);
+      showChosen();
+      validate();
+      closeApostleDialog();
+    });
+    apostleHelp.textContent = "";
+    apostleDialog.querySelector(".apostle-dialog-body")!.replaceChildren(picker);
+    if (apostleDialog.showModal) apostleDialog.showModal();
+    else apostleDialog.setAttribute("open", "");
+    homeApostle.setAttribute("aria-expanded", "true");
+    picker.querySelector("input")?.focus();
+  });
+  apostleDialog.querySelector("[data-apostle-ok]")!.addEventListener("click", () => {
+    const inner = apostleDialog.querySelector<HTMLButtonElement>(".apostle-selection [data-select-apostle]");
+    if (!inner || inner.disabled) {
+      apostleHelp.textContent = "사도를 고른 뒤 확인을 눌러 주세요.";
+      return;
+    }
+    inner.click();
+  });
+  apostleDialog.querySelector("[data-apostle-close]")!.addEventListener("click", closeApostleDialog);
+  apostleDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    closeApostleDialog();
+  });
   practiceButton.addEventListener("click", () => {
     if (practiceButton.disabled) return;
     const length = selectedLength();
+    // A home-screen apostle skips the picker (plan 12 task 10).
+    if (chosen && catalog.some(entry => entry.name === chosen!.apostle)) {
+      practice({ type: "create_room", nickname: nickname.value.trim(), length, public: false, apostle: chosen, settings: settings() });
+      return;
+    }
     const picker = apostlePicker(catalog, apostle => {
       validate();
       if (practiceButton.disabled) return;
