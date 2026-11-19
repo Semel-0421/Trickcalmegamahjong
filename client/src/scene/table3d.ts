@@ -10,6 +10,7 @@ import type { Slot } from "./layout";
 import { drawPanel, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
+import { tileKind } from "../tiles";
 import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
 import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 
@@ -29,6 +30,10 @@ export interface TableScene {
   setLowSpec(lowSpec: boolean): void;
   /** Redraws the table's center score panel (round, wall count, honba, sticks, scores per seat). */
   setPanel(info: PanelInfo): void;
+  /** Lifts river and open-meld tiles of this kind. Null clears the mark. */
+  highlightKind(kind: number | null): void;
+  /** The newest discard still in a river. Null clears the glow. */
+  setLatestDiscard(id: number | null): void;
   /** Which Blender assets replaced the procedural stand-ins (for tests and debugging). */
   usingModels(): { tile: boolean; table: boolean };
   /** Number of meshes currently on the table (for tests and debugging). */
@@ -85,6 +90,9 @@ class Table3D implements TableScene, SceneSink {
   private tiles: TileFactory;
   private models: Models = {};
   private lastLayout: Map<string, Slot> = new Map();
+  private markedKind: number | null = null;
+  private panelInfo: PanelInfo | null = null;
+  private latestDiscard: number | null = null;
   private tableModel: Object3D | null = null;
   private meshes = new Map<string, Mesh>();
   private stickGeometry: BufferGeometry | null = null;
@@ -177,8 +185,26 @@ class Table3D implements TableScene, SceneSink {
   }
 
   setPanel(info: PanelInfo): void {
-    drawPanel(this.panelTexture.image as HTMLCanvasElement, info);
+    this.panelInfo = info;
+    this.paintPanel(info.acting?.length ? 1 : 0);
+  }
+
+  private paintPanel(glow: number): void {
+    if (!this.panelInfo) return;
+    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow });
     this.panelTexture.needsUpdate = true;
+  }
+
+  highlightKind(kind: number | null): void {
+    this.markedKind = kind;
+    this.applyMark();
+    this.applyLatest(1);
+  }
+
+  setLatestDiscard(id: number | null): void {
+    this.latestDiscard = id;
+    this.applyMark();
+    this.applyLatest(1);
   }
 
   usingModels(): { tile: boolean; table: boolean } {
@@ -224,6 +250,8 @@ class Table3D implements TableScene, SceneSink {
       const mesh = this.meshes.get(key) ?? this.addMesh(key, slot);
       this.setPose(mesh, this.pose(slot));
     }
+    this.applyMark();
+    this.applyLatest(1);
   }
 
   private makeStick(): Mesh {
@@ -425,6 +453,45 @@ class Table3D implements TableScene, SceneSink {
 
   // ---- picking and frame loop ------------------------------------------------------------
 
+  /** Gold lift on discarded and called tiles that match the pre-selected hand tile. */
+  private applyMark(): void {
+    for (const [key, mesh] of this.meshes) {
+      const slot = this.lastLayout.get(key);
+      if (!slot) continue;
+      const id = mesh.userData.tile as number | null;
+      const match = this.markedKind !== null && id !== null
+        && (slot.zone === "river" || slot.zone === "meld")
+        && tileKind(id) === this.markedKind;
+      mesh.position.y = slot.pos[1] + (match ? 0.45 : 0);
+      mesh.userData.kindMatch = match;
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of list) {
+        if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+        material.emissive.set(match ? 0xffd677 : 0x000000);
+        material.emissiveIntensity = match ? 0.9 : 0;
+      }
+    }
+  }
+
+  /** White pulse on the newest river tile, drawn after the kind highlight. */
+  private applyLatest(pulse: number): void {
+    for (const [key, mesh] of this.meshes) {
+      const slot = this.lastLayout.get(key);
+      if (!slot || slot.zone !== "river") continue;
+      const id = mesh.userData.tile as number | null;
+      const on = id !== null && id === this.latestDiscard;
+      if (!on && !mesh.userData.kindMatch) continue;
+      if (!on) continue;
+      mesh.position.y = slot.pos[1] + 0.35;
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of list) {
+        if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+        material.emissive.set(0xfff6d0);
+        material.emissiveIntensity = 0.45 + 0.9 * pulse;
+      }
+    }
+  }
+
   meshCount(): number {
     return this.meshes.size;
   }
@@ -447,6 +514,9 @@ class Table3D implements TableScene, SceneSink {
 
   tick(nowMs: number): void {
     this.tweens.update(nowMs);
+    const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
+    if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
+    if (this.latestDiscard !== null) this.applyLatest(pulse);
     if (this.canvas.isConnected) this.renderer.render(this.scene, this.camera);
   }
 

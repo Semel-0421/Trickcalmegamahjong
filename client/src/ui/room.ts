@@ -7,11 +7,12 @@ import { showToast } from "../toast";
 
 export function seatName(room: RoomInfo | undefined, seat: Seat): string {
   const info = room?.seats[seat];
-  return info?.nickname ?? (info?.kind === "bot" ? "봇" : info?.kind === "empty" ? "빈자리" : `${seat + 1}번 좌석`);
+  if (info?.kind === "bot") return `봇 ${seat + 1}`;
+  return info?.nickname ?? (info?.kind === "empty" ? "빈자리" : `${seat + 1}번 좌석`);
 }
 
 export function roomScreen(
-  room: RoomInfo, seat: Seat | undefined, send: (msg: ClientMsg) => void, catalog: ApostleInfo[] = [],
+  room: RoomInfo, seat: Seat | undefined, send: (msg: ClientMsg) => void, catalog: ApostleInfo[] = [], back?: () => void,
 ): HTMLElement {
   const screen = document.createElement("section");
   screen.className = "panel room";
@@ -19,6 +20,7 @@ export function roomScreen(
     <h1>대국 준비</h1>
     <div class="room-code"><strong></strong><button type="button">코드 복사</button></div>
     <ol class="room-seats" aria-label="좌석"></ol>
+    <p class="room-settings"></p>
     <div class="room-start"></div>
     <div class="room-picker"></div>`;
   screen.querySelector("strong")!.textContent = room.code;
@@ -30,6 +32,8 @@ export function roomScreen(
       showToast("방 코드를 복사할 수 없습니다.");
     }
   });
+  screen.querySelector(".room-settings")!.textContent =
+    `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"} · 빈자리는 시작 시 봇이 채웁니다.`;
   const seats = screen.querySelector("ol")!;
   room.seats.forEach((info, index) => {
     const item = document.createElement("li");
@@ -61,6 +65,13 @@ export function roomScreen(
     }
   } else if (!room.started) {
     start.textContent = "방장이 시작하기를 기다리는 중";
+  }
+  if (back && !room.started) {
+    const exit = document.createElement("button");
+    exit.type = "button";
+    exit.textContent = "로비로";
+    exit.addEventListener("click", back);
+    screen.querySelector(".room-code")!.append(exit);
   }
   const picker = screen.querySelector(".room-picker")!;
   if (room.locked) {
