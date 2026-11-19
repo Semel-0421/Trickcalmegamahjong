@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import type { Action } from "../protocol/Action";
 import type { PlayerView } from "../protocol/PlayerView";
-import { initialState } from "../state";
+import { initialState, reduce } from "../state";
 import { tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
@@ -130,7 +130,7 @@ test("ability_button_with_target_picker", () => {
   });
 });
 
-test("cutin_shown_on_ability_used", () => {
+test("ability banner, effect and tag expire three seconds after the event even after rerender", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
     seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
@@ -139,17 +139,29 @@ test("cutin_shown_on_ability_used", () => {
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
     legal_actions: [], sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
-  const withCutin = tableScreen(
-    view,
-    {
-      ...initialState,
-      pending: false,
-      log: [{ AbilityUsed: { seat: 0, apostle: "요미", ability: "보름달", target: null } }],
-    },
-    send,
-  );
-  const cutin = withCutin.querySelector(".ability-cutin");
-  expect(cutin?.textContent).toBe("요미 능력 발동!");
+  vi.useFakeTimers();
+  const mount = document.createElement("div");
+  document.body.append(mount);
+  try {
+    const active = reduce(initialState, {
+      type: "update", view,
+      timer: { acting: [], turn_ms_left: [0, 0, 0, 0], reserve_ms_left: [0, 0, 0, 0] },
+      events: [{ AbilityUsed: { seat: 1, apostle: "요미", ability: "보름달", target: null } }],
+    });
+    mount.replaceChildren(tableScreen(view, active, send));
+    expect(mount.querySelector(".ability-cutin")?.textContent).toContain("보름달");
+    expect(mount.querySelector('li[data-seat="1"].profile-ability-active .profile-ability-tag')?.textContent).toBe("능력 발동");
+    expect(mount.querySelector('li[data-seat="0"].profile-ability-active')).toBeNull();
+    vi.advanceTimersByTime(2_999);
+    mount.replaceChildren(tableScreen(view, active, send));
+    expect(mount.querySelector(".ability-cutin")).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(mount.querySelector(".ability-cutin, .profile-ability-tag, .profile-ability-active")).toBeNull();
+    expect(tableScreen(view, active, send).querySelector(".ability-cutin")).toBeNull();
+  } finally {
+    mount.remove();
+    vi.useRealTimers();
+  }
 });
 
 test("hidden_river_tile_rendered_as_back", () => {

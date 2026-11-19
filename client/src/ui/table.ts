@@ -1,4 +1,4 @@
-import { abilityCard, personalityNames, portrait } from "./apostle";
+import { abilityCard, personalityNames } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Event } from "../protocol/Event";
 import type { Meld } from "../protocol/Meld";
@@ -12,6 +12,7 @@ import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { ownActions } from "./actions";
 import { hud3d } from "./hud3d";
 import { domOverlay } from "./overlay";
+import { abilityBanner, profilePortrait, showProfileAbility } from "./profile";
 import { autoActionFor, loadSettings, saveSettings, type QuickSettings } from "./settings";
 import { seatName } from "./room";
 
@@ -205,11 +206,12 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   scores.className = "table-scores";
   for (let seat = 0; seat < 4; seat++) {
     const row = document.createElement("li");
+    row.dataset.seat = String(seat);
     const wind = tileLabel(27 + relative(seat, view.round[1] - 1));
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) {
-      row.prepend(portrait(apostle), " ");
+      row.prepend(profilePortrait(apostle, state.profiles.motions[seat]), " ");
       row.append(` · ${apostle.name}`);
     }
     row.append(` · ${points.format(view.scores[seat])}`);
@@ -226,6 +228,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       row.classList.add("acting");
       row.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
     }
+    showProfileAbility(row, state.profiles.abilities.find(notice => notice.seat === seat));
     scores.append(row);
     if (!gl) board.append(seatArea(view, seat));
   }
@@ -309,16 +312,8 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   };
   screen.append(quickBar(settings, autoPlay));
   autoPlay();
-  const recent = [...state.log].reverse().find(
-    (e): e is Extract<Event, { AbilityUsed: unknown }> => "AbilityUsed" in e,
-  );
-  if (recent) {
-    const cutin = document.createElement("p");
-    cutin.className = "ability-cutin";
-    cutin.setAttribute("role", "status");
-    cutin.textContent = `${recent.AbilityUsed.apostle} 능력 발동!`;
-    screen.append(cutin);
-  }
+  const banner = abilityBanner(state.profiles.abilities);
+  if (banner) screen.append(banner);
   if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
     const details = document.createElement("details");
     details.className = "table-abilities panel";

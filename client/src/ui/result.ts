@@ -3,6 +3,7 @@ import type { Yaku } from "../protocol/Yaku";
 import { tileFace } from "../tiles";
 import { seatName } from "./room";
 import { meldTiles } from "./table";
+import { profilePortrait, showProfileAbility } from "./profile";
 
 const yakuNames: Record<Yaku, string> = {
   Riichi: "리치", DoubleRiichi: "더블 리치", Ippatsu: "일발", MenzenTsumo: "멘젠 쯔모",
@@ -91,7 +92,11 @@ export function handOverlay(result: HandResult, state: AppState, next: () => voi
   const scores = document.createElement("ul");
   scores.className = "result-scores";
   settled.deltas.forEach((delta, seat) => {
-    scores.append(node("li", `${name(seat)} · ${signed(delta)} · ${settled.scores_after[seat].toLocaleString("ko-KR")}점`));
+    const row = node("li", `${name(seat)} · ${signed(delta)} · ${settled.scores_after[seat].toLocaleString("ko-KR")}점`);
+    const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
+    if (apostle) row.prepend(profilePortrait(apostle, state.profiles.motions[seat], true), " ");
+    showProfileAbility(row, state.profiles.abilities.find(notice => notice.seat === seat));
+    scores.append(row);
   });
   const button = node("button", "다음");
   button.type = "button";

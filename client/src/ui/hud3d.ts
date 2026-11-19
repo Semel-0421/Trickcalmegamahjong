@@ -1,7 +1,7 @@
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
 import { tileFace, tileLabel } from "../tiles";
-import { portrait } from "./apostle";
+import { profilePortrait, showProfileAbility } from "./profile";
 import { seatName } from "./room";
 
 const points = new Intl.NumberFormat("ko-KR");
@@ -45,7 +45,7 @@ export function hud3d(
     if (view.riichi[seat]) card.classList.add("riichi");
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     const head = el("div", "seat-card-head");
-    if (apostle) head.append(portrait(apostle, true));
+    if (apostle) head.append(profilePortrait(apostle, state.profiles.motions[seat], true));
     head.append(
       el("span", "seat-wind", tileLabel(27 + rel(seat, view.round[1] - 1))),
       el("span", "seat-name", seatName(state.room, seat) + (seat === view.seat ? " (나)" : "")),
@@ -67,6 +67,7 @@ export function hud3d(
       // My countdown sits above the hand, not on the corner card.
       if (seat !== view.seat) card.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
     }
+    showProfileAbility(card, state.profiles.abilities.find(notice => notice.seat === seat));
     out.push(card);
   }
   const dora = el("section", "dora-card");

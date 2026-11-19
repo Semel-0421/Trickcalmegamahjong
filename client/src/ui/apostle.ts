@@ -13,6 +13,10 @@ const raceColors: Record<string, string> = {
 
 const portraitFiles = new Map(Object.entries(portraitManifest));
 
+export function portraitFile(name: string): string | undefined {
+  return portraitFiles.get(name);
+}
+
 export function portrait(apostle: ApostleInfo, labelled = false): HTMLElement {
   const mark = document.createElement("span");
   mark.className = "apostle-portrait";
@@ -25,7 +29,7 @@ export function portrait(apostle: ApostleInfo, labelled = false): HTMLElement {
     mark.setAttribute("aria-hidden", "true");
   }
 
-  const file = portraitFiles.get(apostle.name);
+  const file = portraitFile(apostle.name);
   const initial = () => { mark.textContent = Array.from(apostle.name)[0]; };
   if (file) {
     const image = document.createElement("img");

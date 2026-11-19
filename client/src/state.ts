@@ -8,6 +8,7 @@ import type { Seat } from "./protocol/Seat";
 import type { ServerMsg } from "./protocol/ServerMsg";
 import type { TimerInfo } from "./protocol/TimerInfo";
 import { errorText } from "./toast";
+import { advanceProfiles, type ProfilePresentation } from "./profile-motion";
 
 export type HandResult = {
   event: Extract<Event, { Win: unknown } | { Draw: unknown }>;
@@ -26,6 +27,7 @@ export type AppState = {
   view?: PlayerView;
   timer?: TimerInfo;
   log: Event[];
+  profiles: ProfilePresentation;
   handResult?: HandResult;
   game?: { result: GameResult; seedHex: string };
   commits: Record<number, string>;
@@ -35,11 +37,12 @@ export type AppState = {
 };
 
 export const initialState: AppState = {
+  profiles: { motions: {}, abilities: [] },
   board: [], catalog: [],
   screen: "lobby", nickname: "", log: [], commits: {}, verification: {}, pending: false,
 };
 
-export function reduce(state: AppState, msg: ServerMsg): AppState {
+export function reduce(state: AppState, msg: ServerMsg, now = Date.now()): AppState {
   switch (msg.type) {
     case "joined":
       return {
@@ -68,6 +71,7 @@ export function reduce(state: AppState, msg: ServerMsg): AppState {
         seat: msg.view.seat, view: msg.view, timer: msg.timer, pending: false,
         nickname: state.room?.seats[msg.view.seat].nickname ?? state.nickname,
         log: state.log.concat(msg.events).slice(-200), handResult,
+        profiles: advanceProfiles(state.profiles, msg.events, now),
       };
     }
     case "wall_commit":
