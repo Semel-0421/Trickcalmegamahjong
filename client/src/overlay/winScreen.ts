@@ -5,6 +5,7 @@ import { PRESENTATION_MS } from "../scene/winTier";
 import type { AppState, HandResult } from "../state";
 import { tileFace } from "../tiles";
 import { meldTiles } from "../ui/meld";
+import { profilePortrait, showProfileAbility } from "../ui/profile";
 import { seatName } from "../ui/room";
 
 const yakuNames: Record<Yaku, string> = {
@@ -48,7 +49,7 @@ function tileRow(ids: number[]): HTMLElement {
   return row;
 }
 
-function scoreTable(name: (seat: number) => string, deltas: number[], scores: number[]): HTMLTableElement {
+function scoreTable(state: AppState, name: (seat: number) => string, deltas: number[], scores: number[]): HTMLTableElement {
   const table = document.createElement("table");
   table.className = "result-scores";
   const caption = text("caption", "점수 변화");
@@ -59,7 +60,11 @@ function scoreTable(name: (seat: number) => string, deltas: number[], scores: nu
   const body = document.createElement("tbody");
   deltas.forEach((delta, seat) => {
     const row = document.createElement("tr");
-    row.append(text("td", name(seat)), text("td", signed(delta)), text("td", `${scores[seat].toLocaleString("ko-KR")}점`));
+    const who = text("td", name(seat));
+    const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
+    if (apostle) who.prepend(profilePortrait(apostle, state.profiles.motions[seat], true), " ");
+    showProfileAbility(who, state.profiles.abilities.find(notice => notice.seat === seat));
+    row.append(who, text("td", signed(delta)), text("td", `${scores[seat].toLocaleString("ko-KR")}점`));
     body.append(row);
   });
   table.append(caption, head, body);
@@ -127,7 +132,7 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
     if (!hands.hasChildNodes()) hands.append(text("p", "텐파이 없음"));
     content.append(hands);
   }
-  if (settled) content.append(scoreTable(name, settled.deltas, settled.scores_after));
+  if (settled) content.append(scoreTable(state, name, settled.deltas, settled.scores_after));
   const button = text("button", "다음");
   button.type = "button";
   button.addEventListener("click", next);

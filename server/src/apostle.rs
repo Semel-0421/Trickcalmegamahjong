@@ -48,6 +48,19 @@ pub(crate) fn catalog() -> ServerMsg {
     }
 }
 
+fn playable_apostles() -> &'static [&'static ApostleInfo] {
+    static PLAYABLE: OnceLock<Vec<&ApostleInfo>> = OnceLock::new();
+    PLAYABLE.get_or_init(|| {
+        let portraits: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(include_str!("../../client/src/apostle-portraits.json"))
+                .expect("valid apostle portrait manifest");
+        apostles()
+            .iter()
+            .filter(|entry| portraits.contains_key(&entry.name))
+            .collect()
+    })
+}
+
 #[derive(Clone)]
 pub(crate) struct SeatApostle {
     pub name: String,
@@ -75,7 +88,7 @@ pub(crate) fn to_engine_seat(choice: &SeatApostle) -> engine::ability::SeatApost
 
 impl SeatApostle {
     pub fn validate(choice: ApostleChoice) -> Result<Self, ErrorCode> {
-        let apostle = apostles()
+        let apostle = playable_apostles()
             .iter()
             .find(|entry| entry.name == choice.apostle)
             .ok_or(ErrorCode::UnknownApostle)?;
@@ -94,7 +107,7 @@ impl SeatApostle {
     }
 
     pub fn random(rng: &mut impl RngExt) -> Self {
-        let catalog = apostles();
+        let catalog = playable_apostles();
         let apostle = &catalog[rng.random_range(0..catalog.len())];
         let personality = if apostle.personality == Personality::Resonance {
             PERSONALITIES[rng.random_range(0..PERSONALITIES.len())]
@@ -104,6 +117,37 @@ impl SeatApostle {
         Self {
             name: apostle.name.clone(),
             personality,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::{SeedableRng, rngs::StdRng};
+
+    #[test]
+    fn unfinished_apostle_cannot_be_selected() {
+        let choice = |apostle: &str| ApostleChoice {
+            apostle: apostle.into(),
+            personality: None,
+        };
+        assert!(SeatApostle::validate(choice("요미")).is_ok());
+        assert!(matches!(
+            SeatApostle::validate(choice("가비아")),
+            Err(ErrorCode::UnknownApostle)
+        ));
+    }
+
+    #[test]
+    fn random_assignments_only_use_playable_apostles() {
+        let mut rng = StdRng::seed_from_u64(4);
+        for _ in 0..64 {
+            let name = SeatApostle::random(&mut rng).name;
+            assert!(
+                playable_apostles().iter().any(|entry| entry.name == name),
+                "assigned unfinished apostle {name}"
+            );
         }
     }
 }

@@ -1,3 +1,4 @@
+import { ABILITY_NOTICE_MS, type AbilityNotice } from "../profile-motion";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { Seat } from "../protocol/Seat";
@@ -13,6 +14,7 @@ export type Step =
       event: Event;
       from: Layout;
       to: Layout;
+      abilityNotice?: AbilityNotice;
     }
   | { kind: "win" | "draw-end"; event: Event; tier: WinTier; index: number };
 
@@ -27,7 +29,7 @@ export interface SceneSink {
 }
 
 export interface OverlaySink {
-  cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier, clip?: ClipAction): Promise<void>;
+  cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier, clip?: ClipAction, notice?: AbilityNotice): Promise<void>;
   callPopup(seat: Seat, text: "치" | "퐁" | "깡"): Promise<void>;
   winScreen(event: Event, tier: WinTier, index: number): Promise<void>;
 }
@@ -105,6 +107,7 @@ export class Director {
 
     let cur = prev ?? update.view;
     const items: Item[] = [];
+    const abilityExpires = Date.now() + ABILITY_NOTICE_MS;
     let winIndex = 0;
     update.events.forEach((event, i) => {
       const isLast = i === update.events.length - 1;
@@ -126,7 +129,8 @@ export class Director {
             wall_remaining: 122, dora_indicators: [],
           };
         }
-        items.push({ step: { kind, event, from: layout(fromView), to: layout(to) }, final: false });
+        const abilityNotice = "AbilityUsed" in event ? { ...event.AbilityUsed, expires: abilityExpires } : undefined;
+        items.push({ step: { kind, event, from: layout(fromView), to: layout(to), abilityNotice }, final: false });
       }
       cur = to;
     });
@@ -223,7 +227,10 @@ export class Director {
     const overlays: Promise<void>[] = [];
     const e = step.event;
     if (step.kind === "riichi" && "Discarded" in e) overlays.push(this.overlay.cutIn(e.Discarded.seat, "riichi"));
-    if (step.kind === "ability" && "AbilityUsed" in e) overlays.push(this.overlay.cutIn(e.AbilityUsed.seat, "ability"));
+    if (step.kind === "ability" && step.abilityNotice) {
+      const notice = step.abilityNotice;
+      overlays.push(this.overlay.cutIn(notice.seat, "ability", undefined, undefined, notice));
+    }
     if (step.kind === "call" && "Called" in e) {
       const text = callText(e);
       const clip = text === "치" ? "chi" : text === "퐁" ? "pon" : "kan";

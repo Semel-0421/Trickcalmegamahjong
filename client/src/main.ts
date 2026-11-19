@@ -11,6 +11,12 @@ import type { Event } from "./protocol/Event";
 import "./style.css";
 
 await init();
+// Landscape only on touch devices: ask the browser to lock when it allows it
+// (installed app or fullscreen). Elsewhere the portrait gate in index.html covers the app.
+addEventListener("pointerdown", () => {
+  const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  orientation?.lock?.("landscape").catch(() => {});
+}, { once: true });
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();
 let state: AppState = { ...initialState, seat: saved?.seat, token: saved?.token };

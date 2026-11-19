@@ -1,3 +1,4 @@
+import portraitManifest from "../apostle-portraits.json";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { Personality } from "../protocol/Personality";
@@ -10,12 +11,35 @@ const raceColors: Record<string, string> = {
   유령: "#56517a", 마녀: "#844668", 엘프: "#38624d", 미스틱: "#4d5e8b",
 };
 
-export function portrait(apostle: ApostleInfo): HTMLElement {
+const portraitFiles = new Map(Object.entries(portraitManifest));
+
+export function portraitFile(name: string): string | undefined {
+  return portraitFiles.get(name);
+}
+
+export function portrait(apostle: ApostleInfo, labelled = false): HTMLElement {
   const mark = document.createElement("span");
   mark.className = "apostle-portrait";
-  mark.textContent = Array.from(apostle.name)[0];
   mark.style.backgroundColor = raceColors[apostle.race] ?? "#546153";
-  mark.setAttribute("aria-hidden", "true");
+  if (labelled) {
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", apostle.name);
+    mark.title = apostle.name;
+  } else {
+    mark.setAttribute("aria-hidden", "true");
+  }
+
+  const file = portraitFile(apostle.name);
+  const initial = () => { mark.textContent = Array.from(apostle.name)[0]; };
+  if (file) {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.addEventListener("error", initial, { once: true });
+    image.src = import.meta.env.BASE_URL + "apostles/portraits/" + file + ".webp";
+    mark.append(image);
+  } else {
+    initial();
+  }
   return mark;
 }
 
@@ -66,13 +90,15 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
   const filters = picker.querySelector(".race-filters")!;
   const grid = picker.querySelector(".apostle-grid")!;
   const selection = picker.querySelector(".apostle-selection")!;
+  const playable = catalog.filter(apostle => portraitFiles.has(apostle.name))
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const count = picker.querySelector(".apostle-count")!;
   let race = "";
   let selected: ApostleInfo | undefined;
 
   function showGrid(): void {
     const query = search.value.trim();
-    const cards = catalog.filter(apostle =>
+    const cards = playable.filter(apostle =>
       (!race || apostle.race === race) && apostle.name.includes(query),
     ).map(apostle => {
       const button = document.createElement("button");
@@ -135,7 +161,7 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
     selection.append(confirm);
   }
 
-  for (const name of ["", ...new Set(catalog.map(apostle => apostle.race))]) {
+  for (const name of ["", ...new Set(playable.map(apostle => apostle.race))]) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.race = name;

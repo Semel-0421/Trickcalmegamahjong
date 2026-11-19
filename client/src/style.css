@@ -128,7 +128,6 @@ footer {
   .lobby-options { grid-template-columns: 1fr; }
   .lobby-options fieldset label,
   .lobby-options form > label { min-height: 44px; display: flex; align-items: center; gap: .55rem; }
-  .apostle-body { grid-template-columns: 1fr; }
 }
 
 .table-main { padding: .75rem; }
@@ -320,6 +319,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .apostle-grid button { display: grid; grid-template-columns: auto 1fr; column-gap: .4rem; text-align: left; border-left-width: 4px; }
 .apostle-grid .apostle-ability { grid-column: 2; font-size: .75rem; font-weight: 500; }
 @media (max-width: 700px) {
+  .apostle-body { grid-template-columns: 1fr; }
   .apostle-picker { padding-bottom: 11rem; }
   .apostle-sheet {
     position: fixed;
@@ -337,7 +337,65 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .apostle-sheet [data-select-apostle] { flex: none; }
 }
 .apostle-grid [aria-pressed="true"], .race-filters [aria-pressed="true"] { background: var(--green); color: var(--paper); }
-.apostle-portrait { display: inline-grid; place-items: center; vertical-align: middle; width: 1.5rem; height: 1.5rem; border-radius: 50%; color: white; font-weight: 700; }
+.apostle-portrait { display: inline-grid; place-items: center; vertical-align: middle; width: 1.5rem; height: 1.5rem; border-radius: 50%; overflow: hidden; flex: none; color: white; font-weight: 700; }
+.apostle-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.profile-portrait { position: relative; }
+.profile-atlas-ready img { visibility: hidden; }
+.profile-frame {
+  position: absolute;
+  inset: 0;
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  transform-origin: center 65%;
+}
+.profile-portrait[data-motion="idle"] .profile-frame {
+  animation: profile-blink 6s step-end var(--blink-delay, 0ms) infinite;
+}
+.profile-portrait:not([data-motion="idle"]) .profile-frame {
+  animation: profile-gesture 320ms ease-out var(--motion-delay, 0ms) both;
+}
+.profile-portrait[data-motion="discard"] { --gesture-x: -8%; --gesture-y: 4%; }
+.profile-portrait[data-motion="draw"] { --gesture-x: 7%; --gesture-y: 6%; }
+@keyframes profile-blink {
+  0%, 98%, 100% { background-position: 0 0; }
+  96% { background-position: 100% 100%; }
+}
+@keyframes profile-gesture {
+  0% { transform: translate(var(--gesture-x, 0%), var(--gesture-y, 7%)) scale(.94); }
+  56% { transform: translateY(-3%) scale(1.1); }
+  100% { transform: none; }
+}
+.profile-ability-active .profile-portrait {
+  outline: 1px solid #ffe27a;
+  outline-offset: 1px;
+  animation: profile-skill .82s ease-out var(--skill-delay, 0ms) both;
+}
+@keyframes profile-skill {
+  from { box-shadow: 0 0 0 2px #ffe27ac9; }
+  to { box-shadow: 0 0 0 7px #ffe27a00; }
+}
+.profile-ability-tag {
+  display: inline-block;
+  padding: .08rem .32rem;
+  border-radius: .35rem;
+  background: #ffe27a;
+  color: #382804;
+  font-size: .65rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.table-scores .profile-ability-tag, .result-scores .profile-ability-tag { margin-inline-start: .25rem; }
+.seat-card .profile-ability-tag {
+  position: absolute;
+  z-index: 1;
+  right: .25rem;
+  bottom: calc(100% - .12rem);
+}
+.seat-card[data-slot="top"] .profile-ability-tag { top: calc(100% - .12rem); bottom: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .profile-portrait[data-motion] .profile-frame, .profile-ability-active .profile-portrait { animation: none; }
+}
 .ability-card { padding: .55rem; background: #f4efe3; border-radius: .4rem; }
 .ability-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .5rem; margin: .4rem 0 0; }
 .ability-card dd { margin: 0; overflow-wrap: anywhere; }
@@ -462,7 +520,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .seat-score { font: 700 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .seat-riichi { margin-left: .4rem; font-size: .68rem; }
 .seat-ability { display: flex; align-items: center; gap: .25rem; color: #cfe0d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seat-ability .apostle-portrait { flex: none; }
+.seat-card-head .apostle-portrait { width: 1.85rem; height: 1.85rem; }
 .table-stage .dora-card {
   position: absolute;
   inset: 5.4rem auto auto .5rem;
@@ -478,22 +536,22 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .dora-card .tile, .dora-card .tile-face { width: 1.35rem; height: auto; }
 .table-stage .table-hint {
   position: absolute;
-  inset: auto 0 6.6rem;
-  margin: 0 auto;
+  inset: .5rem .5rem auto auto;
+  margin: 0;
   width: max-content;
-  max-width: 70%;
+  max-width: 33%;
   padding: .2rem .7rem;
   border-radius: .4rem;
   background: #0d1f1bd9;
   color: #fff9e7;
-  font-size: 12px;
+  font-size: .8rem;
   pointer-events: none;
 }
 .sp-thin { width: 2.6rem; height: .35rem; }
 .seat-uses { color: #ffd677; }
 .rotate-prompt { display: none; }
 .stage-menu summary { display: none; }
-@media (max-height: 480px) {
+@media (max-height: 480px) and (orientation: landscape) {
   .table-stage .seat-card {
     display: flex;
     flex-wrap: nowrap;
@@ -506,10 +564,11 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .seat-ability, .seat-uses { display: none; }
   .seat-score { font-size: 12px; }
   .seat-card .sp-bar { width: 2rem; }
+  .seat-card-head .apostle-portrait { width: 1.4rem; height: 1.4rem; }
   .table-stage .dora-card { top: .35rem; left: .4rem; font-size: 12px; }
   .dora-card .tile, .dora-card .tile-face { width: 1.15rem; }
   .table-stage .seat-card[data-slot="bottom"] { bottom: 4.2rem; left: .45rem; transform: none; }
-  .table-stage .table-hint { bottom: 4.6rem; font-size: 12px; }
+  .table-stage .table-hint { font-size: 12px; inset: .3rem .4rem auto auto; }
 }
 @media (orientation: landscape) {
   .table-main:has(.table-screen.is3d) {
@@ -564,6 +623,17 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   }
   .stage-menu[open] .quick-toggle { color: #fff9e7; background: transparent; }
   .stage-menu[open] .quick-toggle[aria-pressed="true"] { background: #245547; }
+}
+
+@media (max-height: 430px) and (orientation: landscape) {
+  .table-stage .seat-card { padding: .2rem .3rem; }
+  .seat-card-head { gap: .15rem; }
+  .seat-card-head .apostle-portrait { width: 1.25rem; height: 1.25rem; }
+  .seat-card-head .seat-wind, .seat-card-head .seat-oya { padding-inline: .15rem; }
+  .seat-score { font-size: 12px; }
+  .seat-ability, .seat-uses { display: none; }
+  .table-stage .dora-card { top: .35rem; font-size: .65rem; }
+  .dora-card .tile, .dora-card .tile-face { width: 1rem; }
 }
 
 .quick-settings { display: flex; flex-wrap: wrap; gap: .4rem; padding: .5rem .2rem 0; }
@@ -706,4 +776,31 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .cutin-frame { animation: none; }
   .table-popup { animation-name: cutin-fade; }
   .round-presentation[data-tier="5"]::before { animation: none; opacity: .4; }
+}
+
+/* Phones and tablets: landscape only. The gate covers the app in portrait. */
+#rotate-gate { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  /* Also hides the first-visit notice dialog, which sits in the top layer. */
+  body > :not(#rotate-gate) { display: none !important; }
+  #rotate-gate {
+    position: fixed; inset: 0; z-index: 1000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: .75rem; padding: 1.5rem; text-align: center;
+    background: var(--green, #245547); color: #fffcf4;
+  }
+  .rotate-title { margin: 0; font-size: 1.35rem; font-weight: 700; }
+  .rotate-help { margin: 0; font-size: 1rem; opacity: .9; }
+  .rotate-phone {
+    width: 56px; height: 92px; border: 4px solid #fffcf4; border-radius: 12px;
+    animation: rotate-hint 2.4s ease-in-out infinite;
+  }
+}
+@keyframes rotate-hint {
+  0%, 25% { transform: rotate(0deg); }
+  50%, 85% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rotate-phone { animation: none; transform: rotate(-90deg); }
 }

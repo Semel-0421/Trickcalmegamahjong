@@ -1,3 +1,4 @@
+import { ABILITY_NOTICE_MS } from "../profile-motion";
 import type { Seat } from "../protocol/Seat";
 import type { OverlaySink } from "../scene/director";
 import { artFor } from "./art";
@@ -18,8 +19,8 @@ export function makeCutIn(
   resolveApostle: ResolveApostle,
   mySeat: () => Seat,
 ): OverlaySink["cutIn"] {
-  return async (seat, kind, tier, action = kind === "win" ? "ron" : kind) => {
-    const apostle = resolveApostle(seat);
+  return async (seat, kind, tier, action = kind === "win" ? "ron" : kind, notice) => {
+    const apostle = notice ? { name: notice.apostle, ability: notice.ability } : resolveApostle(seat);
     if (kind === "win" && (!tier || (tier < 2 && action !== "exhaustive"))) return;
     const art = artFor(seat, apostle?.name);
     const rel = (seat - mySeat() + 4) % 4;
@@ -29,7 +30,11 @@ export function makeCutIn(
       if (!stage || (!clip && (calls.has(clipAction) || clipAction === "exhaustive"))) return Promise.resolve();
       const rect = stage.getBoundingClientRect();
       const reduced = reducedMotion();
-      const ms = reduced ? 200 : clip?.ms ?? CUTIN_MS[kind];
+      const duration = reduced ? 200 : clip?.ms ?? CUTIN_MS[kind];
+      const ms = kind === "ability"
+        ? Math.min(duration, notice ? notice.expires - Date.now() : ABILITY_NOTICE_MS)
+        : duration;
+      if (ms <= 0) return Promise.resolve();
       const node = document.createElement("div");
       node.className = "table-cutin";
       node.dataset.action = clipAction;

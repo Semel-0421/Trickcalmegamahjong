@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import type { Action } from "../protocol/Action";
 import type { PlayerView } from "../protocol/PlayerView";
-import { initialState } from "../state";
+import { initialState, reduce } from "../state";
 import { feedStage, loadLowSpec, resetStage, saveLowSpec, tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
@@ -216,7 +216,7 @@ test("ability_button_with_target_picker", () => {
   });
 });
 
-test("cutin_shown_on_ability_used and is not replayed on render", async () => {
+test("ability event shows one cut-in and highlights only the actor for at most three seconds", async () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
     seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
@@ -225,31 +225,39 @@ test("cutin_shown_on_ability_used and is not replayed on render", async () => {
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
     legal_actions: [], sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
-  const seat = { nickname: "Player", kind: "human", apostle: "요미", personality: "pure" } as const;
-  const state = {
-    ...initialState,
-    room: { code: "TEST", length: "Hanchan", host: 0, seats: [seat, seat, seat, seat],
-      started: true, public: false, locked: false },
-    catalog: [{ name: "요미", ability_name: "보름달", personality: "pure", race: "",
-      trigger: "", limit: "", effect: "", kind: "", eldain: false }],
-  } satisfies typeof initialState;
-  const screen = tableScreen(view, state, send);
-  document.body.append(screen);
   vi.useFakeTimers();
+  const mount = document.createElement("div");
+  document.body.append(mount);
   try {
-    feedStage({ view, events: [] }, state);
-    feedStage({ view, events: [{ AbilityUsed: { seat: 0, apostle: "요미", ability: "보름달", target: null } }] }, state);
+    const events = [{ AbilityUsed: { seat: 1 as const, apostle: "요미", ability: "보름달", target: null } }];
+    const active = reduce(initialState, {
+      type: "update", view,
+      timer: { acting: [], turn_ms_left: [0, 0, 0, 0], reserve_ms_left: [0, 0, 0, 0] },
+      events,
+    });
+    mount.replaceChildren(tableScreen(view, initialState, send));
+    feedStage({ view, events: [] }, initialState);
+    feedStage({ view, events }, active);
     const cutin = document.querySelector(".table-cutin");
     expect(cutin?.textContent).toContain("보름달");
-    screen.replaceWith(tableScreen(view, state, send));
-    expect(document.querySelectorAll(".table-cutin")).toHaveLength(1);
+    mount.replaceChildren(tableScreen(view, active, send));
+    expect(document.querySelectorAll(".table-cutin, .ability-cutin")).toHaveLength(1);
     expect(cutin?.isConnected).toBe(true);
-    await vi.advanceTimersByTimeAsync(1400);
+    expect(mount.querySelector('li[data-seat="1"].profile-ability-active .profile-ability-tag')?.textContent).toBe("능력 발동");
+    expect(mount.querySelector('li[data-seat="0"].profile-ability-active')).toBeNull();
+    await vi.advanceTimersByTimeAsync(1_400);
     expect(cutin?.isConnected).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_599);
+    mount.replaceChildren(tableScreen(view, active, send));
+    expect(mount.querySelector(".profile-ability-tag")).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(mount.querySelector(".profile-ability-tag, .profile-ability-active")).toBeNull();
+    mount.replaceChildren(tableScreen(view, active, send));
+    expect(document.querySelector(".table-cutin, .ability-cutin, .profile-ability-tag")).toBeNull();
   } finally {
-    vi.useRealTimers();
+    mount.remove();
     resetStage();
-    document.body.replaceChildren();
+    vi.useRealTimers();
   }
 });
 

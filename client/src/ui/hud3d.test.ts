@@ -1,3 +1,5 @@
+import type { ApostleInfo } from "../protocol/ApostleInfo";
+import type { RoomInfo } from "../protocol/RoomInfo";
 import { expect, test } from "vitest";
 import type { PlayerView } from "../protocol/PlayerView";
 import { dealtView } from "../scene/fixtures";
@@ -52,4 +54,21 @@ test("hint_follows_legal_actions", () => {
   expect(hintText(dealtView({ legal_actions: ["Ron", "Pass"] }))).toContain("론");
   expect(hintText(dealtView({ legal_actions: ["Pass", { Pon: [1, 2] }] }))).toContain("울 수");
   expect(hintText(dealtView())).toContain("다른 사람");
+});
+
+test("selected apostle icon sits in the seat profile header", () => {
+  const yomi: ApostleInfo = {
+    name: "요미", race: "미스틱", personality: "gloomy", eldain: true,
+    ability_name: "보름달", trigger: "", limit: "", effect: "", kind: "",
+  };
+  const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
+  const room: RoomInfo = {
+    code: "ABC234", host: 0, length: "Tonpuu", started: true, locked: true, public: false,
+    seats: [{ nickname: "참가자", kind: "human", apostle: yomi.name, personality: "gloomy" }, empty, empty, empty],
+  };
+  const cards = hud3d(dealtView(), { ...initialState, room, catalog: [yomi] }, clock);
+  const icon = cards[0].querySelector(".seat-card-head .apostle-portrait img");
+  expect(icon?.getAttribute("src")).toBe("/apostles/portraits/yomi.webp");
+  expect(cards[0].querySelector(".seat-ability")?.textContent).toBe("보름달");
+  expect(cards[1].querySelector(".apostle-portrait")).toBeNull();
 });
