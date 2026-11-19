@@ -18,10 +18,10 @@ export function lobby(
           <label for="nickname">닉네임</label>
           <input id="nickname" name="nickname" placeholder="1~12자" autocomplete="nickname" aria-describedby="nickname-help">
         </div>
+        <p id="nickname-help" class="form-help home-help"></p>
       </div>
       <h1 class="home-title">트릭컬 판타지 마작 대전</h1>
     </header>
-    <p id="nickname-help" class="form-help home-help"></p>
     <div class="home-hero">
       <img class="home-apostle" src="/art/apostles/daya/clips/idle.webp" alt="" width="352" height="352">
       <p class="home-speech lobby-pitch">세계수의 탁에서 리치 마작을 둡니다.</p>
@@ -75,16 +75,27 @@ export function lobby(
 
   const validate = () => {
     const size = Array.from(nickname.value.trim()).length;
+    const missing = size === 0;
     const valid = size >= 1 && size <= 12 && !/\p{Cc}/u.test(nickname.value);
-    const help = size === 0
+    const help = missing
       ? "닉네임을 입력하면 시작할 수 있습니다."
       : "닉네임을 1~12자로 입력해 주세요.";
     screen.querySelector("#nickname-help")!.textContent = valid ? "" : help;
-    screen.querySelector("#practice-help")!.textContent = !catalog.length ? "사도 목록을 기다리는 중입니다." : "";
+    screen.querySelector("#practice-help")!.textContent = !missing && !catalog.length ? "사도 목록을 기다리는 중입니다." : "";
+    screen.classList.toggle("home-needs-nickname", missing);
     create.disabled = !valid;
     practiceButton.disabled = !valid || !catalog.length;
-    for (const button of list.querySelectorAll<HTMLButtonElement>("button")) button.disabled = !valid;
     join.disabled = !valid || !/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(code.value);
+    const reason = missing ? "닉네임을 먼저 입력하세요" : "";
+    for (const [button, label] of [[practiceButton, "사도 고르고 시작"], [create, "방 만들기"], [join, "참가"]] as const) {
+      button.title = reason;
+      button.textContent = reason || label;
+    }
+    for (const button of list.querySelectorAll<HTMLButtonElement>("button")) {
+      button.disabled = !valid;
+      button.title = reason;
+      button.textContent = reason || "참가";
+    }
   };
   nickname.addEventListener("input", validate);
   code.addEventListener("input", () => {
