@@ -135,6 +135,10 @@ function getStage(): Stage | null {
       sfx,
     });
     stage = scene ? { canvas, scene, sfx } : null;
+    // Layout checks (browser tests) read tile rectangles through this hook.
+    if (scene && new URLSearchParams(location.search).has("debug")) {
+      (window as unknown as { __tableScene?: typeof scene }).__tableScene = scene;
+    }
   }
   return stage;
 }

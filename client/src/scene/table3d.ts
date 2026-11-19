@@ -86,6 +86,8 @@ export interface TableScene {
   particleCount(): number;
   /** Canvas pixel position of a world point (for tests and debugging). */
   project(world: Vector3): { x: number; y: number };
+  /** Canvas-pixel bounding boxes of every tile with its zone and seat (layout checks). */
+  tileRects(): { zone: string; seat: number; x: number; y: number; width: number; height: number }[];
   /** Advances tweens and draws one frame; the rAF loop calls it (tests call it with a fake clock). */
   tick(nowMs: number): void;
   dispose(): void;
@@ -663,6 +665,26 @@ class Table3D implements TableScene, SceneSink {
 
   particleCount(): number {
     return this.sparks?.geometry.getAttribute("position")?.count ?? 0;
+  }
+
+  tileRects(): { zone: string; seat: number; x: number; y: number; width: number; height: number }[] {
+    const out: { zone: string; seat: number; x: number; y: number; width: number; height: number }[] = [];
+    for (const [key, mesh] of this.meshes) {
+      const slot = this.lastLayout.get(key);
+      if (!slot) continue;
+      mesh.updateMatrixWorld();
+      const geometry = mesh.geometry as BufferGeometry;
+      geometry.computeBoundingBox?.();
+      const box = geometry.boundingBox;
+      if (!box) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) {
+        const p = this.project(new Vector3(cx, cy, cz).applyMatrix4(mesh.matrixWorld));
+        x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+      }
+      out.push({ zone: slot.zone, seat: slot.seat, x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+    }
+    return out;
   }
 
   project(world: Vector3): { x: number; y: number } {
