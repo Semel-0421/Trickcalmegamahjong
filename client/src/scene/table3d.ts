@@ -82,6 +82,8 @@ export interface TableScene {
   faceAtlas(): Texture | null;
   /** Number of meshes currently on the table (for tests and debugging). */
   meshCount(): number;
+  /** Riichi light-burst particles currently in the scene (low-spec uses fewer). */
+  burstCount(): number;
   /** Win sparks currently in the scene. Low-spec mode keeps this at 0. */
   particleCount(): number;
   /** Canvas pixel position of a world point (for tests and debugging). */
@@ -95,6 +97,8 @@ export interface TableScene {
 
 /** Duration of each step at speed 1 (ms), from the plan. `drawMine` is a draw of my own tile (adds the hop). */
 export const STEP_MS = {
+  /** Riichi light burst after the stick lands (plan 12 task 8). */
+  riichiBurst: 1000,
   deal: 1200, draw: 250, drawMine: 330, discard: 280, tsumogiri: 200, riichi: 280, riichiStick: 300, call: 300, dora: 300,
 } as const;
 
@@ -167,6 +171,7 @@ class Table3D implements TableScene, SceneSink {
   private frame = 0;
   private disposed = false;
   private sparks: Points<BufferGeometry, PointsMaterial> | null = null;
+  private burst: Points<BufferGeometry, PointsMaterial> | null = null;
   private allowSettle = false;
   private perfSettled = false;
   private perfOrigin: number | null = null;
@@ -453,6 +458,11 @@ class Table3D implements TableScene, SceneSink {
       case "riichiStick":
         await fly(STEP_MS.riichiStick, 0, STEP_MS.riichiStick, easeInOutQuad);
         play("stick");
+        // The stick has reached the center panel: a 1 s light burst there, not awaited so the queue keeps going.
+        {
+          const stick = "RiichiAccepted" in step.event ? step.to.get(`s${step.event.RiichiAccepted.seat}`) : undefined;
+          if (alive() && stick) void this.riichiBurst({ x: stick.pos[0], y: stick.pos[1], z: stick.pos[2] }, epoch);
+        }
         break;
       case "call":
         await fly(STEP_MS.call, 1.2, STEP_MS.call, easeInOutQuad);
@@ -582,6 +592,47 @@ class Table3D implements TableScene, SceneSink {
       this.canvas.style.filter = filter;
       this.clearSparks();
     }
+  }
+
+  /** Expanding ring of light around the landed riichi stick. Low-spec: 8 points instead of 32. */
+  private async riichiBurst(at: { x: number; y: number; z: number }, epoch: number): Promise<void> {
+    this.clearBurst();
+    const count = this.lowSpec ? 8 : 32;
+    const points = Array.from({ length: count }, (_, i) => {
+      const angle = (i / count) * Math.PI * 2;
+      return new Vector3(Math.cos(angle), 0.2 + (i % 3) * 0.15, Math.sin(angle));
+    });
+    const geometry = new BufferGeometry().setFromPoints(points);
+    const material = new PointsMaterial({
+      color: 0xfff1b8, size: this.lowSpec ? 0.35 : 0.5, transparent: true, opacity: 0, depthWrite: false,
+    });
+    const burst = new Points(geometry, material);
+    burst.position.set(at.x, at.y + 0.2, at.z);
+    this.burst = burst;
+    this.scene.add(burst);
+    const guard = setTimeout(() => this.tweens.finishAll(), STEP_MS.riichiBurst * 2 + 500);
+    try {
+      await this.tweens.add(STEP_MS.riichiBurst, k => {
+        if (this.disposed || epoch !== this.epoch || this.burst !== burst) return;
+        burst.scale.setScalar(0.4 + 3.2 * k);
+        material.opacity = Math.min(1, k * 6) * (1 - k);
+      }, easeOutCubic);
+    } finally {
+      clearTimeout(guard);
+      if (this.burst === burst) this.clearBurst();
+    }
+  }
+
+  private clearBurst(): void {
+    if (!this.burst) return;
+    this.scene.remove(this.burst);
+    this.burst.geometry.dispose();
+    this.burst.material.dispose();
+    this.burst = null;
+  }
+
+  burstCount(): number {
+    return this.burst?.geometry.getAttribute("position")?.count ?? 0;
   }
 
   private clearSparks(): void {

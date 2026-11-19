@@ -324,3 +324,22 @@ describe("call-target highlight setting", () => {
     expect(CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse).toBeLessThanOrEqual(0.35);
   });
 });
+
+describe("riichi light burst", () => {
+  it.each([[false, 32], [true, 8]])("plays for 1 s after the stick lands (lowSpec=%s)", async (lowSpec, count) => {
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec, autoRun: false, sfx: { play: () => {} } })!;
+    const step = stepFor("riichiStick", { RiichiAccepted: { seat: 0 } });
+    if ("from" in step) scene.snap(step.from);
+    await runToEnd(scene, scene.animate(step));
+    expect(scene.burstCount()).toBe(count);
+    let t = 400;
+    while (scene.burstCount() && t < 3000) {
+      t += 16;
+      scene.tick(t);
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    }
+    expect(scene.burstCount()).toBe(0);
+    expect(t).toBeGreaterThan(900);
+    scene.dispose();
+  });
+});
