@@ -10,3 +10,10 @@
 - Body accrual measures the before/after count at a draw or completed call. Adding a second kan representation alone does not earn a duplicate body. Pira recounts the current round when kan dora is revealed, carries prior round totals, and caps the scoring bonus at four.
 - Sion still earns the original unclaimed-river milestones after calls without repeating an already awarded milestone. Ui (Memory) includes open meld tiles when measuring the dominant numbered suit. The implementation waits for a unique dominant suit on a tie.
 - The same worktree resumes from Cursor's changes. Task 5 owns the remaining wall effects for Chloe, Ui (Memory), Sion, Ner (Angry), and Vivi (Holy); Task 6 owns view/prompt integration. Task 4–8 were not part of Cursor's interrupted assignment.
+
+## Integration and final verification
+
+- Task 3 implementation is 142c162. Task 1–2 review 92d6ce8 is integrated locally as 236bfaf. The settle.rs conflict resolution retains the Task 3 Aila immunity check and the review's responsibility-payment changes.
+- With CARGO_TARGET_DIR set to D:/cargo-target/m7-all-abilities, python tools/check.py reached OK on all 11 steps. The engine passed 390 tests and the client passed 155. This includes strict Clippy, protocol export and drift checks, both WASM builds, and the production client build.
+- Log: D:/cargo-target/m7-all-abilities/task3-combined-check.log. The client reported jsdom canvas warnings and deferred the optional private tile atlas URL to runtime.
+- Continue with Task 4 in docs/plans/11_m7-all-abilities.md. The worktree remains on its local Builder branch.
