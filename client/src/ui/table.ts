@@ -344,7 +344,11 @@ function orderOwnHand(view: PlayerView, roomCode: string | undefined, autoSort: 
   return tiles;
 }
 
-export function tableScreen(view: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
+export function tableScreen(real: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
+  // `?debug=riichi` shows every seat as riichi so the badges and sticks can be checked by eye.
+  const view = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "riichi"
+    ? { ...real, riichi: [true, true, true, true] as PlayerView["riichi"] }
+    : real;
   const screen = document.createElement("section");
   screen.className = "table-screen";
   const board = document.createElement("div");

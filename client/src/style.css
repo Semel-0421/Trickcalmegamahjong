@@ -507,13 +507,40 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .seat-card.acting { border-left-color: #ffd677; box-shadow: 0 0 0 1px #ffd67766; }
 .seat-card.riichi .seat-score { color: #ff9a90; }
 .seat-card-head { display: flex; align-items: center; gap: .3rem; min-width: 0; }
-.seat-wind { flex: none; padding: 0 .3rem; border-radius: .2rem; background: #e0b44a; color: #231a05; font-weight: 700; }
+.seat-wind {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: .25rem;
+  background: #3a3220;
+  color: #fff3d6;
+  font: 800 1.15rem/1 "Noto Serif CJK KR", "Noto Serif KR", serif;
+  box-shadow: inset 0 0 0 1px #e0b44a99;
+}
+.seat-wind.is-dealer { background: #c22d38; color: #fff8e7; box-shadow: inset 0 0 0 1px #ffd7d0; }
 .seat-oya { flex: none; padding: 0 .28rem; border-radius: .2rem; background: #c22d38; color: #fff8e7; font-weight: 700; }
 .seat-card.dealer { border-left-color: #e0b44a; }
 .seat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .seat-rank { flex: none; color: #ffd677; font-weight: 700; }
 .seat-score { font: 700 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.seat-riichi { margin-left: .4rem; font-size: .68rem; }
+.seat-card { position: relative; }
+.seat-riichi {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + .3rem);
+  transform: translateY(-50%);
+  padding: .15rem .4rem;
+  border-radius: 999px;
+  background: #fff8e7;
+  color: #c22d38;
+  box-shadow: 0 0 0 2px #c22d38, 0 2px 6px #0008;
+  font: 800 .78rem/1.1 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.seat-card[data-slot="right"] .seat-riichi { left: auto; right: calc(100% + .3rem); }
 .seat-ability { display: flex; align-items: center; gap: .25rem; color: #cfe0d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seat-card-head .apostle-portrait { width: 1.85rem; height: 1.85rem; }
 .table-stage .dora-card {

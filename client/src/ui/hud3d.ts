@@ -29,6 +29,16 @@ export function hintText(view: PlayerView): string {
   return "다른 사람의 차례입니다";
 }
 
+/** 東南西北 for a seat's wind (0 = east). */
+export const WIND_GLYPHS = ["東", "南", "西", "北"] as const;
+
+/** Large seat-wind glyph; the dealer gets its own color. */
+function seatWind(wind: number, dealer: boolean): HTMLElement {
+  const node = el("span", dealer ? "seat-wind is-dealer" : "seat-wind", WIND_GLYPHS[wind]);
+  node.setAttribute("aria-label", `${tileLabel(27 + wind)}${dealer ? " (친)" : ""}`);
+  return node;
+}
+
 /**
  * Overlay for the 3D table: four seat cards in the corners (wind, name, rank, points, ability),
  * the dora card and a hint line. Same layout idea as the reference games.
@@ -50,13 +60,17 @@ export function hud3d(
     const head = el("div", "seat-card-head");
     if (apostle) head.append(profilePortrait(apostle, state.profiles.motions[seat], true));
     head.append(
-      el("span", "seat-wind", tileLabel(27 + rel(seat, view.round[1] - 1))),
+      seatWind(rel(seat, view.round[1] - 1), dealer),
       el("span", "seat-name", seatName(state.room, seat) + (seat === view.seat ? " (나)" : "")),
       ...(dealer ? [el("span", "seat-oya", "친")] : []),
       el("span", "seat-rank", `${order.indexOf(seat) + 1}위`),
     );
     const score = el("div", "seat-score", points.format(view.scores[seat]));
-    if (view.riichi[seat]) score.append(el("span", "seat-riichi", "리치"));
+    if (view.riichi[seat]) {
+      const badge = el("span", "seat-riichi", "리치");
+      badge.setAttribute("aria-label", "리치 선언");
+      card.append(badge);
+    }
     const sp = document.createElement("progress");
     sp.className = seat === view.seat ? "sp-bar" : "sp-bar sp-thin";
     sp.max = SP_MAX;

@@ -72,3 +72,15 @@ test("selected apostle icon sits in the seat profile header", () => {
   expect(cards[0].querySelector(".seat-ability")?.textContent).toBe("보름달");
   expect(cards[1].querySelector(".apostle-portrait")).toBeNull();
 });
+
+test("seat_cards_show_large_winds_and_riichi_badge", () => {
+  const view: PlayerView = dealtView({ riichi: [false, true, false, false] });
+  const cards = hud3d(view, initialState, clock).filter(n => n.classList.contains("seat-card"));
+  const winds = cards.map(c => c.querySelector(".seat-wind")!);
+  expect(winds.map(w => w.textContent).sort()).toEqual(["北", "南", "東", "西"].sort());
+  const dealer = cards.find(c => c.classList.contains("dealer"))!;
+  expect(dealer.querySelector(".seat-wind")!.classList.contains("is-dealer")).toBe(true);
+  expect(dealer.querySelector(".seat-wind")!.textContent).toBe("東");
+  expect(cards[1].querySelector(".seat-riichi")!.parentElement).toBe(cards[1]);
+  expect(cards[0].querySelector(".seat-riichi")).toBeNull();
+});

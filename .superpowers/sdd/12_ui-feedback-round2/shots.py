@@ -1,4 +1,4 @@
-"""Screenshots for plan 12 reports: python shots.py <task-tag> [base-url]
+"""Screenshots for plan 12 reports: python shots.py <task-tag> [?query]
 
 Takes the lobby and a practice table at 1920x1080, 1366x768 and portrait 390x844.
 Needs the server and Vite running (see task reports for the ports used).
@@ -8,7 +8,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 tag = sys.argv[1]
-base = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:5191"
+base = "http://localhost:5191"
+query = sys.argv[2] if len(sys.argv) > 2 else ""
 root = Path(__file__).parent / "shots"
 root.mkdir(exist_ok=True)
 SIZES = ((1920, 1080), (1366, 768), (390, 844))
@@ -21,7 +22,7 @@ with sync_playwright() as tools:
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.add_init_script('localStorage.setItem("trickcal.notice.v1", "1")')
         page.add_init_script('localStorage.setItem("trickcal.nickname", "검수")')
-        page.goto(base + "/")
+        page.goto(base + "/" + query)
         nick = page.locator('input[name="nickname"]')
         if nick.count() and nick.first.is_visible():
             nick.first.fill("검수")

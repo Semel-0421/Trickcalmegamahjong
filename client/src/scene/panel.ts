@@ -58,6 +58,7 @@ export function drawPanel(canvas: HTMLCanvasElement, info: PanelInfo): void {
     ctx.fillStyle = info.riichi[seat] ? "#ff8a80" : IVORY;
     ctx.font = "700 40px system-ui, sans-serif";
     ctx.fillText(info.scores[seat].toLocaleString("ko-KR"), 0, 0);
+    if (info.riichi[seat]) drawRiichiStick(ctx, -46);
     ctx.restore();
 
     const dealer = seat === info.dealer;
@@ -88,4 +89,23 @@ export function drawPanel(canvas: HTMLCanvasElement, info: PanelInfo): void {
     }
     ctx.restore();
   }
+}
+
+/** Riichi stick slot on the declarer's edge, drawn in that seat's rotated frame. */
+export const STICK = { width: 190, height: 18 };
+function drawRiichiStick(ctx: CanvasRenderingContext2D, y: number): void {
+  const { width, height } = STICK;
+  ctx.save();
+  ctx.fillStyle = "#fbf7ec";
+  ctx.strokeStyle = "#00000055";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect?.(-width / 2, y - height / 2, width, height, height / 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#c22d38";
+  ctx.beginPath();
+  ctx.arc(0, y, height * 0.32, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
