@@ -23,6 +23,7 @@ pub struct WinContext {
     pub tenhou: bool,
     pub chiihou: bool,
     pub renhou: bool,
+    pub(crate) concealed_pons: u64,
 }
 
 impl WinContext {
@@ -50,6 +51,7 @@ impl WinContext {
             tenhou: false,
             chiihou: false,
             renhou: false,
+            concealed_pons: 0,
         }
     }
 }

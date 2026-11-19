@@ -17,6 +17,10 @@ pub enum CallKind {
 }
 
 impl CallKind {
+    pub(crate) fn claims_discard(self) -> bool {
+        matches!(self, Self::Chi | Self::Pon | Self::Daiminkan)
+    }
+
     pub fn is_kan(self) -> bool {
         matches!(self, Self::Daiminkan | Self::Ankan | Self::Kakan)
     }
@@ -136,6 +140,7 @@ pub struct AbilityCtx {
     pub han_down: u32,
     pub sp_of: [u8; 4],
     pub immune: [bool; 4],
+    pub honey: [u8; 4],
     pub apostles: [Option<String>; 4],
 }
 
@@ -232,6 +237,28 @@ pub enum Effect {
     RiichiWithoutDeposit,
     /// Score as riichi. No ippatsu, no ura, and the public riichi flag stays off.
     HiddenRiichi,
+    ForbidCalls {
+        seat: Seat,
+        draws: u8,
+    },
+    AllowChiFromAny,
+    FuritenAgainstLeader,
+    FuritenBait(TileKind),
+    TreatPonAsConcealed(TileKind),
+    GhostDiscard(TileId),
+    CleanRiver,
+    FreezeWaits {
+        draws: u8,
+    },
+    ForbidCallsUntilTurn,
+    GainHoney {
+        seat: Seat,
+    },
+    DianaExchange(u8),
+    InterceptCall,
+    ProtectDiscards {
+        draws: u8,
+    },
     /// +1 stack, not past `cap`. `persist` keeps it past the round (A6).
     GainStack {
         cap: u8,

@@ -128,6 +128,22 @@ pub(crate) struct AbilityMods {
     pub copy_from: [Option<String>; 4],
     pub copy_uses: [u8; 4],
     pub sion_river_groups: [u8; 4],
+    /// Exclusive draw deadlines, indexed by target.
+    pub call_ban_until_draw: [u8; 4],
+    pub chi_from_any: [bool; 4],
+    pub diana_call_lock: [bool; 4],
+    pub furiten_against_leader: [bool; 4],
+    pub furiten_bait: [Option<TileKind>; 4],
+    pub concealed_pons: [u64; 4],
+    pub ghost_discard: [Option<TileId>; 4],
+    pub cleaned_rivers: [Vec<TileId>; 4],
+    pub frozen_waits: [Vec<TileKind>; 4],
+    pub freeze_until: [u8; 4],
+    pub freeze_targets: [[bool; 4]; 4],
+    pub protected_until: [u8; 4],
+    pub protected_targets: [[bool; 4]; 4],
+    pub rinyua_targets: [[bool; 4]; 4],
+    pub honey: [u8; 4],
 }
 
 /// A public effect every seat may see.

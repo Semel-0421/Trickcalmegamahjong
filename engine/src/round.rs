@@ -112,6 +112,12 @@ enum Phase {
         seat: Seat,
         tiles: Vec<TileId>,
     },
+    Intercept {
+        seat: Seat,
+        from: Seat,
+        tile: TileId,
+        choices: Vec<Action>,
+    },
     Ended,
 }
 
@@ -429,7 +435,7 @@ impl Round {
     pub fn turn_seat(&self) -> Option<Seat> {
         match &self.phase {
             Phase::Turn(t) => Some(t.seat),
-            Phase::WallChoice { seat, .. } => Some(*seat),
+            Phase::WallChoice { seat, .. } | Phase::Intercept { seat, .. } => Some(*seat),
             _ => None,
         }
     }
@@ -462,6 +468,7 @@ impl Round {
         ctx.riichi = self.riichi[i] || hidden;
         ctx.double_riichi = self.double_riichi[i];
         ctx.ippatsu = self.ippatsu[i] && !hidden;
+        ctx.concealed_pons = self.mods.concealed_pons[i];
         ctx
     }
 
@@ -536,7 +543,22 @@ impl Round {
             return true;
         }
         let w = self.hand_waits(seat);
-        self.rivers[i].iter().any(|r| w.contains(&r.tile.kind()))
+        self.rivers[i]
+            .iter()
+            .any(|r| w.contains(&r.tile.kind()) && !self.mods.cleaned_rivers[i].contains(&r.tile))
+    }
+
+    fn furiten_blocks(&self, seat: Seat, from: Seat, tile: TileId) -> bool {
+        let i = ix(seat);
+        self.is_furiten(seat)
+            && self.mods.furiten_bait[i] != Some(tile.kind())
+            && !(self.mods.furiten_against_leader[i] && self.rank_of(from) == 1)
+    }
+
+    fn ron_blocked(&self, seat: Seat, from: Seat) -> bool {
+        let source = ix(from);
+        self.mods.protected_targets[source][ix(seat)]
+            && self.draws[source] < self.mods.protected_until[source]
     }
 
     /// Formal tenpai (pure karaten excluded) for a 13-tile hand.
@@ -572,6 +594,11 @@ impl Round {
                 })
                 .collect(),
             Phase::Turn(t) if t.seat == seat => self.turn_actions(t),
+            Phase::Intercept {
+                seat: caller,
+                choices,
+                ..
+            } if *caller == seat => choices.clone(),
             Phase::Pending(p) if p.resp[ix(seat)] == Resp::Waiting => {
                 let o = &p.opts[ix(seat)];
                 let mut v = Vec::new();
@@ -593,6 +620,15 @@ impl Round {
     fn turn_actions(&self, t: &Turn) -> Vec<Action> {
         let s = t.seat;
         let i = ix(s);
+        if let Some(drawn) = t.drawn
+            && (0..4).any(|source| {
+                self.mods.freeze_targets[source][i]
+                    && self.draws[source] < self.mods.freeze_until[source]
+                    && self.mods.frozen_waits[source].contains(&drawn.kind())
+            })
+        {
+            return vec![Action::Discard(drawn)];
+        }
         let mut v = Vec::new();
         for &tile in &self.hands[i] {
             if (self.riichi[i] || self.mods.hidden_riichi[i]) && Some(tile) != t.drawn {
@@ -604,6 +640,15 @@ impl Round {
             v.push(Action::Discard(tile));
         }
         if t.drawn.is_none() {
+            if self.apostles[i].as_deref().is_some_and(can_use_after_claim) {
+                v.extend(self.use_actions(s));
+            }
+            if self.mods.copy_from[i]
+                .as_deref()
+                .is_some_and(can_use_after_claim)
+            {
+                v.extend(self.copy_actions(s));
+            }
             return v;
         }
         if self.tsumo_result(t).is_some() {
@@ -697,7 +742,7 @@ impl Round {
             let can_act = match &self.phase {
                 Phase::Turn(t) => t.seat == seat,
                 Phase::Pending(p) => p.resp[ix(seat)] == Resp::Waiting,
-                Phase::WallChoice { seat: s, .. } => *s == seat,
+                Phase::WallChoice { seat: s, .. } | Phase::Intercept { seat: s, .. } => *s == seat,
                 Phase::Ended => false,
             };
             return Err(if can_act {
@@ -830,6 +875,7 @@ impl Round {
         }
         self.furiten_temp[i] = false;
         let declare = riichi.then(|| self.rivers[i].is_empty() && !self.any_call);
+        self.mods.cleaned_rivers[i].retain(|&id| id != tile);
         let face_down = (tsumogiri && self.riichi[i] && self.mods.hide_discards[i]).then_some(true);
         self.rivers[i].push(RiverTile {
             tile,
@@ -840,13 +886,7 @@ impl Round {
         });
         self.discards[i] += 1;
         self.accrue_river_bullet(seat);
-        let mut events = vec![Event::Discarded {
-            seat,
-            tile,
-            tsumogiri,
-            riichi,
-            face_down,
-        }];
+        let mut effects = Vec::new();
         if turn.sealed {
             self.force_block = Some(seat);
         } else {
@@ -856,9 +896,18 @@ impl Round {
                 rinshan: false,
             };
             self.declaring_riichi = riichi;
-            events.extend(self.try_fire(seat, Hook::Discard));
+            effects.extend(self.try_fire(seat, Hook::Discard));
             self.declaring_riichi = false;
         }
+        let face_down = self.rivers[i].last().and_then(|river| river.face_down);
+        let mut events = vec![Event::Discarded {
+            seat,
+            tile,
+            tsumogiri,
+            riichi,
+            face_down,
+        }];
+        events.extend(effects);
         events.extend(self.open_pending(seat, tile, declare));
         self.force_block = None;
         events
@@ -875,11 +924,15 @@ impl Round {
             opts: Default::default(),
             ron_chance: [false; 4],
         };
+        if self.mods.ghost_discard[ix(from)] == Some(tile) {
+            return self.resolve(p);
+        }
         for k in 1..4 {
             let s = Seat((from.0 + k) % 4);
             let i = ix(s);
-            p.ron_chance[i] = self.ron_result(s, tile, false).is_some();
-            let ron_legal = p.ron_chance[i] && !self.is_furiten(s);
+            p.ron_chance[i] =
+                !self.ron_blocked(s, from) && self.ron_result(s, tile, false).is_some();
+            let ron_legal = p.ron_chance[i] && !self.furiten_blocks(s, from, tile);
             p.opts[i] = self.call_options(s, from, tile);
             p.opts[i].ron = ron_legal;
             if ron_legal || p.opts[i].has_call() {
@@ -900,16 +953,20 @@ impl Round {
     }
 
     fn answer(&mut self, seat: Seat, action: Action) -> Vec<Event> {
-        let Phase::Pending(mut p) = std::mem::replace(&mut self.phase, Phase::Ended) else {
-            unreachable!("answers are only legal while pending")
-        };
-        p.resp[ix(seat)] = match action {
+        let response = match action {
             Action::Ron => Resp::Ron,
             Action::Pon(pair) => Resp::Pon(pair),
             Action::Chi(pair) => Resp::Chi(pair),
             Action::Daiminkan => Resp::Daiminkan,
             _ => Resp::Pass,
         };
+        let phase = std::mem::replace(&mut self.phase, Phase::Ended);
+        let mut p = match phase {
+            Phase::Intercept { from, tile, .. } => return self.claim(seat, from, tile, response),
+            Phase::Pending(p) => p,
+            _ => unreachable!("answers are only legal while pending"),
+        };
+        p.resp[ix(seat)] = response;
         self.settle_pending(p)
     }
 
@@ -955,10 +1012,75 @@ impl Round {
                     .find(|&s| matches!(p.resp[ix(s)], Resp::Chi(_)))
             });
         match claim {
-            Some(s) => events.extend(self.claim(s, p.from, p.tile, p.resp[ix(s)])),
+            Some(s) => {
+                if !self.try_intercept(&p, s, &mut events) {
+                    events.extend(self.claim(s, p.from, p.tile, p.resp[ix(s)]));
+                }
+            }
             None => events.extend(self.start_draw(p.from.next())),
         }
         events
+    }
+
+    fn try_intercept(&mut self, pending: &Pending, caller: Seat, events: &mut Vec<Event>) -> bool {
+        if self.mods.immune[ix(caller)] {
+            return false;
+        }
+        // A pon-capable Gwyn outranks a chi-only one, as in a normal call; ties follow seat order.
+        let mut order: Vec<Seat> = other_seats(pending.from)
+            .into_iter()
+            .filter(|&s| s != caller)
+            .collect();
+        order.sort_by_key(|&s| {
+            self.call_options(s, pending.from, pending.tile)
+                .pon
+                .is_empty()
+        });
+        for seat in order {
+            let own = self.apostles[ix(seat)].as_deref() == Some("그윈") && self.can_spend(seat);
+            let copied = self.copy_ready(seat, ActivationKind::Reactive) == Some("그윈");
+            if !own && !copied {
+                continue;
+            }
+            let options = self.call_options(seat, pending.from, pending.tile);
+            let choices: Vec<_> = options
+                .pon
+                .into_iter()
+                .map(Action::Pon)
+                .chain(options.chi.into_iter().map(Action::Chi))
+                .collect();
+            if choices.is_empty() {
+                continue;
+            }
+            let used = self.execute_ability(
+                seat,
+                "그윈".to_owned(),
+                vec![Effect::InterceptCall],
+                Some(caller),
+                !own,
+            );
+            if used.is_empty() {
+                continue;
+            }
+            events.extend(used);
+            if choices.len() == 1 {
+                let response = match choices[0] {
+                    Action::Pon(pair) => Resp::Pon(pair),
+                    Action::Chi(pair) => Resp::Chi(pair),
+                    _ => unreachable!("interception only offers pon and chi"),
+                };
+                events.extend(self.claim(seat, pending.from, pending.tile, response));
+            } else {
+                self.phase = Phase::Intercept {
+                    seat,
+                    from: pending.from,
+                    tile: pending.tile,
+                    choices,
+                };
+            }
+            return true;
+        }
+        false
     }
 
     // ---- calls and kans ----
@@ -967,7 +1089,16 @@ impl Round {
     /// Nothing is offered to a riichi seat, or on the last tile (only ron then).
     fn call_options(&self, s: Seat, from: Seat, tile: TileId) -> Opts {
         let mut o = Opts::default();
-        if self.riichi[ix(s)] || self.mods.hidden_riichi[ix(s)] || self.wall.remaining() == 0 {
+        let i = ix(s);
+        if self.riichi[i]
+            || self.mods.hidden_riichi[i]
+            || self.wall.remaining() == 0
+            || self.mods.diana_call_lock[i]
+            || self.mods.honey[i] >= 3
+            || self.mods.rinyua_targets.iter().any(|targets| targets[i])
+            || self.draws[i] < self.mods.call_ban_until_draw[i]
+            || (0..4).any(|source| self.ron_blocked(s, Seat(source)))
+        {
             return o;
         }
         let hand = &self.hands[ix(s)];
@@ -987,7 +1118,7 @@ impl Round {
             }
         }
         o.kan = same.len() >= 3 && self.kans < 4;
-        if s == from.next() && k.suit().is_some() {
+        if (s == from.next() || self.mods.chi_from_any[i]) && k.suit().is_some() {
             let n = k.number().expect("a suited tile has a number") as i32;
             for (a, b) in [(-2, -1), (-1, 1), (1, 2)] {
                 if n + a < 1 || n + b > 9 {
@@ -1011,6 +1142,8 @@ impl Round {
 
     /// Execute a pon, daiminkan or chi on the last discard of `from`.
     fn claim(&mut self, seat: Seat, from: Seat, tile: TileId, resp: Resp) -> Vec<Event> {
+        self.mods.rinyua_targets[ix(seat)] = [false; 4];
+        self.reveal_ghost(seat);
         let bodies_before = self.body_progress(seat);
         let i = ix(seat);
         {
@@ -1238,7 +1371,7 @@ impl Round {
             let s = Seat((seat.0 + k) % 4);
             let j = ix(s);
             p.ron_chance[j] = self.ron_result(s, tile, true).is_some();
-            if p.ron_chance[j] && !self.is_furiten(s) {
+            if p.ron_chance[j] && !self.furiten_blocks(s, seat, tile) {
                 p.opts[j].ron = true;
                 p.resp[j] = Resp::Waiting;
             }
@@ -1271,6 +1404,8 @@ impl Round {
     }
 
     fn start_draw(&mut self, seat: Seat) -> Vec<Event> {
+        self.mods.rinyua_targets[ix(seat)] = [false; 4];
+        self.reveal_ghost(seat);
         if self.offer_wall_choice(seat) {
             return Vec::new();
         }
@@ -1532,7 +1667,7 @@ impl Round {
             rank: self.rank_of(seat),
             river: self.rivers[i]
                 .iter()
-                .filter(|r| r.called_by.is_none())
+                .filter(|r| r.called_by.is_none() && !self.mods.cleaned_rivers[i].contains(&r.tile))
                 .map(|r| r.tile)
                 .collect(),
             live_back: self.wall.live_back(),
@@ -1573,6 +1708,7 @@ impl Round {
             han_down: self.mods.winner_reduce[i],
             sp_of: self.ability_sp(),
             immune: self.mods.immune,
+            honey: self.mods.honey,
             apostles: self.apostles.clone(),
         }
     }
@@ -1662,6 +1798,12 @@ impl Round {
         let han = gross.saturating_sub(reduce);
         result.han = han;
         result.base = base_points(result.fu, han);
+    }
+
+    fn reveal_ghost(&mut self, seat: Seat) {
+        if let Some(tile) = self.mods.ghost_discard[ix(seat)].take() {
+            self.reveal_discard(seat, tile);
+        }
     }
 
     /// A face-down discard is shown once it is the winning tile.
@@ -1833,6 +1975,7 @@ impl Round {
         for k in 0..4u8 {
             let s = Seat((dealer + k) % 4);
             if s == caller {
+                self.accrue(s, Hook::Call);
                 events.extend(self.try_fire(s, Hook::Call));
             } else {
                 events.extend(self.try_fire(s, Hook::OpponentCall));
@@ -1967,7 +2110,10 @@ impl Round {
 
     fn applicable_effects(&self, source: Seat, mut effects: Vec<Effect>) -> Vec<Effect> {
         effects.retain(|effect| {
-            if matches!(effect, Effect::PoisonHan) {
+            if matches!(
+                effect,
+                Effect::ProtectDiscards { .. } | Effect::FreezeWaits { .. } | Effect::PoisonHan
+            ) {
                 return other_seats(source)
                     .into_iter()
                     .any(|seat| !self.mods.immune[ix(seat)]);
@@ -2144,6 +2290,13 @@ impl Round {
             Effect::ClearDebuffs => {
                 self.ability[i].sealed_draws = 0;
                 self.mods.winner_reduce[i] = 0;
+                self.mods.call_ban_until_draw[i] = 0;
+                self.mods.honey[i] = 0;
+                for source in 0..4 {
+                    self.mods.protected_targets[source][i] = false;
+                    self.mods.rinyua_targets[source][i] = false;
+                    self.mods.freeze_targets[source][i] = false;
+                }
             }
             Effect::CopyAbility { from } => {
                 self.mods.copy_from[i] = self.apostles[ix(from)]
@@ -2156,6 +2309,56 @@ impl Round {
                 self.deposits -= consts::RIICHI_DEPOSIT;
             }
             Effect::HiddenRiichi => self.mods.hidden_riichi[i] = true,
+            Effect::ForbidCalls { seat, draws } => {
+                let target = ix(seat);
+                let until = self.draws[target].saturating_add(draws);
+                self.mods.call_ban_until_draw[target] =
+                    self.mods.call_ban_until_draw[target].max(until);
+            }
+            Effect::AllowChiFromAny => self.mods.chi_from_any[i] = true,
+            Effect::FuritenAgainstLeader => self.mods.furiten_against_leader[i] = true,
+            Effect::FuritenBait(kind) => self.mods.furiten_bait[i] = Some(kind),
+            Effect::TreatPonAsConcealed(kind) => self.mods.concealed_pons[i] |= 1_u64 << kind.0,
+            Effect::GhostDiscard(tile) => {
+                self.mods.ghost_discard[i] = Some(tile);
+                if let Some(river) = self.rivers[i].last_mut().filter(|river| river.tile == tile) {
+                    river.face_down = Some(true);
+                }
+            }
+            Effect::CleanRiver => {
+                self.mods.cleaned_rivers[i].extend(
+                    self.rivers[i]
+                        .iter()
+                        .filter(|river| river.called_by.is_none())
+                        .map(|river| river.tile),
+                );
+            }
+            Effect::FreezeWaits { draws } => {
+                self.mods.frozen_waits[i] = self.hand_waits(source);
+                self.mods.freeze_until[i] = self.draws[i].saturating_add(draws);
+                self.mods.freeze_targets[i] =
+                    std::array::from_fn(|target| target != i && !self.mods.immune[target]);
+            }
+            Effect::ForbidCallsUntilTurn => {
+                self.mods.rinyua_targets[i] =
+                    std::array::from_fn(|target| target != i && !self.mods.immune[target]);
+            }
+            Effect::GainHoney { seat } => {
+                self.mods.honey[ix(seat)] = self.mods.honey[ix(seat)].saturating_add(1);
+            }
+            Effect::DianaExchange(cracks) => {
+                self.wall.exchange_front_with_rinshan(usize::from(cracks));
+                self.ability[i].stacks = 0;
+                self.mods.bonus_han[i] += u32::from(cracks);
+                self.mods.diana_call_lock[i] = true;
+                self.ability[i].round_flags |= FLAG_ADD_HAN | FLAG_DEAD_WALL;
+            }
+            Effect::InterceptCall => {}
+            Effect::ProtectDiscards { draws } => {
+                self.mods.protected_until[i] = self.draws[i].saturating_add(draws);
+                self.mods.protected_targets[i] =
+                    std::array::from_fn(|target| target != i && !self.mods.immune[target]);
+            }
             Effect::GainStack { cap, persist } => {
                 self.ability[i].stacks = self.ability[i].stacks.saturating_add(1).min(cap);
                 self.ability[i].stacks_persist = persist;
@@ -2581,9 +2784,15 @@ impl Round {
     }
 }
 
+fn can_use_after_claim(name: &str) -> bool {
+    matches!(name, "디아나(왕년)" | "우로스" | "셀리네")
+}
+
 fn effect_target(effect: &Effect) -> Option<Seat> {
     match effect {
-        Effect::Seal { seat, .. } => Some(*seat),
+        Effect::Seal { seat, .. }
+        | Effect::ForbidCalls { seat, .. }
+        | Effect::GainHoney { seat } => Some(*seat),
         Effect::AddHan(_)
         | Effect::ReplaceYakuHan(_, _)
         | Effect::ReducePaymentHan(_)
@@ -2614,6 +2823,17 @@ fn effect_target(effect: &Effect) -> Option<Seat> {
         | Effect::ClearDebuffs
         | Effect::RiichiWithoutDeposit
         | Effect::HiddenRiichi
+        | Effect::AllowChiFromAny
+        | Effect::FuritenAgainstLeader
+        | Effect::FuritenBait(_)
+        | Effect::TreatPonAsConcealed(_)
+        | Effect::GhostDiscard(_)
+        | Effect::CleanRiver
+        | Effect::FreezeWaits { .. }
+        | Effect::ProtectDiscards { .. }
+        | Effect::ForbidCallsUntilTurn
+        | Effect::DianaExchange(_)
+        | Effect::InterceptCall
         | Effect::GainStack { .. }
         | Effect::ScoreStacks
         | Effect::GainMedal

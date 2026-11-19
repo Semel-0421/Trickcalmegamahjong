@@ -1570,3 +1570,5 @@ fn epica_third_call_boosts_three_draws_from_the_ability_stream() {
 include!("bundle1_tests.rs");
 include!("bundle2_tests.rs");
 include!("bundle3_tests.rs");
+
+include!("bundle4_tests.rs");

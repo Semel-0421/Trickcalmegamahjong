@@ -549,6 +549,13 @@ impl Room {
                 .chain(view.my_hand.into_iter().rev())
                 .map(Action::Discard)
                 .find(|action| view.legal_actions.contains(action))
+                // An interception can require a call choice and has no pass or discard.
+                .or_else(|| {
+                    view.legal_actions
+                        .iter()
+                        .copied()
+                        .find(|action| matches!(action, Action::Pon(_) | Action::Chi(_)))
+                })
                 .ok_or(ErrorCode::IllegalAction)?
         };
         self.apply(seat, action)?;

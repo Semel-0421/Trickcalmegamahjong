@@ -11,9 +11,11 @@ mod aragnia;
 mod arco;
 mod asana;
 mod aurora;
+mod aya;
 mod bana;
 mod belita;
 mod beni;
+mod beni_honey;
 mod beru;
 mod bigwood;
 mod blanche;
@@ -21,6 +23,7 @@ mod butter;
 mod cache;
 mod caesar;
 mod carrot;
+mod celine;
 mod chloe;
 mod chopi;
 mod cui;
@@ -28,14 +31,17 @@ mod daya;
 mod daya_pureshine;
 mod delia;
 mod diana;
+mod diana_old;
 mod dudu;
 mod elena;
 mod epica;
 mod erpin;
 mod eshur;
 mod eshur_mado;
+mod espie;
 mod festa;
 mod gabia;
+mod gwyn;
 mod haidi;
 mod hailey;
 mod hailey_sane;
@@ -65,6 +71,7 @@ mod mejong;
 mod meluna;
 mod mings;
 mod miro;
+mod momo;
 mod mute;
 mod naia;
 mod ner;
@@ -77,12 +84,15 @@ mod picora;
 mod pira;
 mod polang;
 mod posher;
+mod prickle;
 mod rage;
 mod raika;
 mod rebi;
 mod rebi_grad;
 mod rete;
 mod ricotta;
+mod rim_chaos;
+mod rinyua;
 mod rion;
 mod ritz;
 mod rone;
@@ -102,10 +112,13 @@ mod skia;
 mod snoki;
 mod sparat;
 mod spiky;
+mod spiky_maid;
 mod sylph;
 mod syst;
 mod taida;
+mod tig;
 mod ui_memory;
+mod uros;
 mod varie;
 mod velvet;
 mod vivi;
@@ -229,6 +242,19 @@ pub(super) fn by_name(name: &str) -> Option<&'static dyn Ability> {
         "슈로" => Some(shuro::SHURO),
         "포셔" => Some(posher::POSHER),
         "롤렛" => Some(roulette::ROULETTE),
+        "디아나(왕년)" => Some(diana_old::DIANA_OLD),
+        "베니(베니)" => Some(beni_honey::BENI_HONEY),
+        "리뉴아" => Some(rinyua::RINYUA),
+        "그윈" => Some(gwyn::GWYN),
+        "우로스" => Some(uros::UROS),
+        "스피키(메이드)" => Some(spiky_maid::SPIKY_MAID),
+        "아야" => Some(aya::AYA),
+        "에스피" => Some(espie::ESPIE),
+        "모모" => Some(momo::MOMO),
+        "셀리네" => Some(celine::CELINE),
+        "림(혼돈)" => Some(rim_chaos::RIM_CHAOS),
+        "티그" => Some(tig::TIG),
+        "프리클" => Some(prickle::PRICKLE),
         _ => None,
     }
 }

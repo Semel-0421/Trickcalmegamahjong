@@ -109,6 +109,18 @@ impl Wall {
         true
     }
 
+    /// Exchange only rinshan tiles, leaving every indicator and both wall sizes intact.
+    pub(crate) fn exchange_front_with_rinshan(&mut self, count: usize) {
+        for (live, dead) in self
+            .live
+            .iter_mut()
+            .zip(self.rinshan.iter_mut())
+            .take(count)
+        {
+            std::mem::swap(live, dead);
+        }
+    }
+
     /// Nearest live tile strictly after the front whose kind is one of `wins`.
     pub(crate) fn nearest_ahead(&self, wins: &[crate::tile::TileKind]) -> Option<usize> {
         self.live

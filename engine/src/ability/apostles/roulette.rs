@@ -1,7 +1,6 @@
 //! 롤렛 — the first menzen tenpai discard becomes a hidden riichi (B19).
 //! Scoring counts riichi and not ippatsu or ura. The public riichi flag stays
-//! off. Hand lock, kan limits and the hidden view are Tasks 4 and 6.
-//! B19 does not say whether riichi furiten applies.
+//! off. Hand lock and kan restrictions follow normal riichi (B19).
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
