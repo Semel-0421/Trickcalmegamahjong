@@ -33,34 +33,7 @@ fn counts_of(tiles: &[TileId]) -> [u8; 34] {
 /// either triplets or sequences (111222333) count as sequences, because the condition
 /// is "if sequences are present".
 pub(super) fn shuntsu_count(counts: &[u8; 34]) -> usize {
-    let mut total = 0;
-    for suit in 0..3 {
-        total += max_runs(&counts[suit * 9..suit * 9 + 9]);
-    }
-    total
-}
-
-fn max_runs(suit: &[u8]) -> usize {
-    fn rec(c: &mut [u8; 9], i: usize) -> usize {
-        if i >= 7 {
-            return 0;
-        }
-        let cap = c[i].min(c[i + 1]).min(c[i + 2]);
-        let mut best = 0;
-        for k in 0..=cap {
-            c[i] -= k;
-            c[i + 1] -= k;
-            c[i + 2] -= k;
-            best = best.max(k as usize + rec(c, i + 1));
-            c[i] += k;
-            c[i + 1] += k;
-            c[i + 2] += k;
-        }
-        best
-    }
-    let mut c = [0u8; 9];
-    c.copy_from_slice(suit);
-    rec(&mut c, 0)
+    super::super::cond::closed_shuntsu(counts)
 }
 
 #[cfg(test)]

@@ -1,0 +1,25 @@
+//! 마고 — a tsumo gains +1 han per open call, up to 3.
+
+use super::super::hooks::{Ability, AbilityCtx, Effect};
+
+pub(super) static MAGO: &dyn Ability = &Mago;
+
+struct Mago;
+
+impl Ability for Mago {
+    fn name(&self) -> &'static str {
+        "메…에~류겐!"
+    }
+
+    fn on_score(&self, ctx: &AbilityCtx) -> Vec<Effect> {
+        let Some(snap) = &ctx.snap else {
+            return Vec::new();
+        };
+        let calls = ctx.melds.iter().filter(|m| m.is_open()).count() as u32;
+        if snap.tsumo && calls > 0 {
+            vec![Effect::AddHan(calls.min(3))]
+        } else {
+            Vec::new()
+        }
+    }
+}

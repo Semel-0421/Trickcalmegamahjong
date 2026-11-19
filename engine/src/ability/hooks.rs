@@ -1,9 +1,66 @@
 //! Ability hooks and the effects a hook may return. The round applies effects;
 //! an implementation does not touch the wall, the score or another seat directly.
 
+use crate::fu::WaitKind;
 use crate::hand::Meld;
 use crate::tile::{Seat, TileId, TileKind};
 use crate::yaku::Yaku;
+
+/// Which call just resolved, when the hook is a call hook.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallKind {
+    Chi,
+    Pon,
+    Daiminkan,
+    Ankan,
+    Kakan,
+}
+
+impl CallKind {
+    pub fn is_kan(self) -> bool {
+        matches!(self, Self::Daiminkan | Self::Ankan | Self::Kakan)
+    }
+}
+
+/// One body of the winning reading.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScoreBody {
+    pub kind: TileKind,
+    pub shuntsu: bool,
+    pub kan: bool,
+}
+
+/// Facts about the hand being scored. Present on the winner's score hook.
+#[derive(Clone, Debug)]
+pub struct ScoreSnap {
+    pub yaku: Vec<(Yaku, u32)>,
+    pub menzen: bool,
+    pub tsumo: bool,
+    pub wait: Option<WaitKind>,
+    pub waits: u8,
+    pub dora: u32,
+    pub red: u32,
+    pub ura: u32,
+    pub kotsu: u8,
+    pub shuntsu: u8,
+    pub bodies: Vec<ScoreBody>,
+    /// Winning tiles, melds included.
+    pub tiles: Vec<TileId>,
+    pub unseen_waits: u8,
+    pub first_round: bool,
+    pub payer: Option<Seat>,
+    pub payer_score: i64,
+    pub payer_rank: u8,
+    pub payer_open: bool,
+    pub payer_riichi: bool,
+    pub declare_tile: bool,
+    pub chase: bool,
+    pub best_payer_score: i64,
+    pub calls_from_payer: u8,
+    /// Copies of the winning kind already in rivers, excluding the tile just discarded.
+    pub prior_win_copies: u8,
+    pub hand_dora: u32,
+}
 
 /// What an active ability is willing to accept right now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +97,29 @@ pub struct AbilityCtx {
     pub river: Vec<TileId>,
     /// Last live-wall tile. `None` when the live wall is empty.
     pub live_back: Option<TileId>,
+    pub scores: [i64; 4],
+    /// Riichi or double riichi, per seat.
+    pub riichi: [bool; 4],
+    /// Open calls (not ankan) per seat.
+    pub open_of: [u8; 4],
+    pub dora_kinds: Vec<TileKind>,
+    /// Dora tiles this seat has discarded, judged when they were discarded.
+    pub dora_discarded: u8,
+    /// Own draws after this seat's riichi. `None` when this seat has not declared.
+    pub draws_since_riichi: Option<u8>,
+    /// Discards after the riichi declaration tile. `None` when this seat has not declared.
+    pub discards_after_riichi: Option<u8>,
+    pub riichi_count: u8,
+    /// Earliest riichi declaration this round.
+    pub first_riichi: Option<Seat>,
+    /// Seat remembered by `ArmScore`, usually a rank target.
+    pub mark: Option<Seat>,
+    /// This seat's closed hand is tenpai. Meaningful for a 13-tile hand.
+    pub tenpai: bool,
+    pub call: Option<CallKind>,
+    /// Seat who discarded the tile just called.
+    pub called_from: Option<Seat>,
+    pub snap: Option<ScoreSnap>,
 }
 
 /// Typed result of a hook. The round is the only code that applies these.
@@ -49,12 +129,22 @@ pub enum Effect {
     ReplaceYakuHan(Yaku, u32),
     ReducePaymentHan(u32),
     ExtraDoraKind(TileKind),
-    Seal { seat: Seat, draws: u8 },
+    Seal {
+        seat: Seat,
+        draws: u8,
+    },
     EraseRiverTile(TileId),
     HideDiscards,
     WallChoice(u8),
     MoveTileToDeadWall(TileId),
-    OddsBoost { draws: u8 },
+    OddsBoost {
+        draws: u8,
+    },
+    /// Spend now. A later `on_score` may add han without spending again.
+    /// `mark` is remembered for that score check (a rank target, or `None`).
+    ArmScore {
+        mark: Option<Seat>,
+    },
 }
 
 /// One apostle ability. Default hooks do nothing; `active_option` declines.

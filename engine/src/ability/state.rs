@@ -70,6 +70,9 @@ pub(crate) struct AbilityMods {
     pub extra_dora: [Vec<TileKind>; 4],
     pub yaku_han: [Vec<(Yaku, u32)>; 4],
     pub odds_left: [u8; 4],
+    /// Score follow-up armed by `Effect::ArmScore`. The mark stays after the follow-up.
+    pub score_arm: [bool; 4],
+    pub mark: [Option<Seat>; 4],
     pub wall_choice: [Option<u8>; 4],
     pub hide_discards: [bool; 4],
     pub dead_wall: Vec<(Seat, TileId)>,

@@ -206,6 +206,10 @@ mod tests {
             han,
             fu,
             base: base_points(fu, han),
+            wait: None,
+            kotsu: 0,
+            shuntsu: 0,
+            bodies: Vec::new(),
         }
     }
 

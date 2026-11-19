@@ -2,7 +2,8 @@
 //! Calls and kans are added in Task 9. Settlement and game progression live elsewhere:
 //! the round ends with a `Win` or `Draw` event (see `Round::outcome`).
 
-use crate::ability::hooks::{AbilityCtx, Effect, Hook};
+use crate::ability::cond;
+use crate::ability::hooks::{AbilityCtx, CallKind, Effect, Hook, ScoreBody, ScoreSnap};
 use crate::ability::meta::{self, ActivationKind};
 use crate::ability::registry::{activation_of, implementation};
 use crate::ability::state::{
@@ -150,6 +151,16 @@ pub struct Round {
     force_block: Option<Seat>,
     /// Ability-stream RNG. Independent of the wall shuffle.
     ability_rng: ChaCha20Rng,
+    /// Discards each seat has made this round, including tiles later called.
+    discards: [u8; 4],
+    /// Dora this seat discarded, judged by the indicators at that moment.
+    dora_discarded: [u8; 4],
+    riichi_order: Vec<Seat>,
+    draws_at_riichi: [Option<u8>; 4],
+    discards_at_riichi: [Option<u8>; 4],
+    score_snap: Option<ScoreSnap>,
+    scoring_seat: Option<Seat>,
+    pending_call: Option<(CallKind, Option<Seat>)>,
 }
 
 impl Opts {
@@ -290,6 +301,14 @@ impl Round {
             trigger: Trigger::default(),
             force_block: None,
             ability_rng: round_rng(&GameSeed::from(0), STREAM_ABILITY, 0),
+            discards: [0; 4],
+            dora_discarded: [0; 4],
+            riichi_order: Vec::new(),
+            draws_at_riichi: [None; 4],
+            discards_at_riichi: [None; 4],
+            score_snap: None,
+            scoring_seat: None,
+            pending_call: None,
         }
     }
 
@@ -698,7 +717,11 @@ impl Round {
         win_tile: TileId,
         result: WinResult,
     ) -> Vec<Event> {
+        self.score_snap = Some(self.make_snap(winner, from, win_tile, &result));
+        self.scoring_seat = Some(winner);
         let mut events = self.win_ability_events(winner, from, win_tile);
+        self.score_snap = None;
+        self.scoring_seat = None;
         if let Some(from) = from {
             self.reveal_discard(from, win_tile);
         }
@@ -761,6 +784,10 @@ impl Round {
             called_by: None,
             face_down,
         });
+        self.discards[i] += 1;
+        if self.tile_is_dora(tile) {
+            self.dora_discarded[i] += 1;
+        }
         let mut events = vec![Event::Discarded {
             seat,
             tile,
@@ -993,8 +1020,16 @@ impl Round {
         };
         self.melds[i].push(meld);
         self.track_pao(seat, from, &meld);
+        let kind = match meld {
+            Meld::Chi { .. } => CallKind::Chi,
+            Meld::Pon { .. } => CallKind::Pon,
+            Meld::Daiminkan { .. } => CallKind::Daiminkan,
+            Meld::Ankan { .. } | Meld::Kakan { .. } => {
+                unreachable!("claim builds chi, pon or daiminkan")
+            }
+        };
         let mut events = vec![Event::Called { seat, meld }];
-        events.extend(self.fire_call_hooks(seat, tile));
+        events.extend(self.fire_call_hooks(seat, tile, kind, Some(from)));
         if matches!(meld, Meld::Daiminkan { .. }) {
             events.push(self.reveal_dora());
             events.extend(self.rinshan_draw(seat));
@@ -1094,7 +1129,7 @@ impl Round {
             self.force_block = Some(seat);
         }
         let mut events = vec![Event::Called { seat, meld }];
-        events.extend(self.fire_call_hooks(seat, four[0]));
+        events.extend(self.fire_call_hooks(seat, four[0], CallKind::Ankan, None));
         self.force_block = None;
         events.push(self.reveal_dora());
         events.extend(self.rinshan_draw(seat));
@@ -1150,7 +1185,7 @@ impl Round {
             }
         }
         let mut events = vec![Event::Called { seat, meld }];
-        events.extend(self.fire_call_hooks(seat, tile));
+        events.extend(self.fire_call_hooks(seat, tile, CallKind::Kakan, Some(from)));
         events.extend(self.settle_pending(p));
         self.force_block = None;
         events
@@ -1168,6 +1203,9 @@ impl Round {
         self.riichi[i] = true;
         self.double_riichi[i] = double;
         self.ippatsu[i] = true;
+        self.riichi_order.push(seat);
+        self.draws_at_riichi[i] = Some(self.draws[i]);
+        self.discards_at_riichi[i] = Some(self.discards[i]);
         self.scores[i] -= consts::RIICHI_DEPOSIT;
         self.deposits += consts::RIICHI_DEPOSIT;
     }
@@ -1351,7 +1389,45 @@ impl Round {
                 .map(|r| r.tile)
                 .collect(),
             live_back: self.wall.live_back(),
+            scores: self.scores,
+            riichi: std::array::from_fn(|k| self.riichi[k] || self.double_riichi[k]),
+            open_of: std::array::from_fn(|k| {
+                self.melds[k].iter().filter(|m| m.is_open()).count() as u8
+            }),
+            dora_kinds: self.dora_kinds(),
+            dora_discarded: self.dora_discarded[i],
+            draws_since_riichi: self.draws_at_riichi[i].map(|at| self.draws[i].saturating_sub(at)),
+            discards_after_riichi: self.discards_at_riichi[i]
+                .map(|at| self.discards[i].saturating_sub(at)),
+            riichi_count: self
+                .riichi
+                .iter()
+                .zip(self.double_riichi.iter())
+                .filter(|(r, d)| **r || **d)
+                .count() as u8,
+            first_riichi: self.riichi_order.first().copied(),
+            mark: self.mods.mark[i],
+            tenpai: self.is_tenpai_counts(&counts(&self.hands[i]), &self.melds[i]),
+            call: self.pending_call.map(|(kind, _)| kind),
+            called_from: self.pending_call.and_then(|(_, from)| from),
+            snap: if self.scoring_seat == Some(seat) {
+                self.score_snap.clone()
+            } else {
+                None
+            },
         }
+    }
+
+    fn dora_kinds(&self) -> Vec<TileKind> {
+        self.wall
+            .dora_indicators()
+            .iter()
+            .map(|t| t.kind().dora_from_indicator())
+            .collect()
+    }
+
+    fn tile_is_dora(&self, tile: TileId) -> bool {
+        tile.is_red() || self.dora_kinds().contains(&tile.kind())
     }
 
     /// Chi, pon, daiminkan and kakan already on the table. Ankan is not a call.
@@ -1511,6 +1587,9 @@ impl Round {
 
     /// Reactive hooks. Empty effects do not spend SP. Active apostles never fire here.
     fn try_fire(&mut self, seat: Seat, hook: Hook) -> Vec<Event> {
+        if matches!(hook, Hook::Score) && self.mods.score_arm[ix(seat)] {
+            return self.fire_armed_score(seat);
+        }
         if !self.can_spend(seat) {
             return Vec::new();
         }
@@ -1542,7 +1621,20 @@ impl Round {
         events
     }
 
-    fn fire_call_hooks(&mut self, caller: Seat, tile: TileId) -> Vec<Event> {
+    fn fire_call_hooks(
+        &mut self,
+        caller: Seat,
+        tile: TileId,
+        kind: CallKind,
+        called_from: Option<Seat>,
+    ) -> Vec<Event> {
+        self.pending_call = Some((kind, called_from));
+        let events = self.fire_call_hooks_now(caller, tile);
+        self.pending_call = None;
+        events
+    }
+
+    fn fire_call_hooks_now(&mut self, caller: Seat, tile: TileId) -> Vec<Event> {
         if !self.rules.abilities {
             return Vec::new();
         }
@@ -1707,7 +1799,184 @@ impl Round {
                 self.mods.odds_left[i] = self.mods.odds_left[i].max(draws);
                 self.ability[i].round_flags |= FLAG_ODDS_BOOST;
             }
+            Effect::ArmScore { mark } => {
+                self.mods.score_arm[i] = true;
+                self.mods.mark[i] = mark;
+            }
         }
+    }
+
+    /// A score follow-up for an ability that already spent when it armed. No second spend.
+    fn fire_armed_score(&mut self, seat: Seat) -> Vec<Event> {
+        let i = ix(seat);
+        self.mods.score_arm[i] = false;
+        if self.ability_blocked(seat) {
+            return Vec::new();
+        }
+        let Some(name) = self.apostles[i].clone() else {
+            return Vec::new();
+        };
+        let Some(ability) = implementation(&name) else {
+            return Vec::new();
+        };
+        let effects = ability.on_score(&self.ability_ctx(seat));
+        if effects.is_empty() {
+            return Vec::new();
+        }
+        let target = effects.iter().find_map(effect_target);
+        let ability_name = ability_label(&name, ability);
+        let events = vec![Event::AbilityUsed {
+            seat,
+            apostle: name,
+            ability: ability_name,
+            target,
+        }];
+        for effect in effects {
+            self.apply_effect(seat, effect);
+        }
+        events
+    }
+
+    fn make_snap(
+        &self,
+        winner: Seat,
+        from: Option<Seat>,
+        win_tile: TileId,
+        result: &WinResult,
+    ) -> ScoreSnap {
+        let i = ix(winner);
+        let mut tiles = self.hands[i].clone();
+        if from.is_some() {
+            tiles.push(win_tile);
+        }
+        for meld in &self.melds[i] {
+            tiles.extend(meld.tiles().iter().copied());
+        }
+        let dora_kinds = self.dora_kinds();
+        let payer_score = from.map(|s| self.scores[ix(s)]).unwrap_or(0);
+        let payer_open = from
+            .map(|s| self.melds[ix(s)].iter().any(|m| m.is_open()))
+            .unwrap_or(false);
+        let payer_riichi = from
+            .map(|s| self.riichi[ix(s)] || self.double_riichi[ix(s)])
+            .unwrap_or(false);
+        let declare_tile = from.is_some_and(|s| {
+            self.rivers[ix(s)]
+                .iter()
+                .any(|r| r.tile == win_tile && r.riichi_declare && r.called_by.is_none())
+        });
+        let winner_pos = self.riichi_order.iter().position(|s| *s == winner);
+        let payer_pos = from.and_then(|s| self.riichi_order.iter().position(|x| *x == s));
+        let chase = match (winner_pos, payer_pos) {
+            (Some(w), Some(p)) => p > w,
+            _ => false,
+        };
+        let calls_from_payer = from
+            .map(|s| {
+                self.melds[i]
+                    .iter()
+                    .filter(|m| m.called_from() == Some(s))
+                    .count() as u8
+            })
+            .unwrap_or(0);
+        let mut copies = 0u8;
+        for river in &self.rivers {
+            for tile in river {
+                if tile.called_by.is_none() && tile.tile.kind() == win_tile.kind() {
+                    copies += 1;
+                }
+            }
+        }
+        if from.is_some() {
+            copies = copies.saturating_sub(1);
+        }
+        let mut closed = self.hands[i].clone();
+        if from.is_none()
+            && let Some(pos) = closed.iter().position(|t| *t == win_tile)
+        {
+            closed.remove(pos);
+        }
+        let (_, best_payer_score) = cond::best_payer(self.scores, winner);
+        let hand_dora = cond::hand_dora(&tiles, &dora_kinds);
+        ScoreSnap {
+            yaku: result.yaku.clone(),
+            menzen: self.melds[i].iter().all(|m| !m.is_open()),
+            tsumo: from.is_none(),
+            wait: result.wait,
+            waits: waits(&counts(&closed), self.melds[i].len()).len() as u8,
+            dora: result.dora,
+            red: result.red,
+            ura: result.ura,
+            kotsu: result.kotsu,
+            shuntsu: result.shuntsu,
+            bodies: result
+                .bodies
+                .iter()
+                .copied()
+                .map(|(kind, shuntsu, kan)| ScoreBody { kind, shuntsu, kan })
+                .collect(),
+            tiles,
+            unseen_waits: if from.is_none() {
+                self.unseen_waits(winner, win_tile)
+            } else {
+                0
+            },
+            first_round: self.discards.iter().all(|d| *d <= 1),
+            payer: from,
+            payer_score,
+            payer_rank: from.map(|s| self.rank_of(s)).unwrap_or(0),
+            payer_open,
+            payer_riichi,
+            declare_tile,
+            chase,
+            best_payer_score,
+            calls_from_payer,
+            prior_win_copies: copies,
+            hand_dora,
+        }
+    }
+
+    /// Wait-kind tiles she cannot see, excluding the tile just drawn (B11).
+    fn unseen_waits(&self, seat: Seat, drawn: TileId) -> u8 {
+        let i = ix(seat);
+        let mut closed = self.hands[i].clone();
+        if let Some(pos) = closed.iter().position(|t| *t == drawn) {
+            closed.remove(pos);
+        }
+        let kinds = waits(&counts(&closed), self.melds[i].len());
+        let mut unseen = 0u8;
+        for kind in kinds {
+            let exclude = u8::from(drawn.kind() == kind);
+            let mut seen = closed.iter().filter(|t| t.kind() == kind).count() as u8;
+            for meld in &self.melds[i] {
+                seen += meld.tiles().iter().filter(|t| t.kind() == kind).count() as u8;
+            }
+            for river in &self.rivers {
+                for tile in river {
+                    if tile.called_by.is_none() && tile.tile.kind() == kind {
+                        seen += 1;
+                    }
+                }
+            }
+            for (si, melds) in self.melds.iter().enumerate() {
+                if si == i {
+                    continue;
+                }
+                for meld in melds {
+                    if meld.is_open() {
+                        seen += meld.tiles().iter().filter(|t| t.kind() == kind).count() as u8;
+                    }
+                }
+            }
+            for indicator in self.wall.dora_indicators() {
+                if indicator.kind() == kind {
+                    seen += 1;
+                }
+            }
+            let universe = 4u8.saturating_sub(exclude);
+            unseen = unseen.saturating_add(universe.saturating_sub(seen));
+        }
+        unseen
     }
 
     #[cfg(test)]
@@ -1746,7 +2015,16 @@ impl Round {
 fn effect_target(effect: &Effect) -> Option<Seat> {
     match effect {
         Effect::Seal { seat, .. } => Some(*seat),
-        _ => None,
+        Effect::AddHan(_)
+        | Effect::ReplaceYakuHan(_, _)
+        | Effect::ReducePaymentHan(_)
+        | Effect::ExtraDoraKind(_)
+        | Effect::EraseRiverTile(_)
+        | Effect::HideDiscards
+        | Effect::WallChoice(_)
+        | Effect::MoveTileToDeadWall(_)
+        | Effect::OddsBoost { .. }
+        | Effect::ArmScore { .. } => None,
     }
 }
 
