@@ -91,11 +91,12 @@ export function ownActions(
   view: PlayerView,
   pending: boolean,
   send: (msg: ClientMsg) => boolean,
-  _melds: HTMLElement[],
+  melds: HTMLElement[],
   onPreview: (kind: number | null, tiles?: number[] | null) => void = () => undefined,
   ability?: AbilityPrompt,
   settings?: QuickSettings,
-): HTMLElement {
+  handOrder = () => [...view.my_hand].sort((a, b) => a - b),
+) {
   const section = document.createElement("section");
   section.className = "own-actions";
   const hand = document.createElement("div");
@@ -108,8 +109,6 @@ export function ownActions(
   section.append(hand, bar);
 
   const legal = view.legal_actions;
-  const concealed = [...view.my_hand].sort((a, b) => a - b);
-  const ids = view.my_draw === null ? concealed : [...concealed, view.my_draw];
   let chosen: number | null = null;
   const abilities = () => view.legal_actions.filter(isUse);
   const callOptions = (key: "Chi" | "Pon" | "Kan"): Action[] => {
@@ -153,6 +152,8 @@ export function ownActions(
     const focusedTile = hand.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.tile
       : undefined;
+    const concealed = handOrder();
+    const ids = view.my_draw === null ? concealed : [...concealed, view.my_draw];
     hand.replaceChildren(...ids.map(id => {
       const face = tileFace(id);
       const action = tileActions.get(id);
@@ -183,7 +184,7 @@ export function ownActions(
         control.setAttribute("aria-disabled", "true");
       }
       return control;
-    }));
+    }), ...melds);
     if (focusedTile !== undefined) {
       hand.querySelector<HTMLButtonElement>(`button[data-tile="${focusedTile}"]`)?.focus({ preventScroll: true });
     }
@@ -246,5 +247,5 @@ export function ownActions(
     if (legal.includes("Pass")) bar.append(button("Pass", "통과", () => submit("Pass")));
   };
   render();
-  return section;
+  return Object.assign(section, { refresh: render });
 }

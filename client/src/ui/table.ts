@@ -2,6 +2,7 @@ import { abilityCard, personalityNames } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
+import type { TileId } from "../protocol/TileId";
 import type { AppState } from "../state";
 import { clipActions, DAYA, preloadClips } from "../overlay/clips";
 import { clipLabels } from "../overlay/cutin";
@@ -161,6 +162,7 @@ export function resetStage(): void {
   presentationDone = undefined;
   seated = undefined;
   closeActionPicker();
+  ownHandOrder = undefined;
   stage?.scene.snap(new Map());
 }
 
@@ -285,20 +287,27 @@ function lowSpecButton(): HTMLButtonElement {
   return button;
 }
 
-const quickLabels: [keyof QuickSettings, string, string][] = [
-  ["autoWin", "자동화료", "화료할 수 있게 되면 확인 없이 바로 론이나 쯔모를 합니다. 점수와 역은 따지지 않습니다"],
+type QuickLabel = [keyof QuickSettings, string, string];
+const playLabels: QuickLabel[] = [
+  ["autoDiscard", "쯔모기리", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
   ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
-  ["autoDiscard", "자동버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
+  ["autoWin", "자동화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
+  ["autoSort", "자동정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+];
+const optionLabels: QuickLabel[] = [
   ["soundOff", "효과음", "눌린 상태가 효과음 켜짐입니다"],
   ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
 ];
 
 /** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
-function quickBar(settings: QuickSettings, changed: () => void): HTMLElement {
+function quickBar(
+  settings: QuickSettings, labels: QuickLabel[], group: string, changed: (key: keyof QuickSettings) => void,
+): HTMLElement {
   const bar = document.createElement("div");
   bar.className = "quick-settings";
-  bar.setAttribute("aria-label", "빠른 설정");
-  for (const [key, label, help] of quickLabels) {
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", group);
+  for (const [key, label, help] of labels) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "quick-toggle";
@@ -312,11 +321,26 @@ function quickBar(settings: QuickSettings, changed: () => void): HTMLElement {
       settings[key] = !settings[key];
       button.setAttribute("aria-pressed", String(pressed()));
       saveSettings(settings);
-      changed();
+      changed(key);
     });
     bar.append(button);
   }
   return bar;
+}
+
+let ownHandOrder: { hand: string; tiles: TileId[] } | undefined;
+
+function orderOwnHand(view: PlayerView, roomCode: string | undefined, autoSort: boolean): TileId[] {
+  const hand = [roomCode, view.seat, ...view.round, view.honba].join(":");
+  const current = view.my_hand;
+  const previous = ownHandOrder?.hand === hand ? ownHandOrder.tiles : [];
+  // The server sorts its hand. Keep the last display order and append newly kept draws.
+  const tiles = autoSort ? [...current].sort((a, b) => a - b) : [
+    ...previous.filter(tile => current.includes(tile)),
+    ...current.filter(tile => !previous.includes(tile)),
+  ];
+  ownHandOrder = { hand, tiles };
+  return tiles;
 }
 
 export function tableScreen(view: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
@@ -379,9 +403,9 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     scene?.highlightKind(kind);
     scene?.highlightTiles(tiles);
   };
-  const actions = ownActions(view, state.pending, send, ownMelds, preview, mine && {
+  const actions = ownActions(view, state.pending, send, gl ? [] : ownMelds, preview, mine && {
     name: mine.ability_name, effect: mine.effect, trigger: mine.trigger,
-  }, settings);
+  }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort));
   if (gl) {
     screen.classList.add("is3d");
     const wrap = document.createElement("div");
@@ -447,25 +471,32 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     screen.append(wrap);
   } else {
     board.append(center);
-    actions.querySelector(".own-hand")?.append(...ownMelds);
     screen.append(board, actions);
   }
-  let scheduled = false;
+  let scheduled: ReturnType<typeof setTimeout> | undefined;
   const autoPlay = () => {
+    clearTimeout(scheduled);
     const action = autoActionFor(view, settings);
-    if (!action || state.pending || scheduled) return;
-    scheduled = true;
-    // a short beat so the draw is visible; main.ts drops the send if a newer view arrived meanwhile
-    setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
+    if (!action || state.pending) return;
+    // Let the draw show briefly. main.ts rejects actions from an older view.
+    scheduled = setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
   };
-  const bar = quickBar(settings, autoPlay);
+  const playBar = quickBar(settings, playLabels, "대국 자동 설정", key => {
+    if (key === "autoSort") actions.refresh();
+    else autoPlay();
+  });
+  playBar.classList.add("quick-play");
+  const bar = quickBar(settings, optionLabels, "표시 및 입력 설정", () => {});
   bar.append(lowSpecButton());
   const menu = document.createElement("details");
   menu.className = "stage-menu";
   const summary = document.createElement("summary");
   summary.textContent = "메뉴";
   menu.append(summary, bar);
-  screen.append(menu);
+  const settingsRow = document.createElement("div");
+  settingsRow.className = "table-settings";
+  settingsRow.append(playBar, menu);
+  screen.append(settingsRow);
   autoPlay();
   const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));

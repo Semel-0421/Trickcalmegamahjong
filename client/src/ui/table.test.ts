@@ -22,7 +22,7 @@ function setup(actions: Action[] = [], pending = false) {
   const screen = tableScreen(view, { ...initialState, pending }, send);
   const action = (name: string) => screen.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!;
   const tile = (id: number) => screen.querySelector<HTMLButtonElement>(`button[data-tile="${id}"]`);
-  return { screen, send, action, tile };
+  return { screen, send, action, tile, view };
 }
 
 test("seats_placed_relative_to_me", () => {
@@ -318,6 +318,56 @@ test("quick_toggle_auto_discards_the_drawn_tile_once", async () => {
     document.body.append(screen);
     await vi.advanceTimersByTimeAsync(400);
     expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
+  } finally {
+    vi.useRealTimers();
+    localStorage.clear();
+  }
+});
+
+test("gameplay toggles are visible outside the settings disclosure", () => {
+  const { screen } = setup();
+  const controls = screen.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')!;
+  expect([...controls.querySelectorAll("button")].map(button => button.textContent))
+    .toEqual(["쯔모기리", "후로없음", "자동화료", "자동정리"]);
+  expect(controls.closest("details")).toBeNull();
+});
+
+test("auto sort keeps the hand ordered by default and can retain tiles in place", () => {
+  localStorage.clear();
+  resetStage();
+  try {
+    const { screen, send, view } = setup();
+    const ids = (table: HTMLElement) =>
+      [...table.querySelectorAll<HTMLElement>(".own-hand .hand-tile")].map(tile => Number(tile.dataset.tile));
+    expect(ids(screen)).toEqual([0, 4, 8, 12]);
+    const setting = (table: HTMLElement) => table.querySelector<HTMLButtonElement>('[data-setting="autoSort"]')!;
+    expect(setting(screen).getAttribute("aria-pressed")).toBe("true");
+    setting(screen).click();
+
+    const next = tableScreen({ ...view, my_hand: [2, 4, 8], my_draw: 16 }, initialState, send);
+    expect(ids(next)).toEqual([4, 8, 2, 16]);
+    expect(setting(next).getAttribute("aria-pressed")).toBe("false");
+    setting(next).click();
+    expect(ids(next)).toEqual([2, 4, 8, 16]);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    localStorage.clear();
+    resetStage();
+  }
+});
+
+test("turning off tsumogiri cancels the queued discard", async () => {
+  vi.useFakeTimers();
+  try {
+    const { screen, send } = setup([{ Discard: 12 }]);
+    document.body.append(screen);
+    const toggle = screen.querySelector<HTMLButtonElement>('[data-setting="autoDiscard"]')!;
+    toggle.click();
+    await vi.advanceTimersByTimeAsync(100);
+    toggle.click();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(send).not.toHaveBeenCalled();
+    screen.remove();
   } finally {
     vi.useRealTimers();
     localStorage.clear();

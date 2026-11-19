@@ -38,6 +38,18 @@ with sync_playwright() as tools:
         assert profile_box["y"] + profile_box["height"] <= tile_box["y"], (
             f"own profile is not above the selected hand tile at {width}x{height}: {profile_box}, {tile_box}"
         )
+        settings = page.get_by_role("group", name="대국 자동 설정")
+        expect(settings).to_be_visible()
+        for name, default in (("쯔모기리", "false"), ("후로없음", "false"), ("자동화료", "false"), ("자동정리", "true")):
+            control = settings.get_by_role("button", name=name, exact=True)
+            expect(control).to_be_visible()
+            expect(control).to_have_attribute("aria-pressed", default)
+            if height <= 520:
+                rect = control.bounding_box()
+                assert rect["height"] >= 44 and rect["y"] + rect["height"] <= height + 1, rect
+            if name != "쯔모기리":
+                control.click()
+                expect(control).to_have_attribute("aria-pressed", "false" if default == "true" else "true")
         menu = page.locator(".stage-menu summary")
         if height <= 520:
             hand_box = page.locator(".own-hand").bounding_box()
@@ -62,6 +74,6 @@ with sync_playwright() as tools:
         page.screenshot(path=root / f"presentation-{width}.png")
         expect(presentation).to_be_hidden(timeout=12000)
         assert not errors, errors
-        print(f"{width}x{height}: lobby/modal/focus, practice WebSocket, 3D table, own profile above selected tile, low-spec toggle, debug win presentation passed")
+        print(f"{width}x{height}: lobby/modal/focus, practice WebSocket, 3D table, own profile above selected tile, direct play toggles, low-spec toggle, debug win presentation passed")
         page.close()
     browser.close()

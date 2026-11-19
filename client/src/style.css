@@ -627,10 +627,17 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+  .table-screen.is3d { --quick-play-height: 3rem; }
   .table-screen.is3d .table-stage {
     flex: none;
-    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--quick-play-height));
   }
+  .table-screen.is3d .quick-play {
+    min-height: var(--quick-play-height);
+    padding: .125rem .35rem;
+    align-items: center;
+  }
+  .table-screen.is3d .quick-play .quick-toggle { min-height: 2.75rem; }
 }
 
 @media (max-height: 430px) and (orientation: landscape) {
@@ -644,6 +651,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .dora-card .tile, .dora-card .tile-face { width: 1rem; }
 }
 
+.table-settings { display: flex; flex-wrap: wrap; }
 .quick-settings { display: flex; flex-wrap: wrap; gap: .4rem; padding: .5rem .2rem 0; }
 .quick-settings .quick-toggle { padding: .25rem .7rem; border: 1px solid #245547; border-radius: 999px; background: #fffdf5; color: #245547; font-size: .8rem; }
 .quick-settings .quick-toggle[aria-pressed="true"] { background: #245547; color: #fff9e7; }
