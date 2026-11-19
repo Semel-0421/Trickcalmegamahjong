@@ -2,7 +2,7 @@
 
 ## Result
 - Starting HEAD: `b48c7a82ce42174585ac7c355b87b742933a223f`
-- Final HEAD: the commit that adds this report. Its parent is `b48c7a82ce42174585ac7c355b87b742933a223f`.
+- Final HEAD: `861b8553ddb69cec18d16fb3378e478e35a4cd76`
 - Engine library tests: `cargo test -p engine --lib` → 363 passed, 0 failed.
 - Target directory: `C:\Users\Administrator\orca\target\m7-all-abilities-task2` (`CARGO_TARGET_DIR`). The repo `target/` directory was not used.
 
