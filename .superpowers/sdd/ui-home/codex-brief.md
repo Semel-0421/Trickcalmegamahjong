@@ -1,0 +1,16 @@
+# Home (lobby) screen fixes — Codex brief
+
+Source of truth: commit 4e2a490 (home-style lobby). Files you may touch: `client/src/ui/lobby.ts`, `client/src/ui/apostle.ts` (picker shell only), the `/* Home (lobby) screen */` block and `button:not(.hand-tile)` rules in `client/src/style.css`, tests under `client/src/ui/`. Do not change server, protocol, room/table screens, or behavior (validation, messages sent).
+
+Critique run 2026-11-19 (design review + Impeccable detector). Score ~24/40. Fix in this order, one commit per item, tests first where a behavior is involved. Check at 1280x720 and 812x375 (phone landscape) with the server running; screenshots in `.superpowers/sdd/ui-home/fix-N.png`.
+
+1. **Apostle picker as a modal sheet.** Today `.practice-picker` is a grid item that opens above the cards, the page grows 720→1262 px and the trigger scrolls off-screen. Render it as `role="dialog" aria-modal="true"`, `position: fixed; inset: .75rem`, backdrop, visible "닫기" button, Esc closes, focus returns to `[data-practice]`. Test: `picker opens as dialog and Esc closes it returning focus`.
+2. **Phone landscape fits one screen.** At 812x375 the apostle is half below the fold, page scrolls (521 px), footer notice and public rooms off-screen. In the compact media block: `.lobby` height `calc(100dvh - footer)` with `overflow: hidden`, apostle `max-height: 100%; width: auto`, hero bottom-aligned; public board becomes a one-line "공개 방 N개" toggle that opens a list. Footer fan notice: one line, ellipsis, always visible (it must stay on screen).
+3. **Nickname gate is visible, no layout shift.** `.home-help` reflows cards ~14 px; disabled buttons show no reason. Make the help line absolutely positioned under the profile pill; when nickname is empty, outline-pulse `#nickname` (respect reduced motion) and show "닉네임을 먼저 입력하세요" on disabled card buttons (title + visible text). Nickname input min-height 44px; fix the "닉네임" label clipping the input top.
+4. **Touch targets and focus on colored cards.** All card buttons/inputs min-height 44px. Length radios → segmented pill toggles (`label:has(input:checked)` highlight, native radio visually hidden but focusable); 공개 방 checkbox → switch. Focus ring on cards: `outline: 3px solid #fff; outline-offset: 3px` (orange ring disappears on the orange card).
+5. **Character as host, not sticker.** Apostle fills the column height (`height: min(78vh, 38rem); width: auto`). Speech bubble anchored near the head with a tail (`::after`), in-character line (e.g. "교주님, 오늘도 한 판 해요!"), hidden on phone stays. Avatar: use the last-picked apostle's profile icon if available (apostle-profile-icons), else the placeholder.
+6. **Small ones.** "봇과 바로 대국" card shows the selected length (반장전/동풍전) since the Create card's radio controls it too; empty board state is one short line, not a full card; page/body background behind the lobby matches the sky (detector flagged cream/beige page background rgb(244,239,227)); heading sizes: practice h2 one step larger than others, not 1.8 vs 1.35 jump.
+
+Out of scope (ask the Planner first): "continue/rejoin last room", remembered apostle/length, random/recommended apostle, rules/help link, custom display font.
+
+Report: `.superpowers/sdd/ui-home/report.md` (per item: commit, test, screenshot). Work on your own branch; never commit to master; never push.
