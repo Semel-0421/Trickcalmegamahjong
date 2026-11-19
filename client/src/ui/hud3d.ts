@@ -4,6 +4,9 @@ import { tileFace, tileLabel } from "../tiles";
 import { profilePortrait, showProfileAbility } from "./profile";
 import { seatName } from "./room";
 
+/** Matches `AbilityConfig::default().sp_max` in `engine/src/rules.rs`. The view does not carry the rules. */
+export const SP_MAX = 100;
+
 const points = new Intl.NumberFormat("ko-KR");
 const slots = ["bottom", "right", "top", "left"]; // relative seat 0..3, centered on each edge
 const rel = (seat: number, base: number) => (seat - base + 4) % 4;
@@ -54,13 +57,22 @@ export function hud3d(
     );
     const score = el("div", "seat-score", points.format(view.scores[seat]));
     if (view.riichi[seat]) score.append(el("span", "seat-riichi", "리치"));
-    card.append(head, score);
+    const sp = document.createElement("progress");
+    sp.className = seat === view.seat ? "sp-bar" : "sp-bar sp-thin";
+    sp.max = SP_MAX;
+    sp.value = view.sp[seat];
+    sp.setAttribute("aria-label", `SP ${view.sp[seat]}/${SP_MAX}`);
+    card.append(head, score, sp);
     if (apostle) {
-      card.append(el("div", "seat-ability", apostle.ability_name));
+      const line = el("div", "seat-ability", apostle.ability_name);
       if (seat === view.seat) {
-        const uses = view.uses_left[seat];
-        card.append(el("div", "seat-resources", `SP ${view.sp[seat]}/100${uses === null ? "" : ` · 남은 능력 ${uses}회`}`));
+        line.tabIndex = 0;
+        line.title = apostle.effect;
       }
+      card.append(line);
+    }
+    if (seat === view.seat && view.uses_left[seat] !== null) {
+      card.append(el("div", "seat-uses", `남은 ${view.uses_left[seat]}회`));
     }
     if (state.timer?.acting.includes(seat)) {
       card.classList.add("acting");

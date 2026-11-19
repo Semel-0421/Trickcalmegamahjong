@@ -11,7 +11,7 @@ import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
-import { ownActions } from "./actions";
+import { closeActionPicker, ownActions } from "./actions";
 import { hud3d } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
 import { domOverlay } from "./overlay";
@@ -125,7 +125,13 @@ function getStage(): Stage | null {
     const canvas = document.createElement("canvas");
     canvas.className = "table-canvas";
     const sfx = new Sfx(() => loadSettings().soundOff);
-    const scene = createTableScene(canvas, { lowSpec: false, sfx });
+    const choice = loadLowSpec();
+    const scene = createTableScene(canvas, {
+      lowSpec: effectiveLowSpec(),
+      watchPerf: choice === null && runtimeLowSpec === null,
+      onAutoLowSpec: () => applyLowSpec(true, false),
+      sfx,
+    });
     stage = scene ? { canvas, scene, sfx } : null;
   }
   return stage;
@@ -154,6 +160,7 @@ export function resetStage(): void {
   director = undefined;
   presentationDone = undefined;
   seated = undefined;
+  closeActionPicker();
   stage?.scene.snap(new Map());
 }
 
@@ -218,11 +225,72 @@ function debugPresentation(debug: string, view: PlayerView, state: AppState): HT
   return button;
 }
 
+const LOW_SPEC_KEY = "trickcal.lowSpec";
+/** Session override. Null until the player toggles or the frame check decides. */
+let runtimeLowSpec: boolean | null = null;
+
+function settingsStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Saved choice: true on, false off, null when the player has not chosen (auto). */
+export function loadLowSpec(storage: Pick<Storage, "getItem"> | undefined = settingsStorage()): boolean | null {
+  try {
+    const raw = storage?.getItem(LOW_SPEC_KEY);
+    if (raw === "1") return true;
+    if (raw === "0") return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLowSpec(on: boolean, storage: Pick<Storage, "setItem"> | undefined = settingsStorage()): void {
+  try {
+    storage?.setItem(LOW_SPEC_KEY, on ? "1" : "0");
+  } catch {
+    // private mode or blocked storage: the toggle still applies to this page
+  }
+}
+
+function effectiveLowSpec(): boolean {
+  return runtimeLowSpec ?? loadLowSpec() === true;
+}
+
+function applyLowSpec(on: boolean, persist: boolean): void {
+  runtimeLowSpec = on;
+  if (persist) saveLowSpec(on);
+  if (stage) stage.scene.setLowSpec(on);
+  document.querySelectorAll<HTMLButtonElement>('[data-setting="lowSpec"]').forEach(button => {
+    button.setAttribute("aria-pressed", String(on));
+  });
+}
+
+function lowSpecButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quick-toggle";
+  button.dataset.setting = "lowSpec";
+  button.textContent = "저사양 모드";
+  button.title = "그림자와 파티클을 끕니다. 처음 3초가 느리면 자동으로 켜집니다.";
+  button.setAttribute("aria-pressed", String(effectiveLowSpec()));
+  button.addEventListener("click", () => {
+    applyLowSpec(!effectiveLowSpec(), true);
+    button.setAttribute("aria-pressed", String(effectiveLowSpec()));
+  });
+  return button;
+}
+
 const quickLabels: [keyof QuickSettings, string, string][] = [
   ["autoWin", "자동화료", "화료할 수 있게 되면 확인 없이 바로 론이나 쯔모를 합니다. 점수와 역은 따지지 않습니다"],
   ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
   ["autoDiscard", "자동버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
-  ["soundOff", "효과음끔", "패 소리와 리치·울기 효과음을 끕니다"],
+  ["soundOff", "효과음", "눌린 상태가 효과음 켜짐입니다"],
+  ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
 ];
 
 /** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
@@ -235,12 +303,14 @@ function quickBar(settings: QuickSettings, changed: () => void): HTMLElement {
     button.type = "button";
     button.className = "quick-toggle";
     button.dataset.setting = key;
+    const sound = key === "soundOff";
     button.textContent = label;
     button.title = help;
-    button.setAttribute("aria-pressed", String(settings[key]));
+    const pressed = () => sound ? !settings[key] : settings[key];
+    button.setAttribute("aria-pressed", String(pressed()));
     button.addEventListener("click", () => {
       settings[key] = !settings[key];
-      button.setAttribute("aria-pressed", String(settings[key]));
+      button.setAttribute("aria-pressed", String(pressed()));
       saveSettings(settings);
       changed();
     });
@@ -296,14 +366,22 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   }
   center.append(round, counts, dora, scores);
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
-  const preview = (kind: number | null) => {
+  const settings = loadSettings();
+  const mine = state.catalog.find(entry => entry.name === state.room?.seats[view.seat].apostle);
+  const preview = (kind: number | null, tiles: number[] | null = null) => {
+    const marked = tiles ? new Set(tiles) : null;
     screen.querySelectorAll<HTMLElement>(".river [data-tile], .meld [data-tile]").forEach(node => {
       const id = Number(node.dataset.tile);
-      node.classList.toggle("kind-match", kind !== null && tileKind(id) === kind);
+      const hit = (kind !== null && tileKind(id) === kind) || marked?.has(id) === true;
+      node.classList.toggle("kind-match", hit);
     });
-    getStage()?.scene.highlightKind(kind);
+    const scene = getStage()?.scene;
+    scene?.highlightKind(kind);
+    scene?.highlightTiles(tiles);
   };
-  const actions = ownActions(view, state.pending, send, ownMelds, preview);
+  const actions = ownActions(view, state.pending, send, ownMelds, preview, mine && {
+    name: mine.ability_name, effect: mine.effect, trigger: mine.trigger,
+  }, settings);
   if (gl) {
     screen.classList.add("is3d");
     const wrap = document.createElement("div");
@@ -321,7 +399,11 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     const openMelds = document.createElement("div");
     openMelds.className = "open-melds";
     openMelds.append(...ownMelds);
-    wrap.append(gl.canvas, ...hud3d(view, state, clock), actions, openMelds);
+    const rotate = document.createElement("p");
+    rotate.className = "rotate-prompt";
+    rotate.setAttribute("role", "status");
+    rotate.textContent = "가로 화면으로 돌려 주세요";
+    wrap.append(gl.canvas, ...hud3d(view, state, clock), actions, openMelds, rotate);
     if (!director) feedStage({ view, events: [] }, state);
     let latest: number | null = null;
     for (let i = state.log.length - 1; i >= 0 && latest === null; i--) {
@@ -363,7 +445,6 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     actions.querySelector(".own-hand")?.append(...ownMelds);
     screen.append(board, actions);
   }
-  const settings = loadSettings();
   let scheduled = false;
   const autoPlay = () => {
     const action = autoActionFor(view, settings);
@@ -372,7 +453,14 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     // a short beat so the draw is visible; main.ts drops the send if a newer view arrived meanwhile
     setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
   };
-  screen.append(quickBar(settings, autoPlay));
+  const bar = quickBar(settings, autoPlay);
+  bar.append(lowSpecButton());
+  const menu = document.createElement("details");
+  menu.className = "stage-menu";
+  const summary = document.createElement("summary");
+  summary.textContent = "메뉴";
+  menu.append(summary, bar);
+  screen.append(menu);
   autoPlay();
   const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));

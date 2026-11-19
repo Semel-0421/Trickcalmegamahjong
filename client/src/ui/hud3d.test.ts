@@ -22,6 +22,32 @@ test("seat_cards_ranked_and_in_corners", () => {
   expect(dora.querySelector(".tile-face")).not.toBeNull();
 });
 
+test("seat_cards_show_sp_and_my_uses", () => {
+  const view = dealtView({ sp: [40, 100, 0, 70], uses_left: [2, 1, null, 0] });
+  const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false,
+      seats: [seat, seat, seat, seat],
+    },
+    catalog: [{
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "강의 패를 지움", kind: "후리텐",
+    }],
+  } satisfies typeof initialState;
+  const cards = hud3d(view, state, clock).filter(n => n.classList.contains("seat-card"));
+  const mine = cards[0];
+  const bar = mine.querySelector<HTMLProgressElement>(".sp-bar")!;
+  expect(bar.value).toBe(40);
+  expect(bar.max).toBe(100);
+  expect(mine.querySelector(".seat-uses")!.textContent).toBe("남은 2회");
+  expect(mine.querySelector(".seat-ability")!.getAttribute("title")).toContain("지움");
+  expect(cards[1].querySelector(".sp-thin")).not.toBeNull();
+  expect(cards[1].querySelector(".seat-uses")).toBeNull();
+  expect(cards[2].querySelector(".seat-uses")).toBeNull();
+});
+
 test("hint_follows_legal_actions", () => {
   expect(hintText(dealtView({ legal_actions: [{ Discard: 3 }] }))).toContain("버릴 패");
   expect(hintText(dealtView({ legal_actions: ["Tsumo", { Discard: 3 }] }))).toContain("쯔모");

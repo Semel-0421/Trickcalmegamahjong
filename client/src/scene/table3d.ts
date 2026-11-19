@@ -33,6 +33,8 @@ export interface TableScene {
   setPanel(info: PanelInfo): void;
   /** Lifts river and open-meld tiles of this kind. Null clears the mark. */
   highlightKind(kind: number | null): void;
+  /** Lifts these tile ids (ability targets). Null clears them. */
+  highlightTiles(ids: readonly number[] | null): void;
   /** The newest discard still in a river. Null clears the glow. */
   setLatestDiscard(id: number | null): void;
   /** Which Blender assets replaced the procedural stand-ins (for tests and debugging). */
@@ -41,6 +43,8 @@ export interface TableScene {
   faceAtlas(): Texture | null;
   /** Number of meshes currently on the table (for tests and debugging). */
   meshCount(): number;
+  /** Win sparks currently in the scene. Low-spec mode keeps this at 0. */
+  particleCount(): number;
   /** Canvas pixel position of a world point (for tests and debugging). */
   project(world: Vector3): { x: number; y: number };
   /** Advances tweens and draws one frame; the rAF loop calls it (tests call it with a fake clock). */
@@ -62,11 +66,19 @@ type Options = {
   sfx?: Pick<Sfx, "play">;
   /** Tests drive `tick` themselves. Default true: run on requestAnimationFrame. */
   autoRun?: boolean;
+  /** Measure the first 3s and turn low-spec on when frames average slower than 40ms. */
+  watchPerf?: boolean;
+  /** Fired once when that measurement turns low-spec on. */
+  onAutoLowSpec?: () => void;
 };
 
-function makeRenderer(canvas: HTMLCanvasElement): RendererLike | null {
+/** Frames slower than this, averaged over the first window, turn low-spec on. */
+export const LOW_SPEC_FRAME_MS = 40;
+export const LOW_SPEC_WINDOW_MS = 3000;
+
+function makeRenderer(canvas: HTMLCanvasElement, lowSpec: boolean): RendererLike | null {
   try {
-    return new WebGLRenderer({ canvas, antialias: true });
+    return new WebGLRenderer({ canvas, antialias: !lowSpec });
   } catch {
     return null;
   }
@@ -75,11 +87,11 @@ function makeRenderer(canvas: HTMLCanvasElement): RendererLike | null {
 export function createTableScene(
   canvas: HTMLCanvasElement, opts: Options,
 ): (TableScene & SceneSink) | null {
-  const renderer = opts.renderer ?? makeRenderer(canvas);
+  const renderer = opts.renderer ?? makeRenderer(canvas, opts.lowSpec);
   if (!renderer) return null;
   return new Table3D(
     canvas, renderer, opts.lowSpec, opts.models ?? loadModels, opts.faces ?? loadFaceAtlas,
-    opts.sfx ?? new Sfx(), opts.autoRun ?? true,
+    opts.sfx ?? new Sfx(), opts.autoRun ?? true, opts.watchPerf ?? false, opts.onAutoLowSpec,
   );
 }
 
@@ -99,6 +111,7 @@ class Table3D implements TableScene, SceneSink {
   private models: Models = {};
   private lastLayout: Map<string, Slot> = new Map();
   private markedKind: number | null = null;
+  private markedIds: Set<number> | null = null;
   private panelInfo: PanelInfo | null = null;
   private latestDiscard: number | null = null;
   private tableModel: Object3D | null = null;
@@ -112,12 +125,20 @@ class Table3D implements TableScene, SceneSink {
   private height: number;
   private frame = 0;
   private disposed = false;
+  private sparks: Points<BufferGeometry, PointsMaterial> | null = null;
+  private allowSettle = false;
+  private perfSettled = false;
+  private perfOrigin: number | null = null;
+  private lastFrame: number | null = null;
+  private perfSum = 0;
+  private perfFrames = 0;
   /** Bumped by flush() and snap(): an animation that sees a newer epoch stops without touching the scene. */
   private epoch = 0;
 
   constructor(
     private canvas: HTMLCanvasElement, private renderer: RendererLike, private lowSpec: boolean,
     loader: ModelLoader, faces: () => Promise<Texture | null>, private sfx: Pick<Sfx, "play">, autoRun: boolean,
+    private watchPerf: boolean, private onAutoLowSpec?: () => void,
   ) {
     this.width = canvas.clientWidth || canvas.width || 640;
     this.height = canvas.clientHeight || canvas.height || 360;
@@ -130,6 +151,7 @@ class Table3D implements TableScene, SceneSink {
       }
       this.useAtlas(atlas);
     }).catch(() => undefined);
+    canvas.setAttribute("aria-label", "마작 탁");
     this.scene.background = new Color("#0a1a17");
     this.scene.add(new AmbientLight(0xffffff, 1.0));
     this.light.position.set(6, 30, 10);
@@ -154,6 +176,7 @@ class Table3D implements TableScene, SceneSink {
     this.camera.position.set(0, 42, 34);
     this.camera.lookAt(0, 0, 5);
     this.setLowSpec(lowSpec);
+    this.allowSettle = true;
     this.resize(this.width, this.height);
     if (autoRun) this.loop();
     // Blender assets arrive later; if they fail the procedural table and tiles stay
@@ -209,6 +232,12 @@ class Table3D implements TableScene, SceneSink {
     this.applyLatest(1);
   }
 
+  highlightTiles(ids: readonly number[] | null): void {
+    this.markedIds = ids && ids.length ? new Set(ids) : null;
+    this.applyMark();
+    this.applyLatest(1);
+  }
+
   setLatestDiscard(id: number | null): void {
     this.latestDiscard = id;
     this.applyMark();
@@ -225,15 +254,18 @@ class Table3D implements TableScene, SceneSink {
 
   setLowSpec(lowSpec: boolean): void {
     this.lowSpec = lowSpec;
+    if (this.allowSettle) this.perfSettled = true;
     if (this.renderer.shadowMap) this.renderer.shadowMap.enabled = !lowSpec;
     this.light.castShadow = !lowSpec;
     for (const mesh of this.meshes.values()) mesh.castShadow = !lowSpec;
+    this.renderer.setPixelRatio?.(lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
+    if (lowSpec) this.clearSparks();
   }
 
   resize(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.renderer.setPixelRatio?.(Math.min(2, globalThis.devicePixelRatio || 1));
+    this.renderer.setPixelRatio?.(this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     // keep the whole table in view on narrow canvases
@@ -467,7 +499,7 @@ class Table3D implements TableScene, SceneSink {
     const zoom = this.camera.zoom;
     const filter = this.canvas.style.filter;
     const speed = this.tweens.speed;
-    const sparks = tier >= 3 && !this.lowSpec ? this.winSparks(tier) : null;
+    if (tier >= 3 && !this.lowSpec) this.winSparks(tier);
     const effect = (ms: number) => {
       if (this.disposed || epoch !== this.epoch) return;
       const shake = (tier >= 4 ? 0.9 : 0.3) * Math.max(0, 1 - ms / 650);
@@ -483,10 +515,10 @@ class Table3D implements TableScene, SceneSink {
       } else if (tier === 3) {
         this.canvas.style.filter = filter;
       }
-      if (sparks) {
-        sparks.scale.setScalar(0.24 + Math.min(1.8, ms / 750));
-        sparks.rotation.y = ms * 0.0007;
-        sparks.material.opacity = Math.max(0, Math.min(ms / 80, 1 - ms / 1300));
+      if (this.sparks) {
+        this.sparks.scale.setScalar(0.24 + Math.min(1.8, ms / 750));
+        this.sparks.rotation.y = ms * 0.0007;
+        this.sparks.material.opacity = Math.max(0, Math.min(ms / 80, 1 - ms / 1300));
       }
     };
     const play = async (start: number, len: number, rate: number) => {
@@ -507,12 +539,16 @@ class Table3D implements TableScene, SceneSink {
       this.camera.zoom = zoom;
       this.camera.updateProjectionMatrix();
       this.canvas.style.filter = filter;
-      if (sparks) {
-        this.scene.remove(sparks);
-        sparks.geometry.dispose();
-        sparks.material.dispose();
-      }
+      this.clearSparks();
     }
+  }
+
+  private clearSparks(): void {
+    if (!this.sparks) return;
+    this.scene.remove(this.sparks);
+    this.sparks.geometry.dispose();
+    this.sparks.material.dispose();
+    this.sparks = null;
   }
 
   private winSparks(tier: WinTier): Points<BufferGeometry, PointsMaterial> {
@@ -524,6 +560,7 @@ class Table3D implements TableScene, SceneSink {
     const geometry = new BufferGeometry().setFromPoints(points);
     const material = new PointsMaterial({ color: 0xffdf8c, size: 0.55, transparent: true, opacity: 0, depthWrite: false });
     const sparks = new Points(geometry, material);
+    this.sparks = sparks;
     this.scene.add(sparks);
     return sparks;
   }
@@ -545,9 +582,10 @@ class Table3D implements TableScene, SceneSink {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
       const id = mesh.userData.tile as number | null;
-      const match = this.markedKind !== null && id !== null
+      const kindMatch = this.markedKind !== null && id !== null
         && (slot.zone === "river" || slot.zone === "meld")
         && tileKind(id) === this.markedKind;
+      const match = kindMatch || (id !== null && this.markedIds?.has(id) === true);
       mesh.position.y = slot.pos[1] + (match ? 0.45 : 0);
       mesh.userData.kindMatch = match;
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -582,6 +620,10 @@ class Table3D implements TableScene, SceneSink {
     return this.meshes.size;
   }
 
+  particleCount(): number {
+    return this.sparks?.geometry.getAttribute("position")?.count ?? 0;
+  }
+
   project(world: Vector3): { x: number; y: number } {
     this.camera.updateMatrixWorld();
     const p = world.clone().project(this.camera);
@@ -599,11 +641,34 @@ class Table3D implements TableScene, SceneSink {
   }
 
   tick(nowMs: number): void {
+    this.sampleFrame(nowMs);
     this.tweens.update(nowMs);
     const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
     if (this.latestDiscard !== null) this.applyLatest(pulse);
     if (this.canvas.isConnected) this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Average frame time over the first 3s. Gaps of 250ms or more are tab sleeps, not load. */
+  private sampleFrame(nowMs: number): void {
+    if (!this.watchPerf || this.perfSettled || this.lowSpec) return;
+    if (this.perfOrigin === null) {
+      this.perfOrigin = nowMs;
+      this.lastFrame = nowMs;
+      return;
+    }
+    const dt = nowMs - (this.lastFrame ?? nowMs);
+    this.lastFrame = nowMs;
+    if (dt > 0 && dt < 250) {
+      this.perfSum += dt;
+      this.perfFrames += 1;
+    }
+    if (nowMs - this.perfOrigin < LOW_SPEC_WINDOW_MS) return;
+    this.perfSettled = true;
+    if (this.perfFrames > 0 && this.perfSum / this.perfFrames > LOW_SPEC_FRAME_MS) {
+      this.setLowSpec(true);
+      this.onAutoLowSpec?.();
+    }
   }
 
   private loop = (): void => {
