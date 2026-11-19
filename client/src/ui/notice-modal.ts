@@ -1,7 +1,11 @@
 ﻿import { acceptNotice, FULL_FAN_NOTICE, noticeAccepted } from "../notice";
 
-export function showNoticeModal(): void {
-  if (noticeAccepted()) return;
+/** Shows the fan notice once; `after` runs when it closes (or right away if already accepted). */
+export function showNoticeModal(after: () => void = () => {}): void {
+  if (noticeAccepted()) {
+    after();
+    return;
+  }
 
   const dialog = document.createElement("dialog");
   dialog.className = "panel notice-modal";
@@ -18,6 +22,7 @@ export function showNoticeModal(): void {
     acceptNotice();
     dialog.close();
     dialog.remove();
+    after();
   });
   dialog.addEventListener("cancel", event => event.preventDefault());
   dialog.append(text, confirm);

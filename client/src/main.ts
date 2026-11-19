@@ -6,6 +6,8 @@ import { showToast } from "./toast";
 import { render } from "./ui/render";
 import { feedStage, resetStage } from "./ui/table";
 import { showNoticeModal } from "./ui/notice-modal";
+import { showNicknameModal } from "./ui/nickname-modal";
+import { loadNickname, saveNickname } from "./nickname";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
 import "./style.css";
@@ -19,7 +21,7 @@ addEventListener("pointerdown", () => {
 }, { once: true });
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();
-let state: AppState = { ...initialState, seat: saved?.seat, token: saved?.token };
+let state: AppState = { ...initialState, nickname: loadNickname() ?? "", seat: saved?.seat, token: saved?.token };
 let incoming = Promise.resolve();
 let connection = 0;
 let autoStart = false;
@@ -67,6 +69,7 @@ function send(msg: ClientMsg): boolean {
     return false;
   }
   if (msg.type === "act") state = { ...state, pending: true };
+  if (msg.type === "create_room" || msg.type === "join_room") saveNickname(msg.nickname);
   if (msg.type === "choose_apostle") state = { ...state, lastApostle: msg.apostle };
   if (msg.type === "create_room" && msg.apostle) state = { ...state, lastApostle: msg.apostle.apostle };
   return true;
@@ -122,5 +125,13 @@ function draw(): void {
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 draw();
-showNoticeModal();
+showNoticeModal(() => showNicknameModal(name => {
+  state = { ...state, nickname: name };
+  // The lobby is reused across draws, so fill its field directly.
+  const field = app.querySelector<HTMLInputElement>('.lobby input[name="nickname"]');
+  if (field && !field.value.trim()) {
+    field.value = name;
+    field.dispatchEvent(new Event("input"));
+  }
+}));
 net.connect(url.href);

@@ -17,7 +17,7 @@ async function boot() {
 }
 
 function notice() {
-  return document.querySelector<HTMLDialogElement>("dialog[open]");
+  return document.querySelector<HTMLDialogElement>("dialog.notice-modal[open]");
 }
 
 afterEach(() => {
@@ -39,6 +39,8 @@ test("modal_hidden_after_confirm", async () => {
   notice()!.querySelector("button")!.click();
   expect(notice()).toBeNull();
   expect(localStorage.getItem(key)).toBe("1");
+  // Plan 12 task 9: the nickname prompt follows right after the notice on a first visit.
+  expect(document.querySelector("dialog.nickname-modal[open]")).not.toBeNull();
   await boot();
   expect(notice()).toBeNull();
 });

@@ -404,6 +404,12 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .notice-modal { width: min(30rem, calc(100% - 2rem)); color: var(--ink); }
 .notice-modal::backdrop { background: rgb(20 31 25 / 62%); }
 .notice-modal p { margin: 0 0 1rem; line-height: 1.65; }
+.nickname-modal { width: min(24rem, calc(100% - 2rem)); color: var(--ink); }
+.nickname-modal::backdrop { background: rgb(20 31 25 / 62%); }
+.nickname-modal form { display: grid; gap: .5rem; }
+.nickname-modal h2 { margin: 0 0 .25rem; font-size: 1.15rem; }
+.nickname-modal input { font-size: 1rem; padding: .5rem .6rem; }
+.nickname-modal .form-help { min-height: 1.2em; margin: 0; }
 
 /* 3D table (WebGL). Without WebGL the DOM .board above is used. */
 .table-stage {
@@ -935,7 +941,9 @@ main:has(> .lobby) { padding: 0; }
 .home-board:has(.board-empty) h2 { display: none; }
 .home-board:has(.board-empty) .board-list { margin-top: 0; }
 .home-board .board-empty { padding: .2rem 0; font-size: .9rem; }
-.home-seg { display: flex; gap: .4rem; border: 0; margin: 0; padding: 0; min-width: 0; }
+.home-seg { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; margin: 0; padding: 0; min-width: 0; }
+.home-timer label { padding-inline: .55rem; }
+.home-create { min-width: 0; }
 .home-seg label, .home-check {
   position: relative; display: flex; align-items: center; gap: .35rem;
   border-radius: 999px; cursor: pointer; white-space: nowrap;
@@ -991,6 +999,7 @@ main:has(> .lobby) { padding: 0; }
   .home-create, .home-join { grid-template-columns: 1fr auto; align-items: center; }
   .home-create .home-seg, .home-join input, .home-create button, .home-join button { grid-column: 1 / -1; }
   .home-create .home-check, .home-join label { grid-column: 2; grid-row: 1; }
+  .home-create .home-check + .home-check { grid-column: 1 / -1; grid-row: auto; }
   .home-board { position: relative; margin: 0; padding: 0; background: transparent; box-shadow: none; overflow: visible; }
   .home-board h2, .home-board [aria-expanded="false"] + .board-list { display: none; }
   .home-board [aria-controls] { display: block; white-space: nowrap; }
