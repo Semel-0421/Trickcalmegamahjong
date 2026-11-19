@@ -1572,3 +1572,4 @@ include!("bundle2_tests.rs");
 include!("bundle3_tests.rs");
 
 include!("bundle4_tests.rs");
+include!("bundle5_tests.rs");

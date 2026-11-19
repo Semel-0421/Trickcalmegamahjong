@@ -1,6 +1,6 @@
 //! 비비(신성) — declaring riichi makes her immune to effects applied from then
-//! on (B20). Effects already on her stay. The 3-draw wall choice is Task 5 and
-//! belongs on this same `on_riichi`, so the one use covers both.
+//! on (B20). Effects already on her stay. Her next three draws each offer
+//! two wall tiles; the same use covers both.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -14,6 +14,6 @@ impl Ability for ViviHoly {
     }
 
     fn on_riichi(&self, _ctx: &AbilityCtx) -> Vec<Effect> {
-        vec![Effect::Immunity]
+        vec![Effect::Immunity, Effect::WallChoiceEvery { n: 2, draws: 3 }]
     }
 }

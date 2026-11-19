@@ -6,8 +6,8 @@ use crate::ability::cond;
 use crate::ability::hooks::{
     AbilityCtx, CallKind, Effect, Hook, OddsGoal, ScoreBody, ScoreSnap, SpDelta,
 };
-use crate::ability::odds::{self, OddsEntry};
 use crate::ability::meta::{self, ActivationKind};
+use crate::ability::odds::{self, OddsEntry};
 use crate::ability::registry::{activation_of, copyable, implementation};
 use crate::ability::state::{
     AbilityMods, AbilityState, FLAG_ADD_HAN, FLAG_DEAD_WALL, FLAG_ERASE_RIVER, FLAG_EXTRA_DORA,
@@ -1843,7 +1843,9 @@ impl Round {
                 .dora_indicators()
                 .get(slot)
                 .map(|t| t.kind().dora_from_indicator())
-                .map_or(0, |kind| tiles.iter().filter(|t| t.kind() == kind).count() as u32),
+                .map_or(0, |kind| {
+                    tiles.iter().filter(|t| t.kind() == kind).count() as u32
+                }),
             _ => 0,
         };
         result.dora = result.dora.saturating_add(extra).saturating_add(silver);
@@ -2368,7 +2370,8 @@ impl Round {
                 self.wall.cycle_front();
             }
             Effect::ExchangeNextWithDead(suit) => {
-                if self.wall.swap_front_with_dead_suit(suit).is_some() {
+                if let Some(tile) = self.wall.swap_live_with_dead_suit(3, suit) {
+                    self.mods.reserved[i] = Some(tile);
                     self.ability[i].stacks = self.ability[i].stacks.saturating_sub(1);
                     self.mods.pond[i] = self.mods.pond[i].saturating_add(1);
                     self.ability[i].round_flags |= FLAG_DEAD_WALL;

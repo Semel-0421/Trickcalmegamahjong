@@ -188,16 +188,20 @@ impl Wall {
         self.rinshan.iter().copied().collect()
     }
 
-    /// Swap the next live tile with the first rinshan tile of `suit`. The dora and ura
-    /// slots are never touched. Returns the tile now at the front.
-    pub(crate) fn swap_front_with_dead_suit(&mut self, suit: crate::tile::Suit) -> Option<TileId> {
+    /// Swap the live tile at `index` with the first rinshan tile of `suit`. The dora and ura
+    /// slots are never touched. Returns the tile now at `index`.
+    pub(crate) fn swap_live_with_dead_suit(
+        &mut self,
+        index: usize,
+        suit: crate::tile::Suit,
+    ) -> Option<TileId> {
         let slot = self
             .rinshan
             .iter()
             .position(|t| t.kind().suit() == Some(suit))?;
-        let front = self.live.front_mut()?;
-        std::mem::swap(front, &mut self.rinshan[slot]);
-        Some(*front)
+        let live = self.live.get_mut(index)?;
+        std::mem::swap(live, &mut self.rinshan[slot]);
+        Some(*live)
     }
 
     /// The indicator slot after the revealed ones (B9). `None` once all five are out.
@@ -264,6 +268,12 @@ impl Wall {
     pub(crate) fn set_indicators(&mut self, dora: TileId, ura: TileId) {
         self.indicators[0] = dora;
         self.ura[0] = ura;
+    }
+
+    /// Test helper: pin an indicator slot.
+    #[cfg(test)]
+    pub(crate) fn set_indicator(&mut self, slot: usize, tile: TileId) {
+        self.indicators[slot] = tile;
     }
 
     pub fn dora_indicators(&self) -> &[TileId] {
@@ -387,13 +397,24 @@ mod tests {
     fn check(w: &Wall, outside: &[TileId], label: &str) {
         let mut all = w.all_tiles();
         assert_eq!(w.dead_len(), 14, "{label}: dead wall size");
-        assert_eq!(w.remaining() + 14 + outside.len(), 136, "{label}: tile count");
+        assert_eq!(
+            w.remaining() + 14 + outside.len(),
+            136,
+            "{label}: tile count"
+        );
         all.extend(outside.iter().copied());
         let set: std::collections::HashSet<_> = all.iter().copied().collect();
         assert_eq!(all.len(), 136, "{label}: lost or extra tile");
         assert_eq!(set.len(), 136, "{label}: duplicated tile");
-        assert_eq!(w.live_back(), w.all_tiles().get(w.remaining().wrapping_sub(1)).copied());
-        assert_eq!(w.notation().len() / 2, w.remaining() + 14, "{label}: notation");
+        assert_eq!(
+            w.live_back(),
+            w.all_tiles().get(w.remaining().wrapping_sub(1)).copied()
+        );
+        assert_eq!(
+            w.notation().len() / 2,
+            w.remaining() + 14,
+            "{label}: notation"
+        );
     }
 
     #[test]
@@ -426,7 +447,7 @@ mod tests {
                     }
                     6 => {
                         let suit = [Suit::Man, Suit::Pin, Suit::Sou][rng.random_range(0..3)];
-                        w.swap_front_with_dead_suit(suit);
+                        w.swap_live_with_dead_suit(rng.random_range(0..4), suit);
                     }
                     7 => {
                         w.swap_indicator_with_next(rng.random_range(0..5));
@@ -458,7 +479,10 @@ mod tests {
         let mut w = wall(5);
         let before: Vec<_> = w.peek_front(5);
         assert_eq!(w.pull_to_front(3), Some(before[3]));
-        assert_eq!(w.peek_front(4), vec![before[3], before[0], before[1], before[2]]);
+        assert_eq!(
+            w.peek_front(4),
+            vec![before[3], before[0], before[1], before[2]]
+        );
         assert!(w.cycle_front());
         assert_eq!(w.live_back(), Some(before[3]));
         let t = w.peek_front(3)[2];

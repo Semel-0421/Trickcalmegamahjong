@@ -106,6 +106,12 @@ pub(crate) fn heavy_suit(hand: &[TileId], melds: &[Meld]) -> Option<Suit> {
     [Suit::Man, Suit::Pin, Suit::Sou]
         .into_iter()
         .enumerate()
-        .find(|(i, _)| counts[i * 9..i * 9 + 9].iter().map(|&c| usize::from(c)).sum::<usize>() >= 9)
+        .find(|(i, _)| {
+            counts[i * 9..i * 9 + 9]
+                .iter()
+                .map(|&c| usize::from(c))
+                .sum::<usize>()
+                >= 9
+        })
         .map(|(_, suit)| suit)
 }

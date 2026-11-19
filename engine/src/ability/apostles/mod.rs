@@ -36,6 +36,7 @@ mod dudu;
 mod elena;
 mod epica;
 mod erpin;
+mod erpin_royal;
 mod eshur;
 mod eshur_mado;
 mod espie;
@@ -51,6 +52,7 @@ mod ide_rehab;
 mod ifrit;
 mod inkl;
 mod jade;
+mod joan;
 mod jubi;
 mod kanna;
 mod kanta;
@@ -87,6 +89,7 @@ mod posher;
 mod prickle;
 mod rage;
 mod raika;
+mod ran;
 mod rebi;
 mod rebi_grad;
 mod rete;
@@ -114,9 +117,12 @@ mod sparat;
 mod spiky;
 mod spiky_maid;
 mod sylph;
+mod sylvia;
 mod syst;
 mod taida;
 mod tig;
+mod tig_hero;
+mod ui;
 mod ui_memory;
 mod uros;
 mod varie;
@@ -255,6 +261,12 @@ pub(super) fn by_name(name: &str) -> Option<&'static dyn Ability> {
         "림(혼돈)" => Some(rim_chaos::RIM_CHAOS),
         "티그" => Some(tig::TIG),
         "프리클" => Some(prickle::PRICKLE),
+        "죠안" => Some(joan::JOAN),
+        "란" => Some(ran::RAN),
+        "에르핀(왕도)" => Some(erpin_royal::ERPIN_ROYAL),
+        "티그(영웅)" => Some(tig_hero::TIG_HERO),
+        "우이" => Some(ui::UI),
+        "실비아" => Some(sylvia::SYLVIA),
         _ => None,
     }
 }

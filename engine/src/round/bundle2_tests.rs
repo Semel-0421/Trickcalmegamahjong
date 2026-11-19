@@ -202,6 +202,8 @@ fn vivi_another_seat_keeps_dora() {
     let run = |on: bool| {
         let mut r = open_deal([IDLE, HAKU, IDLE, IDLE], "1z9s", 0);
         haku_dora(&mut r);
+        // Pin the hidden indicator slot so her swap policy (more dora for her) stays off.
+        r.wall.set_indicator(1, TileId(0));
         if on {
             arm(&mut r, [Some("비비"), None, None, None]);
         }

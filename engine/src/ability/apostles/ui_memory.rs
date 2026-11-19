@@ -1,7 +1,10 @@
 //! 우이(기억) — a draw in the hand’s dominant suit earns a clover leaf.
-//! The dead-wall exchange and scoring from pond stages are Task 5.
+//! Spending a leaf swaps her next draw (live position 3) for a rinshan tile of that suit and
+//! raises the pond; a honitsu or chinitsu win adds the pond stage as han.
 
-use super::super::hooks::{Ability, AbilityCtx, Effect, Hook};
+use super::super::hooks::{Ability, AbilityCtx, Effect, Hook, UseOption};
+use crate::tile::{Seat, Suit};
+use crate::yaku::Yaku;
 
 pub(super) static UI_MEMORY: &dyn Ability = &UiMemory;
 
@@ -12,7 +15,40 @@ impl Ability for UiMemory {
         "이젠 피하지 않아"
     }
 
+    fn active_option(&self, ctx: &AbilityCtx) -> Option<UseOption> {
+        let suit = dominant_suit(ctx)?;
+        let draw = ctx.wall_front.get(3)?;
+        let has_dead = ctx
+            .dead_rinshan
+            .iter()
+            .any(|t| t.kind().suit().map(|s| s as usize) == Some(suit));
+        (ctx.stacks >= 1 && draw.kind().suit().map(|s| s as usize) != Some(suit) && has_dead)
+            .then_some(UseOption {
+                targets: Vec::new(),
+                choices: Vec::new(),
+            })
+    }
+
+    fn on_use(&self, ctx: &AbilityCtx, _target: Option<Seat>, _choice: Option<u8>) -> Vec<Effect> {
+        match dominant_suit(ctx) {
+            Some(suit) => vec![Effect::ExchangeNextWithDead(
+                [Suit::Man, Suit::Pin, Suit::Sou][suit],
+            )],
+            None => Vec::new(),
+        }
+    }
+
     fn accrue(&self, hook: Hook, ctx: &AbilityCtx) -> Vec<Effect> {
+        if hook == Hook::Score
+            && ctx.pond > 0
+            && ctx.snap.as_ref().is_some_and(|snap| {
+                snap.yaku
+                    .iter()
+                    .any(|(y, _)| matches!(y, Yaku::Honitsu | Yaku::Chinitsu))
+            })
+        {
+            return vec![Effect::ScorePond];
+        }
         if hook == Hook::Draw
             && let Some(suit) = ctx.tile.and_then(|tile| tile.kind().suit())
             && dominant_suit(ctx) == Some(suit as usize)
