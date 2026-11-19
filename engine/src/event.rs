@@ -1,5 +1,6 @@
 //! Events a round emits. Views (Task 12) hide other seats' concealed tiles.
 
+use crate::ability::branch::Branch;
 use crate::hand::Meld;
 use crate::settle::{PaymentMods, PersonalityCtx, settle_draw, settle_win_adjusted};
 use crate::tile::{Seat, TileId};
@@ -87,6 +88,11 @@ pub enum Event {
         apostle: String,
         ability: String,
         target: Option<Seat>,
+    },
+    /// A random ability drew its branch (B22). Public, before any target is chosen.
+    BranchDrawn {
+        seat: Seat,
+        branch: Branch,
     },
     /// 벨라 traded a river tile (public: the river is open). `index` is the position in
     /// `from`'s river that now holds `placed`.

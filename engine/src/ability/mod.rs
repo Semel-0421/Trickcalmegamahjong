@@ -1,6 +1,7 @@
 //! Apostle ability metadata, seat assignments, and runtime hooks.
 
 mod apostles;
+pub mod branch;
 pub mod cond;
 pub mod hooks;
 pub mod meta;
@@ -12,7 +13,7 @@ pub mod state;
 pub use hooks::{Ability, AbilityCtx, Effect, UseOption};
 pub use personality::multiplier;
 pub use registry::implementation;
-pub use state::{AbilityState, VisibleEffect};
+pub use state::{AbilityState, MarkKind, PrivateNote, VisibleEffect, WaitSuit};
 
 #[cfg(test)]
 mod tests;

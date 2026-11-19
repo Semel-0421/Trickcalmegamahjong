@@ -155,6 +155,18 @@ pub(crate) struct AbilityMods {
     pub protected_targets: [[bool; 4]; 4],
     pub rinyua_targets: [[bool; 4]; 4],
     pub honey: [u8; 4],
+    /// 셰이디: display order of each river at the time of the shuffle (tile ids).
+    pub river_order: [Option<Vec<TileId>>; 4],
+    /// 바롱: river tiles of this owner other seats see as another kind.
+    pub disguise: [Vec<(TileId, TileKind)>; 4],
+    /// 비비: the free indicator swap is on offer for this turn.
+    pub vivi_open: [bool; 4],
+    /// 리뉴아: choose the ippatsu draw once the riichi discard is accepted.
+    pub designate_open: [bool; 4],
+    /// 오팔: (user, target, dora count) shown to everyone.
+    pub dora_counts: Vec<(Seat, Seat, u8)>,
+    /// Facts only one seat may read (리스티, 비비).
+    pub notes: Vec<(Seat, PrivateNote)>,
 }
 
 /// A public effect every seat may see.
@@ -162,5 +174,57 @@ pub(crate) struct AbilityMods {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum VisibleEffect {
-    Sealed { seat: Seat, draws: u8 },
+    Sealed {
+        seat: Seat,
+        draws: u8,
+    },
+    /// 란, 스패럿 (B28): `owner` marked `target`.
+    Mark {
+        owner: Seat,
+        target: Seat,
+        kind: MarkKind,
+    },
+    /// 오팔 (B23): `target` held `count` dora when `owner` looked.
+    DoraCount {
+        owner: Seat,
+        target: Seat,
+        count: u8,
+    },
+}
+
+/// Which animal a public mark is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum MarkKind {
+    /// 란: wolf mark.
+    Wolf,
+    /// 스패럿: pirate brand.
+    Pirate,
+}
+
+/// Suit group of a waiting tile (리스티).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum WaitSuit {
+    Man,
+    Pin,
+    Sou,
+    Honor,
+}
+
+/// Information only the owning seat may see (B28 and the information abilities).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PrivateNote {
+    /// 비비: the dead-wall slot next to the shown dora indicator.
+    NextIndicator { tile: TileId },
+    /// 리스티: the suit groups `seat` waits on. Empty when that seat is not tenpai.
+    WaitSuits { seat: Seat, suits: Vec<WaitSuit> },
+    /// 아네트: the seat she named.
+    Prediction { seat: Seat },
+    /// 롤렛: her riichi is hidden but in force.
+    HiddenRiichi,
 }

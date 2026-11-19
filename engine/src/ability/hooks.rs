@@ -1,6 +1,7 @@
 //! Ability hooks and the effects a hook may return. The round applies effects;
 //! an implementation does not touch the wall, the score or another seat directly.
 
+use super::branch::Branch;
 use crate::fu::WaitKind;
 use crate::hand::Meld;
 use crate::tile::{Seat, Suit, TileId, TileKind};
@@ -154,6 +155,8 @@ pub struct AbilityCtx {
     pub calls_from: [u8; 4],
     /// Revealed dora indicator tiles.
     pub indicators: Vec<TileId>,
+    /// River tiles still on the table, all seats together (not taken by a call).
+    pub river_total: usize,
 }
 
 /// How `ChangeSp` rewrites one seat's gauge. Half truncates.
@@ -219,6 +222,34 @@ pub enum Effect {
         from: Seat,
         take: TileId,
         give: TileId,
+    },
+    /// Marks a use whose effect waits for a second choice (바롱, 셰이디(역전)). Spends, applies
+    /// nothing.
+    PickFollowUp,
+    /// Show the branch just drawn to everyone (B22).
+    Branch(Branch),
+    /// 바롱: the river tile reads as `kind` to every other seat. Judgement uses the real tile.
+    Disguise {
+        tile: TileId,
+        kind: TileKind,
+    },
+    /// 셰이디: shuffle the display order of every river.
+    ShuffleRivers,
+    /// 리스티: tell the source which suit groups `target` waits on.
+    PeekWaits {
+        target: Seat,
+    },
+    /// 오팔: show everyone how many dora `target` holds.
+    RevealDoraCount {
+        target: Seat,
+    },
+    /// 비비: the free indicator swap is offered this turn; she may look at the slot.
+    OfferSwap,
+    /// 리뉴아: the ippatsu draw is chosen once the riichi discard stands.
+    OfferDesignation,
+    /// 셰이디(역전): turn `target`'s latest discard face down.
+    HideLatestDiscard {
+        target: Seat,
     },
     /// Move own river tile to the source's next draw and erase it from the river.
     LoadDraw(TileId),

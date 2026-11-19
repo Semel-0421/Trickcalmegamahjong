@@ -2,6 +2,7 @@
 //! Calls and kans are added in Task 9. Settlement and game progression live elsewhere:
 //! the round ends with a `Win` or `Draw` event (see `Round::outcome`).
 
+use crate::ability::branch::{self, Branch};
 use crate::ability::cond;
 use crate::ability::hooks::{
     AbilityCtx, CallKind, Effect, Hook, OddsGoal, ScoreBody, ScoreSnap, SpDelta,
@@ -12,7 +13,7 @@ use crate::ability::registry::{activation_of, copyable, implementation};
 use crate::ability::state::{
     AbilityMods, AbilityState, FLAG_ADD_HAN, FLAG_DEAD_WALL, FLAG_ERASE_RIVER, FLAG_EXTRA_DORA,
     FLAG_HIDE_DISCARDS, FLAG_ODDS_BOOST, FLAG_PAYMENT, FLAG_REDUCE_PAYMENT, FLAG_REPLACE_YAKU,
-    FLAG_WALL_CHOICE, VisibleEffect,
+    FLAG_WALL_CHOICE, MarkKind, PrivateNote, VisibleEffect, WaitSuit,
 };
 use crate::ability::{Personality, SeatApostle, UseOption};
 use crate::action::{Action, ActionError};
@@ -24,9 +25,11 @@ use crate::rules::{Rules, consts};
 use crate::seed::{GameSeed, STREAM_ABILITY, round_rng};
 use crate::settle::{PaymentMods, PersonalityCtx, settle_win_adjusted};
 use crate::tile::{Seat, TileId, TileKind};
+use crate::view::{AbilityPrompt, PromptKind};
 use crate::wall::Wall;
 use crate::win::{WinResult, evaluate};
 use rand::RngExt;
+use rand::seq::SliceRandom;
 use rand_chacha::ChaCha20Rng;
 use serde::{Deserialize, Serialize};
 
@@ -121,7 +124,39 @@ enum Phase {
         tile: TileId,
         choices: Vec<Action>,
     },
+    /// An ability asked for a second choice (B22). Only `options` are legal for `seat`.
+    Pick(Pick),
     Ended,
+}
+
+/// What a pending ability choice decides.
+#[derive(Clone, Debug)]
+enum PickKind {
+    /// 바롱: the kind the river tile `tile` should show; `choice` is the kind number.
+    Baron { tile: TileId },
+    /// 셰이디(역전): one of these river tiles becomes the user's own dora.
+    ShadyDora { tiles: Vec<TileId> },
+    /// 셰이디(역전): the `target` of the action loses its latest discard from view.
+    ShadyHide,
+    /// 셰이디(역전): the `target` of the action is sealed for 3 draws.
+    ShadySeal,
+    /// 리뉴아: the winning tile (index into `tiles`) that becomes the ippatsu draw.
+    Rinyua { tiles: Vec<TileId> },
+}
+
+/// Where play goes once the choice is made.
+#[derive(Clone, Debug)]
+enum Resume {
+    Turn(Turn),
+    Draw(Seat),
+}
+
+#[derive(Clone, Debug)]
+struct Pick {
+    seat: Seat,
+    kind: PickKind,
+    options: Vec<Action>,
+    resume: Resume,
 }
 
 #[derive(Clone, Debug)]
@@ -380,7 +415,89 @@ impl Round {
                 });
             }
         }
+        for i in 0..4 {
+            let kind = match self.apostles[i].as_deref() {
+                Some("란") => MarkKind::Wolf,
+                Some("스패럿") => MarkKind::Pirate,
+                _ => continue,
+            };
+            if let Some(target) = self.mods.mark[i] {
+                out.push(VisibleEffect::Mark {
+                    owner: Seat(i as u8),
+                    target,
+                    kind,
+                });
+            }
+        }
+        for &(owner, target, count) in &self.mods.dora_counts {
+            out.push(VisibleEffect::DoraCount {
+                owner,
+                target,
+                count,
+            });
+        }
         out
+    }
+
+    /// Facts only `seat` may read: its own notes, its prediction and a hidden riichi (B28).
+    pub(crate) fn private_notes_for(&self, seat: Seat) -> Vec<PrivateNote> {
+        let i = ix(seat);
+        let mut out: Vec<PrivateNote> = self
+            .mods
+            .notes
+            .iter()
+            .filter(|(owner, _)| *owner == seat)
+            .map(|(_, note)| note.clone())
+            .collect();
+        if let Some(target) = self.ability[i].prediction {
+            out.push(PrivateNote::Prediction { seat: target });
+        }
+        if self.mods.hidden_riichi[i] {
+            out.push(PrivateNote::HiddenRiichi);
+        }
+        out
+    }
+
+    /// The choice `seat` has to make right now, when the plain action bar cannot show it.
+    pub(crate) fn prompt_for(&self, seat: Seat) -> Option<AbilityPrompt> {
+        let i = ix(seat);
+        let prompt = |kind, tiles| Some(AbilityPrompt { kind, tiles });
+        match &self.phase {
+            Phase::WallChoice { seat: s, tiles } if *s == seat => {
+                prompt(PromptKind::WallChoice, tiles.clone())
+            }
+            Phase::Pick(p) if p.seat == seat => match &p.kind {
+                PickKind::Baron { tile } => prompt(PromptKind::BaronDisguise, vec![*tile]),
+                PickKind::ShadyDora { tiles } => prompt(PromptKind::ShadyDora, tiles.clone()),
+                PickKind::ShadyHide => prompt(PromptKind::ShadyHide, Vec::new()),
+                PickKind::ShadySeal => prompt(PromptKind::ShadySeal, Vec::new()),
+                PickKind::Rinyua { tiles } => prompt(PromptKind::RinyuaDesignate, tiles.clone()),
+            },
+            Phase::Turn(t) if t.seat == seat => {
+                if self
+                    .legal_actions(seat)
+                    .iter()
+                    .any(|a| matches!(a, Action::RiverExchange { .. }))
+                {
+                    prompt(PromptKind::RiverExchange, Vec::new())
+                } else if self.mods.vivi_open[i] {
+                    let tiles = self
+                        .wall
+                        .dora_indicators()
+                        .first()
+                        .copied()
+                        .into_iter()
+                        .chain(self.wall.next_indicator())
+                        .collect();
+                    prompt(PromptKind::ViviSwap, tiles)
+                } else if self.mods.cycle_ready[i] {
+                    prompt(PromptKind::Cycle, Vec::new())
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
     }
 
     pub fn scores(&self) -> [i64; 4] {
@@ -442,6 +559,7 @@ impl Round {
         match &self.phase {
             Phase::Turn(t) => Some(t.seat),
             Phase::WallChoice { seat, .. } | Phase::Intercept { seat, .. } => Some(*seat),
+            Phase::Pick(p) => Some(p.seat),
             _ => None,
         }
     }
@@ -450,6 +568,11 @@ impl Round {
     pub fn drawn(&self, seat: Seat) -> Option<TileId> {
         match &self.phase {
             Phase::Turn(t) if t.seat == seat => t.drawn,
+            Phase::Pick(Pick {
+                seat: s,
+                resume: Resume::Turn(t),
+                ..
+            }) if *s == seat => t.drawn,
             _ => None,
         }
     }
@@ -600,6 +723,7 @@ impl Round {
                 })
                 .collect(),
             Phase::Turn(t) if t.seat == seat => self.turn_actions(t),
+            Phase::Pick(p) if p.seat == seat => p.options.clone(),
             Phase::Intercept {
                 seat: caller,
                 choices,
@@ -701,6 +825,12 @@ impl Round {
                 target: Some(target),
                 choice: None,
             }));
+        }
+        if self.mods.vivi_open[i] {
+            v.push(Action::UseAbility {
+                target: None,
+                choice: Some(SWAP_CHOICE),
+            });
         }
         v
     }
@@ -818,6 +948,7 @@ impl Round {
                 Phase::Turn(t) => t.seat == seat,
                 Phase::Pending(p) => p.resp[ix(seat)] == Resp::Waiting,
                 Phase::WallChoice { seat: s, .. } | Phase::Intercept { seat: s, .. } => *s == seat,
+                Phase::Pick(p) => p.seat == seat,
                 Phase::Ended => false,
             };
             return Err(if can_act {
@@ -829,6 +960,7 @@ impl Round {
         if !matches!(action, Action::UseAbility { .. }) {
             self.mods.predict_open[ix(seat)] = false;
             self.mods.cycle_ready[ix(seat)] = false;
+            self.mods.vivi_open[ix(seat)] = false;
         }
         match action {
             Action::Discard(t) => Ok(self.do_discard(seat, t, false)),
@@ -845,6 +977,8 @@ impl Round {
             Action::UseAbility { target, choice } => {
                 if matches!(self.phase, Phase::WallChoice { .. }) {
                     Ok(self.do_wall_choice(seat, choice))
+                } else if matches!(self.phase, Phase::Pick(_)) {
+                    Ok(self.do_pick(seat, target, choice))
                 } else {
                     Ok(self.do_use(seat, target, choice))
                 }
@@ -1127,7 +1261,13 @@ impl Round {
                     events.extend(self.claim(s, p.from, p.tile, p.resp[ix(s)]));
                 }
             }
-            None => events.extend(self.start_draw(p.from.next())),
+            None => {
+                let next = p.from.next();
+                match self.designation_pick(p.from, next) {
+                    Some(pick) => self.phase = Phase::Pick(pick),
+                    None => events.extend(self.start_draw(next)),
+                }
+            }
         }
         events
     }
@@ -1866,6 +2006,16 @@ impl Round {
                     .count() as u8
             }),
             indicators: self.wall.dora_indicators().to_vec(),
+            river_total: (0..4)
+                .map(|k| {
+                    self.rivers[k]
+                        .iter()
+                        .filter(|r| {
+                            r.called_by.is_none() && !self.mods.cleaned_rivers[k].contains(&r.tile)
+                        })
+                        .count()
+                })
+                .sum(),
         }
     }
 
@@ -1984,21 +2134,59 @@ impl Round {
         }
     }
 
-    /// River as `viewer` may see it. Another seat's face-down discard is replaced.
+    /// River as `viewer` may see it. Another seat's face-down discard is replaced, a cleared
+    /// tile is gone for everyone (스피키(메이드)), 바롱's disguise shows another kind to the other
+    /// seats, and a 셰이디 shuffle reorders the river and drops the tsumogiri hints (B27).
     pub(crate) fn river_for(&self, viewer: Seat, owner: Seat) -> Vec<RiverTile> {
-        self.rivers[ix(owner)]
+        let o = ix(owner);
+        let mut shown: Vec<(TileId, RiverTile)> = self.rivers[o]
             .iter()
+            .filter(|r| r.called_by.is_some() || !self.mods.cleaned_rivers[o].contains(&r.tile))
             .map(|r| {
                 let hidden = r.face_down == Some(true) && viewer != owner && r.called_by.is_none();
-                RiverTile {
-                    tile: if hidden { FACE_DOWN_TILE } else { r.tile },
-                    tsumogiri: r.tsumogiri,
-                    riichi_declare: r.riichi_declare,
-                    called_by: r.called_by,
-                    face_down: r.face_down.filter(|_| hidden || viewer == owner),
-                }
+                let disguise = self.mods.disguise[o]
+                    .iter()
+                    .find(|(tile, _)| *tile == r.tile)
+                    .filter(|_| viewer != owner && r.called_by.is_none());
+                let tile = if hidden {
+                    FACE_DOWN_TILE
+                } else if let Some((_, kind)) = disguise {
+                    TileId(kind.0 * 4 + 1)
+                } else {
+                    r.tile
+                };
+                (
+                    r.tile,
+                    RiverTile {
+                        tile,
+                        tsumogiri: r.tsumogiri,
+                        riichi_declare: r.riichi_declare,
+                        called_by: r.called_by,
+                        face_down: r.face_down.filter(|_| hidden || viewer == owner),
+                    },
+                )
             })
-            .collect()
+            .collect();
+        if let Some(order) = &self.mods.river_order[o] {
+            let mut ordered: Vec<(usize, (TileId, RiverTile))> = Vec::new();
+            let mut rest = Vec::new();
+            for entry in shown {
+                match order.iter().position(|t| *t == entry.0) {
+                    Some(rank) => ordered.push((rank, entry)),
+                    None => rest.push(entry),
+                }
+            }
+            ordered.sort_by_key(|(rank, _)| *rank);
+            shown = ordered
+                .into_iter()
+                .map(|(_, (id, mut r))| {
+                    r.tsumogiri = false;
+                    (id, r)
+                })
+                .chain(rest)
+                .collect();
+        }
+        shown.into_iter().map(|(_, r)| r).collect()
     }
 
     /// Tiles offered as this seat's next draw. Empty for everyone else.
@@ -2247,10 +2435,55 @@ impl Round {
         let Some(ability) = implementation(name) else {
             return Vec::new();
         };
+        if !self.round_allows(seat, name) {
+            return Vec::new();
+        }
         let Some(opt) = ability.active_option(&self.ability_ctx(seat)) else {
             return Vec::new();
         };
         expand_use(opt)
+    }
+
+    /// Conditions only the round can judge (it sees the other seats' rivers).
+    fn round_allows(&self, seat: Seat, name: &str) -> bool {
+        name != "셰이디(역전)" || !self.shady_branches(seat).is_empty()
+    }
+
+    fn visible_river(&self, seat: Seat) -> Vec<TileId> {
+        let i = ix(seat);
+        self.rivers[i]
+            .iter()
+            .filter(|r| r.called_by.is_none() && !self.mods.cleaned_rivers[i].contains(&r.tile))
+            .map(|r| r.tile)
+            .collect()
+    }
+
+    /// An opponent's latest discard that can still be turned face down.
+    fn hideable(&self, seat: Seat) -> bool {
+        self.rivers[ix(seat)].last().is_some_and(|r| {
+            r.called_by.is_none()
+                && r.face_down != Some(true)
+                && !self.mods.cleaned_rivers[ix(seat)].contains(&r.tile)
+        })
+    }
+
+    /// Branches 셰이디(역전) can take right now. A branch without a legal follow-up is never drawn.
+    fn shady_branches(&self, seat: Seat) -> Vec<Branch> {
+        let open: Vec<Seat> = other_seats(seat)
+            .into_iter()
+            .filter(|s| !self.mods.immune[ix(*s)])
+            .collect();
+        let mut out = Vec::new();
+        if !self.visible_river(seat).is_empty() {
+            out.push(Branch::ShadyDora);
+        }
+        if open.iter().any(|s| self.hideable(*s)) {
+            out.push(Branch::ShadyHide);
+        }
+        if !open.is_empty() {
+            out.push(Branch::ShadySeal);
+        }
+        out
     }
 
     fn copy_ready(&self, seat: Seat, kind: ActivationKind) -> Option<&str> {
@@ -2264,8 +2497,13 @@ impl Round {
     }
 
     fn copy_actions(&self, seat: Seat) -> Vec<Action> {
-        self.copy_ready(seat, ActivationKind::Active)
-            .and_then(implementation)
+        let Some(name) = self.copy_ready(seat, ActivationKind::Active) else {
+            return Vec::new();
+        };
+        if !self.round_allows(seat, name) {
+            return Vec::new();
+        }
+        implementation(name)
             .and_then(|ability| ability.active_option(&self.ability_ctx(seat)))
             .map_or_else(Vec::new, expand_use)
     }
@@ -2288,6 +2526,11 @@ impl Round {
                 ability,
                 target: None,
             }];
+        }
+        if choice == Some(SWAP_CHOICE) && target.is_none() && self.mods.vivi_open[i] {
+            self.mods.vivi_open[i] = false;
+            self.apply_effect(seat, Effect::SwapIndicator);
+            return Vec::new();
         }
         if self.mods.predict_open[i] {
             self.mods.predict_open[i] = false;
@@ -2312,9 +2555,189 @@ impl Round {
         let Some(ability) = implementation(&name) else {
             return Vec::new();
         };
+        if matches!(name.as_str(), "바롱" | "셰이디(역전)") {
+            return self.begin_pick(seat, name, choice, copied);
+        }
         let effects = ability.on_use(&self.ability_ctx(seat), target, choice);
         let effects = self.applicable_effects(seat, effects);
         self.execute_ability(seat, name, effects, target, copied)
+    }
+
+    /// 바롱 and 셰이디(역전) spend now and ask for a second choice (B22): the branch is drawn and
+    /// shown first, then the target is picked. A nullified use (A9) spends and leaves the turn open.
+    fn begin_pick(
+        &mut self,
+        seat: Seat,
+        name: String,
+        choice: Option<u8>,
+        copied: bool,
+    ) -> Vec<Event> {
+        let Phase::Turn(turn) = &self.phase else {
+            return Vec::new();
+        };
+        let turn = turn.clone();
+        let (kind, options, effects) = if name == "바롱" {
+            let river = self.visible_river(seat);
+            let Some(&tile) = choice.and_then(|c| river.get(usize::from(c))) else {
+                return Vec::new();
+            };
+            let options = (0..34u8)
+                .filter(|&k| TileKind(k) != tile.kind())
+                .map(|k| Action::UseAbility {
+                    target: None,
+                    choice: Some(k),
+                })
+                .collect();
+            (
+                PickKind::Baron { tile },
+                options,
+                vec![Effect::PickFollowUp],
+            )
+        } else {
+            let branches = self.shady_branches(seat);
+            if branches.is_empty() {
+                return Vec::new();
+            }
+            let roll = self.ability_rng.random_range(0..branches.len());
+            let Some(branch) = branch::choose(&branches, roll) else {
+                return Vec::new();
+            };
+            let open: Vec<Seat> = other_seats(seat)
+                .into_iter()
+                .filter(|s| !self.mods.immune[ix(*s)])
+                .collect();
+            let targets = |list: Vec<Seat>| -> Vec<Action> {
+                list.into_iter()
+                    .map(|s| Action::UseAbility {
+                        target: Some(s),
+                        choice: None,
+                    })
+                    .collect()
+            };
+            let (kind, options) = match branch {
+                Branch::ShadyDora => {
+                    let mut tiles: Vec<TileId> = Vec::new();
+                    for tile in self.visible_river(seat) {
+                        if !tiles.iter().any(|t| t.kind() == tile.kind()) {
+                            tiles.push(tile);
+                        }
+                    }
+                    let options = (0..tiles.len().min(255) as u8)
+                        .map(|c| Action::UseAbility {
+                            target: None,
+                            choice: Some(c),
+                        })
+                        .collect();
+                    (PickKind::ShadyDora { tiles }, options)
+                }
+                Branch::ShadyHide => (
+                    PickKind::ShadyHide,
+                    targets(open.into_iter().filter(|s| self.hideable(*s)).collect()),
+                ),
+                _ => (PickKind::ShadySeal, targets(open)),
+            };
+            (kind, options, vec![Effect::Branch(branch)])
+        };
+        let events = self.execute_ability(seat, name, effects, None, copied);
+        if events.is_empty() {
+            return events;
+        }
+        self.phase = Phase::Pick(Pick {
+            seat,
+            kind,
+            options,
+            resume: Resume::Turn(turn),
+        });
+        events
+    }
+
+    /// The second choice of a pick ability. The ability was spent when the pick opened.
+    fn do_pick(&mut self, seat: Seat, target: Option<Seat>, choice: Option<u8>) -> Vec<Event> {
+        let Phase::Pick(pick) = std::mem::replace(&mut self.phase, Phase::Ended) else {
+            unreachable!("a pick is only legal while one is open")
+        };
+        match pick.kind {
+            PickKind::Baron { tile } => {
+                if let Some(kind) = choice {
+                    self.apply_effect(
+                        seat,
+                        Effect::Disguise {
+                            tile,
+                            kind: TileKind(kind),
+                        },
+                    );
+                }
+            }
+            PickKind::ShadyDora { tiles } => {
+                if let Some(tile) = choice.and_then(|c| tiles.get(usize::from(c))) {
+                    self.apply_effect(seat, Effect::ExtraDoraKind(tile.kind()));
+                }
+            }
+            PickKind::ShadyHide => {
+                if let Some(target) = target {
+                    self.apply_effect(seat, Effect::HideLatestDiscard { target });
+                }
+            }
+            PickKind::ShadySeal => {
+                if let Some(seat_sealed) = target {
+                    self.apply_effect(
+                        seat,
+                        Effect::Seal {
+                            seat: seat_sealed,
+                            draws: 3,
+                        },
+                    );
+                }
+            }
+            PickKind::Rinyua { tiles } => {
+                if let Some(&tile) = choice.and_then(|c| tiles.get(usize::from(c))) {
+                    self.apply_effect(
+                        seat,
+                        Effect::ReserveDraw {
+                            draw_index: 3,
+                            tile,
+                        },
+                    );
+                }
+            }
+        }
+        let mut events = std::mem::take(&mut self.queued);
+        match pick.resume {
+            Resume::Turn(turn) => self.phase = Phase::Turn(turn),
+            Resume::Draw(next) => events.extend(self.start_draw(next)),
+        }
+        events
+    }
+
+    /// 리뉴아's riichi stands: she may now name the winning tile among the next four that
+    /// becomes her ippatsu draw. Only winning tiles are offered, so nothing is asked without one.
+    fn designation_pick(&mut self, seat: Seat, next: Seat) -> Option<Pick> {
+        let i = ix(seat);
+        if !std::mem::take(&mut self.mods.designate_open[i]) {
+            return None;
+        }
+        let wins = waits(&counts(&self.hands[i]), self.melds[i].len());
+        let tiles: Vec<TileId> = self
+            .wall
+            .peek_front(4)
+            .into_iter()
+            .filter(|t| wins.contains(&t.kind()))
+            .collect();
+        if tiles.is_empty() {
+            return None;
+        }
+        let options = (0..tiles.len() as u8)
+            .map(|c| Action::UseAbility {
+                target: None,
+                choice: Some(c),
+            })
+            .collect();
+        Some(Pick {
+            seat,
+            kind: PickKind::Rinyua { tiles },
+            options,
+            resume: Resume::Draw(next),
+        })
     }
 
     fn applicable_effects(&self, source: Seat, mut effects: Vec<Effect>) -> Vec<Effect> {
@@ -2458,6 +2881,11 @@ impl Round {
                     .position(|r| r.tile == take && r.called_by.is_none());
                 if let (Some(hand_pos), Some(river_pos)) = (hand_pos, river_pos) {
                     self.hands[i].remove(hand_pos);
+                    if let Some(order) = &mut self.mods.river_order[ix(from)] {
+                        for id in order.iter_mut().filter(|id| **id == take) {
+                            *id = give;
+                        }
+                    }
                     let old = self.rivers[ix(from)][river_pos];
                     self.rivers[ix(from)][river_pos] = RiverTile {
                         tile: give,
@@ -2476,6 +2904,85 @@ impl Round {
                         placed: give,
                     });
                     self.ability[i].round_flags |= FLAG_WALL_CHOICE;
+                }
+            }
+            Effect::PickFollowUp => {}
+            Effect::Branch(branch) => {
+                self.queued.push(Event::BranchDrawn {
+                    seat: source,
+                    branch,
+                });
+            }
+            Effect::Disguise { tile, kind } => {
+                self.mods.disguise[i].retain(|(t, _)| *t != tile);
+                self.mods.disguise[i].push((tile, kind));
+            }
+            Effect::ShuffleRivers => {
+                for owner in 0..4 {
+                    let mut ids: Vec<TileId> = self.rivers[owner].iter().map(|r| r.tile).collect();
+                    ids.shuffle(&mut self.ability_rng);
+                    self.mods.river_order[owner] = Some(ids);
+                }
+            }
+            Effect::PeekWaits { target } => {
+                let closed = counts(&self.hands[ix(target)]);
+                let kinds = if self.is_tenpai_counts(&closed, &self.melds[ix(target)]) {
+                    self.hand_waits(target)
+                } else {
+                    Vec::new()
+                };
+                let mut suits = Vec::new();
+                for kind in kinds {
+                    let suit = match kind.0 {
+                        0..=8 => WaitSuit::Man,
+                        9..=17 => WaitSuit::Pin,
+                        18..=26 => WaitSuit::Sou,
+                        _ => WaitSuit::Honor,
+                    };
+                    if !suits.contains(&suit) {
+                        suits.push(suit);
+                    }
+                }
+                self.mods.notes.retain(|(owner, note)| {
+                    !(*owner == source
+                        && matches!(note, PrivateNote::WaitSuits { seat, .. } if *seat == target))
+                });
+                self.mods.notes.push((
+                    source,
+                    PrivateNote::WaitSuits {
+                        seat: target,
+                        suits,
+                    },
+                ));
+            }
+            Effect::RevealDoraCount { target } => {
+                let mut tiles = self.hands[ix(target)].clone();
+                for meld in &self.melds[ix(target)] {
+                    tiles.extend(meld.tiles().iter().copied());
+                }
+                let count = cond::hand_dora(&tiles, &self.dora_kinds()).min(255) as u8;
+                self.mods
+                    .dora_counts
+                    .retain(|(owner, t, _)| !(*owner == source && *t == target));
+                self.mods.dora_counts.push((source, target, count));
+            }
+            Effect::OfferSwap => {
+                self.mods.vivi_open[i] = true;
+                if let Some(tile) = self.wall.next_indicator() {
+                    self.mods.notes.retain(|(owner, note)| {
+                        !(*owner == source && matches!(note, PrivateNote::NextIndicator { .. }))
+                    });
+                    self.mods
+                        .notes
+                        .push((source, PrivateNote::NextIndicator { tile }));
+                }
+            }
+            Effect::OfferDesignation => self.mods.designate_open[i] = true,
+            Effect::HideLatestDiscard { target } => {
+                if let Some(river) = self.rivers[ix(target)].last_mut()
+                    && river.called_by.is_none()
+                {
+                    river.face_down = Some(true);
                 }
             }
             Effect::LoadDraw(tile) => {
@@ -2696,7 +3203,14 @@ impl Round {
 
     fn apply_spotlight(&mut self, seat: Seat) {
         let i = ix(seat);
-        match self.ability_rng.random_range(0..3u8) {
+        let roll = self.ability_rng.random_range(0..3u8);
+        let branch = [
+            Branch::SpotlightRed,
+            Branch::SpotlightGreen,
+            Branch::SpotlightBlue,
+        ][usize::from(roll)];
+        self.queued.push(Event::BranchDrawn { seat, branch });
+        match roll {
             0 => {
                 self.mods.reduce_han[i] = self.mods.reduce_han[i].saturating_add(2);
                 self.ability[i].round_flags |= FLAG_REDUCE_PAYMENT;
@@ -2711,7 +3225,14 @@ impl Round {
 
     fn apply_fortune(&mut self, seat: Seat) {
         let i = ix(seat);
-        match self.ability_rng.random_range(0..3u8) {
+        let roll = self.ability_rng.random_range(0..3u8);
+        let branch = [
+            Branch::FortuneUmbrella,
+            Branch::FortuneEmbers,
+            Branch::FortuneScratch,
+        ][usize::from(roll)];
+        self.queued.push(Event::BranchDrawn { seat, branch });
+        match roll {
             0 => {
                 self.mods.reduce_han[i] = self.mods.reduce_han[i].saturating_add(1);
                 self.ability[i].round_flags |= FLAG_REDUCE_PAYMENT;
@@ -3099,6 +3620,9 @@ impl Round {
 /// `UseAbility` choice that cycles the wall front for 우로스. It costs nothing.
 pub const CYCLE_CHOICE: u8 = 0;
 
+/// `UseAbility` choice that swaps 비비's dora indicator with the hidden slot. It costs nothing.
+pub const SWAP_CHOICE: u8 = 1;
+
 fn can_use_after_claim(name: &str) -> bool {
     matches!(name, "디아나(왕년)" | "우로스" | "셀리네")
 }
@@ -3135,7 +3659,16 @@ fn effect_target(effect: &Effect) -> Option<Seat> {
         | Effect::RankRiseHan(_)
         | Effect::Spotlight
         | Effect::Fortune
-        | Effect::PoisonHan => None,
+        | Effect::PoisonHan
+        | Effect::PickFollowUp
+        | Effect::Branch(_)
+        | Effect::Disguise { .. }
+        | Effect::ShuffleRivers
+        | Effect::PeekWaits { .. }
+        | Effect::RevealDoraCount { .. }
+        | Effect::OfferSwap
+        | Effect::OfferDesignation => None,
+        Effect::HideLatestDiscard { target } => Some(*target),
         Effect::ReduceWinnerHan { seat, .. }
         | Effect::DisableDora { seat }
         | Effect::ExtraPayerHan { seat, .. } => Some(*seat),

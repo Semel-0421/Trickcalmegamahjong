@@ -540,6 +540,10 @@ fn rinyua_riichi(live: &str, riichi: bool) -> Round {
         0,
         if riichi { Action::Riichi(nine) } else { Action::Discard(nine) },
     );
+    // The designation is her choice now; the first winning tile is the bot default.
+    if matches!(r.phase, Phase::Pick(_)) {
+        act(&mut r, 0, Action::UseAbility { target: None, choice: Some(0) });
+    }
     r
 }
 
@@ -579,7 +583,9 @@ fn vivi_start(next: TileId) -> Round {
 #[test]
 fn vivi_swaps_the_dora_indicator_when_the_hidden_slot_gives_more_dora() {
     // The next slot is 2m (dora 3m, three in hand); the shown indicator 5z (dora 6z) gives none.
-    let r = vivi_start(TileId(4));
+    let mut r = vivi_start(TileId(4));
+    assert_eq!(r.wall.dora_indicators()[0], TileId(124), "never swapped on its own");
+    act(&mut r, 0, Action::UseAbility { target: None, choice: Some(SWAP_CHOICE) });
     assert_eq!(r.wall.dora_indicators()[0].kind(), kind("2m"));
     assert!(r.mods.disable_dora[2], "the toimen part still applies");
     assert_eq!(r.ability[0].sp, 0);

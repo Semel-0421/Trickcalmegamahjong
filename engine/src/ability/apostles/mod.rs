@@ -13,6 +13,7 @@ mod asana;
 mod aurora;
 mod aya;
 mod bana;
+mod baron;
 mod belita;
 mod bella;
 mod beni;
@@ -64,6 +65,7 @@ mod komi;
 mod komi_swimsuit;
 mod kope;
 mod lim;
+mod listi;
 mod maestro;
 mod mago;
 mod makasha;
@@ -81,6 +83,7 @@ mod ner;
 mod ner_angry;
 mod neti;
 mod nicole;
+mod opal;
 mod orr;
 mod patra;
 mod picora;
@@ -106,6 +109,8 @@ mod roulette;
 mod rud;
 mod rupo;
 mod sari;
+mod shady;
+mod shady_reversal;
 mod shasha;
 mod sherum;
 mod shupang;
@@ -138,6 +143,11 @@ use super::hooks::Ability;
 pub(super) fn by_name(name: &str) -> Option<&'static dyn Ability> {
     match name {
         "벨라" => Some(bella::BELLA),
+        "바롱" => Some(baron::BARON),
+        "리스티" => Some(listi::LISTI),
+        "오팔" => Some(opal::OPAL),
+        "셰이디" => Some(shady::SHADY),
+        "셰이디(역전)" => Some(shady_reversal::SHADY_REVERSAL),
         "벨리타" => Some(belita::BELITA),
         "다야(퓨어샤인)" => Some(daya_pureshine::DAYA_PURESHINE),
         "에피카" => Some(epica::EPICA),
