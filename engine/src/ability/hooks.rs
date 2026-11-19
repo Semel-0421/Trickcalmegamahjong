@@ -3,7 +3,7 @@
 
 use crate::fu::WaitKind;
 use crate::hand::Meld;
-use crate::tile::{Seat, TileId, TileKind};
+use crate::tile::{Seat, Suit, TileId, TileKind};
 use crate::yaku::Yaku;
 
 /// Which call just resolved, when the hook is a call hook.
@@ -142,9 +142,38 @@ pub struct AbilityCtx {
     pub immune: [bool; 4],
     pub honey: [u8; 4],
     pub apostles: [Option<String>; 4],
+    /// The next four live tiles, in draw order. Short when the wall is short.
+    pub wall_front: Vec<TileId>,
+    /// Rinshan tiles of the dead wall, front first. Indicator slots are not listed.
+    pub dead_rinshan: Vec<TileId>,
+    /// The dead-wall indicator slot that would be revealed next (B9).
+    pub next_indicator: Option<TileId>,
+    /// 우이(기억) pond stage this round.
+    pub pond: u8,
+    /// Open calls this seat made from each seat this round.
+    pub calls_from: [u8; 4],
+    /// Revealed dora indicator tiles.
+    pub indicators: Vec<TileId>,
 }
 
 /// How `ChangeSp` rewrites one seat's gauge. Half truncates.
+/// Which tiles an odds boost pulls toward the drawer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OddsGoal {
+    /// Winning tiles of the source's hand (에피카, 티그(영웅)).
+    Waits,
+    /// Tiles that complete a body or sit next to the hand (클로에).
+    Continue,
+    /// Tiles that match one of the hand's pairs (네르(빡침)).
+    Pairs,
+    /// Numbers a suit with six or more kinds still lacks for ittsu (에르핀(왕도)).
+    MissingIttsu,
+    /// Any tile of this suit (우이).
+    Suit(Suit),
+    /// Any honor tile (우이).
+    Honors,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpDelta {
     Add(i16),
@@ -166,7 +195,39 @@ pub enum Effect {
     HideDiscards,
     WallChoice(u8),
     MoveTileToDeadWall(TileId),
-    OddsBoost {
+    /// B7: for `draws` of the source's own draws, 1/3 chance per draw that the next live tile
+    /// is swapped with the nearest tile ahead that matches `goal` (scored on the source's
+    /// hand). `drawer` is the seat whose draws are boosted; `None` is the source.
+    Odds {
+        goal: OddsGoal,
+        draws: u8,
+        drawer: Option<Seat>,
+    },
+    /// Same, for one random opponent that no immunity protects.
+    OddsRandomOpponent {
+        goal: OddsGoal,
+        draws: u8,
+    },
+    /// Move live `tile` to live position `draw_index` and keep it as the source's next draw.
+    ReserveDraw {
+        draw_index: u8,
+        tile: TileId,
+    },
+    /// Move own river tile to the source's next draw and erase it from the river.
+    LoadDraw(TileId),
+    /// Send the next live tile to the haitei end (우로스).
+    CycleFront,
+    /// Swap the next live tile with a rinshan tile of `suit`; spend a leaf, pond +1.
+    ExchangeNextWithDead(Suit),
+    /// Add the pond stage as han and clear it.
+    ScorePond,
+    /// Swap the first revealed dora indicator with the next indicator slot (비비).
+    SwapIndicator,
+    /// Reveal the next indicator slot now; the source counts it twice (실비아).
+    AddSilverIndicator,
+    /// For `draws` of the source's own draws, each draw picks one of `n` front tiles.
+    WallChoiceEvery {
+        n: u8,
         draws: u8,
     },
     /// Spend now. A later `on_score` may add han without spending again.
@@ -293,6 +354,8 @@ impl Effect {
         matches!(
             self,
             Self::GainStack { .. }
+                | Self::ScorePond
+                | Self::WallChoice(_)
                 | Self::GainMedal
                 | Self::GainDoraDrawn(_)
                 | Self::RememberAngry { .. }

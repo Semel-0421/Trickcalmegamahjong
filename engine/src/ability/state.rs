@@ -91,7 +91,18 @@ pub(crate) struct AbilityMods {
     pub reduce_han: [u32; 4],
     pub extra_dora: [Vec<TileKind>; 4],
     pub yaku_han: [Vec<(Yaku, u32)>; 4],
-    pub odds_left: [u8; 4],
+    /// Odds boosts per source seat (B7).
+    pub odds: [Vec<super::odds::OddsEntry>; 4],
+    /// Tile held back as this seat's next draw.
+    pub reserved: [Option<TileId>; 4],
+    /// 우이(기억) pond stage.
+    pub pond: [u8; 4],
+    /// 우로스: the stage just rose, so the free cycle is on offer until the next action.
+    pub cycle_ready: [bool; 4],
+    /// Slot and owner of the silver dora indicator (실비아).
+    pub silver: Option<(usize, Seat)>,
+    /// (tiles offered, own draws left) for repeating wall choices.
+    pub choice_every: [(u8, u8); 4],
     /// Score follow-up armed by `Effect::ArmScore`. The mark stays after the follow-up.
     pub score_arm: [bool; 4],
     pub mark: [Option<Seat>; 4],

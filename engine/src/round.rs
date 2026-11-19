@@ -3,7 +3,10 @@
 //! the round ends with a `Win` or `Draw` event (see `Round::outcome`).
 
 use crate::ability::cond;
-use crate::ability::hooks::{AbilityCtx, CallKind, Effect, Hook, ScoreBody, ScoreSnap, SpDelta};
+use crate::ability::hooks::{
+    AbilityCtx, CallKind, Effect, Hook, OddsGoal, ScoreBody, ScoreSnap, SpDelta,
+};
+use crate::ability::odds::{self, OddsEntry};
 use crate::ability::meta::{self, ActivationKind};
 use crate::ability::registry::{activation_of, copyable, implementation};
 use crate::ability::state::{
@@ -172,6 +175,8 @@ pub struct Round {
     /// The discard in progress is a riichi declaration.
     declaring_riichi: bool,
     pira_draws: [Vec<TileId>; 4],
+    /// Public events an effect raised while it was applied (a new dora indicator).
+    queued: Vec<Event>,
 }
 
 impl Opts {
@@ -323,6 +328,7 @@ impl Round {
             pending_win: None,
             declaring_riichi: false,
             pira_draws: std::array::from_fn(|_| Vec::new()),
+            queued: Vec::new(),
         }
     }
 
@@ -649,6 +655,12 @@ impl Round {
             {
                 v.extend(self.copy_actions(s));
             }
+            if self.mods.cycle_ready[i] && self.wall.remaining() >= 2 {
+                v.push(Action::UseAbility {
+                    target: None,
+                    choice: Some(CYCLE_CHOICE),
+                });
+            }
             return v;
         }
         if self.tsumo_result(t).is_some() {
@@ -753,6 +765,7 @@ impl Round {
         }
         if !matches!(action, Action::UseAbility { .. }) {
             self.mods.predict_open[ix(seat)] = false;
+            self.mods.cycle_ready[ix(seat)] = false;
         }
         match action {
             Action::Discard(t) => Ok(self.do_discard(seat, t, false)),
@@ -1407,11 +1420,12 @@ impl Round {
     fn start_draw(&mut self, seat: Seat) -> Vec<Event> {
         self.mods.rinyua_targets[ix(seat)] = [false; 4];
         self.reveal_ghost(seat);
+        let locked = self.pull_reserved(seat);
         if self.offer_wall_choice(seat) {
             return Vec::new();
         }
         let mut events = self.fire_before_draw(seat);
-        events.extend(self.boost_draw(seat));
+        events.extend(self.boost_draw(seat, locked));
         let Some(tile) = self.wall.draw() else {
             events.extend(self.end_draw());
             return events;
@@ -1443,16 +1457,42 @@ impl Round {
     /// The first draw after a wall-choice effect: show the front tiles and wait for a pick.
     /// Returns true when the seat is now choosing instead of drawing.
     fn offer_wall_choice(&mut self, seat: Seat) -> bool {
-        let Some(n) = self.mods.wall_choice[ix(seat)].filter(|n| *n > 0) else {
-            return false;
+        let i = ix(seat);
+        let one_shot = self.mods.wall_choice[i].filter(|n| *n > 0);
+        let (n, repeating) = match one_shot {
+            Some(n) => (n, false),
+            None => {
+                let (n, left) = self.mods.choice_every[i];
+                if n == 0 || left == 0 {
+                    return false;
+                }
+                (n, true)
+            }
         };
         let tiles = self.wall.peek_front(n as usize);
         if tiles.is_empty() {
             return false;
         }
-        self.mods.wall_choice[ix(seat)] = None;
+        if repeating {
+            self.mods.choice_every[i].1 -= 1;
+        } else {
+            self.mods.wall_choice[i] = None;
+        }
         self.phase = Phase::WallChoice { seat, tiles };
         true
+    }
+
+    /// A reserved tile (설정된 쯔모) becomes the front of the wall for its owner. Returns true
+    /// when it did, so odds rolls leave the front alone.
+    fn pull_reserved(&mut self, seat: Seat) -> bool {
+        let Some(tile) = self.mods.reserved[ix(seat)].take() else {
+            return false;
+        };
+        match self.wall.position(tile) {
+            Some(0) => true,
+            Some(pos) => self.wall.pull_to_front(pos).is_some(),
+            None => false,
+        }
     }
 
     fn do_wall_choice(&mut self, seat: Seat, choice: Option<u8>) -> Vec<Event> {
@@ -1575,8 +1615,15 @@ impl Round {
             return;
         };
         let effects = ability.accrue(hook, &self.ability_ctx(seat));
+        let stacks_before = self.ability[ix(seat)].stacks;
         for effect in effects.into_iter().filter(Effect::is_accrual) {
             self.apply_effect(seat, effect);
+        }
+        if hook == Hook::Call
+            && self.apostles[ix(seat)].as_deref() == Some("우로스")
+            && self.ability[ix(seat)].stacks > stacks_before
+        {
+            self.mods.cycle_ready[ix(seat)] = true;
         }
     }
 
@@ -1711,6 +1758,17 @@ impl Round {
             immune: self.mods.immune,
             honey: self.mods.honey,
             apostles: self.apostles.clone(),
+            wall_front: self.wall.peek_front(4),
+            dead_rinshan: self.wall.rinshan_tiles(),
+            next_indicator: self.wall.next_indicator(),
+            pond: self.mods.pond[i],
+            calls_from: std::array::from_fn(|from| {
+                self.melds[i]
+                    .iter()
+                    .filter(|m| m.called_from() == Some(Seat(from as u8)))
+                    .count() as u8
+            }),
+            indicators: self.wall.dora_indicators().to_vec(),
         }
     }
 
@@ -1779,7 +1837,16 @@ impl Round {
                 .map(|kind| tiles.iter().filter(|t| t.kind() == *kind).count() as u32)
                 .sum()
         };
-        result.dora = result.dora.saturating_add(extra);
+        let silver: u32 = match self.mods.silver {
+            Some((slot, owner)) if owner == winner && !self.mods.disable_dora[i] => self
+                .wall
+                .dora_indicators()
+                .get(slot)
+                .map(|t| t.kind().dora_from_indicator())
+                .map_or(0, |kind| tiles.iter().filter(|t| t.kind() == kind).count() as u32),
+            _ => 0,
+        };
+        result.dora = result.dora.saturating_add(extra).saturating_add(silver);
         let yaku_total: u32 = result.yaku.iter().map(|(_, han)| *han).sum();
         let bless = self.kotsu_bless_han(winner, result);
         let gross = yaku_total
@@ -1873,32 +1940,56 @@ impl Round {
         self.execute_ability(seat, name, effects, None, false)
     }
 
-    /// One tick of an odds boost: with probability 1/3, bring the nearest winning tile to the front.
-    fn boost_draw(&mut self, seat: Seat) -> Vec<Event> {
-        if self.wall.remaining() == 0 {
-            return Vec::new();
+    /// One tick of the odds boosts that touch this draw (B7). A boost counts its source's own
+    /// draws; one aimed at another seat rolls on that seat's draws while the window is open.
+    fn boost_draw(&mut self, drawer: Seat, locked: bool) -> Vec<Event> {
+        for entry in &mut self.mods.odds[ix(drawer)] {
+            if entry.drawer != drawer && entry.left > 0 {
+                entry.left -= 1;
+            }
         }
-        let i = ix(seat);
-        if self.mods.odds_left[i] == 0 {
-            return Vec::new();
+        let mut events = Vec::new();
+        for source in 0..4usize {
+            for e in 0..self.mods.odds[source].len() {
+                let entry = self.mods.odds[source][e];
+                if entry.drawer != drawer || entry.left == 0 || self.wall.remaining() == 0 {
+                    continue;
+                }
+                if source == ix(drawer) {
+                    self.mods.odds[source][e].left -= 1;
+                }
+                if locked || self.ability_rng.random_range(0..3u8) != 0 {
+                    continue;
+                }
+                let wins = odds::goal_kinds(entry.goal, &self.hands[source], &self.melds[source]);
+                let Some(index) = self.wall.nearest_ahead(&wins) else {
+                    continue;
+                };
+                let Some(tile) = self.wall.swap_with_front(index) else {
+                    continue;
+                };
+                events.push(Event::WallSwapped {
+                    seat: drawer,
+                    index: index as u16,
+                    tile,
+                });
+            }
         }
-        self.mods.odds_left[i] -= 1;
-        let roll = self.ability_rng.random_range(0..3u8);
-        if roll != 0 {
-            return Vec::new();
+        events
+    }
+
+    fn add_odds(&mut self, source: usize, goal: OddsGoal, draws: u8, drawer: Seat) {
+        match self.mods.odds[source]
+            .iter_mut()
+            .find(|e| e.goal == goal && e.drawer == drawer)
+        {
+            Some(entry) => entry.left = entry.left.max(draws),
+            None => self.mods.odds[source].push(OddsEntry {
+                goal,
+                left: draws,
+                drawer,
+            }),
         }
-        let wins = self.hand_waits(seat);
-        let Some(index) = self.wall.nearest_ahead(&wins) else {
-            return Vec::new();
-        };
-        let Some(tile) = self.wall.swap_with_front(index) else {
-            return Vec::new();
-        };
-        vec![Event::WallSwapped {
-            seat,
-            index: index as u16,
-            tile,
-        }]
     }
 
     /// Reactive hooks. Empty effects do not spend SP. Active apostles never fire here.
@@ -2004,6 +2095,7 @@ impl Round {
         for k in 0..4u8 {
             let s = Seat((dealer + k) % 4);
             if s == winner {
+                self.accrue(s, Hook::Score);
                 events.extend(self.try_fire(s, Hook::Score));
             }
             if from == Some(s) {
@@ -2081,6 +2173,23 @@ impl Round {
 
     fn do_use(&mut self, seat: Seat, target: Option<Seat>, choice: Option<u8>) -> Vec<Event> {
         let i = ix(seat);
+        if choice == Some(CYCLE_CHOICE)
+            && target.is_none()
+            && self.mods.cycle_ready[i]
+            && self.apostles[i].as_deref() == Some("우로스")
+        {
+            self.mods.cycle_ready[i] = false;
+            self.apply_effect(seat, Effect::CycleFront);
+            let ability = implementation("우로스")
+                .map(|a| ability_label("우로스", a))
+                .unwrap_or_default();
+            return vec![Event::AbilityUsed {
+                seat,
+                apostle: "우로스".to_owned(),
+                ability,
+                target: None,
+            }];
+        }
         if self.mods.predict_open[i] {
             self.mods.predict_open[i] = false;
             if let Some(target) = target {
@@ -2113,7 +2222,10 @@ impl Round {
         effects.retain(|effect| {
             if matches!(
                 effect,
-                Effect::ProtectDiscards { .. } | Effect::FreezeWaits { .. } | Effect::PoisonHan
+                Effect::ProtectDiscards { .. }
+                    | Effect::FreezeWaits { .. }
+                    | Effect::PoisonHan
+                    | Effect::OddsRandomOpponent { .. }
             ) {
                 return other_seats(source)
                     .into_iter()
@@ -2164,12 +2276,14 @@ impl Round {
         for effect in effects {
             self.apply_effect(seat, effect);
         }
-        vec![Event::AbilityUsed {
+        let mut events = vec![Event::AbilityUsed {
             seat,
             apostle: name,
             ability,
             target,
-        }]
+        }];
+        events.append(&mut self.queued);
+        events
     }
 
     fn apply_effect(&mut self, source: Seat, effect: Effect) {
@@ -2214,9 +2328,71 @@ impl Round {
                 self.mods.dead_wall.push((source, id));
                 self.ability[i].round_flags |= FLAG_DEAD_WALL;
             }
-            Effect::OddsBoost { draws } => {
-                self.mods.odds_left[i] = self.mods.odds_left[i].max(draws);
+            Effect::Odds {
+                goal,
+                draws,
+                drawer,
+            } => {
+                self.add_odds(i, goal, draws, drawer.unwrap_or(source));
                 self.ability[i].round_flags |= FLAG_ODDS_BOOST;
+            }
+            Effect::OddsRandomOpponent { goal, draws } => {
+                let open: Vec<Seat> = other_seats(source)
+                    .into_iter()
+                    .filter(|seat| !self.mods.immune[ix(*seat)])
+                    .collect();
+                if !open.is_empty() {
+                    let pick = open[self.ability_rng.random_range(0..open.len())];
+                    self.add_odds(i, goal, draws, pick);
+                }
+                self.ability[i].round_flags |= FLAG_ODDS_BOOST;
+            }
+            Effect::ReserveDraw { draw_index, tile } => {
+                self.wall.reserve_draw(usize::from(draw_index), tile);
+                self.mods.reserved[i] = Some(tile);
+                self.ability[i].round_flags |= FLAG_WALL_CHOICE;
+            }
+            Effect::LoadDraw(tile) => {
+                if let Some(pos) = self.rivers[i]
+                    .iter()
+                    .rposition(|r| r.tile == tile && r.called_by.is_none())
+                {
+                    self.rivers[i].remove(pos);
+                    self.wall.insert_at(3, tile);
+                    self.mods.reserved[i] = Some(tile);
+                    self.ability[i].stacks = self.ability[i].stacks.saturating_sub(1);
+                    self.ability[i].round_flags |= FLAG_WALL_CHOICE;
+                }
+            }
+            Effect::CycleFront => {
+                self.wall.cycle_front();
+            }
+            Effect::ExchangeNextWithDead(suit) => {
+                if self.wall.swap_front_with_dead_suit(suit).is_some() {
+                    self.ability[i].stacks = self.ability[i].stacks.saturating_sub(1);
+                    self.mods.pond[i] = self.mods.pond[i].saturating_add(1);
+                    self.ability[i].round_flags |= FLAG_DEAD_WALL;
+                }
+            }
+            Effect::ScorePond => {
+                let pond = std::mem::take(&mut self.mods.pond[i]);
+                self.apply_effect(source, Effect::AddHan(u32::from(pond)));
+            }
+            Effect::SwapIndicator => {
+                self.wall.swap_indicator_with_next(0);
+                self.ability[i].round_flags |= FLAG_DEAD_WALL;
+            }
+            Effect::AddSilverIndicator => {
+                if let Some(slot) = self.wall.reveal_extra_indicator() {
+                    self.mods.silver = Some((slot, source));
+                    let tile = self.wall.dora_indicators()[slot];
+                    self.queued.push(Event::DoraRevealed(tile));
+                    self.ability[i].round_flags |= FLAG_DEAD_WALL;
+                }
+            }
+            Effect::WallChoiceEvery { n, draws } => {
+                self.mods.choice_every[i] = (n, draws);
+                self.ability[i].round_flags |= FLAG_WALL_CHOICE;
             }
             Effect::ArmScore { mark } => {
                 self.mods.score_arm[i] = true;
@@ -2766,12 +2942,20 @@ impl Round {
 
     #[cfg(test)]
     fn test_odds(&self, seat: Seat) -> u8 {
-        self.mods.odds_left[ix(seat)]
+        self.mods.odds[ix(seat)]
+            .iter()
+            .map(|e| e.left)
+            .max()
+            .unwrap_or(0)
     }
 
     #[cfg(test)]
     fn test_boost(&mut self, seat: Seat, draws: u8) {
-        self.mods.odds_left[ix(seat)] = draws;
+        self.mods.odds[ix(seat)] = vec![OddsEntry {
+            goal: OddsGoal::Waits,
+            left: draws,
+            drawer: seat,
+        }];
     }
 
     #[cfg(test)]
@@ -2785,6 +2969,9 @@ impl Round {
     }
 }
 
+/// `UseAbility` choice that cycles the wall front for 우로스. It costs nothing.
+pub const CYCLE_CHOICE: u8 = 0;
+
 fn can_use_after_claim(name: &str) -> bool {
     matches!(name, "디아나(왕년)" | "우로스" | "셀리네")
 }
@@ -2794,6 +2981,7 @@ fn effect_target(effect: &Effect) -> Option<Seat> {
         Effect::Seal { seat, .. }
         | Effect::ForbidCalls { seat, .. }
         | Effect::GainHoney { seat } => Some(*seat),
+        Effect::Odds { drawer, .. } => *drawer,
         Effect::AddHan(_)
         | Effect::ReplaceYakuHan(_, _)
         | Effect::ReducePaymentHan(_)
@@ -2802,7 +2990,15 @@ fn effect_target(effect: &Effect) -> Option<Seat> {
         | Effect::HideDiscards
         | Effect::WallChoice(_)
         | Effect::MoveTileToDeadWall(_)
-        | Effect::OddsBoost { .. }
+        | Effect::OddsRandomOpponent { .. }
+        | Effect::ReserveDraw { .. }
+        | Effect::LoadDraw(_)
+        | Effect::CycleFront
+        | Effect::ExchangeNextWithDead(_)
+        | Effect::ScorePond
+        | Effect::SwapIndicator
+        | Effect::AddSilverIndicator
+        | Effect::WallChoiceEvery { .. }
         | Effect::ArmScore { .. }
         | Effect::KotsuBless
         | Effect::HalvePayment
