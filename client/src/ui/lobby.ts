@@ -29,7 +29,7 @@ export function lobby(
     </div>
     <div class="home-modes lobby-options">
       <section class="home-card home-practice">
-        <h2>봇과 바로 대국</h2>
+        <h2>봇과 바로 대국 <span class="home-practice-length"></span></h2>
         <p>사도를 고르고 지금 바로 시작합니다.</p>
         <button type="button" data-practice aria-describedby="practice-help">사도 고르고 시작</button>
         <p id="practice-help" class="form-help" role="status"></p>
@@ -76,6 +76,11 @@ export function lobby(
   const boardToggle = screen.querySelector<HTMLButtonElement>("[aria-controls=public-rooms]")!;
   const practicePicker = screen.querySelector("dialog")!;
   const closeButton = practicePicker.querySelector<HTMLButtonElement>("[data-close-practice]")!;
+  const lengthLabel = screen.querySelector(".home-practice-length")!;
+  const selectedLength = () => create.form!.querySelector<HTMLInputElement>("[name=length]:checked")!.value as GameLength;
+  const updateLength = () => { lengthLabel.textContent = selectedLength() === "Tonpuu" ? "동풍전" : "반장전"; };
+  screen.querySelector(".home-seg")!.addEventListener("change", updateLength);
+  updateLength();
   let catalog: ApostleInfo[] = [];
   nickname.value = name;
   boardToggle.addEventListener("click", () => {
@@ -114,8 +119,7 @@ export function lobby(
   create.form!.addEventListener("submit", event => {
     event.preventDefault();
     if (create.disabled) return;
-    const length = create.form!.querySelector<HTMLInputElement>("input[name=length]:checked")!.value as GameLength;
-    send({ type: "create_room", nickname: nickname.value.trim(), length, public: publicRoom.checked, apostle: null });
+    send({ type: "create_room", nickname: nickname.value.trim(), length: selectedLength(), public: publicRoom.checked, apostle: null });
   });
   const closePicker = () => {
     practicePicker.close();
@@ -135,7 +139,7 @@ export function lobby(
   });
   practiceButton.addEventListener("click", () => {
     if (practiceButton.disabled) return;
-    const length = create.form!.querySelector<HTMLInputElement>("input[name=length]:checked")!.value as GameLength;
+    const length = selectedLength();
     const picker = apostlePicker(catalog, apostle => {
       validate();
       if (practiceButton.disabled) return;
@@ -170,6 +174,7 @@ export function lobby(
       return row;
     });
     const empty = document.createElement("li");
+    empty.className = "board-empty";
     empty.textContent = "열린 방이 없습니다";
     list.replaceChildren(...(rows.length ? rows : [empty]));
     validate();

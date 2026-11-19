@@ -70,6 +70,18 @@ test("public room toggle updates its count and exposes expanded state", () => {
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
 });
 
+test("quick play displays and sends the length selected in the create card", () => {
+  const { root, button, practice } = setup();
+  const length = () => root.querySelector(".home-practice-length")?.textContent;
+  expect(length()).toBe("반장전");
+  root.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
+  expect(length()).toBe("동풍전");
+  button("[data-practice]").click();
+  button('[data-apostle="클로에"]').click();
+  button("[data-select-apostle]").click();
+  expect(practice).toHaveBeenCalledWith(expect.objectContaining({ length: "Tonpuu" }));
+});
+
 test("join_from_board_sends_join_room", () => {
   const { send, button } = setup();
   button("[data-board-code]").click();

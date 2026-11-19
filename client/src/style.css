@@ -736,13 +736,14 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 
 /* Home (lobby) screen: apostle on the left, mode cards on the right
    (layout after Mahjong Soul / Mahjong Ichibangai home screens). */
+:is(:root, body):has(#app > main > .lobby) { --home-sky-color: #bfe3ea; background: var(--home-sky-color); }
 main:has(> .lobby) { padding: 0; }
 .lobby {
   position: relative; min-height: calc(100dvh - 3rem); overflow: hidden;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 34rem);
   grid-template-rows: auto auto 1fr; column-gap: 1.5rem;
   padding: 1rem clamp(1rem, 3vw, 2.25rem) .5rem;
-  background: linear-gradient(180deg, #bfe3ea, #f4ead2 72%);
+  background: linear-gradient(180deg, var(--home-sky-color, #bfe3ea), #f4ead2 72%);
 }
 .home-sky { position: absolute; inset: 0; pointer-events: none; }
 .home-tree {
@@ -797,7 +798,11 @@ main:has(> .lobby) { padding: 0; }
 .home-card .form-help { color: inherit; }
 .home-card label { color: inherit; }
 .home-practice { grid-column: 1 / -1; background: linear-gradient(135deg, #2f7a52, #1f5a44); }
-.home-practice h2 { font-size: 1.8rem; }
+.home-practice h2 { font-size: 1.5rem; }
+.home-practice-length {
+  display: inline-block; margin-left: .35rem; padding: .15rem .45rem; border-radius: .3rem;
+  color: #f5fff8; background: #184c39; font-size: .8rem; vertical-align: .2em; white-space: nowrap;
+}
 .home-create { background: linear-gradient(135deg, #b06a1c, #8f5212); }
 .home-join { background: linear-gradient(135deg, #3f74a6, #2b5580); }
 .home-board { grid-column: 1 / -1; background: var(--paper); color: var(--ink); max-height: 14rem; overflow: auto; }
@@ -809,6 +814,10 @@ main:has(> .lobby) { padding: 0; }
 .home-needs-nickname .home-card button:disabled { opacity: 1; font-size: .85rem; }
 .home-board button { background: var(--green); color: var(--paper); --btn-edge: #163a30; }
 .home-board [aria-controls] { display: none; }
+.home-board:has(.board-empty) { padding-block: 0; margin-top: 0; background: transparent; box-shadow: none; }
+.home-board:has(.board-empty) h2 { display: none; }
+.home-board:has(.board-empty) .board-list { margin-top: 0; }
+.home-board .board-empty { padding: .2rem 0; font-size: .9rem; }
 .home-seg { display: flex; gap: .4rem; border: 0; margin: 0; padding: 0; min-width: 0; }
 .home-seg label, .home-check {
   position: relative; display: flex; align-items: center; gap: .35rem;
@@ -857,7 +866,8 @@ main:has(> .lobby) { padding: 0; }
   .home-name label { margin: 0; }
   .home-modes { gap: .4rem; margin-top: 0; }
   .home-card { padding: .25rem .75rem; gap: .25rem; }
-  .home-card h2, .home-practice h2 { font-size: 1.05rem; }
+  .home-card h2 { font-size: 1.05rem; }
+  .home-practice h2 { font-size: 1.125rem; }
   .home-card p:not(.form-help) { display: none; }
   .home-practice { grid-template-columns: 1fr auto; align-items: center; }
   .home-practice .form-help { grid-column: 1 / -1; }
