@@ -74,6 +74,7 @@ test("Daya clips use manifest timing and each play creates a fresh image", async
   const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
     riichi: { file: "clips/riichi.webp", milliseconds: 1400, loop: false },
     idle: { file: "clips/idle.webp", milliseconds: 1500, loop: true },
+    ability: { file: "clips/ability.webp", milliseconds: 4000, loop: false },
   }) });
   vi.stubGlobal("fetch", fetcher);
   await preloadClips(["요미"]);
@@ -96,6 +97,19 @@ test("Daya clips use manifest timing and each play creates a fresh image", async
   expect(document.querySelector(".table-cutin img")).not.toBe(image);
   await vi.advanceTimersByTimeAsync(1400);
   await second;
+
+  const notice = { seat: 0, apostle: daya, ability: "능력 이름", target: null, expires: Date.now() + 3000 } as const;
+  await vi.advanceTimersByTimeAsync(1000);
+  const ability = overlay.cutIn(0, "ability", undefined, undefined, notice);
+  const cutin = document.querySelector(".table-cutin");
+  expect(cutin?.textContent).toBe(notice.ability);
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(cutin?.isConnected).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  await ability;
+  expect(cutin?.isConnected).toBe(false);
+  await overlay.cutIn(0, "ability", undefined, undefined, notice);
+  expect(document.querySelector(".table-cutin")).toBeNull();
 });
 
 test("a failed manifest leaves Daya on fallback art", async () => {

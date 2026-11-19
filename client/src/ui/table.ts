@@ -1,4 +1,4 @@
-import { abilityCard, personalityNames, portrait } from "./apostle";
+import { abilityCard, personalityNames } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
@@ -15,6 +15,7 @@ import { ownActions } from "./actions";
 import { hud3d } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
 import { domOverlay } from "./overlay";
+import { profilePortrait, showProfileAbility } from "./profile";
 import { autoActionFor, loadSettings, saveSettings, type QuickSettings } from "./settings";
 import { seatName } from "./room";
 
@@ -267,10 +268,14 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   scores.className = "table-scores";
   for (let seat = 0; seat < 4; seat++) {
     const row = document.createElement("li");
+    row.dataset.seat = String(seat);
     const wind = tileLabel(27 + relative(seat, view.round[1] - 1));
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
-    if (apostle) row.append(" ", portrait(apostle), ` ${apostle.name}`);
+    if (apostle) {
+      row.prepend(profilePortrait(apostle, state.profiles.motions[seat]), " ");
+      row.append(` · ${apostle.name}`);
+    }
     row.append(` · ${points.format(view.scores[seat])}`);
     const spBar = document.createElement("progress");
     spBar.className = "sp-bar";
@@ -285,6 +290,7 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
       row.classList.add("acting");
       row.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
     }
+    showProfileAbility(row, state.profiles.abilities.find(notice => notice.seat === seat));
     scores.append(row);
     if (!gl) board.append(seatArea(view, seat));
   }

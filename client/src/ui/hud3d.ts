@@ -1,7 +1,7 @@
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
 import { tileFace, tileLabel } from "../tiles";
-import { portrait } from "./apostle";
+import { profilePortrait, showProfileAbility } from "./profile";
 import { seatName } from "./room";
 
 const points = new Intl.NumberFormat("ko-KR");
@@ -43,7 +43,9 @@ export function hud3d(
     if (seat === view.seat) card.classList.add("me");
     if (dealer) card.classList.add("dealer");
     if (view.riichi[seat]) card.classList.add("riichi");
+    const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     const head = el("div", "seat-card-head");
+    if (apostle) head.append(profilePortrait(apostle, state.profiles.motions[seat], true));
     head.append(
       el("span", "seat-wind", tileLabel(27 + rel(seat, view.round[1] - 1))),
       el("span", "seat-name", seatName(state.room, seat) + (seat === view.seat ? " (나)" : "")),
@@ -53,11 +55,8 @@ export function hud3d(
     const score = el("div", "seat-score", points.format(view.scores[seat]));
     if (view.riichi[seat]) score.append(el("span", "seat-riichi", "리치"));
     card.append(head, score);
-    const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) {
-      const line = el("div", "seat-ability");
-      line.append(portrait(apostle), ` ${apostle.ability_name}`);
-      card.append(line);
+      card.append(el("div", "seat-ability", apostle.ability_name));
       if (seat === view.seat) {
         const uses = view.uses_left[seat];
         card.append(el("div", "seat-resources", `SP ${view.sp[seat]}/100${uses === null ? "" : ` · 남은 능력 ${uses}회`}`));
@@ -68,6 +67,7 @@ export function hud3d(
       // My countdown sits above the hand, not on the corner card.
       if (seat !== view.seat) card.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
     }
+    showProfileAbility(card, state.profiles.abilities.find(notice => notice.seat === seat));
     out.push(card);
   }
   const dora = el("section", "dora-card");

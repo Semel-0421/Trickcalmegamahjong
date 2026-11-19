@@ -65,6 +65,17 @@ test("picker_filters_by_race_and_search", () => {
   expect(root.querySelectorAll("[data-apostle]")).toHaveLength(0);
 });
 
+test("picker hides unfinished apostles and sorts the playable roster by name", () => {
+  const unfinished = { ...chloe, name: "가비아" };
+  const { root } = setup({ screen: "room", room, seat: 0, catalog: [chloe, unfinished, ouros] });
+  const list = () => Array.from(root.querySelectorAll<HTMLElement>("[data-apostle]"), card => card.dataset.apostle);
+  expect(list()).toEqual(["우로스", "클로에"]);
+  const search = root.querySelector<HTMLInputElement>("input[type=search]")!;
+  search.value = unfinished.name;
+  search.dispatchEvent(new Event("input"));
+  expect(list()).toEqual([]);
+});
+
 test("picker_confirm_stays_visible", () => {
   const { root, button } = setup({ screen: "room", room, seat: 0 });
   const sheet = root.querySelector(".apostle-sheet")!;
@@ -179,5 +190,9 @@ test("table_shows_apostle", () => {
   const { root } = setup({ screen: "table", room, view, seat: 0 });
   expect(root.textContent).toContain("클로에");
   expect(root.textContent).toContain("우로스");
-  expect(root.querySelectorAll(".apostle-portrait")).toHaveLength(2);
+  const icons = root.querySelectorAll<HTMLImageElement>(".table-scores .apostle-portrait img");
+  expect(Array.from(icons, icon => icon.getAttribute("src"))).toEqual([
+    "/apostles/portraits/chloe.webp", "/apostles/portraits/uros.webp",
+  ]);
+  expect(icons[0].closest("li")?.textContent).toContain(host.nickname);
 });

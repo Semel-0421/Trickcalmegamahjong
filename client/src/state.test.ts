@@ -6,6 +6,7 @@ import type { Event } from "./protocol/Event";
 import type { PlayerView } from "./protocol/PlayerView";
 import type { RoomInfo } from "./protocol/RoomInfo";
 import type { ServerMsg } from "./protocol/ServerMsg";
+import { profileFrame } from "./profile-motion";
 
 const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
 const room: RoomInfo = {
@@ -69,6 +70,35 @@ test("draw stores the result and keeps only 200 events", () => {
   const result = reduce(initialState, { ...update, events: [...Array(201).fill(win), draw] });
   expect(result.log).toHaveLength(200);
   expect(result.handResult?.event).toEqual(draw);
+});
+
+test("profile poses follow seat events in order, including a draw after a kan", () => {
+  const state = reduce(initialState, { ...update, events: [
+    { Called: { seat: 0, meld: { Ankan: { tiles: [0, 1, 2, 3] } } } },
+    { DrewHidden: { seat: 0 } },
+    { Discarded: { seat: 1, tile: 8, tsumogiri: false, riichi: true } },
+    { RiichiAccepted: { seat: 1 } },
+    { Discarded: { seat: 2, tile: 12, tsumogiri: true, riichi: false } },
+    { AbilityUsed: { seat: 3, apostle: "요미", ability: "보름달", target: 0 } },
+  ] }, 1_000);
+  const pose = (seat: number, time: number) => profileFrame(state.profiles.motions[seat] ?? [], time).pose;
+  expect([pose(0, 1_000), pose(0, 1_480), pose(0, 1_580)]).toEqual([6, 1, 2]);
+  expect(state.profiles.motions[1]?.map(clip => clip.move)).toEqual(["riichi"]);
+  expect(pose(1, 1_000)).toBe(7);
+  expect(pose(2, 1_100)).toBe(3);
+  expect([pose(3, 1_000), pose(3, 1_440), pose(3, 2_080)]).toEqual([13, 14, 0]);
+  expect(state.profiles.abilities).toMatchObject([{ seat: 3, expires: 4_000 }]);
+  expect(reduce(state, update, 4_000).profiles).toEqual(initialState.profiles);
+});
+
+test("profile results select ron or tsumo, then victory and the paying seat's loss", () => {
+  if (!("Win" in win)) throw new Error("missing win fixture");
+  const ron = reduce(initialState, { ...update, events: [win] }, 0).profiles.motions;
+  expect(profileFrame(ron[0] ?? [], 0).pose).toBe(8);
+  expect(profileFrame(ron[0] ?? [], 540).pose).toBe(10);
+  expect(profileFrame(ron[1] ?? [], 0).pose).toBe(12);
+  const tsumo = reduce(initialState, { ...update, events: [{ Win: { ...win.Win, from: null } }] }, 0);
+  expect(profileFrame(tsumo.profiles.motions[0] ?? [], 0).pose).toBe(9);
 });
 
 test("reveal mismatch sets an error and matching bytes verify", async () => {
