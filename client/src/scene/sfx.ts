@@ -1,4 +1,6 @@
-export type SfxKind = "deal" | "draw" | "discard" | "tsumogiri" | "riichi" | "stick" | "call" | "dora";
+import type { WinTier } from "./winTier";
+
+export type SfxKind = "deal" | "draw" | "discard" | "tsumogiri" | "riichi" | "stick" | "call" | "dora" | "win";
 
 type Ctx = AudioContext;
 
@@ -26,7 +28,7 @@ export class Sfx {
     void this.context()?.resume?.();
   }
 
-  play(kind: SfxKind): void {
+  play(kind: SfxKind, tier: WinTier = 1): void {
     if (this.muted()) return;
     const ctx = this.context();
     if (!ctx || ctx.state === "closed") return;
@@ -58,6 +60,16 @@ export class Sfx {
         break;
       case "dora":
         this.tone(ctx, t, 1200, 1200, 0.12, 0.14, "sine");
+        break;
+      case "win":
+        [523, 659, 784, 1047, 1319].slice(0, tier + 1).forEach((pitch, index) => {
+          this.tone(ctx, t + index * 0.11, pitch, pitch, 0.3, 0.16, "triangle");
+        });
+        if (tier >= 3) this.click(ctx, t, 2800, 0.12, 0.15);
+        if (tier === 5) {
+          this.tone(ctx, t, 131, 98, 0.8, 0.18, "sine");
+          this.tone(ctx, t + 1.75, 785, 1047, 0.75, 0.13, "triangle");
+        }
         break;
     }
   }

@@ -19,19 +19,20 @@ export function makeCutIn(
   mySeat: () => Seat,
 ): OverlaySink["cutIn"] {
   return async (seat, kind, tier, action = kind === "win" ? "ron" : kind) => {
-    if (kind === "win" && (!tier || tier < 2)) return;
     const apostle = resolveApostle(seat);
+    if (kind === "win" && (!tier || (tier < 2 && action !== "exhaustive"))) return;
     const art = artFor(seat, apostle?.name);
     const rel = (seat - mySeat() + 4) % 4;
     const play = (clipAction: ClipAction): Promise<void> => {
       const stage = host();
       const clip = clipFor(apostle?.name, clipAction);
-      if (!stage || (calls.has(clipAction) && !clip)) return Promise.resolve();
+      if (!stage || (!clip && (calls.has(clipAction) || clipAction === "exhaustive"))) return Promise.resolve();
       const rect = stage.getBoundingClientRect();
       const reduced = reducedMotion();
       const ms = reduced ? 200 : clip?.ms ?? CUTIN_MS[kind];
       const node = document.createElement("div");
       node.className = "table-cutin";
+      node.dataset.action = clipAction;
       if (clipAction === "ability") node.setAttribute("role", "status");
       node.dataset.side = ["bottom", "right", "top", "left"][rel];
       node.style.left = `${rect.left}px`;

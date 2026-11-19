@@ -72,7 +72,7 @@ export class Director {
   private lastWasPresentation = false;
   private cut: (() => void) | null = null;
   private idleWaiters: (() => void)[] = [];
-  private doneCallbacks: (() => void)[] = [];
+  private doneCallbacks: ((event: Event) => void)[] = [];
 
   constructor(
     private sink: SceneSink,
@@ -80,7 +80,7 @@ export class Director {
     private mySeat: () => Seat,
   ) {}
 
-  onPresentationDone(cb: () => void): void {
+  onPresentationDone(cb: (event: Event) => void): void {
     this.doneCallbacks.push(cb);
   }
 
@@ -94,7 +94,8 @@ export class Director {
     this.view = update.view;
     const startsWithDeal = update.events.length > 0 && "Dealt" in update.events[0];
 
-    if (opts.reconnect || (!prev && !startsWithDeal)) {
+    const hasPresentation = update.events.some(event => "Win" in event || "Draw" in event);
+    if (opts.reconnect || (!prev && !startsWithDeal && !hasPresentation)) {
       this.dropPending(false);
       this.finishCurrent();
       if (!this.currentIsPresentation()) this.sink.snap(layout(update.view));
@@ -194,7 +195,7 @@ export class Director {
       for (;;) {
         const item = this.queue.shift();
         if (!item) break;
-        this.sink.setSpeed(this.queue.length + 1 > FAST_LIMIT ? 2 : 1);
+        this.sink.setSpeed(!isPresentation(item.step) && this.queue.length + 1 > FAST_LIMIT ? 2 : 1);
         this.current = item;
         try {
           await this.play(item.step);
@@ -202,7 +203,7 @@ export class Director {
           this.current = null;
         }
         this.lastWasPresentation = isPresentation(item.step);
-        if (item.final) for (const cb of this.doneCallbacks) cb();
+        if (item.final) for (const cb of this.doneCallbacks) cb(item.step.event);
       }
       if (!this.lastWasPresentation && this.view) this.sink.snap(layout(this.view));
     } finally {
