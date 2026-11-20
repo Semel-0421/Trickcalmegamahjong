@@ -266,3 +266,54 @@ test("table_shows_apostle", () => {
   ]);
   expect(icons[0].closest("li")?.textContent).toContain(host.nickname);
 });
+
+test("joining a room pre-applies the home apostle", async () => {
+  class Socket {
+    static OPEN = 1;
+    static current: Socket;
+    readyState = 1;
+    onopen?: () => void;
+    onmessage?: (event: { data: string }) => void;
+    send = vi.fn();
+    close() {}
+    constructor() { Socket.current = this; }
+  }
+  vi.resetModules();
+  const root = document.createElement("div");
+  root.id = "app";
+  document.body.replaceChildren(root);
+  vi.useFakeTimers();
+  vi.stubGlobal("WebSocket", Socket);
+  vi.doMock("../wasm/engine_wasm.js", () => ({ default: async () => {}, engine_version: () => "test" }));
+  try {
+    localStorage.setItem("trickcal.notice.v1", "1");
+    localStorage.setItem("trickcal.nickname", "참가자");
+    localStorage.setItem("trickcal.apostle", JSON.stringify({ apostle: "클로에", personality: null }));
+    await import("../main");
+    const socket = Socket.current;
+    socket.onopen?.();
+    socket.onmessage?.({ data: JSON.stringify({ type: "catalog", apostles: [chloe] }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const code = root.querySelector<HTMLInputElement>("[name=code]")!;
+    code.value = "ABC234";
+    code.dispatchEvent(new Event("input"));
+    root.querySelector<HTMLButtonElement>("[data-join]")!.click();
+    expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "join_room", nickname: "참가자", code: "ABC234" }));
+    const empty = { nickname: null, kind: "empty", apostle: null, personality: null };
+    const joinedRoom = {
+      code: "ABC234", length: "Hanchan", host: 0, started: false, public: true, locked: false, settings: null,
+      seats: [{ nickname: "방장", kind: "human", apostle: null, personality: null },
+        { nickname: "참가자", kind: "human", apostle: null, personality: null }, empty, empty],
+    };
+    socket.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 1, token: "t", code: "ABC234", room: joinedRoom }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "choose_apostle", apostle: "클로에", personality: null }));
+  } finally {
+    sessionStorage.clear();
+    localStorage.clear();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.doUnmock("../wasm/engine_wasm.js");
+  }
+});

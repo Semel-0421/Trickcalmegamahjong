@@ -8,6 +8,7 @@ import { feedStage, resetStage } from "./ui/table";
 import { showNoticeModal } from "./ui/notice-modal";
 import { showNicknameModal } from "./ui/nickname-modal";
 import { loadNickname, saveNickname } from "./nickname";
+import { loadApostleChoice } from "./apostleChoice";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
 import "./style.css";
@@ -25,6 +26,8 @@ let state: AppState = { ...initialState, nickname: loadNickname() ?? "", seat: s
 let incoming = Promise.resolve();
 let connection = 0;
 let autoStart = false;
+/** Set when this client sent join_room: the home apostle is applied once the join lands. */
+let joining = false;
 let offer: { result?: HandResult } | undefined;
 let readyTimer: ReturnType<typeof setTimeout> | undefined;
 const net = new Net(msg => {
@@ -35,6 +38,15 @@ const net = new Net(msg => {
     const next = msg.type === "wall_reveal" ? await verifyReveal(state, msg) : reduce(state, msg);
     if (source !== connection) return;
     state = next;
+    if (msg.type === "joined" && joining) {
+      joining = false;
+      const choice = loadApostleChoice();
+      const known = !state.catalog.length || state.catalog.some(entry => entry.name === choice?.apostle);
+      if (choice && known && !msg.room.seats[msg.seat]?.apostle) {
+        send({ type: "choose_apostle", apostle: choice.apostle, personality: choice.personality });
+      }
+    }
+    if (msg.type === "error") joining = false;
     if (msg.type === "joined" && autoStart) {
       autoStart = false;
       net.send({ type: "start_game" });
@@ -70,6 +82,7 @@ function send(msg: ClientMsg): boolean {
   }
   if (msg.type === "act") state = { ...state, pending: true };
   if (msg.type === "create_room" || msg.type === "join_room") saveNickname(msg.nickname);
+  if (msg.type === "join_room") joining = true;
   if (msg.type === "choose_apostle") state = { ...state, lastApostle: msg.apostle };
   if (msg.type === "create_room" && msg.apostle) state = { ...state, lastApostle: msg.apostle.apostle };
   return true;
