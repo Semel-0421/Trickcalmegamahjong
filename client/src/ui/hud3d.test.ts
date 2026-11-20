@@ -22,6 +22,32 @@ test("seat_cards_ranked_and_in_corners", () => {
   expect(dora.querySelector(".tile-face")).not.toBeNull();
 });
 
+test("seat_cards_show_sp_and_my_uses", () => {
+  const view = dealtView({ sp: [40, 100, 0, 70], uses_left: [2, 1, null, 0] });
+  const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false, settings: null,
+      seats: [seat, seat, seat, seat],
+    },
+    catalog: [{
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "강의 패를 지움", kind: "후리텐",
+    }],
+  } satisfies typeof initialState;
+  const cards = hud3d(view, state, clock).filter(n => n.classList.contains("seat-card"));
+  const mine = cards[0];
+  const bar = mine.querySelector<HTMLProgressElement>(".sp-bar")!;
+  expect(bar.value).toBe(40);
+  expect(bar.max).toBe(100);
+  expect(mine.querySelector(".seat-uses")!.textContent).toBe("남은 2회");
+  expect(mine.querySelector(".seat-ability")!.getAttribute("title")).toContain("지움");
+  expect(cards[1].querySelector(".sp-thin")).not.toBeNull();
+  expect(cards[1].querySelector(".seat-uses")).toBeNull();
+  expect(cards[2].querySelector(".seat-uses")).toBeNull();
+});
+
 test("hint_follows_legal_actions", () => {
   expect(hintText(dealtView({ legal_actions: [{ Discard: 3 }] }))).toContain("버릴 패");
   expect(hintText(dealtView({ legal_actions: ["Tsumo", { Discard: 3 }] }))).toContain("쯔모");
@@ -37,7 +63,7 @@ test("selected apostle icon sits in the seat profile header", () => {
   };
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
   const room: RoomInfo = {
-    code: "ABC234", host: 0, length: "Tonpuu", started: true, locked: true, public: false,
+    code: "ABC234", host: 0, length: "Tonpuu", started: true, locked: true, settings: null, public: false,
     seats: [{ nickname: "참가자", kind: "human", apostle: yomi.name, personality: "gloomy" }, empty, empty, empty],
   };
   const cards = hud3d(dealtView(), { ...initialState, room, catalog: [yomi] }, clock);
@@ -45,4 +71,16 @@ test("selected apostle icon sits in the seat profile header", () => {
   expect(icon?.getAttribute("src")).toBe("/apostles/portraits/yomi.webp");
   expect(cards[0].querySelector(".seat-ability")?.textContent).toBe("보름달");
   expect(cards[1].querySelector(".apostle-portrait")).toBeNull();
+});
+
+test("seat_cards_show_large_winds_and_riichi_badge", () => {
+  const view: PlayerView = dealtView({ riichi: [false, true, false, false] });
+  const cards = hud3d(view, initialState, clock).filter(n => n.classList.contains("seat-card"));
+  const winds = cards.map(c => c.querySelector(".seat-wind")!);
+  expect(winds.map(w => w.textContent).sort()).toEqual(["北", "南", "東", "西"].sort());
+  const dealer = cards.find(c => c.classList.contains("dealer"))!;
+  expect(dealer.querySelector(".seat-wind")!.classList.contains("is-dealer")).toBe(true);
+  expect(dealer.querySelector(".seat-wind")!.textContent).toBe("東");
+  expect(cards[1].querySelector(".seat-riichi")!.parentElement).toBe(cards[1]);
+  expect(cards[0].querySelector(".seat-riichi")).toBeNull();
 });

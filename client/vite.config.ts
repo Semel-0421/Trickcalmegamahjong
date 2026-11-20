@@ -23,5 +23,5 @@ function privateAtlas(): Plugin {
 export default defineConfig({
   plugins: [privateAtlas()],
   test: { environment: "jsdom" },
-  server: { proxy: { "/ws": { target: "ws://127.0.0.1:8787", ws: true } } },
+  server: { proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
 });

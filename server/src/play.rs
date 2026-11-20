@@ -21,16 +21,37 @@ pub(crate) struct Play {
     salt: [u8; 16],
 }
 
+/// One switch for all 11 local yakuman (plan 12 task 5).
+pub fn local_yakuman_set(on: bool) -> LocalYakumanSet {
+    if on {
+        return LocalYakumanSet::default();
+    }
+    LocalYakumanSet {
+        renhou: false,
+        sekijou_sannen: false,
+        daisharin: false,
+        daichikurin: false,
+        daisuurin: false,
+        benikujaku: false,
+        hyakumangoku: false,
+        kinmonkyou: false,
+        suurenkou: false,
+        kokuiisou: false,
+        daichisei: false,
+    }
+}
+
 impl Play {
     pub fn new(
         length: GameLength,
         seed: GameSeed,
         apostles: [SeatApostle; 4],
+        local_yakuman: bool,
     ) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
         let rules = Rules {
             length,
-            local_yakuman: LocalYakumanSet::default(),
+            local_yakuman: local_yakuman_set(local_yakuman),
             abilities: true,
             ability: AbilityConfig::default(),
         };
@@ -214,12 +235,26 @@ mod tests {
                 personality: protocol::Personality::Gloomy,
             },
         ];
-        let play = Play::new(GameLength::Tonpuu, GameSeed::from(99), apostles).unwrap();
+        let play = Play::new(GameLength::Tonpuu, GameSeed::from(99), apostles, true).unwrap();
         assert!(play.game.rules().abilities);
         assert_eq!(
             play.game.apostles()[0].as_ref().map(|a| a.apostle.as_str()),
             Some("슈팡")
         );
         assert_eq!(play.apostle_name(Seat(2)), "칸나");
+    }
+}
+
+#[cfg(test)]
+mod local_yakuman_tests {
+    use super::local_yakuman_set;
+
+    #[test]
+    fn switch_turns_all_eleven_off() {
+        let off = serde_json::to_value(local_yakuman_set(false)).unwrap();
+        let on = serde_json::to_value(local_yakuman_set(true)).unwrap();
+        assert_eq!(off.as_object().unwrap().len(), 11);
+        assert!(off.as_object().unwrap().values().all(|v| v == false));
+        assert!(on.as_object().unwrap().values().all(|v| v == true));
     }
 }

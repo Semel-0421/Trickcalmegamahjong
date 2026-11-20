@@ -6,6 +6,9 @@ import { showToast } from "./toast";
 import { render } from "./ui/render";
 import { feedStage, resetStage } from "./ui/table";
 import { showNoticeModal } from "./ui/notice-modal";
+import { showNicknameModal } from "./ui/nickname-modal";
+import { loadNickname, saveNickname } from "./nickname";
+import { loadApostleChoice } from "./apostleChoice";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
 import "./style.css";
@@ -19,10 +22,12 @@ addEventListener("pointerdown", () => {
 }, { once: true });
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();
-let state: AppState = { ...initialState, seat: saved?.seat, token: saved?.token };
+let state: AppState = { ...initialState, nickname: loadNickname() ?? "", seat: saved?.seat, token: saved?.token };
 let incoming = Promise.resolve();
 let connection = 0;
 let autoStart = false;
+/** Set when this client sent join_room: the home apostle is applied once the join lands. */
+let joining = false;
 let offer: { result?: HandResult } | undefined;
 let readyTimer: ReturnType<typeof setTimeout> | undefined;
 const net = new Net(msg => {
@@ -33,6 +38,15 @@ const net = new Net(msg => {
     const next = msg.type === "wall_reveal" ? await verifyReveal(state, msg) : reduce(state, msg);
     if (source !== connection) return;
     state = next;
+    if (msg.type === "joined" && joining) {
+      joining = false;
+      const choice = loadApostleChoice();
+      const known = !state.catalog.length || state.catalog.some(entry => entry.name === choice?.apostle);
+      if (choice && known && !msg.room.seats[msg.seat]?.apostle) {
+        send({ type: "choose_apostle", apostle: choice.apostle, personality: choice.personality });
+      }
+    }
+    if (msg.type === "error") joining = false;
     if (msg.type === "joined" && autoStart) {
       autoStart = false;
       net.send({ type: "start_game" });
@@ -67,6 +81,10 @@ function send(msg: ClientMsg): boolean {
     return false;
   }
   if (msg.type === "act") state = { ...state, pending: true };
+  if (msg.type === "create_room" || msg.type === "join_room") saveNickname(msg.nickname);
+  if (msg.type === "join_room") joining = true;
+  if (msg.type === "choose_apostle") state = { ...state, lastApostle: msg.apostle };
+  if (msg.type === "create_room" && msg.apostle) state = { ...state, lastApostle: msg.apostle.apostle };
   return true;
 }
 
@@ -104,7 +122,7 @@ function back(): void {
   connection++;
   autoStart = false;
   clearOffer();
-  state = { ...initialState, nickname: state.nickname };
+  state = { ...initialState, nickname: state.nickname, lastApostle: state.lastApostle };
   resetStage();
   net.connect(url.href);
   draw();
@@ -120,5 +138,13 @@ function draw(): void {
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 draw();
-showNoticeModal();
+showNoticeModal(() => showNicknameModal(name => {
+  state = { ...state, nickname: name };
+  // The lobby is reused across draws, so fill its field directly.
+  const field = app.querySelector<HTMLInputElement>('.lobby input[name="nickname"]');
+  if (field && !field.value.trim()) {
+    field.value = name;
+    field.dispatchEvent(new Event("input"));
+  }
+}));
 net.connect(url.href);

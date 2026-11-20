@@ -9,7 +9,7 @@ use crate::{
 use bot::{BotProfile, choose_with};
 use engine::action::Action;
 use engine::{rules::GameLength, seed::GameSeed, tile::Seat};
-use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatInfo, SeatKind, ServerMsg};
+use protocol::{ClientMsg, ErrorCode, RoomInfo, RoomSettings, SeatInfo, SeatKind, ServerMsg};
 use rand::{
     SeedableRng, TryRng,
     rngs::{StdRng, SysRng},
@@ -116,7 +116,12 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 pub(crate) fn spawn_room(
     code: String,
-    (length, public, apostle): (GameLength, bool, Option<SeatApostle>),
+    (length, public, apostle, settings): (
+        GameLength,
+        bool,
+        Option<SeatApostle>,
+        Option<RoomSettings>,
+    ),
     host: String,
     out: Outbox,
     timer: TimerConfig,
@@ -137,6 +142,7 @@ pub(crate) fn spawn_room(
                 personality: None,
             }),
             started: false,
+            settings,
             public,
             locked: false,
         },
@@ -479,7 +485,12 @@ impl Room {
         let seed = GameSeed(random_bytes()?);
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
-        let play = Play::new(self.info.length, seed, choices.clone())?;
+        let play = Play::new(
+            self.info.length,
+            seed,
+            choices.clone(),
+            self.info.settings.is_none_or(|s| s.local_yakuman),
+        )?;
         let opening = play.opening();
         self.play = Some(play);
         self.info.started = true;

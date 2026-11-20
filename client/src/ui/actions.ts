@@ -2,6 +2,35 @@ import type { Action } from "../protocol/Action";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { PlayerView } from "../protocol/PlayerView";
 import { tileFace, tileKind, tileLabel } from "../tiles";
+import type { QuickSettings } from "./settings";
+import { SP_MAX } from "./hud3d";
+
+/** Active ability shown on the button. Absent when this seat has no apostle. */
+export type AbilityPrompt = { name: string; effect: string; trigger: string };
+
+type UseAction = Extract<Action, { UseAbility: unknown }>;
+type Picker = "ability" | "riichi" | "Chi" | "Pon" | "Kan";
+
+/** Survives the table DOM being rebuilt on every server update. */
+let picker: Picker | null = null;
+
+export function closeActionPicker(): void {
+  picker = null;
+}
+
+/** Why an active ability cannot be used, or null when it is legal or not player-activated. */
+export function abilityBlockReason(view: PlayerView, ability: AbilityPrompt | undefined): string | null {
+  if (!ability) return null;
+  const active = ability.trigger.includes("임의") || ability.trigger.includes("내 차례");
+  if (!active) return null;
+  if (view.legal_actions.some(action => typeof action === "object" && action !== null && "UseAbility" in action)) {
+    return null;
+  }
+  const uses = view.uses_left[view.seat];
+  if (uses === 0) return "남은 횟수가 없습니다";
+  if (view.sp[view.seat] < SP_MAX) return "SP가 부족합니다";
+  return "지금은 사용할 수 없습니다";
+}
 
 function actionLabel(action: Action): string {
   if (typeof action === "string") {
@@ -20,17 +49,59 @@ function actionLabel(action: Action): string {
   return "";
 }
 
+function isUse(action: Action): action is UseAction {
+  return typeof action === "object" && action !== null && "UseAbility" in action;
+}
+
+/** Tiles a choice index points at: the offered wall, otherwise this seat's live river. */
+export function abilityChoiceTiles(view: PlayerView, actions: UseAction[]): number[] {
+  if (view.wall_choice) {
+    return actions.flatMap(action => {
+      const choice = action.UseAbility.choice;
+      const id = choice === null ? undefined : view.wall_choice?.[choice];
+      return id === undefined ? [] : [id];
+    });
+  }
+  const river = view.rivers[view.seat].filter(tile => tile.called_by === null);
+  return actions.flatMap(action => {
+    const choice = action.UseAbility.choice;
+    const id = choice === null ? undefined : river[choice]?.tile;
+    return id === undefined ? [] : [id];
+  });
+}
+
+function abilityChoiceLabel(view: PlayerView, action: UseAction, effect: string): string {
+  const { target, choice } = action.UseAbility;
+  if (choice !== null && view.wall_choice?.[choice] !== undefined) {
+    return tileLabel(tileKind(view.wall_choice[choice]));
+  }
+  if (choice !== null && !view.wall_choice) {
+    const river = view.rivers[view.seat].filter(tile => tile.called_by === null);
+    const id = river[choice]?.tile;
+    if (id !== undefined) {
+      const name = tileLabel(tileKind(id));
+      return effect.includes("지우") || effect.includes("지움") ? `${name} 지우기` : name;
+    }
+  }
+  if (target !== null) return `${target + 1}번 자리`;
+  return "능력 발동";
+}
+
 export function ownActions(
   view: PlayerView,
   pending: boolean,
   send: (msg: ClientMsg) => boolean,
-  _melds: HTMLElement[],
-  onPreview: (kind: number | null) => void = () => undefined,
-): HTMLElement {
+  melds: HTMLElement[],
+  onPreview: (kind: number | null, tiles?: number[] | null) => void = () => undefined,
+  ability?: AbilityPrompt,
+  settings?: QuickSettings,
+  handOrder = () => [...view.my_hand].sort((a, b) => a - b),
+) {
   const section = document.createElement("section");
   section.className = "own-actions";
   const hand = document.createElement("div");
   hand.className = "own-hand";
+  hand.setAttribute("role", "list");
   hand.setAttribute("aria-label", "내 손패");
   const bar = document.createElement("div");
   bar.className = "action-bar";
@@ -38,15 +109,25 @@ export function ownActions(
   section.append(hand, bar);
 
   const legal = view.legal_actions;
-  const concealed = [...view.my_hand].sort((a, b) => a - b);
-  const ids = view.my_draw === null ? concealed : [...concealed, view.my_draw];
-  let riichi = false;
-  let choices: Action[] | undefined;
   let chosen: number | null = null;
+  const abilities = () => view.legal_actions.filter(isUse);
+  const callOptions = (key: "Chi" | "Pon" | "Kan"): Action[] => {
+    if (key === "Pon") return view.legal_actions.filter(action => typeof action === "object" && "Pon" in action);
+    if (key === "Chi") return view.legal_actions.filter(action => typeof action === "object" && "Chi" in action);
+    return view.legal_actions.filter(action => action === "Daiminkan" ||
+      (typeof action === "object" && ("Ankan" in action || "Kakan" in action)));
+  };
+  if (picker === "ability" && abilities().length === 0) picker = null;
+  if (picker === "riichi" && !view.legal_actions.some(action => typeof action === "object" && "Riichi" in action)) picker = null;
+  if (picker === "Chi" || picker === "Pon" || picker === "Kan") {
+    if (callOptions(picker).length === 0) picker = null;
+  }
 
   const submit = (action: Action) => {
     if (!pending && send({ type: "act", action })) {
       pending = true;
+      picker = null;
+      onPreview(null, null);
       section.querySelectorAll("button").forEach(button => { button.disabled = true; });
     }
   };
@@ -61,20 +142,26 @@ export function ownActions(
   };
 
   const render = () => {
+    const choosing = picker === "riichi" || picker === "ability" || picker === "Chi" || picker === "Pon" || picker === "Kan";
     const tileActions = new Map<number, Action>();
     for (const action of legal) {
       if (typeof action === "string") continue;
-      if (riichi && "Riichi" in action) tileActions.set(action.Riichi, action);
-      if (!riichi && !choices && "Discard" in action) tileActions.set(action.Discard, action);
+      if (picker === "riichi" && "Riichi" in action) tileActions.set(action.Riichi, action);
+      if (!choosing && "Discard" in action) tileActions.set(action.Discard, action);
     }
     const focusedTile = hand.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.tile
       : undefined;
+    const concealed = handOrder();
+    const ids = view.my_draw === null ? concealed : [...concealed, view.my_draw];
     hand.replaceChildren(...ids.map(id => {
       const face = tileFace(id);
       const action = tileActions.get(id);
       const control = document.createElement(action ? "button" : "span");
       control.className = "hand-tile";
+      control.setAttribute("role", "listitem");
+      const spoken = face.getAttribute("aria-label") ?? tileLabel(tileKind(id));
+      control.setAttribute("aria-label", spoken);
       if (id === view.my_draw) control.classList.add("drawn-tile");
       if (id === chosen) control.classList.add("is-chosen");
       control.dataset.tile = String(id);
@@ -82,56 +169,68 @@ export function ownActions(
       if (control instanceof HTMLButtonElement && action) {
         control.type = "button";
         control.disabled = pending;
-        control.setAttribute("aria-label", face.getAttribute("aria-label") ?? tileLabel(tileKind(id)));
         control.addEventListener("click", () => {
           if (!hand.contains(control) || pending) return;
-          if (chosen !== id) {
+          if (!settings?.oneTapDiscard && chosen !== id) {
             chosen = id;
-            onPreview(tileKind(id));
+            onPreview(tileKind(id), null);
             render();
             return;
           }
-          onPreview(null);
+          onPreview(null, null);
           submit(action);
         });
+      } else {
+        control.setAttribute("aria-disabled", "true");
       }
       return control;
-    }));
+    }), ...melds);
     if (focusedTile !== undefined) {
       hand.querySelector<HTMLButtonElement>(`button[data-tile="${focusedTile}"]`)?.focus({ preventScroll: true });
     }
     bar.replaceChildren();
-    if (riichi || choices) {
-      if (riichi) bar.append("리치할 패를 선택하세요.");
-      for (const action of choices ?? []) {
-        const choice = button("choice", actionLabel(action), () => submit(action));
+    const uses = abilities();
+    if (picker === "ability" || picker === "riichi" || picker === "Chi" || picker === "Pon" || picker === "Kan") {
+      const options = picker === "ability" ? uses
+        : picker === "riichi" ? []
+        : callOptions(picker);
+      if (picker === "riichi") bar.append("리치할 패를 선택하세요.");
+      for (const action of options) {
+        const label = isUse(action) ? abilityChoiceLabel(view, action, ability?.effect ?? "") : actionLabel(action);
+        const choice = button("choice", label, () => submit(action));
         choice.dataset.choice = "";
         bar.append(choice);
       }
       bar.append(button("Cancel", "취소", () => {
-        choices = undefined;
-        riichi = false;
+        picker = null;
         chosen = null;
-        onPreview(null);
+        onPreview(null, null);
         render();
       }));
+      if (picker === "ability") onPreview(null, abilityChoiceTiles(view, uses));
       return;
     }
 
-    const abilities = legal.filter(
-      (action): action is Extract<Action, { UseAbility: unknown }> =>
-        typeof action === "object" && action !== null && "UseAbility" in action,
-    );
-    if (abilities.length === 1) {
-      bar.append(button("UseAbility", actionLabel(abilities[0]), () => submit(abilities[0])));
-    } else if (abilities.length > 1) {
-      bar.append(button("UseAbility", "능력", () => { choices = abilities; render(); }));
+    const needsPick = uses.length > 1 || uses.some(action =>
+      action.UseAbility.target !== null || action.UseAbility.choice !== null);
+    const blocked = abilityBlockReason(view, ability);
+    if (uses.length > 0) {
+      const label = ability?.name || "능력";
+      bar.append(button("UseAbility", label, () => {
+        if (!needsPick && uses.length === 1) submit(uses[0]);
+        else { picker = "ability"; render(); }
+      }));
+    } else if (blocked) {
+      const disabled = button("UseAbility", ability?.name || "능력", () => undefined);
+      disabled.disabled = true;
+      disabled.title = blocked;
+      bar.append(disabled);
     }
     for (const [action, label] of [["Tsumo", "쯔모"], ["Ron", "론"]] as const) {
       if (legal.includes(action)) bar.append(button(action, label, () => submit(action)));
     }
     if (legal.some(action => typeof action === "object" && "Riichi" in action)) {
-      bar.append(button("Riichi", "리치", () => { riichi = true; render(); }));
+      bar.append(button("Riichi", "리치", () => { picker = "riichi"; render(); }));
     }
     const groups = [
       ["Pon", "퐁", legal.filter(action => typeof action === "object" && "Pon" in action)],
@@ -142,11 +241,11 @@ export function ownActions(
     for (const [key, label, options] of groups) {
       if (options.length) bar.append(button(key, label, () => {
         if (options.length === 1 && key !== "Kan") submit(options[0]);
-        else { choices = options; render(); }
+        else { picker = key; render(); }
       }));
     }
     if (legal.includes("Pass")) bar.append(button("Pass", "통과", () => submit("Pass")));
   };
   render();
-  return section;
+  return Object.assign(section, { refresh: render });
 }

@@ -42,6 +42,7 @@ pub(crate) async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,
@@ -89,7 +90,7 @@ async fn simultaneous_responses_serialized() {
         name: "클로에".into(),
         personality: protocol::Personality::Mad,
     });
-    let play = Play::new(GameLength::Tonpuu, seed, apostles).unwrap();
+    let play = Play::new(GameLength::Tonpuu, seed, apostles, true).unwrap();
     let game = &play.game;
     for (i, view) in views.iter().enumerate() {
         assert_eq!(
@@ -357,6 +358,7 @@ async fn reconnect_restores_control_and_view() {
     let mut host = Peer::new(&rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,
@@ -459,6 +461,7 @@ async fn reconnect_mid_response_window() {
     let mut host = Peer::new(&rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,
@@ -614,6 +617,7 @@ async fn reconnect_resends_wall_history() {
     let mut host = Peer::new(&rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,
@@ -907,6 +911,7 @@ async fn make_board_room(rooms: &Rooms, public: bool, nickname: &str) -> (Peer, 
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: nickname.into(),
             length: GameLength::Tonpuu,
             public,

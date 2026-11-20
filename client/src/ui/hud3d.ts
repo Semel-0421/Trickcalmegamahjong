@@ -4,6 +4,9 @@ import { tileFace, tileLabel } from "../tiles";
 import { profilePortrait, showProfileAbility } from "./profile";
 import { seatName } from "./room";
 
+/** Matches `AbilityConfig::default().sp_max` in `engine/src/rules.rs`. The view does not carry the rules. */
+export const SP_MAX = 100;
+
 const points = new Intl.NumberFormat("ko-KR");
 const slots = ["bottom", "right", "top", "left"]; // relative seat 0..3, centered on each edge
 const rel = (seat: number, base: number) => (seat - base + 4) % 4;
@@ -24,6 +27,16 @@ export function hintText(view: PlayerView): string {
   if (legal.includes("Ron")) return "론 가능 — 론하거나 통과하세요";
   if (legal.length > 0) return "울 수 있습니다 — 아래 버튼을 고르세요";
   return "다른 사람의 차례입니다";
+}
+
+/** 東南西北 for a seat's wind (0 = east). */
+export const WIND_GLYPHS = ["東", "南", "西", "北"] as const;
+
+/** Large seat-wind glyph; the dealer gets its own color. */
+function seatWind(wind: number, dealer: boolean): HTMLElement {
+  const node = el("span", dealer ? "seat-wind is-dealer" : "seat-wind", WIND_GLYPHS[wind]);
+  node.setAttribute("aria-label", `${tileLabel(27 + wind)}${dealer ? " (친)" : ""}`);
+  return node;
 }
 
 /**
@@ -47,20 +60,33 @@ export function hud3d(
     const head = el("div", "seat-card-head");
     if (apostle) head.append(profilePortrait(apostle, state.profiles.motions[seat], true));
     head.append(
-      el("span", "seat-wind", tileLabel(27 + rel(seat, view.round[1] - 1))),
+      seatWind(rel(seat, view.round[1] - 1), dealer),
       el("span", "seat-name", seatName(state.room, seat) + (seat === view.seat ? " (나)" : "")),
       ...(dealer ? [el("span", "seat-oya", "친")] : []),
       el("span", "seat-rank", `${order.indexOf(seat) + 1}위`),
     );
     const score = el("div", "seat-score", points.format(view.scores[seat]));
-    if (view.riichi[seat]) score.append(el("span", "seat-riichi", "리치"));
-    card.append(head, score);
+    if (view.riichi[seat]) {
+      const badge = el("span", "seat-riichi", "리치");
+      badge.setAttribute("aria-label", "리치 선언");
+      card.append(badge);
+    }
+    const sp = document.createElement("progress");
+    sp.className = seat === view.seat ? "sp-bar" : "sp-bar sp-thin";
+    sp.max = SP_MAX;
+    sp.value = view.sp[seat];
+    sp.setAttribute("aria-label", `SP ${view.sp[seat]}/${SP_MAX}`);
+    card.append(head, score, sp);
     if (apostle) {
-      card.append(el("div", "seat-ability", apostle.ability_name));
+      const line = el("div", "seat-ability", apostle.ability_name);
       if (seat === view.seat) {
-        const uses = view.uses_left[seat];
-        card.append(el("div", "seat-resources", `SP ${view.sp[seat]}/100${uses === null ? "" : ` · 남은 능력 ${uses}회`}`));
+        line.tabIndex = 0;
+        line.title = apostle.effect;
       }
+      card.append(line);
+    }
+    if (seat === view.seat && view.uses_left[seat] !== null) {
+      card.append(el("div", "seat-uses", `남은 ${view.uses_left[seat]}회`));
     }
     if (state.timer?.acting.includes(seat)) {
       card.classList.add("acting");

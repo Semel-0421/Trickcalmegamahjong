@@ -26,7 +26,7 @@ impl Clocks {
     pub fn sync(&mut self, active: [bool; 4], now: Instant) {
         for (start, active) in self.started.iter_mut().zip(active) {
             if active {
-                start.get_or_insert(now);
+                start.get_or_insert(now + Duration::from_millis(self.config.gap_ms.into()));
             } else {
                 *start = None;
             }
@@ -36,8 +36,10 @@ impl Clocks {
     pub fn finish(&mut self, seat: Seat, now: Instant) {
         let i = seat.0 as usize;
         if let Some(start) = self.started[i].take() {
-            self.reserve[i] =
-                self.reserve[i].saturating_sub((now - start).saturating_sub(self.turn()));
+            self.reserve[i] = self.reserve[i].saturating_sub(
+                now.saturating_duration_since(start)
+                    .saturating_sub(self.turn()),
+            );
         }
     }
 
@@ -61,13 +63,18 @@ impl Clocks {
                 .collect(),
             turn_ms_left: self.started.map(|start| {
                 start.map_or(0, |s| {
-                    self.turn().saturating_sub(now - s).as_millis() as u32
+                    self.turn()
+                        .saturating_sub(now.saturating_duration_since(s))
+                        .as_millis() as u32
                 })
             }),
             reserve_ms_left: std::array::from_fn(|i| {
                 self.started[i].map_or(0, |start| {
                     self.reserve[i]
-                        .saturating_sub((now - start).saturating_sub(self.turn()))
+                        .saturating_sub(
+                            now.saturating_duration_since(start)
+                                .saturating_sub(self.turn()),
+                        )
                         .as_millis() as u32
                 })
             }),
@@ -89,6 +96,24 @@ mod tests {
         assert_eq!(clocks.info(now).reserve_ms_left[0], 0);
         clocks.sync([true, false, false, false], now);
         assert_eq!(clocks.info(now).reserve_ms_left[0], 18_000);
+    }
+
+    #[test]
+    fn gap_does_not_consume_time() {
+        let config = TimerConfig {
+            turn_ms: 10_000,
+            reserve_ms: 30_000,
+            gap_ms: 1_500,
+            ..TimerConfig::default()
+        };
+        let mut clocks = Clocks::new(config);
+        let start = Instant::now();
+        clocks.sync([true, false, false, false], start);
+        let info = clocks.info(start + Duration::from_millis(1_500));
+        assert_eq!(info.turn_ms_left[0], 10_000);
+        assert_eq!(info.reserve_ms_left[0], 30_000);
+        let (deadline, _) = clocks.next().unwrap();
+        assert_eq!(deadline, start + Duration::from_millis(41_500));
     }
 
     #[test]

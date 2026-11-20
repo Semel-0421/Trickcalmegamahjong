@@ -2,6 +2,7 @@ import { abilityCard, personalityNames } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
+import type { TileId } from "../protocol/TileId";
 import type { AppState } from "../state";
 import { clipActions, DAYA, preloadClips } from "../overlay/clips";
 import { clipLabels } from "../overlay/cutin";
@@ -12,7 +13,7 @@ import { Sfx } from "../scene/sfx";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
-import { ownActions } from "./actions";
+import { closeActionPicker, ownActions } from "./actions";
 import { hud3d } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
 import { domOverlay } from "./overlay";
@@ -126,8 +127,18 @@ function getStage(): Stage | null {
     const canvas = document.createElement("canvas");
     canvas.className = "table-canvas";
     const sfx = new Sfx(() => loadSettings().soundOff);
-    const scene = createTableScene(canvas, { lowSpec: false, sfx });
+    const choice = loadLowSpec();
+    const scene = createTableScene(canvas, {
+      lowSpec: effectiveLowSpec(),
+      watchPerf: choice === null && runtimeLowSpec === null,
+      onAutoLowSpec: () => applyLowSpec(true, false),
+      sfx,
+    });
     stage = scene ? { canvas, scene, sfx } : null;
+    // Layout checks (browser tests) read tile rectangles through this hook.
+    if (scene && new URLSearchParams(location.search).has("debug")) {
+      (window as unknown as { __tableScene?: typeof scene }).__tableScene = scene;
+    }
   }
   return stage;
 }
@@ -155,6 +166,8 @@ export function resetStage(): void {
   director = undefined;
   presentationDone = undefined;
   seated = undefined;
+  closeActionPicker();
+  ownHandOrder = undefined;
   stage?.scene.snap(new Map());
 }
 
@@ -219,38 +232,127 @@ function debugPresentation(debug: string, view: PlayerView, state: AppState): HT
   return button;
 }
 
-const quickLabels: [keyof QuickSettings, string, string][] = [
-  ["autoWin", "자동화료", "화료할 수 있게 되면 확인 없이 바로 론이나 쯔모를 합니다. 점수와 역은 따지지 않습니다"],
+const LOW_SPEC_KEY = "trickcal.lowSpec";
+/** Session override. Null until the player toggles or the frame check decides. */
+let runtimeLowSpec: boolean | null = null;
+
+function settingsStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Saved choice: true on, false off, null when the player has not chosen (auto). */
+export function loadLowSpec(storage: Pick<Storage, "getItem"> | undefined = settingsStorage()): boolean | null {
+  try {
+    const raw = storage?.getItem(LOW_SPEC_KEY);
+    if (raw === "1") return true;
+    if (raw === "0") return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLowSpec(on: boolean, storage: Pick<Storage, "setItem"> | undefined = settingsStorage()): void {
+  try {
+    storage?.setItem(LOW_SPEC_KEY, on ? "1" : "0");
+  } catch {
+    // private mode or blocked storage: the toggle still applies to this page
+  }
+}
+
+function effectiveLowSpec(): boolean {
+  return runtimeLowSpec ?? loadLowSpec() === true;
+}
+
+function applyLowSpec(on: boolean, persist: boolean): void {
+  runtimeLowSpec = on;
+  if (persist) saveLowSpec(on);
+  if (stage) stage.scene.setLowSpec(on);
+  document.querySelectorAll<HTMLButtonElement>('[data-setting="lowSpec"]').forEach(button => {
+    button.setAttribute("aria-pressed", String(on));
+  });
+}
+
+function lowSpecButton(): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "quick-toggle";
+  button.dataset.setting = "lowSpec";
+  button.textContent = "저사양 모드";
+  button.title = "그림자와 파티클을 끕니다. 처음 3초가 느리면 자동으로 켜집니다.";
+  button.setAttribute("aria-pressed", String(effectiveLowSpec()));
+  button.addEventListener("click", () => {
+    applyLowSpec(!effectiveLowSpec(), true);
+    button.setAttribute("aria-pressed", String(effectiveLowSpec()));
+  });
+  return button;
+}
+
+type QuickLabel = [keyof QuickSettings, string, string];
+const playLabels: QuickLabel[] = [
+  ["autoDiscard", "쯔모기리", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
   ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
-  ["autoDiscard", "자동버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
-  ["soundOff", "효과음끔", "패 소리와 리치·울기 효과음을 끕니다"],
+  ["autoWin", "자동화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
+  ["autoSort", "자동정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+];
+const optionLabels: QuickLabel[] = [
+  ["soundOff", "효과음", "눌린 상태가 효과음 켜짐입니다"],
+  ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
 ];
 
 /** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
-function quickBar(settings: QuickSettings, changed: () => void): HTMLElement {
+function quickBar(
+  settings: QuickSettings, labels: QuickLabel[], group: string, changed: (key: keyof QuickSettings) => void,
+): HTMLElement {
   const bar = document.createElement("div");
   bar.className = "quick-settings";
-  bar.setAttribute("aria-label", "빠른 설정");
-  for (const [key, label, help] of quickLabels) {
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", group);
+  for (const [key, label, help] of labels) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "quick-toggle";
     button.dataset.setting = key;
+    const sound = key === "soundOff";
     button.textContent = label;
     button.title = help;
-    button.setAttribute("aria-pressed", String(settings[key]));
+    const pressed = () => sound ? !settings[key] : settings[key];
+    button.setAttribute("aria-pressed", String(pressed()));
     button.addEventListener("click", () => {
       settings[key] = !settings[key];
-      button.setAttribute("aria-pressed", String(settings[key]));
+      button.setAttribute("aria-pressed", String(pressed()));
       saveSettings(settings);
-      changed();
+      changed(key);
     });
     bar.append(button);
   }
   return bar;
 }
 
-export function tableScreen(view: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
+let ownHandOrder: { hand: string; tiles: TileId[] } | undefined;
+
+function orderOwnHand(view: PlayerView, roomCode: string | undefined, autoSort: boolean): TileId[] {
+  const hand = [roomCode, view.seat, ...view.round, view.honba].join(":");
+  const current = view.my_hand;
+  const previous = ownHandOrder?.hand === hand ? ownHandOrder.tiles : [];
+  // The server sorts its hand. Keep the last display order and append newly kept draws.
+  const tiles = autoSort ? [...current].sort((a, b) => a - b) : [
+    ...previous.filter(tile => current.includes(tile)),
+    ...current.filter(tile => !previous.includes(tile)),
+  ];
+  ownHandOrder = { hand, tiles };
+  return tiles;
+}
+
+export function tableScreen(real: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
+  // `?debug=riichi` shows every seat as riichi so the badges and sticks can be checked by eye.
+  const view = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "riichi"
+    ? { ...real, riichi: [true, true, true, true] as PlayerView["riichi"] }
+    : real;
   const screen = document.createElement("section");
   screen.className = "table-screen";
   const board = document.createElement("div");
@@ -297,14 +399,22 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
   }
   center.append(round, counts, dora, scores);
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
-  const preview = (kind: number | null) => {
+  const settings = loadSettings();
+  const mine = state.catalog.find(entry => entry.name === state.room?.seats[view.seat].apostle);
+  const preview = (kind: number | null, tiles: number[] | null = null) => {
+    const marked = tiles ? new Set(tiles) : null;
     screen.querySelectorAll<HTMLElement>(".river [data-tile], .meld [data-tile]").forEach(node => {
       const id = Number(node.dataset.tile);
-      node.classList.toggle("kind-match", kind !== null && tileKind(id) === kind);
+      const hit = (kind !== null && tileKind(id) === kind) || marked?.has(id) === true;
+      node.classList.toggle("kind-match", hit);
     });
-    getStage()?.scene.highlightKind(kind);
+    const scene = getStage()?.scene;
+    scene?.highlightKind(kind);
+    scene?.highlightTiles(tiles);
   };
-  const actions = ownActions(view, state.pending, send, ownMelds, preview);
+  const actions = ownActions(view, state.pending, send, gl ? [] : ownMelds, preview, mine && {
+    name: mine.ability_name, effect: mine.effect, trigger: mine.trigger,
+  }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort));
   // --- M7 ability prompt (Task 6): the choice panel replaces the plain ability buttons ---
   const prompt = abilityPrompt(view, state.pending, send);
   if (prompt) {
@@ -316,20 +426,29 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     screen.classList.add("is3d");
     const wrap = document.createElement("div");
     wrap.className = "table-stage";
+    wrap.append(gl.canvas, ...hud3d(view, state, clock));
     const row = document.createElement("div");
     row.className = "hand-row";
     const hand = actions.querySelector(".own-hand");
     if (hand) {
-      hand.before(row);
-      row.append(hand);
+      const status = document.createElement("div");
+      status.className = "own-status";
+      const profile = wrap.querySelector(".seat-card.me");
+      if (profile) status.append(profile);
       if (state.timer?.acting.includes(view.seat)) {
-        row.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
+        status.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
       }
+      hand.before(status, row);
+      row.append(hand);
     }
     const openMelds = document.createElement("div");
     openMelds.className = "open-melds";
     openMelds.append(...ownMelds);
-    wrap.append(gl.canvas, ...hud3d(view, state, clock), actions, openMelds);
+    const rotate = document.createElement("p");
+    rotate.className = "rotate-prompt";
+    rotate.setAttribute("role", "status");
+    rotate.textContent = "가로 화면으로 돌려 주세요";
+    wrap.append(actions, openMelds, rotate);
     if (!director) feedStage({ view, events: [] }, state);
     let latest: number | null = null;
     for (let i = state.log.length - 1; i >= 0 && latest === null; i--) {
@@ -368,19 +487,32 @@ export function tableScreen(view: PlayerView, state: AppState, send: (msg: Clien
     screen.append(wrap);
   } else {
     board.append(center);
-    actions.querySelector(".own-hand")?.append(...ownMelds);
     screen.append(board, actions);
   }
-  const settings = loadSettings();
-  let scheduled = false;
+  let scheduled: ReturnType<typeof setTimeout> | undefined;
   const autoPlay = () => {
+    clearTimeout(scheduled);
     const action = autoActionFor(view, settings);
-    if (!action || state.pending || scheduled) return;
-    scheduled = true;
-    // a short beat so the draw is visible; main.ts drops the send if a newer view arrived meanwhile
-    setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
+    if (!action || state.pending) return;
+    // Let the draw show briefly. main.ts rejects actions from an older view.
+    scheduled = setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
   };
-  screen.append(quickBar(settings, autoPlay));
+  const playBar = quickBar(settings, playLabels, "대국 자동 설정", key => {
+    if (key === "autoSort") actions.refresh();
+    else autoPlay();
+  });
+  playBar.classList.add("quick-play");
+  const bar = quickBar(settings, optionLabels, "표시 및 입력 설정", () => {});
+  bar.append(lowSpecButton());
+  const menu = document.createElement("details");
+  menu.className = "stage-menu";
+  const summary = document.createElement("summary");
+  summary.textContent = "메뉴";
+  menu.append(summary, bar);
+  const settingsRow = document.createElement("div");
+  settingsRow.className = "table-settings";
+  settingsRow.append(playBar, menu);
+  screen.append(settingsRow);
   autoPlay();
   const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));

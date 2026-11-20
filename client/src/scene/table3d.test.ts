@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoxGeometry, Group, Texture, Vector3 } from "three";
 import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
-import { createTableScene, type RendererLike } from "./table3d";
+import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
 
 function fakeRenderer(): RendererLike & { renders: number; size: [number, number] } {
   return {
@@ -137,11 +137,73 @@ describe("table3d", () => {
     scene.dispose();
   });
 
+  it("labels the canvas for assistive tech", () => {
+    const canvas = document.createElement("canvas");
+    const scene = createTableScene(canvas, { renderer: fakeRenderer(), lowSpec: true })!;
+    expect(canvas.getAttribute("aria-label")).toBe("마작 탁");
+    scene.dispose();
+  });
+
   it("low spec turns shadows off", () => {
     const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
     const scene = createTableScene(document.createElement("canvas"), { renderer, lowSpec: true })!;
     expect(renderer.shadowMap.enabled).toBe(false);
     scene.setLowSpec(false);
+    expect(renderer.shadowMap.enabled).toBe(true);
+    scene.dispose();
+  });
+
+  it("low spec disables shadows and particles", async () => {
+    vi.useFakeTimers();
+    const lowRenderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
+    const highRenderer = { ...fakeRenderer(), shadowMap: { enabled: false } };
+    const sfx = { play: () => {} };
+    const low = createTableScene(document.createElement("canvas"), {
+      renderer: lowRenderer, lowSpec: true, autoRun: false, sfx,
+    })!;
+    const high = createTableScene(document.createElement("canvas"), {
+      renderer: highRenderer, lowSpec: false, autoRun: false, sfx,
+    })!;
+    try {
+      expect(lowRenderer.shadowMap.enabled).toBe(false);
+      const quiet = low.animate({ kind: "win", event: winEvent(0), tier: 3, index: 0 });
+      const loud = high.animate({ kind: "win", event: winEvent(0), tier: 3, index: 0 });
+      await Promise.resolve();
+      expect(low.particleCount()).toBe(0);
+      expect(highRenderer.shadowMap.enabled).toBe(true);
+      expect(high.particleCount()).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(5000);
+      await Promise.all([quiet, loud]);
+      expect(high.particleCount()).toBe(0);
+    } finally {
+      low.dispose();
+      high.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("enables low spec when the first 3s average more than 40ms", () => {
+    const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
+    let auto = 0;
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer, lowSpec: false, autoRun: false, watchPerf: true, onAutoLowSpec: () => { auto += 1; },
+    })!;
+    scene.tick(0);
+    for (let t = 50; t <= 3000; t += 50) scene.tick(t);
+    expect(auto).toBe(1);
+    expect(renderer.shadowMap.enabled).toBe(false);
+    scene.tick(4000);
+    expect(auto).toBe(1);
+    scene.dispose();
+  });
+
+  it("keeps shadows when the first 3s stay at 40ms or faster", () => {
+    const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer, lowSpec: false, autoRun: false, watchPerf: true,
+    })!;
+    scene.tick(0);
+    for (let t = 40; t <= 3040; t += 40) scene.tick(t);
     expect(renderer.shadowMap.enabled).toBe(true);
     scene.dispose();
   });
@@ -249,6 +311,35 @@ describe("animations", () => {
     expect(after.get("s0")!.zone).toBe("stick");
     scene.snap(after);
     expect(scene.meshCount()).toBe(after.size);
+    scene.dispose();
+  });
+});
+
+describe("call-target highlight setting", () => {
+  it("is a pale, soft yellow that keeps the face readable", () => {
+    const r = (CALL_HIGHLIGHT.outline >> 16) & 255, g = (CALL_HIGHLIGHT.outline >> 8) & 255, b = CALL_HIGHLIGHT.outline & 255;
+    expect(r).toBeGreaterThan(230);
+    expect(g).toBeGreaterThan(220);
+    expect(b).toBeLessThan(r);
+    expect(CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse).toBeLessThanOrEqual(0.35);
+  });
+});
+
+describe("riichi light burst", () => {
+  it.each([[false, 32], [true, 8]])("plays for 1 s after the stick lands (lowSpec=%s)", async (lowSpec, count) => {
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec, autoRun: false, sfx: { play: () => {} } })!;
+    const step = stepFor("riichiStick", { RiichiAccepted: { seat: 0 } });
+    if ("from" in step) scene.snap(step.from);
+    await runToEnd(scene, scene.animate(step));
+    expect(scene.burstCount()).toBe(count);
+    let t = 400;
+    while (scene.burstCount() && t < 3000) {
+      t += 16;
+      scene.tick(t);
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    }
+    expect(scene.burstCount()).toBe(0);
+    expect(t).toBeGreaterThan(900);
     scene.dispose();
   });
 });

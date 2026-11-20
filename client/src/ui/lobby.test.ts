@@ -34,7 +34,7 @@ test("create_sends_create_room", () => {
   document.body.append(screen);
   screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: true, apostle: null });
+  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: true, apostle: null, settings: { base_s: 30, bonus_s: 10, local_yakuman: true } });
 });
 
 test("join_sends_join_room", () => {
@@ -49,7 +49,7 @@ test("join_sends_join_room", () => {
 test("only_host_sees_start", () => {
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
   const room: RoomInfo = {
-    code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu",
+    code: "ABC234", host: 0, started: false, public: false, locked: false, settings: null, length: "Tonpuu",
     seats: [{ nickname: "방장", kind: "human", apostle: "클로에", personality: "mad" }, empty, empty, empty],
   };
   const send = vi.fn();
@@ -66,10 +66,27 @@ test("practice_disabled_without_nickname", () => {
   expect(screen.querySelector("#nickname-help")?.textContent).toBe("닉네임을 입력하면 시작할 수 있습니다.");
 });
 
+test("card actions show the nickname requirement and restore their labels on input", () => {
+  const screen = lobby("", vi.fn());
+  screen.refresh([{ code: "ABC234", host: "방장", length: "Tonpuu", humans: 2 }], []);
+  const reason = "닉네임을 먼저 입력하세요";
+  const actions = Array.from(screen.querySelectorAll<HTMLButtonElement>(
+    "[data-practice], [data-create], [data-join], [data-board-code]",
+  ));
+  for (const action of actions) {
+    expect(action.disabled).toBe(true);
+    expect(action.title).toBe(reason);
+    expect(action.textContent).toBe(reason);
+  }
+  enter(screen.querySelector<HTMLInputElement>("#nickname")!, "손님");
+  expect(actions.map(action => action.textContent)).toEqual(["사도 고르고 시작", "방 만들기", "참가", "참가"]);
+  expect(actions.every(action => !action.title)).toBe(true);
+});
+
 test("room_leave_confirms_for_the_host", () => {
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
   const room: RoomInfo = {
-    code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu",
+    code: "ABC234", host: 0, started: false, public: false, locked: false, settings: null, length: "Tonpuu",
     seats: [{ nickname: "방장", kind: "human", apostle: null, personality: null }, empty, empty, empty],
   };
   const back = vi.fn();
@@ -88,4 +105,70 @@ test("room_leave_confirms_for_the_host", () => {
   guest.querySelector<HTMLButtonElement>("[data-leave]")!.click();
   expect(back).toHaveBeenCalledTimes(2);
   expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+test("create_sends_chosen_timer", () => {
+  const send = vi.fn();
+  const screen = lobby("손님", send);
+  document.body.append(screen);
+  screen.querySelector<HTMLInputElement>('[name=base][value="300"]')!.click();
+  screen.querySelector<HTMLInputElement>('[name=bonus][value="15"]')!.click();
+  screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ settings: { base_s: 300, bonus_s: 15, local_yakuman: true } }));
+  screen.remove();
+});
+
+test("local_yakuman_switch_defaults_on_and_shows_in_room", () => {
+  const send = vi.fn();
+  const screen = lobby("손님", send);
+  document.body.append(screen);
+  const toggle = screen.querySelector<HTMLInputElement>("[name=local_yakuman]")!;
+  expect(toggle.checked).toBe(true);
+  toggle.click();
+  screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ settings: { base_s: 30, bonus_s: 10, local_yakuman: false } }));
+  screen.remove();
+  const room = {
+    code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu" as const,
+    settings: { base_s: 60, bonus_s: 5, local_yakuman: false },
+    seats: [0, 1, 2, 3].map(() => ({ nickname: null, kind: "empty" as const, apostle: null, personality: null })) as never,
+  };
+  expect(roomScreen(room, 0, vi.fn()).querySelector(".room-settings")!.textContent).toContain("기본 60초 + 턴당 5초 · 로컬 역만 끔");
+});
+
+test("home_apostle_button_picks_and_preapplies", () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  localStorage.clear();
+  const send = vi.fn();
+  const practice = vi.fn();
+  const screen = lobby("손님", send, practice);
+  document.body.append(screen);
+  const catalog = [{
+    name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
+    ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
+  }];
+  screen.refresh([], catalog);
+  const open = screen.querySelector<HTMLButtonElement>("[data-home-apostle]")!;
+  // Directly under the nickname field.
+  expect(open.previousElementSibling?.getAttribute("name")).toBe("nickname");
+  open.click();
+  const dialog = screen.querySelector<HTMLDialogElement>(".apostle-dialog")!;
+  expect(dialog.open).toBe(true);
+  const ok = dialog.querySelector<HTMLButtonElement>("[data-apostle-ok]")!;
+  const close = dialog.querySelector<HTMLButtonElement>("[data-apostle-close]")!;
+  expect([ok.textContent, close.textContent]).toEqual(["확인", "닫기"]);
+  close.click();
+  expect(dialog.open).toBe(false);
+  open.click();
+  dialog.querySelector<HTMLButtonElement>('[data-apostle="클로에"]')?.click();
+  ok.click();
+  expect(dialog.open).toBe(false);
+  expect(open.textContent).toBe("사도: 클로에");
+  screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ apostle: { apostle: "클로에", personality: null } }));
+  screen.querySelector<HTMLButtonElement>("[data-practice]")!.click();
+  expect(practice).toHaveBeenCalledWith(expect.objectContaining({ apostle: { apostle: "클로에", personality: null } }));
+  screen.remove();
+  localStorage.clear();
 });

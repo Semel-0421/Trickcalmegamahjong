@@ -1,5 +1,5 @@
 import {
-  AmbientLight, BufferGeometry, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
+  AmbientLight, BoxGeometry, BufferGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Raycaster, Scene, SRGBColorSpace, Texture,
   Vector2, Vector3, WebGLRenderer,
 } from "three";
@@ -14,6 +14,45 @@ import { tileKind } from "../tiles";
 import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
 import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 import { PRESENTATION_MS, type WinTier } from "./winTier";
+
+/**
+ * Call-target highlight: one setting for the pale yellow outline and soft light on the newest
+ * discard and on tiles matching the pre-selected hand tile. Kept low so the face stays readable.
+ */
+export const CALL_HIGHLIGHT = {
+  /** Outline color, pale yellow; reads against the green felt. */
+  outline: 0xfff2a8,
+  /** Soft emissive tint on the tile face. */
+  light: 0xfff6d6,
+  /** Emissive strength for a steady highlight. */
+  intensity: 0.18,
+  /** Extra emissive strength at the top of the newest-discard pulse. */
+  pulse: 0.12,
+  /** Lift in world units. */
+  lift: 0.3,
+};
+
+/** Toggles a pale outline box around a tile mesh, built once from its bounding box. */
+function setCallOutline(mesh: Mesh, on: boolean): void {
+  let line = mesh.children.find(c => c.name === "callOutline") as LineSegments | undefined;
+  if (!line) {
+    if (!on) return;
+    const geometry = mesh.geometry as BufferGeometry;
+    geometry.computeBoundingBox?.();
+    const box = geometry.boundingBox;
+    if (!box) return;
+    const size = new Vector3();
+    box.getSize(size);
+    const center = new Vector3();
+    box.getCenter(center);
+    const edges = new EdgesGeometry(new BoxGeometry(size.x * 1.04, size.y * 1.04, size.z * 1.04));
+    line = new LineSegments(edges, new LineBasicMaterial({ color: CALL_HIGHLIGHT.outline, transparent: true, opacity: 0.9 }));
+    line.name = "callOutline";
+    line.position.copy(center);
+    mesh.add(line);
+  }
+  line.visible = on;
+}
 
 /** The part of `WebGLRenderer` the scene uses; tests inject a fake. */
 export interface RendererLike {
@@ -33,6 +72,8 @@ export interface TableScene {
   setPanel(info: PanelInfo): void;
   /** Lifts river and open-meld tiles of this kind. Null clears the mark. */
   highlightKind(kind: number | null): void;
+  /** Lifts these tile ids (ability targets). Null clears them. */
+  highlightTiles(ids: readonly number[] | null): void;
   /** The newest discard still in a river. Null clears the glow. */
   setLatestDiscard(id: number | null): void;
   /** Which Blender assets replaced the procedural stand-ins (for tests and debugging). */
@@ -41,8 +82,14 @@ export interface TableScene {
   faceAtlas(): Texture | null;
   /** Number of meshes currently on the table (for tests and debugging). */
   meshCount(): number;
+  /** Riichi light-burst particles currently in the scene (low-spec uses fewer). */
+  burstCount(): number;
+  /** Win sparks currently in the scene. Low-spec mode keeps this at 0. */
+  particleCount(): number;
   /** Canvas pixel position of a world point (for tests and debugging). */
   project(world: Vector3): { x: number; y: number };
+  /** Canvas-pixel bounding boxes of every tile with its zone and seat (layout checks). */
+  tileRects(): { zone: string; seat: number; x: number; y: number; width: number; height: number }[];
   /** Advances tweens and draws one frame; the rAF loop calls it (tests call it with a fake clock). */
   tick(nowMs: number): void;
   dispose(): void;
@@ -50,6 +97,8 @@ export interface TableScene {
 
 /** Duration of each step at speed 1 (ms), from the plan. `drawMine` is a draw of my own tile (adds the hop). */
 export const STEP_MS = {
+  /** Riichi light burst after the stick lands (plan 12 task 8). */
+  riichiBurst: 1000,
   deal: 1200, draw: 250, drawMine: 330, discard: 280, tsumogiri: 200, riichi: 280, riichiStick: 300, call: 300, dora: 300,
 } as const;
 
@@ -62,11 +111,19 @@ type Options = {
   sfx?: Pick<Sfx, "play">;
   /** Tests drive `tick` themselves. Default true: run on requestAnimationFrame. */
   autoRun?: boolean;
+  /** Measure the first 3s and turn low-spec on when frames average slower than 40ms. */
+  watchPerf?: boolean;
+  /** Fired once when that measurement turns low-spec on. */
+  onAutoLowSpec?: () => void;
 };
 
-function makeRenderer(canvas: HTMLCanvasElement): RendererLike | null {
+/** Frames slower than this, averaged over the first window, turn low-spec on. */
+export const LOW_SPEC_FRAME_MS = 40;
+export const LOW_SPEC_WINDOW_MS = 3000;
+
+function makeRenderer(canvas: HTMLCanvasElement, lowSpec: boolean): RendererLike | null {
   try {
-    return new WebGLRenderer({ canvas, antialias: true });
+    return new WebGLRenderer({ canvas, antialias: !lowSpec });
   } catch {
     return null;
   }
@@ -75,11 +132,11 @@ function makeRenderer(canvas: HTMLCanvasElement): RendererLike | null {
 export function createTableScene(
   canvas: HTMLCanvasElement, opts: Options,
 ): (TableScene & SceneSink) | null {
-  const renderer = opts.renderer ?? makeRenderer(canvas);
+  const renderer = opts.renderer ?? makeRenderer(canvas, opts.lowSpec);
   if (!renderer) return null;
   return new Table3D(
     canvas, renderer, opts.lowSpec, opts.models ?? loadModels, opts.faces ?? loadFaceAtlas,
-    opts.sfx ?? new Sfx(), opts.autoRun ?? true,
+    opts.sfx ?? new Sfx(), opts.autoRun ?? true, opts.watchPerf ?? false, opts.onAutoLowSpec,
   );
 }
 
@@ -99,6 +156,7 @@ class Table3D implements TableScene, SceneSink {
   private models: Models = {};
   private lastLayout: Map<string, Slot> = new Map();
   private markedKind: number | null = null;
+  private markedIds: Set<number> | null = null;
   private panelInfo: PanelInfo | null = null;
   private latestDiscard: number | null = null;
   private tableModel: Object3D | null = null;
@@ -112,12 +170,21 @@ class Table3D implements TableScene, SceneSink {
   private height: number;
   private frame = 0;
   private disposed = false;
+  private sparks: Points<BufferGeometry, PointsMaterial> | null = null;
+  private burst: Points<BufferGeometry, PointsMaterial> | null = null;
+  private allowSettle = false;
+  private perfSettled = false;
+  private perfOrigin: number | null = null;
+  private lastFrame: number | null = null;
+  private perfSum = 0;
+  private perfFrames = 0;
   /** Bumped by flush() and snap(): an animation that sees a newer epoch stops without touching the scene. */
   private epoch = 0;
 
   constructor(
     private canvas: HTMLCanvasElement, private renderer: RendererLike, private lowSpec: boolean,
     loader: ModelLoader, faces: () => Promise<Texture | null>, private sfx: Pick<Sfx, "play">, autoRun: boolean,
+    private watchPerf: boolean, private onAutoLowSpec?: () => void,
   ) {
     this.width = canvas.clientWidth || canvas.width || 640;
     this.height = canvas.clientHeight || canvas.height || 360;
@@ -130,6 +197,7 @@ class Table3D implements TableScene, SceneSink {
       }
       this.useAtlas(atlas);
     }).catch(() => undefined);
+    canvas.setAttribute("aria-label", "마작 탁");
     this.scene.background = new Color("#0a1a17");
     this.scene.add(new AmbientLight(0xffffff, 1.0));
     this.light.position.set(6, 30, 10);
@@ -154,6 +222,7 @@ class Table3D implements TableScene, SceneSink {
     this.camera.position.set(0, 42, 34);
     this.camera.lookAt(0, 0, 5);
     this.setLowSpec(lowSpec);
+    this.allowSettle = true;
     this.resize(this.width, this.height);
     if (autoRun) this.loop();
     // Blender assets arrive later; if they fail the procedural table and tiles stay
@@ -209,6 +278,12 @@ class Table3D implements TableScene, SceneSink {
     this.applyLatest(1);
   }
 
+  highlightTiles(ids: readonly number[] | null): void {
+    this.markedIds = ids && ids.length ? new Set(ids) : null;
+    this.applyMark();
+    this.applyLatest(1);
+  }
+
   setLatestDiscard(id: number | null): void {
     this.latestDiscard = id;
     this.applyMark();
@@ -225,15 +300,18 @@ class Table3D implements TableScene, SceneSink {
 
   setLowSpec(lowSpec: boolean): void {
     this.lowSpec = lowSpec;
+    if (this.allowSettle) this.perfSettled = true;
     if (this.renderer.shadowMap) this.renderer.shadowMap.enabled = !lowSpec;
     this.light.castShadow = !lowSpec;
     for (const mesh of this.meshes.values()) mesh.castShadow = !lowSpec;
+    this.renderer.setPixelRatio?.(lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
+    if (lowSpec) this.clearSparks();
   }
 
   resize(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.renderer.setPixelRatio?.(Math.min(2, globalThis.devicePixelRatio || 1));
+    this.renderer.setPixelRatio?.(this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     // keep the whole table in view on narrow canvases
@@ -380,6 +458,11 @@ class Table3D implements TableScene, SceneSink {
       case "riichiStick":
         await fly(STEP_MS.riichiStick, 0, STEP_MS.riichiStick, easeInOutQuad);
         play("stick");
+        // The stick has reached the center panel: a 1 s light burst there, not awaited so the queue keeps going.
+        {
+          const stick = "RiichiAccepted" in step.event ? step.to.get(`s${step.event.RiichiAccepted.seat}`) : undefined;
+          if (alive() && stick) void this.riichiBurst({ x: stick.pos[0], y: stick.pos[1], z: stick.pos[2] }, epoch);
+        }
         break;
       case "call":
         await fly(STEP_MS.call, 1.2, STEP_MS.call, easeInOutQuad);
@@ -467,7 +550,7 @@ class Table3D implements TableScene, SceneSink {
     const zoom = this.camera.zoom;
     const filter = this.canvas.style.filter;
     const speed = this.tweens.speed;
-    const sparks = tier >= 3 && !this.lowSpec ? this.winSparks(tier) : null;
+    if (tier >= 3 && !this.lowSpec) this.winSparks(tier);
     const effect = (ms: number) => {
       if (this.disposed || epoch !== this.epoch) return;
       const shake = (tier >= 4 ? 0.9 : 0.3) * Math.max(0, 1 - ms / 650);
@@ -483,10 +566,10 @@ class Table3D implements TableScene, SceneSink {
       } else if (tier === 3) {
         this.canvas.style.filter = filter;
       }
-      if (sparks) {
-        sparks.scale.setScalar(0.24 + Math.min(1.8, ms / 750));
-        sparks.rotation.y = ms * 0.0007;
-        sparks.material.opacity = Math.max(0, Math.min(ms / 80, 1 - ms / 1300));
+      if (this.sparks) {
+        this.sparks.scale.setScalar(0.24 + Math.min(1.8, ms / 750));
+        this.sparks.rotation.y = ms * 0.0007;
+        this.sparks.material.opacity = Math.max(0, Math.min(ms / 80, 1 - ms / 1300));
       }
     };
     const play = async (start: number, len: number, rate: number) => {
@@ -507,12 +590,57 @@ class Table3D implements TableScene, SceneSink {
       this.camera.zoom = zoom;
       this.camera.updateProjectionMatrix();
       this.canvas.style.filter = filter;
-      if (sparks) {
-        this.scene.remove(sparks);
-        sparks.geometry.dispose();
-        sparks.material.dispose();
-      }
+      this.clearSparks();
     }
+  }
+
+  /** Expanding ring of light around the landed riichi stick. Low-spec: 8 points instead of 32. */
+  private async riichiBurst(at: { x: number; y: number; z: number }, epoch: number): Promise<void> {
+    this.clearBurst();
+    const count = this.lowSpec ? 8 : 32;
+    const points = Array.from({ length: count }, (_, i) => {
+      const angle = (i / count) * Math.PI * 2;
+      return new Vector3(Math.cos(angle), 0.2 + (i % 3) * 0.15, Math.sin(angle));
+    });
+    const geometry = new BufferGeometry().setFromPoints(points);
+    const material = new PointsMaterial({
+      color: 0xfff1b8, size: this.lowSpec ? 0.35 : 0.5, transparent: true, opacity: 0, depthWrite: false,
+    });
+    const burst = new Points(geometry, material);
+    burst.position.set(at.x, at.y + 0.2, at.z);
+    this.burst = burst;
+    this.scene.add(burst);
+    const guard = setTimeout(() => this.tweens.finishAll(), STEP_MS.riichiBurst * 2 + 500);
+    try {
+      await this.tweens.add(STEP_MS.riichiBurst, k => {
+        if (this.disposed || epoch !== this.epoch || this.burst !== burst) return;
+        burst.scale.setScalar(0.4 + 3.2 * k);
+        material.opacity = Math.min(1, k * 6) * (1 - k);
+      }, easeOutCubic);
+    } finally {
+      clearTimeout(guard);
+      if (this.burst === burst) this.clearBurst();
+    }
+  }
+
+  private clearBurst(): void {
+    if (!this.burst) return;
+    this.scene.remove(this.burst);
+    this.burst.geometry.dispose();
+    this.burst.material.dispose();
+    this.burst = null;
+  }
+
+  burstCount(): number {
+    return this.burst?.geometry.getAttribute("position")?.count ?? 0;
+  }
+
+  private clearSparks(): void {
+    if (!this.sparks) return;
+    this.scene.remove(this.sparks);
+    this.sparks.geometry.dispose();
+    this.sparks.material.dispose();
+    this.sparks = null;
   }
 
   private winSparks(tier: WinTier): Points<BufferGeometry, PointsMaterial> {
@@ -524,6 +652,7 @@ class Table3D implements TableScene, SceneSink {
     const geometry = new BufferGeometry().setFromPoints(points);
     const material = new PointsMaterial({ color: 0xffdf8c, size: 0.55, transparent: true, opacity: 0, depthWrite: false });
     const sparks = new Points(geometry, material);
+    this.sparks = sparks;
     this.scene.add(sparks);
     return sparks;
   }
@@ -539,27 +668,29 @@ class Table3D implements TableScene, SceneSink {
 
   // ---- picking and frame loop ------------------------------------------------------------
 
-  /** Gold lift on discarded and called tiles that match the pre-selected hand tile. */
+  /** Pale lift and outline on discarded and called tiles that match the pre-selected hand tile. */
   private applyMark(): void {
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
       const id = mesh.userData.tile as number | null;
-      const match = this.markedKind !== null && id !== null
+      const kindMatch = this.markedKind !== null && id !== null
         && (slot.zone === "river" || slot.zone === "meld")
         && tileKind(id) === this.markedKind;
-      mesh.position.y = slot.pos[1] + (match ? 0.45 : 0);
+      const match = kindMatch || (id !== null && this.markedIds?.has(id) === true);
+      mesh.position.y = slot.pos[1] + (match ? CALL_HIGHLIGHT.lift : 0);
       mesh.userData.kindMatch = match;
+      setCallOutline(mesh, match);
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of list) {
         if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
-        material.emissive.set(match ? 0xffd677 : 0x000000);
-        material.emissiveIntensity = match ? 0.9 : 0;
+        material.emissive.set(match ? CALL_HIGHLIGHT.light : 0x000000);
+        material.emissiveIntensity = match ? CALL_HIGHLIGHT.intensity : 0;
       }
     }
   }
 
-  /** White pulse on the newest river tile, drawn after the kind highlight. */
+  /** Soft pulse and outline on the newest river tile, drawn after the kind highlight. */
   private applyLatest(pulse: number): void {
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
@@ -568,18 +699,43 @@ class Table3D implements TableScene, SceneSink {
       const on = id !== null && id === this.latestDiscard;
       if (!on && !mesh.userData.kindMatch) continue;
       if (!on) continue;
-      mesh.position.y = slot.pos[1] + 0.35;
+      mesh.position.y = slot.pos[1] + CALL_HIGHLIGHT.lift;
+      setCallOutline(mesh, true);
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of list) {
         if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
-        material.emissive.set(0xfff6d0);
-        material.emissiveIntensity = 0.45 + 0.9 * pulse;
+        material.emissive.set(CALL_HIGHLIGHT.light);
+        material.emissiveIntensity = CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse * pulse;
       }
     }
   }
 
   meshCount(): number {
     return this.meshes.size;
+  }
+
+  particleCount(): number {
+    return this.sparks?.geometry.getAttribute("position")?.count ?? 0;
+  }
+
+  tileRects(): { zone: string; seat: number; x: number; y: number; width: number; height: number }[] {
+    const out: { zone: string; seat: number; x: number; y: number; width: number; height: number }[] = [];
+    for (const [key, mesh] of this.meshes) {
+      const slot = this.lastLayout.get(key);
+      if (!slot) continue;
+      mesh.updateMatrixWorld();
+      const geometry = mesh.geometry as BufferGeometry;
+      geometry.computeBoundingBox?.();
+      const box = geometry.boundingBox;
+      if (!box) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) {
+        const p = this.project(new Vector3(cx, cy, cz).applyMatrix4(mesh.matrixWorld));
+        x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+      }
+      out.push({ zone: slot.zone, seat: slot.seat, x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+    }
+    return out;
   }
 
   project(world: Vector3): { x: number; y: number } {
@@ -599,11 +755,34 @@ class Table3D implements TableScene, SceneSink {
   }
 
   tick(nowMs: number): void {
+    this.sampleFrame(nowMs);
     this.tweens.update(nowMs);
     const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
     if (this.latestDiscard !== null) this.applyLatest(pulse);
     if (this.canvas.isConnected) this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Average frame time over the first 3s. Gaps of 250ms or more are tab sleeps, not load. */
+  private sampleFrame(nowMs: number): void {
+    if (!this.watchPerf || this.perfSettled || this.lowSpec) return;
+    if (this.perfOrigin === null) {
+      this.perfOrigin = nowMs;
+      this.lastFrame = nowMs;
+      return;
+    }
+    const dt = nowMs - (this.lastFrame ?? nowMs);
+    this.lastFrame = nowMs;
+    if (dt > 0 && dt < 250) {
+      this.perfSum += dt;
+      this.perfFrames += 1;
+    }
+    if (nowMs - this.perfOrigin < LOW_SPEC_WINDOW_MS) return;
+    this.perfSettled = true;
+    if (this.perfFrames > 0 && this.perfSum / this.perfFrames > LOW_SPEC_FRAME_MS) {
+      this.setLowSpec(true);
+      this.onAutoLowSpec?.();
+    }
   }
 
   private loop = (): void => {
