@@ -1575,3 +1575,7 @@ include!("bundle4_tests.rs");
 include!("bundle5_tests.rs");
 include!("bundle6_tests.rs");
 include!("task6_tests.rs");
+include!("v2_tests.rs");
+include!("v2_passive_tests_a.rs");
+include!("v2_passive_tests_b.rs");
+include!("v2_active_tests.rs");

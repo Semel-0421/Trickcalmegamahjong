@@ -65,9 +65,10 @@ fn parse() -> Result<Args, String> {
                     "none" => ApostleMode::None,
                     "random-representatives" => ApostleMode::RandomRepresentatives,
                     "random-all" => ApostleMode::RandomAll,
+                    "pilot-v2" => ApostleMode::PilotV2,
                     other => {
                         return Err(format!(
-                            "--apostles: expected none, random-representatives or random-all, got {other}"
+                            "--apostles: expected none, random-representatives, random-all or pilot-v2, got {other}"
                         ));
                     }
                 }
@@ -137,6 +138,29 @@ fn print_summary(r: &SimReport, secs: f64, p_value: f64) {
         uses.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
         for (name, n) in uses {
             println!("  {name:<16} {n}");
+        }
+    }
+    if !r.apostle_stats.is_empty() {
+        println!(
+            "사도별 (자리-판 기준): 사도, 대국수, 순위점수 평균, 1위율, 화료율(국당), 평균 가산판(화료당), 능력 사용"
+        );
+        let mut rows: Vec<_> = r.apostle_stats.iter().collect();
+        rows.sort_by(|a, b| {
+            // Aotenjou: one huge win can swing the placement-point mean, so rank by average rank.
+            let ra = a.1.rank_sum as f64 / a.1.games.max(1) as f64;
+            let rb = b.1.rank_sum as f64 / b.1.games.max(1) as f64;
+            ra.total_cmp(&rb)
+        });
+        for (name, a) in rows {
+            println!(
+                "  {name:<14} {:>5}판 {:>7.2} 평균순위 {:.2} 화료율 {:.1}% 가산판 {:.2} 사용 {}",
+                a.games,
+                a.placement_points / a.games.max(1) as f64,
+                a.rank_sum as f64 / a.games.max(1) as f64,
+                pct(a.wins, a.hands),
+                a.han_added as f64 / a.wins.max(1) as f64,
+                a.uses
+            );
         }
     }
     for e in r.errors.iter().take(20) {

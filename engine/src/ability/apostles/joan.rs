@@ -35,7 +35,7 @@ impl Ability for Joan {
     }
 }
 
-fn wanted_kinds(ctx: &AbilityCtx) -> [bool; 34] {
+pub(in crate::ability) fn wanted_kinds(ctx: &AbilityCtx) -> [bool; 34] {
     let counts = cond::counts_of(&ctx.hand);
     let mut kotsu = [[false; 9]; 3];
     let mut shuntsu = [[false; 7]; 3];

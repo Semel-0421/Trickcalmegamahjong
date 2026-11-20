@@ -285,7 +285,10 @@ fn opening_ability(rules: &Rules, apostles: &[Option<SeatApostle>; 4]) -> [Abili
         return [AbilityState::default(); 4];
     }
     std::array::from_fn(|i| {
-        AbilityState::from_apostle(apostles[i].as_ref().map(|a| a.apostle.as_str()))
+        AbilityState::for_version(
+            apostles[i].as_ref().map(|a| a.apostle.as_str()),
+            rules.ability_version,
+        )
     })
 }
 

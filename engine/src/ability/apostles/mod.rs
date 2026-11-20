@@ -54,7 +54,7 @@ mod ide_rehab;
 mod ifrit;
 mod inkl;
 mod jade;
-mod joan;
+pub(super) mod joan;
 mod jubi;
 mod kanna;
 mod kanta;

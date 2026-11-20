@@ -77,6 +77,8 @@ pub enum PromptKind {
     ShadySeal,
     /// 우로스: the free wall cycle is on offer (choice 0).
     Cycle,
+    /// v2 리뉴아: declare riichi with the active ability (`Action::RiichiAbility`).
+    RiichiAbility,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

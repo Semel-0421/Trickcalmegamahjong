@@ -3,4 +3,4 @@
 /**
  * What kind of ability choice a seat faces. The matching actions are in `legal_actions`.
  */
-export type PromptKind = "wall_choice" | "river_exchange" | "vivi_swap" | "rinyua_designate" | "baron_disguise" | "shady_dora" | "shady_hide" | "shady_seal" | "cycle";
+export type PromptKind = "wall_choice" | "river_exchange" | "vivi_swap" | "rinyua_designate" | "baron_disguise" | "shady_dora" | "shady_hide" | "shady_seal" | "cycle" | "riichi_ability";

@@ -3,4 +3,4 @@ import type { Seat } from "./Seat";
 import type { TileId } from "./TileId";
 import type { TileKind } from "./TileKind";
 
-export type Action = { "Discard": TileId } | { "Riichi": TileId } | "Tsumo" | "Ron" | "Pass" | { "Chi": [TileId, TileId] } | { "Pon": [TileId, TileId] } | "Daiminkan" | { "Ankan": TileKind } | { "Kakan": TileId } | { "UseAbility": { target: Seat | null, choice: number | null, } } | { "RiverExchange": { from: Seat, take: TileId, give: TileId, } };
+export type Action = { "Discard": TileId } | { "Riichi": TileId } | { "RiichiAbility": TileId } | "Tsumo" | "Ron" | "Pass" | { "Chi": [TileId, TileId] } | { "Pon": [TileId, TileId] } | "Daiminkan" | { "Ankan": TileKind } | { "Kakan": TileId } | { "UseAbility": { target: Seat | null, choice: number | null, } } | { "RiverExchange": { from: Seat, take: TileId, give: TileId, } };
