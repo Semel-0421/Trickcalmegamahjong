@@ -2100,12 +2100,14 @@ impl Round {
             }),
             indicators: self.wall.dora_indicators().to_vec(),
             fetched: self.mods.fetched[i],
-            silver_kind: self.mods.silver.and_then(|(slot, owner)| {
-                (owner == seat)
-                    .then(|| self.wall.dora_indicators().get(slot))
-                    .flatten()
-                    .map(|t| t.kind().dora_from_indicator())
-            }),
+            silver_kinds: self
+                .mods
+                .silver
+                .iter()
+                .filter(|(_, owner)| *owner == seat)
+                .filter_map(|(slot, _)| self.wall.dora_indicators().get(*slot))
+                .map(|t| t.kind().dora_from_indicator())
+                .collect(),
             river_total: (0..4)
                 .map(|k| {
                     self.rivers[k]
@@ -2184,16 +2186,17 @@ impl Round {
                 .map(|kind| tiles.iter().filter(|t| t.kind() == *kind).count() as u32)
                 .sum()
         };
-        let silver: u32 = match self.mods.silver {
-            Some((slot, owner)) if owner == winner && !self.mods.disable_dora[i] => self
-                .wall
-                .dora_indicators()
-                .get(slot)
+        let silver: u32 = if self.mods.disable_dora[i] {
+            0
+        } else {
+            self.mods
+                .silver
+                .iter()
+                .filter(|(_, owner)| *owner == winner)
+                .filter_map(|(slot, _)| self.wall.dora_indicators().get(*slot))
                 .map(|t| t.kind().dora_from_indicator())
-                .map_or(0, |kind| {
-                    tiles.iter().filter(|t| t.kind() == kind).count() as u32
-                }),
-            _ => 0,
+                .map(|kind| tiles.iter().filter(|t| t.kind() == kind).count() as u32)
+                .sum()
         };
         result.dora = result.dora.saturating_add(extra).saturating_add(silver);
         let yaku_total: u32 = result.yaku.iter().map(|(_, han)| *han).sum();
@@ -2992,6 +2995,17 @@ impl Round {
                 self.mods.dead_wall.push((source, id));
                 self.ability[i].round_flags |= FLAG_DEAD_WALL;
             }
+            Effect::MoveBackToDead(count) => {
+                for _ in 0..count {
+                    let Some(id) = self.wall.live_back() else {
+                        break;
+                    };
+                    self.wall.move_to_dead(id);
+                    self.mods.dead_wall.push((source, id));
+                }
+                self.ability[i].round_flags |= FLAG_DEAD_WALL;
+            }
+            Effect::NoEffect => {}
             Effect::Odds {
                 goal,
                 draws,
@@ -3170,7 +3184,7 @@ impl Round {
             }
             Effect::AddSilverIndicator => {
                 if let Some(slot) = self.wall.reveal_extra_indicator() {
-                    self.mods.silver = Some((slot, source));
+                    self.mods.silver.push((slot, source));
                     let tile = self.wall.dora_indicators()[slot];
                     self.queued.push(Event::DoraRevealed(tile));
                     self.ability[i].round_flags |= FLAG_DEAD_WALL;
@@ -3854,6 +3868,8 @@ fn effect_target(effect: &Effect) -> Option<Seat> {
         | Effect::ForbidCallsUntilTurn
         | Effect::DianaExchange(_)
         | Effect::DianaSwap(_)
+        | Effect::MoveBackToDead(_)
+        | Effect::NoEffect
         | Effect::ImmunityFor { .. }
         | Effect::InterceptCall
         | Effect::GainStack { .. }

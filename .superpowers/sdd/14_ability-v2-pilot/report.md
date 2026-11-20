@@ -84,3 +84,9 @@ Reading: with ~370 games per apostle the standard error of mean rank is ~0.06, s
 9. Aotenjou outliers make M8 balance on mean placement points meaningless; use rank or median.
 10. `Rules::default()` is V1; the room default (V2) is set in `server/src/play.rs`. Is a lobby toggle wanted?
 11. The C: drive filled during the run; builds used `CARGO_TARGET_DIR=D:/cargo-target/ability-v2-pilot`.
+
+## User decisions applied (2026-11-20)
+1. 이드: active offered whenever live wall <= 8 and at least one tile must move (`live % 4 != 0`, `Effect::MoveBackToDead(live % 4)`), so the haitei tile becomes her draw. Already-hers (8 left) and >8 are not offered. Tests: 1, 2 and 3 tiles moved, 8 and 9 left not offered.
+2. 죠안 / 우이(기억): offered on SP, limit, hand condition and `live >= 4` only. If the wanted tile is not there the use resolves as `Effect::NoEffect`, spending SP and the use (A8 exception). Leak test `legal_actions_do_not_depend_on_hidden_wall_contents` compares legal actions for two different hidden walls and dead walls.
+3. 실비아: `mods.silver` is now a list; each use adds its own slot, and both the passive and the v1 double count sum over all of her slots. Tests: second use adds a new slot, passive counts every slot (+4 in the two-slot case).
+4. Passive-han notice deferred to the ability-card UI work. Accepted: 네르 reading, 티그 own score, seals block passives, kakan is not a call, no lobby toggle.

@@ -146,7 +146,7 @@ fn vivi_passive_not_met() {
 fn sylvia_silver(r: &mut Round, owner: Option<Seat>) {
     r.wall.set_indicator(1, TileId(0));
     r.wall.reveal_extra_indicator();
-    r.mods.silver = owner.map(|s| (1, s));
+    r.mods.silver = owner.map(|s| (1, s)).into_iter().collect();
 }
 
 #[test]
@@ -221,4 +221,18 @@ fn daya_pureshine_passive_not_met() {
     // No white dragon in the winning hand.
     let not = |n| tsumo_han(TENPAI, "3p", n, |_, _| {});
     assert_eq!(not(Some("다야(퓨어샤인)")) - not(None), 0);
+}
+
+#[test]
+fn sylvia_passive_counts_every_silver_slot() {
+    // Slot 1 shows 1m (dora 2m: three tiles), slot 2 shows 2m (dora 3m: one tile): 3 + 1.
+    let both = |n| {
+        tsumo_han("345p456s789s123m2m", "2m", n, |r, _| {
+            sylvia_silver(r, Some(Seat(0)));
+            r.wall.set_indicator(2, TileId(4));
+            r.wall.reveal_extra_indicator();
+            r.mods.silver.push((2, Seat(0)));
+        })
+    };
+    assert_eq!(both(Some("실비아")) - both(None), 4);
 }

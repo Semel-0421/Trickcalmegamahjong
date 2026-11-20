@@ -270,15 +270,11 @@ impl Ability for V2 {
                 && !odds::goal_kinds(OddsGoal::Continue, &ctx.hand, &ctx.melds).is_empty())
             .then(plain)
             .flatten(),
-            "죠안" => {
-                let wanted = joan::wanted_kinds(ctx);
-                ctx.wall_front
-                    .iter()
-                    .take(3)
-                    .any(|t| wanted[t.kind().0 as usize])
-                    .then(plain)
-                    .flatten()
-            }
+            // Offered on the hand condition alone: whether the wanted tile is in the next
+            // three live tiles is hidden, so it must not decide the legal actions.
+            "죠안" => (live >= 4 && joan::wanted_kinds(ctx).iter().any(|w| *w))
+                .then(plain)
+                .flatten(),
             "네르(빡침)" => (live > 0
                 && !odds::goal_kinds(OddsGoal::Pairs, &ctx.hand, &ctx.melds).is_empty())
             .then(plain)
@@ -314,7 +310,8 @@ impl Ability for V2 {
                 .any(|s| s != me && !ctx.immune[s])
                 .then(plain)
                 .flatten(),
-            "이드" => (ctx.live_back.is_some() && (5..=8).contains(&live) && live % 4 == 1)
+            // Needs at least one tile to move; none when the last tile is already hers.
+            "이드" => (live <= 8 && !live.is_multiple_of(4) && live > live % 4)
                 .then(plain)
                 .flatten(),
             // 리뉴아 and 벨라 are offered by the round (riichi + ability, river exchange).
@@ -323,17 +320,11 @@ impl Ability for V2 {
                 && odds::suit_with_at_least(&ctx.hand, &ctx.melds, SIX).is_some())
             .then(plain)
             .flatten(),
-            "우이(기억)" => {
-                let suit = odds::suit_with_at_least(&ctx.hand, &ctx.melds, SIX)?;
-                let draw = ctx.wall_front.get(3)?;
-                let has_dead = ctx
-                    .dead_rinshan
-                    .iter()
-                    .any(|t| t.kind().suit() == Some(suit));
-                (draw.kind().suit() != Some(suit) && has_dead)
-                    .then(plain)
-                    .flatten()
-            }
+            // Hand condition only; the next draw and the dead wall stay hidden.
+            "우이(기억)" => (live >= 4
+                && odds::suit_with_at_least(&ctx.hand, &ctx.melds, SIX).is_some())
+            .then(plain)
+            .flatten(),
             "시온 더 다크불릿" => {
                 if ctx.river.len() < 4 || live < 4 {
                     return None;
@@ -376,7 +367,7 @@ impl Ability for V2 {
                             tile,
                         }]
                     })
-                    .unwrap_or_default()
+                    .unwrap_or_else(|| vec![Effect::NoEffect])
             }
             "네르(빡침)" => odds(OddsGoal::Pairs, 5),
             "에르핀(왕도)" => odds(OddsGoal::MissingIttsu, 3),
@@ -392,10 +383,7 @@ impl Ability for V2 {
                 None => Vec::new(),
             },
             "우로스" => vec![Effect::ProtectDiscards { draws: 3 }],
-            "이드" => ctx
-                .live_back
-                .map(|tile| vec![Effect::MoveTileToDeadWall(tile)])
-                .unwrap_or_default(),
+            "이드" => vec![Effect::MoveBackToDead((ctx.wall_remaining % 4) as u8)],
             "리뉴아" => vec![Effect::ForbidCallsUntilTurn, Effect::OfferDesignation],
             "우이" => match odds::suit_with_at_least(&ctx.hand, &ctx.melds, SIX) {
                 Some(suit) => vec![
@@ -413,7 +401,7 @@ impl Ability for V2 {
             },
             "우이(기억)" => odds::suit_with_at_least(&ctx.hand, &ctx.melds, SIX)
                 .map(|suit| vec![Effect::ExchangeNextWithDead(suit)])
-                .unwrap_or_default(),
+                .unwrap_or_else(|| vec![Effect::NoEffect]),
             "시온 더 다크불릿" => choice
                 .and_then(|c| ctx.river.get(usize::from(c)))
                 .map(|&tile| vec![Effect::LoadDraw(tile)])
@@ -494,7 +482,7 @@ pub fn passive_han(apostle: &str, ctx: &AbilityCtx) -> u32 {
             2 * u32::from(ctx.fetched.is_some() && ctx.fetched == ctx.tile)
         }
         "비비" => u32::from(snap.hand_dora >= 3),
-        "실비아" => ctx.silver_kind.map_or(0, tiles_of),
+        "실비아" => ctx.silver_kinds.iter().map(|k| tiles_of(*k)).sum(),
         "아야" => u32::from(riichi && snap.menzen),
         "요미" => u32::from(riichi && snap.tsumo),
         "비비(신성)" => u32::from(riichi),

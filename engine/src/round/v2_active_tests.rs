@@ -31,7 +31,15 @@ fn joan_active_usable_and_not() {
     assert!(ability_fired(&ev, Seat(0), "죠안"));
     assert_eq!(r.mods.reserved[0], Some(want));
     spent(&r, 1);
-    let (r, _) = v2_turn(hand, "5z9m4s2z3z", "죠안");
+    // The wanted tile is not in the next three: still offered, spends, changes nothing.
+    let (mut r, _) = v2_turn(hand, "5z9m4s2z3z", "죠안");
+    assert!(has(&r, 0, USE));
+    let ev = act(&mut r, 0, USE);
+    assert!(ability_fired(&ev, Seat(0), "죠안"));
+    assert_eq!(r.mods.reserved[0], None);
+    spent(&r, 1);
+    // Hand condition missing (no two same-number bodies): not offered.
+    let (r, _) = v2_turn(IDLE, "5z9m1s2z3z", "죠안");
     assert!(!has(&r, 0, USE));
     untouched(&r);
 }
@@ -139,16 +147,23 @@ fn uros_active_usable_and_not() {
 }
 
 #[test]
-fn ide_active_usable_and_not() {
-    let (mut r, _) = v2_turn(IDLE, "1m2m3m4m5m6m", "이드");
-    assert_eq!(r.wall.remaining(), 5);
-    assert!(has(&r, 0, USE));
-    act(&mut r, 0, USE);
-    assert_eq!(r.wall.remaining(), 4, "one live tile went to the dead wall");
-    spent(&r, 0);
-    let (r, _) = v2_turn(IDLE, "1m2m3m4m5m6m7m", "이드");
-    assert!(!has(&r, 0, USE), "wrong parity: no haitei to arrange");
-    untouched(&r);
+fn ide_active_moves_as_many_tiles_as_needed() {
+    // remaining after her draw: 5 -> 1 tile, 6 -> 2 tiles, 7 -> 3 tiles; each leaves a multiple of 4.
+    for (live, moved) in [("1m2m3m4m5m6m", 1usize), ("1m2m3m4m5m6m7m", 2), ("1m2m3m4m5m6m7m8m", 3)] {
+        let (mut r, _) = v2_turn(IDLE, live, "이드");
+        let before = r.wall.remaining();
+        assert!(has(&r, 0, USE), "{live}");
+        act(&mut r, 0, USE);
+        assert_eq!(r.wall.remaining(), before - moved);
+        assert_eq!(r.wall.remaining() % 4, 0, "the haitei tile is hers");
+        spent(&r, 0);
+    }
+    // 8 left: already hers, nothing to move. 9 left: more than 8, not offered.
+    for live in ["1m2m3m4m5m6m7m8m9m", "1m2m3m4m5m6m7m8m9m1p"] {
+        let (r, _) = v2_turn(IDLE, live, "이드");
+        assert!(!has(&r, 0, USE), "{live}");
+        untouched(&r);
+    }
 }
 
 #[test]
@@ -189,10 +204,34 @@ fn ui_memory_active_usable_and_not() {
     act(&mut r, 0, USE);
     assert_eq!(r.wall.peek_front(4)[3].kind().suit(), Some(crate::tile::Suit::Man));
     spent(&r, 2);
+    // No man tile in the open dead wall: still offered, spends, nothing changes.
     let (mut r, _) = v2_turn(hand, "1p2p3p4p5p", "우이(기억)");
     r.wall.set_rinshan(vec![TileId(40), TileId(80), TileId(84), TileId(88)]);
-    assert!(!has(&r, 0, USE), "no man tile in the open dead wall");
+    let next = r.wall.peek_front(4)[3];
+    assert!(has(&r, 0, USE));
+    act(&mut r, 0, USE);
+    assert_eq!(r.wall.peek_front(4)[3], next);
+    spent(&r, 2);
+    let (r, _) = v2_turn(IDLE, "1p2p3p4p5p", "우이(기억)");
+    assert!(!has(&r, 0, USE));
     untouched(&r);
+}
+
+#[test]
+fn legal_actions_do_not_depend_on_hidden_wall_contents() {
+    // Same hand, different hidden walls (and dead wall): the offered actions are identical.
+    let cases = [("죠안", "123m123p456s789s1z"), ("우이(기억)", "123456m147p1234z")];
+    for (name, hand) in cases {
+        let offers = |live: &str, rinshan: Vec<TileId>| {
+            let (mut r, _) = v2_turn(hand, live, name);
+            r.wall.set_rinshan(rinshan);
+            r.legal_actions(Seat(0))
+        };
+        let a = offers("5z9m1s2z3z", vec![TileId(0), TileId(40), TileId(80), TileId(84)]);
+        let b = offers("5z9m4s2z3z", vec![TileId(40), TileId(80), TileId(84), TileId(88)]);
+        assert!(a.contains(&USE), "{name}");
+        assert_eq!(a, b, "{name}: actions leak the wall");
+    }
 }
 
 #[test]
@@ -269,8 +308,16 @@ fn sylvia_active_usable_and_not() {
     let shown = r.wall.dora_indicators().len();
     act(&mut r, 0, USE);
     assert_eq!(r.wall.dora_indicators().len(), shown + 1);
-    assert!(r.mods.silver.is_some());
+    assert_eq!(r.mods.silver.len(), 1);
     spent(&r, 1);
+    // The second use adds its own slot.
+    r.ability[0].sp = 100;
+    assert!(has(&r, 0, USE));
+    act(&mut r, 0, USE);
+    assert_eq!(r.wall.dora_indicators().len(), shown + 2);
+    assert_eq!(r.mods.silver.len(), 2);
+    assert_ne!(r.mods.silver[0].0, r.mods.silver[1].0);
+    spent(&r, 0);
     let (r, _) = v2_round([IDLE, IDLE, IDLE, IDLE], "7z2z3z4z", 0, [Some("실비아"), None, None, None], 100, |r, _| {
         for _ in 0..4 {
             r.wall.reveal_kan_dora();

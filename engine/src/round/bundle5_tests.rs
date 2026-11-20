@@ -654,7 +654,7 @@ fn sylvia_reveals_the_next_indicator_slot_for_everyone() {
     assert!(ability_fired(&ev, Seat(0), "실비아"));
     assert_eq!(r.wall.dora_indicators().len(), 2);
     assert!(ev.iter().any(|e| matches!(e, Event::DoraRevealed(_))));
-    assert_eq!(r.mods.silver, Some((1, Seat(0))));
+    assert_eq!(r.mods.silver, vec![(1, Seat(0))]);
     assert_eq!(r.wall.dead_len(), 14);
 }
 
@@ -663,7 +663,7 @@ fn sylvia_with_no_slot_left_does_nothing_and_spends_nothing() {
     let (r, ev) = sylvia_start(true);
     assert!(!ability_fired(&ev, Seat(0), "실비아"));
     assert_eq!(r.ability[0].sp, 100);
-    assert_eq!(r.mods.silver, None);
+    assert!(r.mods.silver.is_empty());
 }
 
 #[test]
@@ -673,7 +673,7 @@ fn sylvia_counts_the_silver_dora_twice_for_herself_only() {
         ron5(TENPAI, "3p", |r| {
             r.wall.set_indicator(1, TileId(12));
             r.wall.reveal_extra_indicator();
-            r.mods.silver = silver_owner.map(|s| (1, s));
+            r.mods.silver = silver_owner.map(|s| (1, s)).into_iter().collect();
         })
     };
     let plain = base(None);

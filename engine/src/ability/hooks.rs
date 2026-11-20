@@ -157,8 +157,8 @@ pub struct AbilityCtx {
     pub indicators: Vec<TileId>,
     /// Tile this seat fetched into its next draw this round (시온 loaded it, 벨라 traded for it).
     pub fetched: Option<TileId>,
-    /// Kind of the silver dora indicator when this seat opened it (실비아).
-    pub silver_kind: Option<TileKind>,
+    /// Dora kinds of every silver indicator this seat opened (실비아), one per use.
+    pub silver_kinds: Vec<TileKind>,
     /// River tiles still on the table, all seats together (not taken by a call).
     pub river_total: usize,
 }
@@ -363,6 +363,11 @@ pub enum Effect {
     /// v2 디아나(왕년): swap the first `n` live tiles with rinshan tiles and shut her calls for
     /// the round. No han and no stacks (the passive pays the han).
     DianaSwap(u8),
+    /// v2 이드: send this many tiles from the back of the live wall to the dead wall.
+    MoveBackToDead(u8),
+    /// A use that changes nothing (v2 죠안/우이(기억) when the wanted tile is not there). It
+    /// still spends, so that `legal_actions` never depends on hidden wall contents.
+    NoEffect,
     /// v2 비비(신성): immune to newly applied effects for this many of her own draws.
     ImmunityFor {
         draws: u8,

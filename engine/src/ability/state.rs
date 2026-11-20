@@ -110,8 +110,8 @@ pub(crate) struct AbilityMods {
     pub pond: [u8; 4],
     /// 우로스: the stage just rose, so the free cycle is on offer until the next action.
     pub cycle_ready: [bool; 4],
-    /// Slot and owner of the silver dora indicator (실비아).
-    pub silver: Option<(usize, Seat)>,
+    /// Slot and owner of every silver dora indicator (실비아), one per use.
+    pub silver: Vec<(usize, Seat)>,
     /// (tiles offered, own draws left) for repeating wall choices.
     pub choice_every: [(u8, u8); 4],
     /// Score follow-up armed by `Effect::ArmScore`. The mark stays after the follow-up.
