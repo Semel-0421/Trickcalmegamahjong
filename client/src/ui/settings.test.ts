@@ -44,3 +44,16 @@ describe("quick settings", () => {
     expect(() => saveSettings(on, { setItem: () => { throw new Error("blocked"); } })).not.toThrow();
   });
 });
+
+describe("riichi auto-tsumogiri", () => {
+  const riichiView = (legal: Action[], extra = {}) =>
+    dealtView({ legal_actions: legal, my_draw: 13, riichi: [true, false, false, false], ...extra });
+  it("throws the drawn tile after riichi even with autoDiscard off", () => {
+    expect(autoActionFor(riichiView([{ Discard: 13 }]), defaultSettings)).toEqual({ Discard: 13 });
+  });
+  it("stops for tsumo, kan or an ability choice", () => {
+    expect(autoActionFor(riichiView([{ Discard: 13 }, "Tsumo"]), defaultSettings)).toBeNull();
+    expect(autoActionFor(riichiView([{ Discard: 13 }, { Ankan: 3 } as unknown as Action]), defaultSettings)).toBeNull();
+    expect(autoActionFor(riichiView([{ Discard: 13 }], { prompt: { kind: "wall_choice", tiles: [1, 2] } }), defaultSettings)).toBeNull();
+  });
+});
