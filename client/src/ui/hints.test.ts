@@ -29,3 +29,20 @@ test("wait hint button toggles the wait panel", () => {
   expect(panel.querySelector(".is-dead")).not.toBeNull();
   expect(waitHint([])).toBeNull();
 });
+
+import { furitenBadge, riichiCheck } from "./hints";
+
+test("riichi check flags furiten when a wait is in my own river or is the discard", () => {
+  const base = dealtView({ my_hand: Array.from({ length: 13 }, (_, i) => i * 4), my_draw: 100 });
+  const waits = () => [5];
+  expect(riichiCheck(base, 100, waits)).toEqual({ waits: [5], furiten: false });
+  const discarded = { ...base, rivers: [[{ tile: 21, tsumogiri: false, riichi_declare: false, called_by: null }], [], [], []] } as typeof base;
+  expect(riichiCheck(discarded, 100, waits).furiten).toBe(true);
+  expect(riichiCheck(base, 20, waits).furiten).toBe(true);
+});
+
+test("furiten badge only when a current wait is in my river", () => {
+  const view = dealtView({ rivers: [[{ tile: 21, tsumogiri: false, riichi_declare: false, called_by: null }], [], [], []] });
+  expect(furitenBadge(view, [{ kind: 5 }])?.textContent).toBe("후리텐");
+  expect(furitenBadge(view, [{ kind: 6 }])).toBeNull();
+});

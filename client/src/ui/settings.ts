@@ -4,11 +4,13 @@ import type { PlayerView } from "../protocol/PlayerView";
 /** Quick play settings, kept per browser. */
 export type QuickSettings = {
   autoWin: boolean; noCalls: boolean; autoDiscard: boolean; autoSort: boolean; soundOff: boolean; oneTapDiscard: boolean;
+  /** Confirm a riichi with its tile, waits and a furiten warning before sending it. */
+  riichiConfirm: boolean;
 };
 
 const KEY = "trickcal.quickSettings";
 export const defaultSettings: QuickSettings = {
-  autoWin: false, noCalls: false, autoDiscard: false, autoSort: true, soundOff: false, oneTapDiscard: false,
+  autoWin: false, noCalls: false, autoDiscard: false, autoSort: true, soundOff: false, oneTapDiscard: false, riichiConfirm: true,
 };
 
 export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = safeStorage()): QuickSettings {
@@ -19,6 +21,7 @@ export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = saf
     return {
       autoWin: parsed.autoWin === true, noCalls: parsed.noCalls === true, autoDiscard: parsed.autoDiscard === true,
       autoSort: parsed.autoSort !== false, soundOff: parsed.soundOff === true, oneTapDiscard: parsed.oneTapDiscard === true,
+      riichiConfirm: parsed.riichiConfirm !== false,
     };
   } catch {
     return { ...defaultSettings };

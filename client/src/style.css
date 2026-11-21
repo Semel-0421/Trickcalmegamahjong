@@ -1118,3 +1118,12 @@ main:has(> .lobby) { padding: 0; }
   content: ""; position: absolute; top: -.35rem; left: 50%; width: .5rem; height: .5rem;
   transform: translateX(-50%); border-radius: 50%; background: #2f8cff; box-shadow: 0 0 0 2px #fff;
 }
+.riichi-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem; color: #fff9e7; }
+.riichi-confirm p { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin: 0; flex-basis: 100%; justify-content: center; }
+.riichi-confirm .tile-face { width: 1.7rem; }
+.riichi-furiten { color: #ffb4a8; font-weight: 700; }
+.furiten-badge {
+  position: absolute; left: 0; bottom: calc(100% + .35rem); z-index: 3; margin: 0;
+  padding: .15rem .6rem; border-radius: 999px; background: #c22d38; color: #fff; font-weight: 800;
+  box-shadow: 0 0 0 2px #fff8;
+}

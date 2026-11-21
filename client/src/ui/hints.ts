@@ -81,3 +81,30 @@ export function waitHint(list: { kind: number; left: number }[]): HTMLElement | 
   box.append(panel, toggle);
   return box;
 }
+
+/** Kinds I discarded myself (sutehai furiten source). */
+function ownRiverKinds(view: PlayerView): Set<number> {
+  return new Set(view.rivers[view.seat].map(entry => tileKind(entry.tile)));
+}
+
+/** Waits after discarding `tile` for riichi, and whether that would be furiten. */
+export function riichiCheck(view: PlayerView, tile: TileId, waits: WaitsFn): { waits: number[]; furiten: boolean } {
+  const all = [...view.my_hand, ...(view.my_draw === null ? [] : [view.my_draw])].filter(id => id !== tile);
+  const list = waits(all, view.melds[view.seat].length);
+  const river = ownRiverKinds(view);
+  river.add(tileKind(tile));
+  return { waits: list, furiten: list.some(kind => river.has(kind)) };
+}
+
+/** "후리텐" badge by the hand when one of my current waits is already in my own river. */
+export function furitenBadge(view: PlayerView, waits: { kind: number }[]): HTMLElement | null {
+  const river = ownRiverKinds(view);
+  const hit = waits.filter(wait => river.has(wait.kind));
+  if (!hit.length) return null;
+  const badge = document.createElement("p");
+  badge.className = "furiten-badge";
+  badge.setAttribute("role", "status");
+  badge.textContent = "후리텐";
+  badge.title = `이미 버린 대기패: ${hit.map(wait => tileLabel(wait.kind)).join(", ")} — 론을 할 수 없습니다`;
+  return badge;
+}

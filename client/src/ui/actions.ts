@@ -98,6 +98,8 @@ export function ownActions(
   handOrder = () => [...view.my_hand].sort((a, b) => a - b),
   /** Tiles whose discard leaves the hand tenpai; marked with a small dot (riichi support). */
   tenpaiMarks: ReadonlySet<number> = new Set(),
+  /** Riichi preview for a tile: waits after discarding it and the furiten risk. */
+  riichiInfo?: (tile: number) => { waits: number[]; furiten: boolean },
 ) {
   const section = document.createElement("section");
   section.className = "own-actions";
@@ -143,6 +145,36 @@ export function ownActions(
     return control;
   };
 
+  /** Riichi confirm panel in the action bar: the tile, its waits and a furiten warning. */
+  const confirmRiichi = (id: number, action: Action) => {
+    const info = riichiInfo!(id);
+    bar.replaceChildren();
+    const panel = document.createElement("div");
+    panel.className = "riichi-confirm";
+    panel.setAttribute("role", "alertdialog");
+    panel.setAttribute("aria-label", "리치 확인");
+    const line = document.createElement("p");
+    line.append(tileFace(id), ` ${tileLabel(tileKind(id))} 버리고 리치 · 대기 `);
+    for (const kind of info.waits) line.append(tileFace(kind * 4));
+    if (!info.waits.length) line.append("없음");
+    panel.append(line);
+    if (info.furiten) {
+      const warn = document.createElement("p");
+      warn.className = "riichi-furiten";
+      warn.textContent = "후리텐 주의: 대기패를 이미 버렸습니다. 리치 후에는 론을 할 수 없습니다.";
+      panel.append(warn);
+    }
+    const ok = button("RiichiConfirm", "리치", () => submit(action));
+    const cancel = button("Cancel", "취소", () => {
+      picker = null;
+      chosen = null;
+      render();
+    });
+    panel.append(ok, cancel);
+    bar.append(panel);
+    ok.focus({ preventScroll: true });
+  };
+
   const render = () => {
     const choosing = picker === "riichi" || picker === "ability" || picker === "Chi" || picker === "Pon" || picker === "Kan";
     const tileActions = new Map<number, Action>();
@@ -184,6 +216,10 @@ export function ownActions(
             return;
           }
           onPreview(null, null);
+          if (typeof action === "object" && "Riichi" in action && settings?.riichiConfirm && riichiInfo) {
+            confirmRiichi(id, action);
+            return;
+          }
           submit(action);
         });
       } else {
