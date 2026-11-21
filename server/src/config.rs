@@ -47,7 +47,7 @@ impl Config {
         // bots pause between moves so the client can animate them; TRICKCAL_BOT_MS=0 turns it off
         config.timer.bot_ms = match std::env::var("TRICKCAL_BOT_MS") {
             Ok(ms) => ms.parse()?,
-            Err(std::env::VarError::NotPresent) => 500,
+            Err(std::env::VarError::NotPresent) => 1_800,
             Err(error) => return Err(error.into()),
         };
         match std::env::var("TRICKCAL_BIND") {
