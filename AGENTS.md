@@ -38,6 +38,9 @@ Every plan starts with this header:
 
 - The Planner may call a Helper on its own judgment for a small, fully specified task (search, summary, mechanical edit, test run).
 - A Helper starts with no context: no conversation history, no memory, no project notes. The prompt carries only the task, the exact files or paths, and the skills or plugins that task needs.
+- Default: lowest effort and the cheapest model that can do the task (Haiku first, then Sonnet).
+- Exception: only a task that needs Opus-level reasoning over the wider context may run on Opus and receive the relevant memory or context, limited to what the task needs.
+- Only the main session merges Helper results.
 - The Helper returns a short result; the Planner checks it before use.
 
 ## Rules
