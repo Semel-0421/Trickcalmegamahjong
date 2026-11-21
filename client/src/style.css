@@ -1094,3 +1094,27 @@ main:has(> .lobby) { padding: 0; }
 .ability-prompt button.prompt-tile:not(:disabled):hover { background: #ffcf8d; }
 .ability-prompt button.prompt-tile.is-chosen { border-color: #c22d38; background: #ffe5a1; }
 .ability-prompt button:disabled { opacity: .55; }
+
+/* Public-test hints: tenpai waits button right of the hand, tenpai-discard dot on hand tiles. */
+.hand-row { position: relative; }
+.wait-hint {
+  position: absolute; right: 0; bottom: calc(100% + .35rem); z-index: 3;
+  display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; pointer-events: auto;
+}
+.wait-hint-toggle {
+  min-height: 36px; padding: .2rem .8rem; border-radius: 999px;
+  background: #2f6fb4; color: #fff; border: 1px solid #a9cbff; font-weight: 700;
+}
+.wait-hint-panel {
+  display: flex; gap: .3rem; padding: .35rem .45rem; border-radius: .5rem;
+  background: #0d1f1bf0; box-shadow: 0 4px 12px #0007;
+}
+.wait-hint-panel[hidden] { display: none; }
+.wait-hint-tile { display: grid; justify-items: center; gap: .1rem; color: #fff; font: 700 .8rem/1 system-ui, sans-serif; }
+.wait-hint-tile .tile-face { width: 1.9rem; }
+.wait-hint-tile.is-dead { opacity: .45; }
+.hand-tile.tenpai-discard { position: relative; }
+.hand-tile.tenpai-discard::after {
+  content: ""; position: absolute; top: -.35rem; left: 50%; width: .5rem; height: .5rem;
+  transform: translateX(-50%); border-radius: 50%; background: #2f8cff; box-shadow: 0 0 0 2px #fff;
+}

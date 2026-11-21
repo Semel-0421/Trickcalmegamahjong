@@ -13,6 +13,8 @@ import { Sfx } from "../scene/sfx";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
+import * as wasm from "../wasm/engine_wasm.js";
+import { currentWaits, tenpaiDiscards, waitHint, type WaitsFn } from "./hints";
 import { closeActionPicker, ownActions } from "./actions";
 import { hud3d } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
@@ -335,6 +337,15 @@ function quickBar(
 
 let ownHandOrder: { hand: string; tiles: TileId[] } | undefined;
 
+/** Engine wait finder; tests that stub the wasm module without it get no hints. */
+const engineWaits: WaitsFn = (tiles, meldCount) => {
+  try {
+    return Array.from(wasm.hand_waits(Uint8Array.from(tiles), meldCount));
+  } catch {
+    return [];
+  }
+};
+
 function orderOwnHand(view: PlayerView, roomCode: string | undefined, autoSort: boolean): TileId[] {
   const hand = [roomCode, view.seat, ...view.round, view.honba].join(":");
   const current = view.my_hand;
@@ -414,7 +425,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   };
   const actions = ownActions(view, state.pending, send, gl ? [] : ownMelds, preview, mine && {
     name: mine.ability_name, effect: mine.effect, trigger: mine.trigger,
-  }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort));
+  }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort), tenpaiDiscards(view, engineWaits));
   // --- M7 ability prompt (Task 6): the choice panel replaces the plain ability buttons ---
   const prompt = abilityPrompt(view, state.pending, send);
   const dropPlainAbility = () => actions.querySelectorAll('[data-action="UseAbility"]').forEach(node => node.remove());
@@ -447,6 +458,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       }
       hand.before(status, row);
       row.append(hand);
+      const hint = waitHint(currentWaits(view, engineWaits));
+      if (hint) row.append(hint);
     }
     const openMelds = document.createElement("div");
     openMelds.className = "open-melds";
