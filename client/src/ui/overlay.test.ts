@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { artFor } from "../overlay/art";
 import { clipFor, preloadClips } from "../overlay/clips";
 import { domOverlay } from "./overlay";
+import { apostleLine } from "../lines";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -50,20 +51,23 @@ test("artFor is stable per seat and per apostle name", () => {
     .toBeGreaterThan(1);
 });
 
-test("ability name and placeholder dialogue appear; tier 5 has two stages", async () => {
+test("ability name and the apostle's own line appear; tier 5 has two stages", async () => {
   vi.useFakeTimers();
   const overlay = domOverlay(() => document.body, () => ({ name: "요미", ability: "보름달" }));
   const ability = overlay.cutIn(0, "ability");
   expect(document.querySelector(".table-cutin")?.textContent).toContain("보름달");
-  expect(document.querySelector(".table-cutin")?.textContent).toContain("임시 대사");
+  // 요미's ability line from docs/design/16 (apostle-lines.json), not a placeholder.
+  expect(document.querySelector(".table-cutin .cutin-line")?.textContent).toBe(apostleLine("요미", "ability", () => 0));
+  expect(document.querySelector(".table-cutin")?.textContent).not.toContain("임시 대사");
   await vi.advanceTimersByTimeAsync(1400);
   await ability;
   await overlay.cutIn(0, "win", 1);
   expect(document.querySelector(".table-cutin")).toBeNull();
   const win = overlay.cutIn(0, "win", 5);
-  expect(document.querySelector(".table-cutin")?.textContent).toBe("화료");
+  expect(document.querySelector(".table-cutin .cutin-caption")?.firstChild?.textContent).toBe("화료");
+  expect(document.querySelector(".table-cutin .cutin-line")?.textContent).toBe(apostleLine("요미", "ron", () => 0));
   await vi.advanceTimersByTimeAsync(900);
-  expect(document.querySelector(".table-cutin")?.textContent).toBe("승리");
+  expect(document.querySelector(".table-cutin .cutin-caption")?.firstChild?.textContent).toBe("승리");
   await vi.advanceTimersByTimeAsync(900);
   await win;
 });
@@ -102,7 +106,9 @@ test("Daya clips use manifest timing and each play creates a fresh image", async
   await vi.advanceTimersByTimeAsync(1000);
   const ability = overlay.cutIn(0, "ability", undefined, undefined, notice);
   const cutin = document.querySelector(".table-cutin");
-  expect(cutin?.textContent).toBe(notice.ability);
+  expect(cutin?.querySelector(".cutin-caption")?.firstChild?.textContent).toBe(notice.ability);
+  expect(apostleLine(daya, "ability", () => 0)).not.toBeNull();
+  expect(cutin?.querySelector(".cutin-line")?.textContent).toBe(apostleLine(daya, "ability", () => 0));
   await vi.advanceTimersByTimeAsync(1999);
   expect(cutin?.isConnected).toBe(true);
   await vi.advanceTimersByTimeAsync(1);

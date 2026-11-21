@@ -1,4 +1,16 @@
 import type { ApostleInfo } from "./protocol/ApostleInfo";
+import apostleLines from "./apostle-lines.json";
+
+/** Situations in docs/design/16_사도_대사_초안.md (built by tools/lines/build_lines.py). */
+export type LineSituation = "home" | "riichi" | "tsumo" | "ron" | "dealin" | "ability" | "draw";
+const LINES = apostleLines as Record<string, Partial<Record<LineSituation, string[]>>>;
+
+/** One of the apostle's lines for a situation, or null when it has none. */
+export function apostleLine(name: string | undefined, situation: LineSituation, pick = Math.random): string | null {
+  const list = name ? LINES[name]?.[situation] : undefined;
+  if (!list?.length) return null;
+  return list[Math.floor(pick() * list.length) % list.length];
+}
 
 /**
  * Home speech-bubble lines (public test: per-character lines, changing on click).
@@ -25,6 +37,9 @@ const BY_PERSONALITY: Record<string, string[]> = {
 /** Lines for an apostle: its ability, its personality, then the common pool. Without one, the common pool. */
 export function linesFor(apostle: ApostleInfo | undefined): string[] {
   if (!apostle) return COMMON;
+  // Written lines (doc 16) first: the apostle's own home greetings.
+  const own = LINES[apostle.name]?.home;
+  if (own?.length) return own;
   return [
     `${apostle.name}, 준비됐어요! 오늘은 ‘${apostle.ability_name}’ 보여 드릴게요.`,
     `‘${apostle.ability_name}’ 쓸 타이밍, 같이 노려 봐요.`,
