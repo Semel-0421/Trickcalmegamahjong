@@ -29,3 +29,37 @@ test("wait hint button toggles the wait panel", () => {
   expect(panel.querySelector(".is-dead")).not.toBeNull();
   expect(waitHint([])).toBeNull();
 });
+
+import { furitenBadge, riichiCheck } from "./hints";
+
+test("riichi check flags furiten when a wait is in my own river or is the discard", () => {
+  const base = dealtView({ my_hand: Array.from({ length: 13 }, (_, i) => i * 4), my_draw: 100 });
+  const waits = () => [5];
+  expect(riichiCheck(base, 100, waits)).toEqual({ waits: [5], furiten: false });
+  const discarded = { ...base, rivers: [[{ tile: 21, tsumogiri: false, riichi_declare: false, called_by: null }], [], [], []] } as typeof base;
+  expect(riichiCheck(discarded, 100, waits).furiten).toBe(true);
+  expect(riichiCheck(base, 20, waits).furiten).toBe(true);
+});
+
+test("furiten badge only when a current wait is in my river", () => {
+  const view = dealtView({ rivers: [[{ tile: 21, tsumogiri: false, riichi_declare: false, called_by: null }], [], [], []] });
+  expect(furitenBadge(view, [{ kind: 5 }])?.textContent).toBe("후리텐");
+  expect(furitenBadge(view, [{ kind: 6 }])).toBeNull();
+});
+
+import { doraCount, waitYaku, yakuSummary } from "./hints";
+
+test("yaku summary splits fixed and possible yaku and gives the han range", () => {
+  const view = dealtView({ dora_indicators: [] });
+  const preview = (_t: number[], _m: string, win: number) =>
+    win === 5 ? { yaku: [["Riichi", 1], ["Tanyao", 1]] as [string, number][], han: 2 }
+      : { yaku: [["Riichi", 1], ["Tanyao", 1], ["Pinfu", 1]] as [string, number][], han: 3 };
+  const list = waitYaku(view, [5, 8], preview);
+  expect(yakuSummary(view, list)).toBe("확정: 리치, 탕야오 / 가능: 핑후 / 합계 2~3판");
+  expect(yakuSummary(view, waitYaku(view, [5], () => null))).toContain("역 없음");
+});
+
+test("dora count uses the next tile of each indicator", () => {
+  const view = dealtView({ dora_indicators: [0], my_hand: [4, 5, 40], melds: [[], [], [], []] });
+  expect(doraCount(view, 1)).toBe(3);
+});

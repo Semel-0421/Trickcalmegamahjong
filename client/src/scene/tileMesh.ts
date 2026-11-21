@@ -107,6 +107,8 @@ export class TileFactory {
     if (!texture) {
       texture = this.atlas.clone();
       texture.colorSpace = SRGBColorSpace;
+      // Sharper faces at the table's grazing angle (public test: discards were hard to read).
+      texture.anisotropy = 8;
       const rows = Math.ceil(CELLS / COLS);
       texture.repeat.set(1 / COLS, 1 / rows);
       texture.offset.set((cell % COLS) / COLS, 1 - (Math.floor(cell / COLS) + 1) / rows);

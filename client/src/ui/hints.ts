@@ -1,6 +1,8 @@
 import type { PlayerView } from "../protocol/PlayerView";
 import type { TileId } from "../protocol/TileId";
 import { tileFace, tileKind, tileLabel } from "../tiles";
+import type { Yaku } from "../protocol/Yaku";
+import { yakuName } from "../overlay/winScreen";
 
 /** Wait kinds of a concealed hand (engine `hand_waits`); empty when not tenpai. */
 export type WaitsFn = (tiles: TileId[], meldCount: number) => number[];
@@ -48,7 +50,7 @@ export function tenpaiDiscards(view: PlayerView, waits: WaitsFn): Set<TileId> {
 }
 
 /** "대기" button on the right of the hand; opens the wait tiles with unseen counts. */
-export function waitHint(list: { kind: number; left: number }[]): HTMLElement | null {
+export function waitHint(list: { kind: number; left: number }[], summary = "", hans: Map<number, number | null> = new Map()): HTMLElement | null {
   if (!list.length) return null;
   const box = document.createElement("div");
   box.className = "wait-hint";
@@ -72,7 +74,20 @@ export function waitHint(list: { kind: number; left: number }[]): HTMLElement | 
     count.className = "wait-hint-left";
     count.textContent = `${left}`;
     item.append(tileFace(kind * 4), count);
+    if (hans.has(kind)) {
+      const han = hans.get(kind);
+      const tag = document.createElement("span");
+      tag.className = "wait-hint-han";
+      tag.textContent = han === null || han === undefined ? "역없음" : `${han}판`;
+      item.append(tag);
+    }
     panel.append(item);
+  }
+  if (summary) {
+    const line = document.createElement("p");
+    line.className = "wait-hint-yaku";
+    line.textContent = summary;
+    panel.append(line);
   }
   toggle.addEventListener("click", () => {
     panel.hidden = !panel.hidden;
@@ -80,4 +95,83 @@ export function waitHint(list: { kind: number; left: number }[]): HTMLElement | 
   });
   box.append(panel, toggle);
   return box;
+}
+
+/** Kinds I discarded myself (sutehai furiten source). */
+function ownRiverKinds(view: PlayerView): Set<number> {
+  return new Set(view.rivers[view.seat].map(entry => tileKind(entry.tile)));
+}
+
+/** Waits after discarding `tile` for riichi, and whether that would be furiten. */
+export function riichiCheck(view: PlayerView, tile: TileId, waits: WaitsFn): { waits: number[]; furiten: boolean } {
+  const all = [...view.my_hand, ...(view.my_draw === null ? [] : [view.my_draw])].filter(id => id !== tile);
+  const list = waits(all, view.melds[view.seat].length);
+  const river = ownRiverKinds(view);
+  river.add(tileKind(tile));
+  return { waits: list, furiten: list.some(kind => river.has(kind)) };
+}
+
+/** "후리텐" badge by the hand when one of my current waits is already in my own river. */
+export function furitenBadge(view: PlayerView, waits: { kind: number }[]): HTMLElement | null {
+  const river = ownRiverKinds(view);
+  const hit = waits.filter(wait => river.has(wait.kind));
+  if (!hit.length) return null;
+  const badge = document.createElement("p");
+  badge.className = "furiten-badge";
+  badge.setAttribute("role", "status");
+  badge.textContent = "후리텐";
+  badge.title = `이미 버린 대기패: ${hit.map(wait => tileLabel(wait.kind)).join(", ")} — 론을 할 수 없습니다`;
+  return badge;
+}
+
+/** Engine `win_preview`: best yaku reading if the wait completes the hand (dora not counted). */
+export type PreviewFn = (
+  tiles: TileId[], meldsJson: string, winKind: number, seatWind: number, roundWind: number, riichi: boolean, tsumo: boolean,
+) => { yaku: [string, number][]; han: number } | null;
+
+export type WaitYaku = { kind: number; ron: { yaku: [string, number][]; han: number } | null; tsumo: { yaku: [string, number][]; han: number } | null };
+
+/** Dora count in hand + melds + the winning tile, from the indicators (next tile of each). */
+export function doraCount(view: PlayerView, winKind: number): number {
+  const next = (kind: number) => kind < 27 ? Math.floor(kind / 9) * 9 + (kind % 9 + 1) % 9
+    : kind < 31 ? 27 + (kind - 27 + 1) % 4 : 31 + (kind - 31 + 1) % 3;
+  const doras = view.dora_indicators.map(id => next(tileKind(id)));
+  const kinds = [...view.my_hand.map(tileKind), winKind];
+  for (const meld of view.melds[view.seat]) {
+    const body = Object.values(meld as Record<string, { tiles: number[] }>)[0];
+    kinds.push(...body.tiles.map(tileKind));
+  }
+  return kinds.reduce((sum, kind) => sum + doras.filter(d => d === kind).length, 0);
+}
+
+/** Yaku preview for each wait, by ron and by tsumo. */
+export function waitYaku(view: PlayerView, waitKinds: number[], preview: PreviewFn): WaitYaku[] {
+  const dealer = view.round[1] - 1;
+  const seatWind = 27 + (view.seat - dealer + 4) % 4;
+  const melds = JSON.stringify(view.melds[view.seat]);
+  const riichi = view.riichi[view.seat];
+  return waitKinds.map(kind => ({
+    kind,
+    ron: preview(view.my_hand, melds, kind, seatWind, view.round[0], riichi, false),
+    tsumo: preview(view.my_hand, melds, kind, seatWind, view.round[0], riichi, true),
+  }));
+}
+
+/** "확정: … / 가능: … / 합계 a~b판 (+도라 d)" summary for the hint panel. */
+export function yakuSummary(view: PlayerView, list: WaitYaku[]): string {
+  const readings = list.map(w => w.ron ?? w.tsumo).filter((r): r is NonNullable<typeof r> => r !== null);
+  if (!readings.length) return "역 없음 — 화료할 수 없는 대기입니다";
+  const names = readings.map(r => new Set(r.yaku.map(([name]) => name)));
+  const fixed = [...names[0]].filter(name => names.every(set => set.has(name)));
+  const possible = [...new Set(names.flatMap(set => [...set]))].filter(name => !fixed.includes(name));
+  const label = (name: string) => yakuName(name as Yaku) ?? name;
+  const hans = readings.map(r => r.han);
+  const low = Math.min(...hans), high = Math.max(...hans);
+  const dora = Math.max(0, ...list.map(w => doraCount(view, w.kind)));
+  const parts = [
+    `확정: ${fixed.length ? fixed.map(label).join(", ") : "없음"}`,
+    ...(possible.length ? [`가능: ${possible.map(label).join(", ")}`] : []),
+    `합계 ${low === high ? low : `${low}~${high}`}판${dora ? ` (+도라 ${dora})` : ""}`,
+  ];
+  return parts.join(" / ");
 }

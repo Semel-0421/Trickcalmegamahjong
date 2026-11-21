@@ -111,8 +111,25 @@ footer {
 }
 .room-code { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
 .room-code strong { font: 700 2rem ui-monospace, monospace; letter-spacing: .08em; }
-.room-seats { padding-left: 1.5rem; }
-.room-seats li { padding: .45rem .25rem; border-bottom: 1px solid var(--line); }
+/* Waiting room: four slots left to right with each player's illustration (public test). */
+.room-seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; padding: 0; margin: .8rem 0; list-style: none; }
+.room-seat { display: grid; align-content: start; gap: .3rem; padding: .5rem; border-radius: .8rem; background: #fffdf5; border: 1px solid var(--line); min-width: 0; }
+.room-seat.is-me { border-color: #b79bff; box-shadow: 0 0 0 2px #b79bff55; }
+.room-seat-art {
+  display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: .6rem;
+  background: linear-gradient(160deg, #e9f3ee, #d8e8f3); color: #8aa59b; font: 800 3rem/1 system-ui, sans-serif;
+}
+.room-seat-pose { width: 100%; aspect-ratio: 1; background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; }
+.room-seat.is-empty .room-seat-art { background: #eee8da; color: #b9ad94; }
+.room-seat-name { margin: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-seat .seat-apostle { margin: 0; font-size: .85rem; }
+.room-seat-ability summary { cursor: pointer; font-size: .8rem; color: #4e5f56; }
+@media (max-width: 560px) {
+  .room-seats { gap: .3rem; }
+  .room-seat { padding: .3rem; font-size: .78rem; }
+  .room-seat-art { font-size: 2rem; }
+  .room-seat .seat-apostle .apostle-portrait { display: none; }
+}
 .room-start { margin-top: 1.15rem; }
 .toast {
   position: fixed;
@@ -947,7 +964,7 @@ main:has(> .lobby) { padding: 0; }
 }
 .home-create { background: linear-gradient(135deg, #b06a1c, #8f5212); }
 .home-join { background: linear-gradient(135deg, #3f74a6, #2b5580); }
-.home-board { grid-column: 1 / -1; background: var(--paper); color: var(--ink); max-height: 14rem; overflow: auto; }
+.home-board { grid-column: 1 / -1; }
 .home-card button { justify-self: start; background: var(--paper); color: var(--ink); --btn-edge: rgba(0, 0, 0, .28); }
 .home-card button, .home-card input:not([type]), .home-seg label, .home-check { min-height: 44px; }
 .home-card:not(.home-board) :is(button, input):focus-visible,
@@ -955,11 +972,7 @@ main:has(> .lobby) { padding: 0; }
 .home-practice button { background: #ffd166; color: #3a2408; --btn-edge: #b5822a; font-size: 1.05rem; }
 .home-needs-nickname .home-card button:disabled { opacity: 1; font-size: .85rem; }
 .home-board button { background: var(--green); color: var(--paper); --btn-edge: #163a30; }
-.home-board [aria-controls] { display: none; }
-.home-board:has(.board-empty) { padding-block: 0; margin-top: 0; background: transparent; box-shadow: none; }
-.home-board:has(.board-empty) h2 { display: none; }
-.home-board:has(.board-empty) .board-list { margin-top: 0; }
-.home-board .board-empty { padding: .2rem 0; font-size: .9rem; }
+.board-list .board-empty { padding: .2rem 0; font-size: .9rem; }
 .home-seg { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; margin: 0; padding: 0; min-width: 0; }
 .home-timer label { padding-inline: .55rem; }
 .home-create { min-width: 0; }
@@ -1021,14 +1034,6 @@ main:has(> .lobby) { padding: 0; }
   .home-create .home-seg, .home-join input, .home-create button, .home-join button { grid-column: 1 / -1; }
   .home-create .home-check, .home-join label { grid-column: 2; grid-row: 1; }
   .home-create .home-check + .home-check { grid-column: 1 / -1; grid-row: auto; }
-  .home-board { position: relative; margin: 0; padding: 0; background: transparent; box-shadow: none; overflow: visible; }
-  .home-board h2, .home-board [aria-expanded="false"] + .board-list { display: none; }
-  .home-board [aria-controls] { display: block; white-space: nowrap; }
-  .home-board .board-list {
-    position: absolute; z-index: 2; inset: auto 0 100%; max-height: 9rem; overflow: auto;
-    margin: 0 0 .35rem; padding: .5rem .75rem; border-radius: .75rem;
-    background: var(--paper); box-shadow: 0 6px 18px rgba(32, 51, 43, .2);
-  }
 }
 /* Public test: rank and score overlapped on short landscape phones. Give each its own space. */
 @media (max-height: 480px) and (orientation: landscape) {
@@ -1053,7 +1058,6 @@ main:has(> .lobby) { padding: 0; }
   .home-profile { width: 100%; box-sizing: border-box; }
   .home-name { flex: 1; }
   .home-name input:not([type]) { width: auto; flex: 1; min-width: 6rem; }
-  .home-board .board-list { position: static; max-height: 12rem; }
 }
 
 /* M7 ability prompt panel (client/src/ui/abilityPrompt.ts only) */
@@ -1118,3 +1122,44 @@ main:has(> .lobby) { padding: 0; }
   content: ""; position: absolute; top: -.35rem; left: 50%; width: .5rem; height: .5rem;
   transform: translateX(-50%); border-radius: 50%; background: #2f8cff; box-shadow: 0 0 0 2px #fff;
 }
+.riichi-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem; color: #fff9e7; }
+.riichi-confirm p { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin: 0; flex-basis: 100%; justify-content: center; }
+.riichi-confirm .tile-face { width: 1.7rem; }
+.riichi-furiten { color: #ffb4a8; font-weight: 700; }
+.furiten-badge {
+  position: absolute; left: 0; bottom: calc(100% + .35rem); z-index: 3; margin: 0;
+  padding: .15rem .6rem; border-radius: 999px; background: #c22d38; color: #fff; font-weight: 800;
+  box-shadow: 0 0 0 2px #fff8;
+}
+.wait-hint-panel { flex-wrap: wrap; max-width: 22rem; justify-content: flex-end; }
+.wait-hint-han { font-size: .7rem; color: #ffd677; }
+.wait-hint-yaku { flex-basis: 100%; margin: .2rem 0 0; color: #fff9e7; font: 600 .78rem/1.35 system-ui, sans-serif; text-align: left; }
+
+/* Public test: 3 home buttons on the right, room settings in the waiting room. */
+.home-actions { grid-template-columns: minmax(0, 1fr); }
+.home-actions .home-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .3rem .8rem; }
+.home-actions .home-card h2, .home-actions .home-card p { grid-column: 1; margin: 0; }
+.home-actions .home-card > button { grid-column: 2; grid-row: 1 / span 2; min-width: 7.5rem; min-height: 48px; }
+.home-actions .home-board { background: linear-gradient(135deg, #2f5f8f, #234a70); color: #fff; padding: 1rem 1.2rem; box-shadow: 0 6px 18px rgba(32, 51, 43, .16); }
+.public-dialog { width: min(32rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); color: var(--ink); }
+.public-dialog::backdrop, .room-settings-dialog::backdrop { background: rgb(20 31 25 / 62%); }
+.public-dialog .board-list { max-height: 50dvh; overflow: auto; display: grid; gap: .3rem; padding: 0; list-style: none; }
+.public-dialog .board-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.public-dialog .home-join { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .6rem; }
+.room-settings-button { position: fixed; right: 1rem; bottom: 1rem; z-index: 5; min-height: 48px; padding: .4rem 1.1rem; }
+.room-settings-dialog { width: min(30rem, calc(100% - 1.5rem)); color: var(--ink); }
+.room-settings-dialog form { display: grid; gap: .6rem; }
+.room-settings-dialog legend { font-size: .8rem; margin-bottom: .2rem; }
+.room-settings-dialog .home-seg label { border-color: var(--line); }
+.room-settings-dialog .home-check::before { border-color: var(--ink); }
+/* Phones: the apostle sheet owns the bottom edge, so 방 설정 moves to the top-right corner. */
+@media (max-width: 700px) {
+  .room-settings-button { bottom: auto; top: .75rem; right: .75rem; min-height: 44px; }
+}
+.home-hero[data-hero] { cursor: pointer; }
+.home-hero[data-hero]:focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 1rem; }
+.home-speech.is-new { animation: speech-pop .28s ease-out; }
+@keyframes speech-pop { from { transform: translateY(4px) scale(.96); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .home-speech.is-new { animation: none; } }
+@media (max-width: 560px) { .home-speech { display: block; position: absolute; top: 0; right: 0; max-width: 60%; font-size: .8rem; } }
+.home-apostle.is-pose { background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; image-rendering: auto; }

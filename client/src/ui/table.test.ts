@@ -76,6 +76,10 @@ test("riichi_mode_only_legal_tiles", () => {
   tile(4)?.click();
   expect(send).not.toHaveBeenCalled();
   tile(4)?.click();
+  // The riichi confirm panel shows first (default on).
+  expect(send).not.toHaveBeenCalled();
+  expect(tile(4)!.closest(".table-screen")!.querySelector(".riichi-confirm")).not.toBeNull();
+  action("RiichiConfirm").click();
   expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Riichi: 4 } });
 });
 

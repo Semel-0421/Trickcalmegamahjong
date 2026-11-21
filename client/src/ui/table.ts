@@ -14,7 +14,9 @@ import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
 import * as wasm from "../wasm/engine_wasm.js";
-import { currentWaits, tenpaiDiscards, waitHint, type WaitsFn } from "./hints";
+import {
+  currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, waitYaku, yakuSummary, type PreviewFn, type WaitsFn,
+} from "./hints";
 import { closeActionPicker, ownActions } from "./actions";
 import { hud3d } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
@@ -304,6 +306,7 @@ const playLabels: QuickLabel[] = [
 const optionLabels: QuickLabel[] = [
   ["soundOff", "효과음", "눌린 상태가 효과음 켜짐입니다"],
   ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
+  ["riichiConfirm", "리치 확인", "리치할 패를 고르면 대기패와 후리텐 위험을 보여 주고 한 번 더 확인합니다"],
 ];
 
 /** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
@@ -343,6 +346,16 @@ const engineWaits: WaitsFn = (tiles, meldCount) => {
     return Array.from(wasm.hand_waits(Uint8Array.from(tiles), meldCount));
   } catch {
     return [];
+  }
+};
+
+/** Engine yaku preview; null when the wasm module is stubbed or the reading has no yaku. */
+const enginePreview: PreviewFn = (tiles, melds, win, seatWind, roundWind, riichi, tsumo) => {
+  try {
+    const out = JSON.parse(wasm.win_preview(Uint8Array.from(tiles), melds, win, seatWind, roundWind, riichi, tsumo));
+    return out ?? null;
+  } catch {
+    return null;
   }
 };
 
@@ -425,7 +438,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   };
   const actions = ownActions(view, state.pending, send, gl ? [] : ownMelds, preview, mine && {
     name: mine.ability_name, effect: mine.effect, trigger: mine.trigger,
-  }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort), tenpaiDiscards(view, engineWaits));
+  }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort), tenpaiDiscards(view, engineWaits),
+  tile => riichiCheck(view, tile, engineWaits));
   // --- M7 ability prompt (Task 6): the choice panel replaces the plain ability buttons ---
   const prompt = abilityPrompt(view, state.pending, send);
   const dropPlainAbility = () => actions.querySelectorAll('[data-action="UseAbility"]').forEach(node => node.remove());
@@ -458,8 +472,13 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       }
       hand.before(status, row);
       row.append(hand);
-      const hint = waitHint(currentWaits(view, engineWaits));
+      const waits = currentWaits(view, engineWaits);
+      const yaku = waitYaku(view, waits.map(w => w.kind), enginePreview);
+      const hans = new Map(yaku.map(w => [w.kind, (w.ron ?? w.tsumo)?.han ?? null] as [number, number | null]));
+      const hint = waitHint(waits, waits.length ? yakuSummary(view, yaku) : "", hans);
       if (hint) row.append(hint);
+      const furiten = furitenBadge(view, waits);
+      if (furiten) row.append(furiten);
     }
     const openMelds = document.createElement("div");
     openMelds.className = "open-melds";

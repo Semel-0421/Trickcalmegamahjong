@@ -66,6 +66,8 @@ impl Lobby {
 
     pub fn update(&self, room: &RoomInfo) {
         if !room.public {
+            // A room switched to private from the waiting room leaves the board.
+            let _ = self.0.send(Command::Update(room.code.clone(), None));
             return;
         }
         let humans = room

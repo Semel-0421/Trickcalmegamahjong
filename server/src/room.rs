@@ -384,6 +384,28 @@ impl Room {
             ClientMsg::StartGame if seat != self.info.host => Err(ErrorCode::NotHost),
             ClientMsg::StartGame if self.info.started => Err(ErrorCode::AlreadyStarted),
             ClientMsg::StartGame => self.start(),
+            ClientMsg::UpdateRoom { .. } if seat != self.info.host => Err(ErrorCode::NotHost),
+            ClientMsg::UpdateRoom { .. } if self.info.started || self.info.locked => {
+                Err(ErrorCode::AlreadyStarted)
+            }
+            ClientMsg::UpdateRoom { settings, .. } if !settings.is_valid() => {
+                Err(ErrorCode::BadMessage)
+            }
+            ClientMsg::UpdateRoom {
+                length,
+                public,
+                settings,
+            } => {
+                self.info.length = length;
+                self.info.public = public;
+                self.info.settings = Some(settings);
+                self.timer.reserve_ms = u32::from(settings.base_s) * 1_000;
+                self.timer.turn_ms = u32::from(settings.bonus_s) * 1_000;
+                self.clocks = Clocks::new(self.timer);
+                self.update_board();
+                self.broadcast(ServerMsg::Room(self.info.clone()));
+                Ok(())
+            }
             ClientMsg::ChooseApostle { .. } if self.info.locked => Err(ErrorCode::Locked),
             ClientMsg::ChooseApostle {
                 apostle,
