@@ -417,9 +417,16 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort));
   // --- M7 ability prompt (Task 6): the choice panel replaces the plain ability buttons ---
   const prompt = abilityPrompt(view, state.pending, send);
+  const dropPlainAbility = () => actions.querySelectorAll('[data-action="UseAbility"]').forEach(node => node.remove());
   if (prompt) {
-    actions.querySelectorAll('[data-action="UseAbility"]').forEach(node => node.remove());
+    dropPlainAbility();
     actions.append(prompt);
+    // A hand refresh (e.g. the 자동정리 toggle) redraws the bar; keep the plain button out while the panel is up.
+    const refresh = actions.refresh;
+    actions.refresh = () => {
+      refresh();
+      if (prompt.isConnected) dropPlainAbility();
+    };
   }
   // --- end M7 ability prompt ---
   if (gl) {

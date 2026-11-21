@@ -1045,6 +1045,8 @@ main:has(> .lobby) { padding: 0; }
   background: var(--paper);
   box-shadow: 0 3px 0 rgba(0, 0, 0, .18);
 }
+/* The 3D own-actions box ignores pointer events; the prompt must take them (public-test bug). */
+.is3d .ability-prompt { pointer-events: auto; }
 .ability-prompt h3 { margin: 0; font-size: .95rem; }
 .ability-prompt .prompt-caption { margin: 0; font-size: .8rem; opacity: .8; }
 .ability-prompt .prompt-body, .ability-prompt .prompt-step { display: grid; gap: .4rem; min-width: 0; }

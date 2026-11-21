@@ -184,3 +184,10 @@ test("button_without_legal_action_is_absent", () => {
   expect(panel.querySelectorAll("button[data-tile]")).toHaveLength(1);
   expect(panel.querySelector('button[data-tile="40"]')).toBeNull();
 });
+
+test("3D table lets the prompt panel take clicks (own-actions ignores pointer events)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/style.css", "utf8");
+  expect(css).toMatch(/\.is3d \.own-actions \{[^}]*pointer-events: none/);
+  expect(css).toMatch(/\.is3d \.ability-prompt \{ pointer-events: auto; \}/);
+});
