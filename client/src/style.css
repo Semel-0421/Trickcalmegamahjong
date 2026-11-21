@@ -111,8 +111,25 @@ footer {
 }
 .room-code { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
 .room-code strong { font: 700 2rem ui-monospace, monospace; letter-spacing: .08em; }
-.room-seats { padding-left: 1.5rem; }
-.room-seats li { padding: .45rem .25rem; border-bottom: 1px solid var(--line); }
+/* Waiting room: four slots left to right with each player's illustration (public test). */
+.room-seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; padding: 0; margin: .8rem 0; list-style: none; }
+.room-seat { display: grid; align-content: start; gap: .3rem; padding: .5rem; border-radius: .8rem; background: #fffdf5; border: 1px solid var(--line); min-width: 0; }
+.room-seat.is-me { border-color: #b79bff; box-shadow: 0 0 0 2px #b79bff55; }
+.room-seat-art {
+  display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: .6rem;
+  background: linear-gradient(160deg, #e9f3ee, #d8e8f3); color: #8aa59b; font: 800 3rem/1 system-ui, sans-serif;
+}
+.room-seat-pose { width: 100%; aspect-ratio: 1; background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; }
+.room-seat.is-empty .room-seat-art { background: #eee8da; color: #b9ad94; }
+.room-seat-name { margin: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-seat .seat-apostle { margin: 0; font-size: .85rem; }
+.room-seat-ability summary { cursor: pointer; font-size: .8rem; color: #4e5f56; }
+@media (max-width: 560px) {
+  .room-seats { gap: .3rem; }
+  .room-seat { padding: .3rem; font-size: .78rem; }
+  .room-seat-art { font-size: 2rem; }
+  .room-seat .seat-apostle .apostle-portrait { display: none; }
+}
 .room-start { margin-top: 1.15rem; }
 .toast {
   position: fixed;

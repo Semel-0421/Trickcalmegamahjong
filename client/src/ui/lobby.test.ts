@@ -169,3 +169,22 @@ test("home_apostle_button_picks_and_preapplies", () => {
   screen.remove();
   localStorage.clear();
 });
+
+test("waiting room shows four slots with illustrations or a question mark", () => {
+  const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
+  const room: RoomInfo = {
+    code: "ABC234", host: 0, started: false, public: false, locked: false, settings: null, length: "Tonpuu",
+    seats: [{ nickname: "방장", kind: "human", apostle: "클로에", personality: "mad" },
+      { nickname: "손님", kind: "human", apostle: null, personality: null }, empty, empty],
+  };
+  const catalog = [{
+    name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
+    ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
+  }];
+  const screen = roomScreen(room, 1, vi.fn(), catalog);
+  const slots = [...screen.querySelectorAll(".room-seat")];
+  expect(slots).toHaveLength(4);
+  expect(slots[0].querySelector<HTMLElement>(".room-seat-pose")!.style.backgroundImage).toContain("apostles/poses/");
+  expect(slots.slice(1).map(slot => slot.querySelector(".room-seat-art")!.textContent)).toEqual(["?", "?", "?"]);
+  expect(slots[1].classList.contains("is-me")).toBe(true);
+});

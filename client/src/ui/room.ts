@@ -1,4 +1,4 @@
-import { abilityCard, apostlePicker, personalityNames, portrait } from "./apostle";
+import { abilityCard, apostlePicker, personalityNames, portrait, portraitFile } from "./apostle";
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { RoomInfo } from "../protocol/RoomInfo";
@@ -39,15 +39,42 @@ export function roomScreen(
       room.settings ? ` · ${settingsLabel(room.settings)}` : ""} · 빈자리는 시작할 때 봇이 채웁니다.`;
   const seats = screen.querySelector("ol")!;
   room.seats.forEach((info, index) => {
+    // Waiting room: four illustration slots left to right; "?" until an apostle is chosen (public test).
     const item = document.createElement("li");
-    item.textContent = seatName(room, index) + (index === room.host ? " · 방장" : "");
+    item.className = "room-seat";
+    if (info.kind === "empty") item.classList.add("is-empty");
+    if (index === seat) item.classList.add("is-me");
     const apostle = catalog.find(entry => entry.name === info.apostle);
+    const art = document.createElement("div");
+    art.className = "room-seat-art";
+    const file = apostle && portraitFile(apostle.name);
+    if (file) {
+      // No LD illustrations ship yet: show the first pose of the 4x4 pose sheet, enlarged.
+      const image = document.createElement("span");
+      image.className = "room-seat-pose";
+      image.setAttribute("role", "img");
+      image.setAttribute("aria-label", apostle.name);
+      image.style.backgroundImage = 'url("' + import.meta.env.BASE_URL + "apostles/poses/" + file + '.webp")';
+      art.append(image);
+    } else {
+      art.textContent = "?";
+      art.setAttribute("aria-label", "사도 미선택");
+    }
+    const name = document.createElement("p");
+    name.className = "room-seat-name";
+    name.textContent = seatName(room, index) + (index === room.host ? " · 방장" : "");
+    item.append(art, name);
     if (apostle) {
       const title = document.createElement("p");
       title.className = "seat-apostle";
       title.append(portrait(apostle), ` ${apostle.name}`);
       if (info.personality) title.append(` · ${personalityNames[info.personality]}`);
-      item.append(title, abilityCard(apostle));
+      const more = document.createElement("details");
+      more.className = "room-seat-ability";
+      const summary = document.createElement("summary");
+      summary.textContent = apostle.ability_name;
+      more.append(summary, abilityCard(apostle));
+      item.append(title, more);
     }
     seats.append(item);
   });
