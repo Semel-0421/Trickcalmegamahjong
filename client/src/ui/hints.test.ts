@@ -46,3 +46,20 @@ test("furiten badge only when a current wait is in my river", () => {
   expect(furitenBadge(view, [{ kind: 5 }])?.textContent).toBe("후리텐");
   expect(furitenBadge(view, [{ kind: 6 }])).toBeNull();
 });
+
+import { doraCount, waitYaku, yakuSummary } from "./hints";
+
+test("yaku summary splits fixed and possible yaku and gives the han range", () => {
+  const view = dealtView({ dora_indicators: [] });
+  const preview = (_t: number[], _m: string, win: number) =>
+    win === 5 ? { yaku: [["Riichi", 1], ["Tanyao", 1]] as [string, number][], han: 2 }
+      : { yaku: [["Riichi", 1], ["Tanyao", 1], ["Pinfu", 1]] as [string, number][], han: 3 };
+  const list = waitYaku(view, [5, 8], preview);
+  expect(yakuSummary(view, list)).toBe("확정: 리치, 탕야오 / 가능: 핑후 / 합계 2~3판");
+  expect(yakuSummary(view, waitYaku(view, [5], () => null))).toContain("역 없음");
+});
+
+test("dora count uses the next tile of each indicator", () => {
+  const view = dealtView({ dora_indicators: [0], my_hand: [4, 5, 40], melds: [[], [], [], []] });
+  expect(doraCount(view, 1)).toBe(3);
+});

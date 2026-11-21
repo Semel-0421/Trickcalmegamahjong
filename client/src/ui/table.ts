@@ -14,7 +14,9 @@ import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
 import * as wasm from "../wasm/engine_wasm.js";
-import { currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, type WaitsFn } from "./hints";
+import {
+  currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, waitYaku, yakuSummary, type PreviewFn, type WaitsFn,
+} from "./hints";
 import { closeActionPicker, ownActions } from "./actions";
 import { hud3d } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
@@ -347,6 +349,16 @@ const engineWaits: WaitsFn = (tiles, meldCount) => {
   }
 };
 
+/** Engine yaku preview; null when the wasm module is stubbed or the reading has no yaku. */
+const enginePreview: PreviewFn = (tiles, melds, win, seatWind, roundWind, riichi, tsumo) => {
+  try {
+    const out = JSON.parse(wasm.win_preview(Uint8Array.from(tiles), melds, win, seatWind, roundWind, riichi, tsumo));
+    return out ?? null;
+  } catch {
+    return null;
+  }
+};
+
 function orderOwnHand(view: PlayerView, roomCode: string | undefined, autoSort: boolean): TileId[] {
   const hand = [roomCode, view.seat, ...view.round, view.honba].join(":");
   const current = view.my_hand;
@@ -461,7 +473,9 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       hand.before(status, row);
       row.append(hand);
       const waits = currentWaits(view, engineWaits);
-      const hint = waitHint(waits);
+      const yaku = waitYaku(view, waits.map(w => w.kind), enginePreview);
+      const hans = new Map(yaku.map(w => [w.kind, (w.ron ?? w.tsumo)?.han ?? null] as [number, number | null]));
+      const hint = waitHint(waits, waits.length ? yakuSummary(view, yaku) : "", hans);
       if (hint) row.append(hint);
       const furiten = furitenBadge(view, waits);
       if (furiten) row.append(furiten);

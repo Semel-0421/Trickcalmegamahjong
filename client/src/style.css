@@ -1127,3 +1127,6 @@ main:has(> .lobby) { padding: 0; }
   padding: .15rem .6rem; border-radius: 999px; background: #c22d38; color: #fff; font-weight: 800;
   box-shadow: 0 0 0 2px #fff8;
 }
+.wait-hint-panel { flex-wrap: wrap; max-width: 22rem; justify-content: flex-end; }
+.wait-hint-han { font-size: .7rem; color: #ffd677; }
+.wait-hint-yaku { flex-basis: 100%; margin: .2rem 0 0; color: #fff9e7; font: 600 .78rem/1.35 system-ui, sans-serif; text-align: left; }
