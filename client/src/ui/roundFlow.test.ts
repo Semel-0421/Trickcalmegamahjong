@@ -67,11 +67,11 @@ test("next_round not sent before presentation done", async () => {
   expect(sentReady()).toHaveLength(0);
   await vi.advanceTimersByTimeAsync(1);
   expect(confirm()).not.toBeNull();
-  await vi.advanceTimersByTimeAsync(3999);
+  await vi.advanceTimersByTimeAsync(14999);
   expect(sentReady()).toHaveLength(0);
   await vi.advanceTimersByTimeAsync(1);
   expect(sentReady()).toHaveLength(1);
-  await vi.advanceTimersByTimeAsync(4000);
+  await vi.advanceTimersByTimeAsync(15000);
   expect(sentReady()).toHaveLength(1);
 });
 
@@ -81,7 +81,7 @@ test("single win per update readies once", async () => {
   const button = confirm()!;
   button.click();
   button.click();
-  await vi.advanceTimersByTimeAsync(4000);
+  await vi.advanceTimersByTimeAsync(15000);
   expect(sentReady()).toHaveLength(1);
 });
 
@@ -104,7 +104,7 @@ test.each(["confirm", "timeout"])("last hand shows presentation then standings w
   expect(document.querySelector(".table-screen")).not.toBeNull();
   if (mode === "confirm") confirm()!.click();
   else {
-    await vi.advanceTimersByTimeAsync(3999);
+    await vi.advanceTimersByTimeAsync(14999);
     expect(document.querySelector(".game-over")).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
   }
@@ -117,7 +117,7 @@ test("reconnect keeps a known result without replaying or restarting its deadlin
   const socket = await playWin();
   await vi.advanceTimersByTimeAsync(2800);
   socket.update([]);
-  await vi.advanceTimersByTimeAsync(2999);
+  await vi.advanceTimersByTimeAsync(13999);
   expect(confirm()).not.toBeNull();
   expect(document.querySelector(".round-presentation")).toBeNull();
   expect(sentReady()).toHaveLength(0);
@@ -128,7 +128,7 @@ test("reconnect keeps a known result without replaying or restarting its deadlin
 test("reconnect without history offers manual ready and doesn't replay the hand", async () => {
   const socket = await connect();
   socket.update([]);
-  await vi.advanceTimersByTimeAsync(4000);
+  await vi.advanceTimersByTimeAsync(15000);
   expect(sentReady()).toHaveLength(0);
   expect(document.querySelector(".round-presentation")).toBeNull();
   const button = document.querySelector<HTMLButtonElement>(".reconnect-ready")!;
@@ -143,7 +143,7 @@ test("a new deal cancels the result timer", async () => {
   await vi.advanceTimersByTimeAsync(1800);
   expect(confirm()).not.toBeNull();
   socket.update([dealtEvent], dealtView({ honba: 1 }));
-  await vi.advanceTimersByTimeAsync(4000);
+  await vi.advanceTimersByTimeAsync(15000);
   expect(confirm()).toBeNull();
   expect(sentReady()).toHaveLength(0);
 });
