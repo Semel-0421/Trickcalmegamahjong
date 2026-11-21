@@ -32,9 +32,9 @@ test("create_sends_create_room", () => {
   const send = vi.fn();
   const screen = lobby("  손님 ", send);
   document.body.append(screen);
-  screen.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Tonpuu", public: true, apostle: null, settings: { base_s: 30, bonus_s: 10, local_yakuman: true } });
+  // Rooms start with defaults; options change in the waiting room (방 설정).
+  expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Hanchan", public: true, apostle: null, settings: { base_s: 30, bonus_s: 10, local_yakuman: true } });
 });
 
 test("join_sends_join_room", () => {
@@ -79,7 +79,7 @@ test("card actions show the nickname requirement and restore their labels on inp
     expect(action.textContent).toBe(reason);
   }
   enter(screen.querySelector<HTMLInputElement>("#nickname")!, "손님");
-  expect(actions.map(action => action.textContent)).toEqual(["사도 고르고 시작", "방 만들기", "참가", "참가"]);
+  expect(actions.map(action => action.textContent)).toEqual(["빠른 시작", "방 만들기", "참가", "참가"]);
   expect(actions.every(action => !action.title)).toBe(true);
 });
 
@@ -107,33 +107,30 @@ test("room_leave_confirms_for_the_host", () => {
   expect(confirm).toHaveBeenCalledTimes(2);
 });
 
-test("create_sends_chosen_timer", () => {
-  const send = vi.fn();
-  const screen = lobby("손님", send);
-  document.body.append(screen);
-  screen.querySelector<HTMLInputElement>('[name=base][value="300"]')!.click();
-  screen.querySelector<HTMLInputElement>('[name=bonus][value="15"]')!.click();
-  screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ settings: { base_s: 300, bonus_s: 15, local_yakuman: true } }));
-  screen.remove();
-});
-
-test("local_yakuman_switch_defaults_on_and_shows_in_room", () => {
-  const send = vi.fn();
-  const screen = lobby("손님", send);
-  document.body.append(screen);
-  const toggle = screen.querySelector<HTMLInputElement>("[name=local_yakuman]")!;
-  expect(toggle.checked).toBe(true);
-  toggle.click();
-  screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ settings: { base_s: 30, bonus_s: 10, local_yakuman: false } }));
-  screen.remove();
+test("host_changes_room_options_in_the_waiting_room", () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
   const room = {
-    code: "ABC234", host: 0, started: false, public: false, locked: false, length: "Tonpuu" as const,
+    code: "ABC234", host: 0, started: false, public: true, locked: false, length: "Hanchan" as const,
     settings: { base_s: 60, bonus_s: 5, local_yakuman: false },
     seats: [0, 1, 2, 3].map(() => ({ nickname: null, kind: "empty" as const, apostle: null, personality: null })) as never,
   };
-  expect(roomScreen(room, 0, vi.fn()).querySelector(".room-settings")!.textContent).toContain("기본 60초 + 턴당 5초 · 로컬 역만 끔");
+  const send = vi.fn();
+  const host = roomScreen(room, 0, send);
+  document.body.append(host);
+  expect(host.querySelector(".room-settings")!.textContent).toContain("기본 60초 + 턴당 5초 · 로컬 역만 끔");
+  host.querySelector<HTMLButtonElement>("[data-room-settings]")!.click();
+  const dialog = host.querySelector<HTMLDialogElement>(".room-settings-dialog")!;
+  expect(dialog.open).toBe(true);
+  dialog.querySelector<HTMLInputElement>('[name="기본 시간"][value="300"]')!.click();
+  dialog.querySelector<HTMLInputElement>('[name="대국 길이"][value="Tonpuu"]')!.click();
+  dialog.querySelector<HTMLInputElement>("[name=local_yakuman]")!.click();
+  dialog.querySelector<HTMLButtonElement>("[data-room-settings-ok]")!.click();
+  expect(send).toHaveBeenCalledWith({
+    type: "update_room", length: "Tonpuu", public: true, settings: { base_s: 300, bonus_s: 5, local_yakuman: true },
+  });
+  expect(roomScreen(room, 1, vi.fn()).querySelector("[data-room-settings]")).toBeNull();
+  host.remove();
 });
 
 test("home_apostle_button_picks_and_preapplies", () => {

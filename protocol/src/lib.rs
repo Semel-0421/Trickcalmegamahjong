@@ -27,6 +27,12 @@ pub enum ClientMsg {
         personality: Option<Personality>,
     },
     StartGame,
+    /// Host only, before the start: change the room's options from the waiting room.
+    UpdateRoom {
+        length: GameLength,
+        public: bool,
+        settings: RoomSettings,
+    },
     NextRound,
     Act {
         action: Action,

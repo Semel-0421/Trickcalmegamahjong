@@ -120,10 +120,7 @@ impl Rooms {
             timer,
             #[cfg(test)]
             self.seed,
-            (
-                Arc::downgrade(&self.registry),
-                public.then(|| self.lobby().clone()),
-            ),
+            (Arc::downgrade(&self.registry), Some(self.lobby().clone())),
         )?;
         registry.insert(code, handle.clone());
         Ok((handle, Seat(0)))

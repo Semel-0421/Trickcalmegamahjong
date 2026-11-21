@@ -4,7 +4,8 @@ import type { ClientMsg } from "../protocol/ClientMsg";
 import type { RoomInfo } from "../protocol/RoomInfo";
 import type { Seat } from "../protocol/Seat";
 import { showToast } from "../toast";
-import { settingsLabel } from "./lobby";
+import { BASE_SECONDS, BONUS_SECONDS, DEFAULT_SETTINGS, settingsLabel } from "./lobby";
+import type { GameLength } from "../protocol/GameLength";
 
 export function seatName(room: RoomInfo | undefined, seat: Seat): string {
   const info = room?.seats[seat];
@@ -84,6 +85,7 @@ export function roomScreen(
     });
     screen.querySelector(".room-code")!.append(exit);
   }
+  if (seat === room.host && !room.started && !room.locked) screen.append(...roomSettingsControls(room, send));
   const picker = screen.querySelector(".room-picker")!;
   if (room.locked) {
     picker.textContent = "탁이 찼습니다. 사도를 바꿀 수 없습니다.";
@@ -91,4 +93,60 @@ export function roomScreen(
     picker.append(apostlePicker(catalog, choice => send({ type: "choose_apostle", ...choice })));
   }
   return screen;
+}
+
+/** Host's "방 설정" button (bottom right) and its popup: length, timer, public, local yakuman. */
+function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): HTMLElement[] {
+  const current = room.settings ?? DEFAULT_SETTINGS;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "room-settings-button";
+  open.dataset.roomSettings = "";
+  open.setAttribute("aria-haspopup", "dialog");
+  open.textContent = "방 설정";
+  const dialog = document.createElement("dialog");
+  dialog.className = "room-settings-dialog panel";
+  dialog.setAttribute("aria-label", "방 설정");
+  const radios = (name: string, values: readonly (string | number)[], label: (v: string | number) => string, checked: string | number) =>
+    `<fieldset class="home-seg" aria-label="${name}"><legend>${name}</legend>${values.map(v =>
+      `<label><input type="radio" name="${name}" value="${v}"${v === checked ? " checked" : ""}> ${label(v)}</label>`).join("")}</fieldset>`;
+  dialog.innerHTML = `
+    <form method="dialog">
+      <h2>방 설정</h2>
+      ${radios("대국 길이", ["Hanchan", "Tonpuu"], v => (v === "Tonpuu" ? "동풍전" : "반장전"), room.length)}
+      ${radios("기본 시간", BASE_SECONDS, v => `${v}초`, current.base_s)}
+      ${radios("턴당 추가 시간", BONUS_SECONDS, v => `+${v}초`, current.bonus_s)}
+      <label class="home-check"><input type="checkbox" role="switch" name="public"${room.public ? " checked" : ""}> 공개 방</label>
+      <label class="home-check"><input type="checkbox" role="switch" name="local_yakuman"${current.local_yakuman ? " checked" : ""}> 로컬 역만 11종</label>
+      <p class="form-help">로컬 역만: 인화·석상삼년·대차륜 등 11종의 지역 역만을 인정할지 정합니다.</p>
+      <div class="apostle-dialog-actions">
+        <button type="submit" data-room-settings-ok>확인</button>
+        <button type="button" data-room-settings-close>닫기</button>
+      </div>
+    </form>`;
+  const value = (name: string) => dialog.querySelector<HTMLInputElement>(`[name="${name}"]:checked`)!.value;
+  const close = () => {
+    dialog.close?.();
+    dialog.removeAttribute("open");
+  };
+  open.addEventListener("click", () => {
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute("open", "");
+  });
+  dialog.querySelector("[data-room-settings-close]")!.addEventListener("click", close);
+  dialog.querySelector("form")!.addEventListener("submit", event => {
+    event.preventDefault();
+    send({
+      type: "update_room",
+      length: value("대국 길이") as GameLength,
+      public: dialog.querySelector<HTMLInputElement>("[name=public]")!.checked,
+      settings: {
+        base_s: Number(value("기본 시간")),
+        bonus_s: Number(value("턴당 추가 시간")),
+        local_yakuman: dialog.querySelector<HTMLInputElement>("[name=local_yakuman]")!.checked,
+      },
+    });
+    close();
+  });
+  return [open, dialog];
 }

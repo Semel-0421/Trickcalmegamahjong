@@ -45,7 +45,8 @@ test("board_renders_rows_and_empty_state", () => {
 });
 
 test("picker opens as dialog and Esc closes it returning focus", () => {
-  const { root, button } = setup();
+  // No open room: quick start falls back to a bot game and its picker.
+  const { root, button } = setup({ board: [] });
   const trigger = button("[data-practice]");
   trigger.click();
   const dialog = root.querySelector<HTMLDialogElement>('[role="dialog"][open]')!;
@@ -56,30 +57,24 @@ test("picker opens as dialog and Esc closes it returning focus", () => {
   expect(document.activeElement).toBe(trigger);
 });
 
-test("public room toggle updates its count and exposes expanded state", () => {
+test("public rooms button shows the count and opens the room list", () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   const { root, button, send, practice } = setup();
-  const toggle = button("[aria-controls=public-rooms]");
+  const toggle = button("[data-public-rooms]");
   expect(toggle?.textContent).toBe("공개 방 1개");
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
   toggle.click();
+  expect(root.querySelector<HTMLDialogElement>(".public-dialog")!.open).toBe(true);
   render({ ...initialState, board: [...board, { ...board[0]!, code: "XYZ234" }] },
     root, send, "test", vi.fn(), practice);
   expect(toggle.textContent).toBe("공개 방 2개");
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  toggle.click();
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(root.textContent).toContain("2/4");
 });
 
-test("quick play displays and sends the length selected in the create card", () => {
-  const { root, button, practice } = setup();
-  const length = () => root.querySelector(".home-practice-length")?.textContent;
-  expect(length()).toBe("반장전");
-  root.querySelector<HTMLInputElement>("[value=Tonpuu]")!.click();
-  expect(length()).toBe("동풍전");
+test("quick start joins a random open public room", () => {
+  const { send, button, practice } = setup();
   button("[data-practice]").click();
-  button('[data-apostle="클로에"]').click();
-  button("[data-select-apostle]").click();
-  expect(practice).toHaveBeenCalledWith(expect.objectContaining({ length: "Tonpuu" }));
+  expect(send).toHaveBeenCalledWith({ type: "join_room", nickname: "참가자", code: "ABC234" });
+  expect(practice).not.toHaveBeenCalled();
 });
 
 test("join_from_board_sends_join_room", () => {
@@ -88,15 +83,7 @@ test("join_from_board_sends_join_room", () => {
   expect(send).toHaveBeenCalledWith({ type: "join_room", nickname: "참가자", code: "ABC234" });
 });
 
-test("public_checkbox_sent", () => {
-  const { root, send, button } = setup();
-  const checkbox = root.querySelector<HTMLInputElement>('input[role="switch"][name=public]')!;
-  expect(checkbox?.labels?.[0]?.textContent?.trim()).toBe("공개 방");
-  expect(checkbox.checked).toBe(true);
-  checkbox.labels![0]!.click();
-  button("[data-create]").click();
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "create_room", public: false }));
-});
+
 
 test("picker_filters_by_race_and_search", () => {
   const { root, button } = setup({ screen: "room", room, seat: 0 });

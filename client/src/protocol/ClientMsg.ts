@@ -9,4 +9,4 @@ export type ClientMsg = { "type": "create_room", nickname: string, length: GameL
 /**
  * Room options chosen at creation. Absent = server defaults.
  */
-settings: RoomSettings | null, } | { "type": "join_room", code: string, nickname: string, } | { "type": "choose_apostle", apostle: string, personality: Personality | null, } | { "type": "start_game" } | { "type": "next_round" } | { "type": "act", action: Action, } | { "type": "reconnect", code: string, token: string, } | { "type": "subscribe" } | { "type": "unsubscribe" } | { "type": "ping" };
+settings: RoomSettings | null, } | { "type": "join_room", code: string, nickname: string, } | { "type": "choose_apostle", apostle: string, personality: Personality | null, } | { "type": "start_game" } | { "type": "update_room", length: GameLength, public: boolean, settings: RoomSettings, } | { "type": "next_round" } | { "type": "act", action: Action, } | { "type": "reconnect", code: string, token: string, } | { "type": "subscribe" } | { "type": "unsubscribe" } | { "type": "ping" };

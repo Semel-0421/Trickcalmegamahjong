@@ -10,6 +10,7 @@ import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
 /** Timer choices offered at room creation (plan 12 task 4). Default 30 + 10. */
 export const BASE_SECONDS = [30, 60, 300] as const;
 export const BONUS_SECONDS = [5, 10, 15] as const;
+export const DEFAULT_SETTINGS: RoomSettings = { base_s: 30, bonus_s: 10, local_yakuman: true };
 
 /** "기본 30초 + 턴당 10초" */
 export function timerLabel(settings: Pick<RoomSettings, "base_s" | "bonus_s">): string {
@@ -45,41 +46,34 @@ export function lobby(
       <img class="home-apostle" src="/art/apostles/daya/clips/idle.webp" alt="" width="352" height="352">
       <p class="home-speech lobby-pitch">교주님, 오늘도 한 판 해요!</p>
     </div>
-    <div class="home-modes lobby-options">
+    <div class="home-modes lobby-options home-actions">
       <section class="home-card home-practice">
-        <h2>봇과 바로 대국 <span class="home-practice-length"></span></h2>
-        <p>사도를 고르고 지금 바로 시작합니다.</p>
-        <button type="button" data-practice aria-describedby="practice-help">사도 고르고 시작</button>
+        <h2>빠른 시작</h2>
+        <p>열린 공개 방에 바로 들어갑니다. 열린 방이 없으면 봇과 대국합니다.</p>
+        <button type="button" data-practice aria-describedby="practice-help">빠른 시작</button>
         <p id="practice-help" class="form-help" role="status"></p>
       </section>
       <form class="home-card home-create">
         <h2>방 만들기</h2>
-        <fieldset aria-label="대국 길이" class="home-seg">
-          <label><input type="radio" name="length" value="Hanchan" checked> 반장전</label>
-          <label><input type="radio" name="length" value="Tonpuu"> 동풍전</label>
-        </fieldset>
-        <fieldset aria-label="기본 시간" class="home-seg home-timer">
-          ${BASE_SECONDS.map(s => `<label><input type="radio" name="base" value="${s}"${s === 30 ? " checked" : ""}> ${s}초</label>`).join("")}
-        </fieldset>
-        <fieldset aria-label="턴당 추가 시간" class="home-seg home-timer">
-          ${BONUS_SECONDS.map(s => `<label><input type="radio" name="bonus" value="${s}"${s === 10 ? " checked" : ""}> +${s}초</label>`).join("")}
-        </fieldset>
-        <label class="home-check"><input type="checkbox" role="switch" name="public" checked> 공개 방</label>
-        <label class="home-check"><input type="checkbox" role="switch" name="local_yakuman" checked> 로컬 역만 11종</label>
+        <p>방에 들어간 뒤 오른쪽 아래 ‘방 설정’에서 시간과 규칙을 바꿉니다.</p>
         <button data-create>방 만들기</button>
       </form>
-      <form class="home-card home-join">
-        <h2>방 참가</h2>
+      <section class="home-card home-board board-panel" aria-label="공개 방">
+        <h2>공개 방</h2>
+        <p>열린 방과 인원을 보고 골라 들어갑니다. 방 코드로도 참가할 수 있습니다.</p>
+        <button type="button" data-public-rooms aria-haspopup="dialog" aria-controls="public-rooms">공개 방</button>
+      </section>
+    </div>
+    <dialog class="public-dialog panel" aria-modal="true" aria-label="공개 방 목록">
+      <h2>공개 방</h2>
+      <ul id="public-rooms" class="board-list"></ul>
+      <form class="home-join">
         <label for="room-code">방 코드</label>
         <input id="room-code" name="code" maxlength="6" placeholder="6자리" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button data-join>참가</button>
       </form>
-      <section class="home-card home-board board-panel" aria-label="공개 방 목록">
-        <h2>공개 방</h2>
-        <button type="button" aria-controls="public-rooms" aria-expanded="false"></button>
-        <ul id="public-rooms" class="board-list"></ul>
-      </section>
-    </div>
+      <div class="apostle-dialog-actions"><button type="button" data-close-public>닫기</button></div>
+    </dialog>
     <dialog class="practice-picker panel" role="dialog" aria-modal="true" aria-label="사도 선택">
       <button type="button" data-close-practice>닫기</button>
     </dialog>
@@ -108,10 +102,10 @@ export function lobby(
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
   const join = screen.querySelector<HTMLButtonElement>("[data-join]")!;
   const practiceButton = screen.querySelector<HTMLButtonElement>("[data-practice]")!;
-  const publicRoom = screen.querySelector<HTMLInputElement>("[name=public]")!;
   const list = screen.querySelector(".board-list")!;
-  const boardToggle = screen.querySelector<HTMLButtonElement>("[aria-controls=public-rooms]")!;
-  const practicePicker = screen.querySelector("dialog")!;
+  const boardToggle = screen.querySelector<HTMLButtonElement>("[data-public-rooms]")!;
+  const publicDialog = screen.querySelector<HTMLDialogElement>(".public-dialog")!;
+  const practicePicker = screen.querySelector<HTMLDialogElement>(".practice-picker")!;
   const closeButton = practicePicker.querySelector<HTMLButtonElement>("[data-close-practice]")!;
   const homeApostle = screen.querySelector<HTMLButtonElement>("[data-home-apostle]")!;
   const apostleDialog = screen.querySelector<HTMLDialogElement>(".apostle-dialog")!;
@@ -120,20 +114,25 @@ export function lobby(
     homeApostle.textContent = chosen ? `사도: ${chosen.apostle}` : "사도 선택";
   };
   showChosen();
-  const lengthLabel = screen.querySelector(".home-practice-length")!;
-  const selectedLength = () => create.form!.querySelector<HTMLInputElement>("[name=length]:checked")!.value as GameLength;
-  const settings = (): RoomSettings => ({
-    base_s: Number(create.form!.querySelector<HTMLInputElement>("[name=base]:checked")!.value),
-    bonus_s: Number(create.form!.querySelector<HTMLInputElement>("[name=bonus]:checked")!.value),
-    local_yakuman: create.form!.querySelector<HTMLInputElement>("[name=local_yakuman]")!.checked,
-  });
-  const updateLength = () => { lengthLabel.textContent = selectedLength() === "Tonpuu" ? "동풍전" : "반장전"; };
-  screen.querySelector(".home-seg")!.addEventListener("change", updateLength);
-  updateLength();
+  // Rooms start with the defaults; the host changes them in the waiting room (방 설정).
+  const selectedLength = (): GameLength => "Hanchan";
+  const settings = (): RoomSettings => ({ ...DEFAULT_SETTINGS });
   let catalog: ApostleInfo[] = [];
+  let openRooms: BoardRoom[] = [];
   nickname.value = name;
+  const closePublic = () => {
+    publicDialog.close?.();
+    publicDialog.removeAttribute("open");
+    boardToggle.focus({ preventScroll: true });
+  };
   boardToggle.addEventListener("click", () => {
-    boardToggle.setAttribute("aria-expanded", String(boardToggle.getAttribute("aria-expanded") === "false"));
+    if (publicDialog.showModal) publicDialog.showModal();
+    else publicDialog.setAttribute("open", "");
+  });
+  publicDialog.querySelector("[data-close-public]")!.addEventListener("click", closePublic);
+  publicDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    closePublic();
   });
 
   const validate = () => {
@@ -151,8 +150,7 @@ export function lobby(
     homeApostle.disabled = !catalog.length;
     join.disabled = !valid || !/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(code.value);
     const reason = missing ? "닉네임을 먼저 입력하세요" : "";
-    const practiceLabel = chosen && catalog.some(entry => entry.name === chosen!.apostle)
-      ? `${chosen.apostle}로 시작` : "사도 고르고 시작";
+    const practiceLabel = "빠른 시작";
     for (const [button, label] of [[practiceButton, practiceLabel], [create, "방 만들기"], [join, "참가"]] as const) {
       button.title = reason;
       button.textContent = reason || label;
@@ -171,7 +169,7 @@ export function lobby(
   create.form!.addEventListener("submit", event => {
     event.preventDefault();
     if (create.disabled) return;
-    send({ type: "create_room", nickname: nickname.value.trim(), length: selectedLength(), public: publicRoom.checked, apostle: chosen, settings: settings() });
+    send({ type: "create_room", nickname: nickname.value.trim(), length: selectedLength(), public: true, apostle: chosen, settings: settings() });
   });
   const closePicker = () => {
     practicePicker.close();
@@ -228,6 +226,13 @@ export function lobby(
   });
   practiceButton.addEventListener("click", () => {
     if (practiceButton.disabled) return;
+    // Quick start: a random open public room first (public-test request), else a bot game.
+    const open = openRooms.filter(room => room.humans < 4);
+    if (open.length) {
+      const room = open[Math.floor(Math.random() * open.length)];
+      send({ type: "join_room", nickname: nickname.value.trim(), code: room.code });
+      return;
+    }
     const length = selectedLength();
     // A home-screen apostle skips the picker (plan 12 task 10).
     if (chosen && catalog.some(entry => entry.name === chosen!.apostle)) {
@@ -251,6 +256,7 @@ export function lobby(
   });
   function refresh(rooms: BoardRoom[], apostles: ApostleInfo[]): void {
     catalog = apostles;
+    openRooms = rooms;
     boardToggle.textContent = `공개 방 ${rooms.length}개`;
     const rows = rooms.map(room => {
       const row = document.createElement("li");

@@ -268,3 +268,48 @@ async fn room_settings_shown_and_validated() {
         .await;
     bad.error(ErrorCode::BadMessage).await;
 }
+
+#[tokio::test]
+async fn host_updates_room_options_before_start() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut host, code) = create(&rooms).await;
+    let mut guest = Peer::new(&rooms);
+    guest
+        .session
+        .send(ClientMsg::JoinRoom {
+            code,
+            nickname: "guest".into(),
+        })
+        .await;
+    guest.joined().await;
+    let settings = protocol::RoomSettings {
+        base_s: 300,
+        bonus_s: 5,
+        local_yakuman: false,
+    };
+    guest
+        .session
+        .send(ClientMsg::UpdateRoom {
+            length: GameLength::Hanchan,
+            public: true,
+            settings,
+        })
+        .await;
+    guest.error(ErrorCode::NotHost).await;
+    host.session
+        .send(ClientMsg::UpdateRoom {
+            length: GameLength::Hanchan,
+            public: true,
+            settings,
+        })
+        .await;
+    loop {
+        if let ServerMsg::Room(info) = host.next().await
+            && info.settings == Some(settings)
+        {
+            assert_eq!(info.length, GameLength::Hanchan);
+            assert!(info.public);
+            break;
+        }
+    }
+}
