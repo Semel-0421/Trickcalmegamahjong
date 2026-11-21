@@ -203,6 +203,7 @@ test("clicking the home character changes its line, using the chosen apostle", a
   screen.querySelector<HTMLElement>("[data-hero]")!.click();
   expect(speech.textContent).not.toBe(first);
   expect(linesFor(catalog[0])).toContain(speech.textContent);
-  expect(speech.textContent).toContain("쁘띠 세바스티안");
+  // 클로에 has written home lines (docs/design/16), so the bubble cycles through those.
+  expect(linesFor(catalog[0])).toHaveLength(3);
   localStorage.clear();
 });

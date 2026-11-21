@@ -3,6 +3,12 @@ import type { Seat } from "../protocol/Seat";
 import type { OverlaySink } from "../scene/director";
 import { artFor } from "./art";
 import { clipFor, type ClipAction } from "./clips";
+import { apostleLine, type LineSituation } from "../lines";
+
+/** Cut-in action -> line situation (doc 16). Calls and other clips have no line. */
+const LINE_FOR: Partial<Record<ClipAction, LineSituation>> = {
+  riichi: "riichi", ron: "ron", tsumo_win: "tsumo", ability: "ability", exhaustive: "draw",
+};
 
 export type ResolveApostle = (seat: Seat) => { name: string; ability?: string } | undefined;
 export const CUTIN_MS = { riichi: 900, ability: 1400, win: 900 };
@@ -66,9 +72,14 @@ export function makeCutIn(
           icon.className = "cutin-icon";
           icon.src = art.icon;
           icon.alt = "";
-          const dialogue = document.createElement("small");
-          dialogue.textContent = `임시 대사 · ${label}`;
           caption.prepend(icon);
+        }
+        const situation = LINE_FOR[clipAction];
+        const line = situation ? apostleLine(apostle?.name, situation) : null;
+        if (line) {
+          const dialogue = document.createElement("small");
+          dialogue.className = "cutin-line";
+          dialogue.textContent = line;
           caption.append(dialogue);
         }
         node.append(caption);
