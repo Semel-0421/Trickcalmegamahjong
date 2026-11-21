@@ -30,6 +30,8 @@ let autoStart = false;
 let joining = false;
 let offer: { result?: HandResult } | undefined;
 let readyTimer: ReturnType<typeof setTimeout> | undefined;
+/** How long the hand result stays before readying by itself (public test: 4 s was too short to read). */
+const RESULT_READ_MS = 15_000;
 const net = new Net(msg => {
   const source = connection;
   incoming = incoming.then(async () => {
@@ -111,7 +113,7 @@ function onPresentationDone(event: Event): void {
   const active = { result };
   offer = active;
   draw();
-  readyTimer = setTimeout(() => confirmRound(active), 4000);
+  readyTimer = setTimeout(() => confirmRound(active), RESULT_READ_MS);
 }
 
 function practice(msg: ClientMsg): void {

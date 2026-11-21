@@ -96,6 +96,8 @@ export function ownActions(
   ability?: AbilityPrompt,
   settings?: QuickSettings,
   handOrder = () => [...view.my_hand].sort((a, b) => a - b),
+  /** Tiles whose discard leaves the hand tenpai; marked with a small dot (riichi support). */
+  tenpaiMarks: ReadonlySet<number> = new Set(),
 ) {
   const section = document.createElement("section");
   section.className = "own-actions";
@@ -163,6 +165,10 @@ export function ownActions(
       const spoken = face.getAttribute("aria-label") ?? tileLabel(tileKind(id));
       control.setAttribute("aria-label", spoken);
       if (id === view.my_draw) control.classList.add("drawn-tile");
+      if (tenpaiMarks.has(id)) {
+        control.classList.add("tenpai-discard");
+        control.title = "버리면 텐파이";
+      }
       if (id === chosen) control.classList.add("is-chosen");
       control.dataset.tile = String(id);
       control.append(face);

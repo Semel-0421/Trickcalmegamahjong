@@ -86,7 +86,7 @@ test("vivi_swap_exchange_sends_choice_one", () => {
 
 test("vivi_swap_keep_removes_panel_without_send", () => {
   const { panel, send } = mount([useAbility(1)], prompt("vivi_swap", [31, 100]));
-  byText(panel, "그대로").click();
+  byText(panel, "이번 국은 그만").click();
   expect(send).not.toHaveBeenCalled();
   expect(document.querySelector(".ability-prompt")).toBeNull();
 });
@@ -98,7 +98,7 @@ test("cycle_moves_front_tile_or_keeps", () => {
   expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: useAbility(0) });
 
   const kept = mount([useAbility(0)], prompt("cycle"));
-  byText(kept.panel, "그대로").click();
+  byText(kept.panel, "이번 국은 그만").click();
   expect(kept.send).not.toHaveBeenCalled();
   expect(document.querySelectorAll(".ability-prompt")).toHaveLength(1);
 });
@@ -165,7 +165,7 @@ test("river_exchange_retargets_step_two", () => {
 
 test("river_exchange_keep_removes_panel", () => {
   const { panel, send } = mount(exchanges, prompt("river_exchange"));
-  byText(panel, "그대로").click();
+  byText(panel, "이번 국은 그만").click();
   expect(send).not.toHaveBeenCalled();
   expect(document.querySelector(".ability-prompt")).toBeNull();
 });
@@ -183,4 +183,19 @@ test("button_without_legal_action_is_absent", () => {
   const { panel } = mount([useAbility(0)], prompt("wall_choice", [4, 40]));
   expect(panel.querySelectorAll("button[data-tile]")).toHaveLength(1);
   expect(panel.querySelector('button[data-tile="40"]')).toBeNull();
+});
+
+test("3D table lets the prompt panel take clicks (own-actions ignores pointer events)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/style.css", "utf8");
+  expect(css).toMatch(/\.is3d \.own-actions \{[^}]*pointer-events: none/);
+  expect(css).toMatch(/\.is3d \.ability-prompt \{ pointer-events: auto; \}/);
+});
+
+test("a closed optional prompt stays hidden for the rest of the hand", () => {
+  // vivi_swap was closed with "이번 국은 그만" above for this same round.
+  const view: PlayerView = { ...fixture, legal_actions: [useAbility(1)], prompt: prompt("vivi_swap", [31, 100]) };
+  expect(abilityPrompt(view, false, vi.fn(() => true))).toBeNull();
+  const nextHand: PlayerView = { ...view, honba: view.honba + 1 };
+  expect(abilityPrompt(nextHand, false, vi.fn(() => true))).not.toBeNull();
 });

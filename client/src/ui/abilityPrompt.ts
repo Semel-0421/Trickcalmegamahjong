@@ -89,8 +89,18 @@ function actionButton(ctx: Ctx, label: string, candidate: Action): HTMLButtonEle
   return action ? button(ctx, label, () => submit(ctx, action)) : null;
 }
 
+/** Optional prompts the player closed: not shown again in the same hand (public-test request). */
+const muted = new Set<string>();
+
+function muteKey(view: PlayerView): string {
+  return `${view.round[0]}-${view.round[1]}-${view.honba}-${view.prompt?.kind ?? ""}`;
+}
+
 function dismissButton(ctx: Ctx): HTMLButtonElement {
-  return button(ctx, "그대로", () => ctx.section.remove());
+  return button(ctx, "이번 국은 그만", () => {
+    muted.add(muteKey(ctx.view));
+    ctx.section.remove();
+  });
 }
 
 function tileButton(ctx: Ctx, id: TileId, onClick: () => void): HTMLButtonElement {
@@ -221,6 +231,7 @@ export function abilityPrompt(
 ): HTMLElement | null {
   const prompt = view.prompt;
   if (!prompt) return null;
+  if (muted.has(muteKey(view))) return null;
 
   const section = document.createElement("section");
   section.className = "ability-prompt";

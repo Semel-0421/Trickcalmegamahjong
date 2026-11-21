@@ -1030,6 +1030,31 @@ main:has(> .lobby) { padding: 0; }
     background: var(--paper); box-shadow: 0 6px 18px rgba(32, 51, 43, .2);
   }
 }
+/* Public test: rank and score overlapped on short landscape phones. Give each its own space. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .table-stage .seat-card { width: auto; max-width: 46%; }
+  .seat-card .seat-card-head { flex: 1 1 auto; min-width: 0; }
+  .seat-card .seat-score { flex: none; margin-left: .35rem; }
+  .seat-card .sp-bar { display: none; }
+}
+/* Public test: the phone home screen was cut off and could not scroll. Let it scroll everywhere. */
+@media (max-width: 760px), (max-height: 480px) {
+  .lobby { height: auto; min-height: calc(100dvh - var(--home-footer-height)); overflow: visible; }
+}
+/* Portrait phones: one column, small hero, full-width cards. */
+@media (max-width: 560px) {
+  .lobby { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; row-gap: .6rem; }
+  .home-top, .home-modes, .home-hero { grid-column: 1; }
+  .home-top { grid-row: 1; margin-bottom: 0; }
+  .home-hero { grid-row: 2; max-height: 9rem; }
+  .home-apostle { max-height: 9rem; }
+  .home-modes { grid-row: 3; grid-template-columns: minmax(0, 1fr); }
+  .home-modes > * { grid-column: 1; }
+  .home-profile { width: 100%; box-sizing: border-box; }
+  .home-name { flex: 1; }
+  .home-name input:not([type]) { width: auto; flex: 1; min-width: 6rem; }
+  .home-board .board-list { position: static; max-height: 12rem; }
+}
 
 /* M7 ability prompt panel (client/src/ui/abilityPrompt.ts only) */
 .ability-prompt {
@@ -1045,6 +1070,8 @@ main:has(> .lobby) { padding: 0; }
   background: var(--paper);
   box-shadow: 0 3px 0 rgba(0, 0, 0, .18);
 }
+/* The 3D own-actions box ignores pointer events; the prompt must take them (public-test bug). */
+.is3d .ability-prompt { pointer-events: auto; }
 .ability-prompt h3 { margin: 0; font-size: .95rem; }
 .ability-prompt .prompt-caption { margin: 0; font-size: .8rem; opacity: .8; }
 .ability-prompt .prompt-body, .ability-prompt .prompt-step { display: grid; gap: .4rem; min-width: 0; }
@@ -1067,3 +1094,27 @@ main:has(> .lobby) { padding: 0; }
 .ability-prompt button.prompt-tile:not(:disabled):hover { background: #ffcf8d; }
 .ability-prompt button.prompt-tile.is-chosen { border-color: #c22d38; background: #ffe5a1; }
 .ability-prompt button:disabled { opacity: .55; }
+
+/* Public-test hints: tenpai waits button right of the hand, tenpai-discard dot on hand tiles. */
+.hand-row { position: relative; }
+.wait-hint {
+  position: absolute; right: 0; bottom: calc(100% + .35rem); z-index: 3;
+  display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; pointer-events: auto;
+}
+.wait-hint-toggle {
+  min-height: 36px; padding: .2rem .8rem; border-radius: 999px;
+  background: #2f6fb4; color: #fff; border: 1px solid #a9cbff; font-weight: 700;
+}
+.wait-hint-panel {
+  display: flex; gap: .3rem; padding: .35rem .45rem; border-radius: .5rem;
+  background: #0d1f1bf0; box-shadow: 0 4px 12px #0007;
+}
+.wait-hint-panel[hidden] { display: none; }
+.wait-hint-tile { display: grid; justify-items: center; gap: .1rem; color: #fff; font: 700 .8rem/1 system-ui, sans-serif; }
+.wait-hint-tile .tile-face { width: 1.9rem; }
+.wait-hint-tile.is-dead { opacity: .45; }
+.hand-tile.tenpai-discard { position: relative; }
+.hand-tile.tenpai-discard::after {
+  content: ""; position: absolute; top: -.35rem; left: 50%; width: .5rem; height: .5rem;
+  transform: translateX(-50%); border-radius: 50%; background: #2f8cff; box-shadow: 0 0 0 2px #fff;
+}

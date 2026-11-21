@@ -164,12 +164,15 @@ def wind(draw, index, public_font):
 
 def dragon(draw, kind):
     if kind == 31:
+        # 白 reads as the classic blank tile: a blue double frame (public test: the sugar cube
+        # alone was not recognised). A small sugar cube stays inside as the Trickcal touch.
+        frame = "#3f78b5"
+        draw.rounded_rectangle((16, 22, 111, 149), radius=10, outline=frame, width=6)
+        draw.rounded_rectangle((27, 33, 100, 138), radius=6, outline=frame, width=2)
         edge = "#7697a5"
-        draw.polygon([(19, 61), (64, 38), (109, 61), (64, 86)], "#ffffff", edge, width=3)
-        draw.polygon([(19, 61), (64, 86), (64, 133), (19, 108)], "#ebf7fa", edge, width=3)
-        draw.polygon([(64, 86), (109, 61), (109, 108), (64, 133)], "#bcdce5", edge, width=3)
-        for x, y in ((30, 78), (42, 88), (53, 102), (34, 102), (79, 99), (97, 80)):
-            draw.ellipse((x-2, y-2, x+2, y+2), fill=edge)
+        draw.polygon([(46, 74), (64, 64), (82, 74), (64, 84)], "#ffffff", edge, width=2)
+        draw.polygon([(46, 74), (64, 84), (64, 104), (46, 94)], "#ebf7fa", edge, width=2)
+        draw.polygon([(64, 84), (82, 74), (82, 94), (64, 104)], "#bcdce5", edge, width=2)
     elif kind == 32:
         # Large green 發 is the hero; a small world-tree sprout crowns it.
         glyph(draw, "發", (64, 100), 84, DRAGON_FONT, "#2f7a45")
