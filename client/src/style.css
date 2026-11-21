@@ -1156,3 +1156,10 @@ main:has(> .lobby) { padding: 0; }
 @media (max-width: 700px) {
   .room-settings-button { bottom: auto; top: .75rem; right: .75rem; min-height: 44px; }
 }
+.home-hero[data-hero] { cursor: pointer; }
+.home-hero[data-hero]:focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 1rem; }
+.home-speech.is-new { animation: speech-pop .28s ease-out; }
+@keyframes speech-pop { from { transform: translateY(4px) scale(.96); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .home-speech.is-new { animation: none; } }
+@media (max-width: 560px) { .home-speech { display: block; position: absolute; top: 0; right: 0; max-width: 60%; font-size: .8rem; } }
+.home-apostle.is-pose { background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; image-rendering: auto; }

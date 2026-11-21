@@ -6,6 +6,7 @@ import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
+import { linesFor, nextLine } from "../lines";
 
 /** Timer choices offered at room creation (plan 12 task 4). Default 30 + 10. */
 export const BASE_SECONDS = [30, 60, 300] as const;
@@ -42,7 +43,7 @@ export function lobby(
       </div>
       <h1 class="home-title">트릭컬 메가 마작</h1>
     </header>
-    <div class="home-hero">
+    <div class="home-hero" role="button" tabindex="0" aria-label="캐릭터를 눌러 대사 바꾸기" data-hero>
       <img class="home-apostle" src="/art/apostles/daya/clips/idle.webp" alt="" width="352" height="352">
       <p class="home-speech lobby-pitch">교주님, 오늘도 한 판 해요!</p>
     </div>
@@ -110,8 +111,22 @@ export function lobby(
   const homeApostle = screen.querySelector<HTMLButtonElement>("[data-home-apostle]")!;
   const apostleDialog = screen.querySelector<HTMLDialogElement>(".apostle-dialog")!;
   const apostleHelp = apostleDialog.querySelector(".apostle-dialog-help")!;
+  const heroArt = screen.querySelector<HTMLImageElement>(".home-apostle")!;
+  const heroDefault = heroArt.src;
   const showChosen = () => {
     homeApostle.textContent = chosen ? `사도: ${chosen.apostle}` : "사도 선택";
+    // The home character is the chosen apostle (its first pose), so the lines match the speaker.
+    const file = chosen && portraitFile(chosen.apostle);
+    heroArt.classList.toggle("is-pose", Boolean(file));
+    if (file) {
+      heroArt.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+      heroArt.style.backgroundImage = 'url("' + import.meta.env.BASE_URL + "apostles/poses/" + file + '.webp")';
+      heroArt.alt = chosen!.apostle;
+    } else {
+      heroArt.src = heroDefault;
+      heroArt.style.backgroundImage = "";
+      heroArt.alt = "";
+    }
   };
   showChosen();
   // Rooms start with the defaults; the host changes them in the waiting room (방 설정).
@@ -254,6 +269,24 @@ export function lobby(
     event.preventDefault();
     if (!join.disabled) send({ type: "join_room", nickname: nickname.value.trim(), code: code.value });
   });
+  // Clicking the home character changes its speech-bubble line (public-test request).
+  const hero = screen.querySelector<HTMLElement>("[data-hero]")!;
+  const speech = screen.querySelector<HTMLElement>(".home-speech")!;
+  speech.setAttribute("aria-live", "polite");
+  const speak = () => {
+    const apostle = catalog.find(entry => entry.name === chosen?.apostle);
+    speech.textContent = nextLine(linesFor(apostle), speech.textContent ?? "");
+    speech.classList.remove("is-new");
+    void speech.offsetWidth;
+    speech.classList.add("is-new");
+  };
+  hero.addEventListener("click", speak);
+  hero.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    speak();
+  });
+
   function refresh(rooms: BoardRoom[], apostles: ApostleInfo[]): void {
     catalog = apostles;
     openRooms = rooms;

@@ -188,3 +188,21 @@ test("waiting room shows four slots with illustrations or a question mark", () =
   expect(slots.slice(1).map(slot => slot.querySelector(".room-seat-art")!.textContent)).toEqual(["?", "?", "?"]);
   expect(slots[1].classList.contains("is-me")).toBe(true);
 });
+
+test("clicking the home character changes its line, using the chosen apostle", async () => {
+  const { linesFor } = await import("../lines");
+  localStorage.setItem("trickcal.apostle", JSON.stringify({ apostle: "클로에", personality: null }));
+  const catalog = [{
+    name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
+    ability_name: "쁘띠 세바스티안", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
+  }];
+  const screen = lobby("손님", vi.fn());
+  screen.refresh([], catalog);
+  const speech = screen.querySelector(".home-speech")!;
+  const first = speech.textContent;
+  screen.querySelector<HTMLElement>("[data-hero]")!.click();
+  expect(speech.textContent).not.toBe(first);
+  expect(linesFor(catalog[0])).toContain(speech.textContent);
+  expect(speech.textContent).toContain("쁘띠 세바스티안");
+  localStorage.clear();
+});
