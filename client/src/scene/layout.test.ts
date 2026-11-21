@@ -93,3 +93,16 @@ describe("layout", () => {
     expect(l.get("t13")!.zone).toBe("meld");
   });
 });
+
+it("river slots carry the tsumogiri and riichi hints", () => {
+  const view = dealtView({
+    rivers: [[
+      { tile: 135, tsumogiri: true, riichi_declare: false, called_by: null },
+      { tile: 134, tsumogiri: false, riichi_declare: true, called_by: null },
+    ], [], [], []],
+  });
+  const slots = layout(view);
+  expect(slots.get("t135")).toMatchObject({ zone: "river", dim: true });
+  expect(slots.get("t135")!.riichiMark).toBeUndefined();
+  expect(slots.get("t134")).toMatchObject({ zone: "river", sideways: true, riichiMark: true });
+});

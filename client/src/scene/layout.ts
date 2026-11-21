@@ -22,6 +22,8 @@ export type Slot = {
   faceUp: boolean;
   sideways: boolean;
   dim: boolean;
+  /** A river tile that declared riichi: tinted blue (public-test hint request). */
+  riichiMark?: boolean;
   /** Uniform mesh scale; my own hand is drawn larger than the rest. */
   scale: number;
 };
@@ -55,11 +57,12 @@ function place(me: Seat, seat: Seat, x: number, y: number, z: number, rel = (sea
 
 function slot(
   me: Seat, seat: Seat, zone: Zone, tile: TileId | null, x: number, y: number, z: number,
-  faceUp: boolean, extra: { sideways?: boolean; dim?: boolean; rel?: number; scale?: number } = {},
+  faceUp: boolean, extra: { sideways?: boolean; dim?: boolean; riichiMark?: boolean; rel?: number; scale?: number } = {},
 ): Slot {
   const { pos, rotY } = place(me, seat, x, y, z, extra.rel);
   return {
     tile, zone, seat, pos, rotY, faceUp, sideways: extra.sideways ?? false, dim: extra.dim ?? false,
+    ...(extra.riichiMark ? { riichiMark: true } : {}),
     scale: extra.scale ?? 1,
   };
 }
@@ -128,7 +131,7 @@ export function layout(view: PlayerView): Layout {
         out.set(
           `t${r.tile}`,
           slot(me, seat, "river", r.tile, x + w / 2, FLAT_Y, RIVER_Z + row * RIVER_ROW, true,
-            { sideways: r.riichi_declare, dim: r.tsumogiri, scale: RIVER_SCALE }),
+            { sideways: r.riichi_declare, dim: r.tsumogiri, riichiMark: r.riichi_declare, scale: RIVER_SCALE }),
         );
         x += w + RIVER_GAP;
       }

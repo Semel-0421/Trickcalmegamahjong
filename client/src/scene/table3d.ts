@@ -32,6 +32,9 @@ export const CALL_HIGHLIGHT = {
   lift: 0.3,
 };
 
+/** River tile tints: tsumogiri pale grey, riichi declaration blue. */
+export const RIVER_TINT = { tsumogiri: "#c9c9c9", riichi: "#a9cbff" } as const;
+
 /** Toggles a pale outline box around a tile mesh, built once from its bounding box. */
 function setCallOutline(mesh: Mesh, on: boolean): void {
   let line = mesh.children.find(c => c.name === "callOutline") as LineSegments | undefined;
@@ -339,9 +342,23 @@ class Table3D implements TableScene, SceneSink {
     for (const [key, slot] of layout) {
       const mesh = this.meshes.get(key) ?? this.addMesh(key, slot);
       this.setPose(mesh, this.pose(slot));
+      this.styleFace(mesh, slot);
     }
     this.applyMark();
     this.applyLatest(1);
+  }
+
+  /**
+   * River hints from the public test: a tsumogiri tile is pale grey and matte (no shine);
+   * the riichi tile is tinted blue but keeps its face readable. Other tiles are plain.
+   */
+  private styleFace(mesh: Mesh, slot: Slot): void {
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of list) {
+      if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+      material.color.set(slot.riichiMark ? RIVER_TINT.riichi : slot.dim ? RIVER_TINT.tsumogiri : "#ffffff");
+      material.roughness = slot.dim && !slot.riichiMark ? 1 : 0.5;
+    }
   }
 
   private makeStick(): Mesh {
