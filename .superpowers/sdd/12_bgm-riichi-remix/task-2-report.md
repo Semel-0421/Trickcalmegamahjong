@@ -51,3 +51,12 @@ User direction: remove the woodblock rhythm, raise the original to 15%, keep the
 | riichi_alpha_omega | 10.77-97.36 s | -16.0 | -1.3 | 1.10 |
 
 All seams < 3 dB. Not verified: listening.
+
+## Revision 4 (2026-11-23): prompts v2, stereo large model, run on Colab T4
+- Model `facebook/musicgen-stereo-melody-large` (3.3B, stereo), fp16 on T4; prompts v2 (instrumentation + mix-quality words); original 15%; no rhythm layer; Ogg q8.
+- Fixed before the run: fp16 input conversion reused the window loop variable `k` (would have broken seeds and crossfades on T4).
+- Run on the user's Colab (T4, Drive mode). Sources uploaded as 9 MB parts and checked by SHA-256 (all 7 ok). Results downloaded from Drive `trickcal_bgm/bgm`.
+- Verified locally: all 7 files stereo 44.1 kHz (side/mid RMS 0.63-0.72, so real stereo), LUFS -16.0 (jwopaemteo -16.28), true peak <= -1.0 dBTP, seam jumps 0.20-1.51 dB.
+- Loops: title 6.99-89.98, furry_forest 0.98-64.18, candyfloss 2.21-53.73, jwopaemteo 6.57-81.59, time_paradox 12.86-80.83, brave_new_world 12.79-97.80, alpha_omega 10.47-96.32 s.
+- Previous mono set kept in tools/audio/out/bgm_backup_v3_mono (git-ignored).
+- Not verified: listening.
