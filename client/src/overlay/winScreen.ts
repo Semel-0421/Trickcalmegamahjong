@@ -1,6 +1,7 @@
 import type { Seat } from "../protocol/Seat";
 import type { Yaku } from "../protocol/Yaku";
 import type { OverlaySink } from "../scene/director";
+import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
 import type { AppState, HandResult } from "../state";
 import { tileFace } from "../tiles";
@@ -167,6 +168,7 @@ export function makeWinScreen(
     layer.style.setProperty("--presentation-ms", `${PRESENTATION_MS[tier]}ms`);
     const title = document.createElement("h2");
     title.textContent = win ? (tsumo ? "쯔모" : "론") : "유국";
+    if (win) title.dataset.side = sideOf(win.winner, mySeat());
     const reveal = document.createElement("div");
     reveal.className = "presentation-reveal";
     if (win) {

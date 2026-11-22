@@ -40,8 +40,8 @@ function seatWind(wind: number, dealer: boolean): HTMLElement {
 }
 
 /**
- * Overlay for the 3D table: four seat cards in the corners (wind, name, rank, points, ability),
- * the dora card and a hint line. Same layout idea as the reference games.
+ * Overlay for the 3D table: four compact seat cards (face first, one position class per seat),
+ * a top-left panel (dora, riichi sticks, honba) and a hint line.
  */
 export function hud3d(
   view: PlayerView, state: AppState, clock: (turnMs: number, reserveMs: number) => HTMLElement,
@@ -49,7 +49,7 @@ export function hud3d(
   const order = [0, 1, 2, 3].sort((a, b) => view.scores[b] - view.scores[a] || a - b);
   const out: HTMLElement[] = [];
   for (let seat = 0; seat < 4; seat++) {
-    const card = el("section", "seat-card");
+    const card = el("section", `seat-card seat-pos-${slots[rel(seat, view.seat)]}`);
     card.dataset.slot = slots[rel(seat, view.seat)];
     card.dataset.seat = String(seat);
     const dealer = seat === view.round[1] - 1;
@@ -96,8 +96,15 @@ export function hud3d(
     showProfileAbility(card, state.profiles.abilities.find(notice => notice.seat === seat));
     out.push(card);
   }
-  const dora = el("section", "dora-card");
-  dora.append(el("span", "dora-label", "도라"), ...view.dora_indicators.map(id => tileFace(id)));
-  out.push(dora, el("p", "table-hint", hintText(view)));
+  const panel = el("section", "hud-info");
+  const doraRow = el("div", "hud-dora");
+  doraRow.append(el("span", "hud-label", "도라"), ...view.dora_indicators.map(id => tileFace(id)));
+  const counts = el("div", "hud-counts");
+  counts.append(
+    el("span", "hud-riichi-count", `리치봉 × ${view.deposits / 1_000_000}`),
+    el("span", "hud-honba-count", `연장봉 × ${view.honba}`),
+  );
+  panel.append(doraRow, counts);
+  out.push(panel, el("p", "table-hint", hintText(view)));
   return out;
 }

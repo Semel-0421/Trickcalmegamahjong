@@ -498,8 +498,8 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 /* 3D table overlay: seat cards in the corners like the reference games */
 .table-stage .seat-card {
   position: absolute;
-  width: clamp(8.5rem, 16vw, 12rem);
-  padding: .25rem .45rem;
+  width: clamp(7.5rem, 13vw, 10rem);
+  padding: .2rem .35rem;
   border: 1px solid #ffffff2e;
   border-left: 3px solid #8aa59b;
   border-radius: .4rem;
@@ -513,8 +513,8 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .seat-card[data-slot="top"] { top: 2.3rem; right: .45rem; }
 .own-status { display: flex; align-items: end; gap: .5rem; margin-bottom: .75rem; }
 .table-stage .own-status .seat-card { position: relative; width: min(13.5rem, 65%); pointer-events: auto; }
-.seat-card[data-slot="left"] { left: .45rem; top: .45rem; }
-.seat-card[data-slot="right"] { right: .45rem; top: 8.6rem; }
+.seat-card[data-slot="left"] { left: .45rem; top: 4.2rem; }
+.seat-card[data-slot="right"] { right: .45rem; top: 7rem; }
 .table-stage .open-melds {
   position: absolute;
   right: .6rem;
@@ -565,20 +565,21 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   pointer-events: none;
 }
 .seat-ability { display: flex; align-items: center; gap: .25rem; color: #cfe0d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seat-card-head .apostle-portrait { width: 1.85rem; height: 1.85rem; }
-.table-stage .dora-card {
+.seat-card-head .apostle-portrait { width: 2.6rem; height: 2.6rem; }
+.table-stage .hud-info {
   position: absolute;
-  inset: 6.7rem auto auto .5rem;
-  display: flex;
-  align-items: center;
+  inset: .45rem auto auto .45rem;
+  display: grid;
   gap: .2rem;
-  padding: .2rem .4rem;
+  padding: .25rem .45rem;
   border-radius: .4rem;
   background: #0d1f1bd9;
   color: #fff9e7;
   font-size: .72rem;
 }
-.dora-card .tile, .dora-card .tile-face { width: 1.35rem; height: auto; }
+.hud-dora { display: flex; align-items: center; gap: .2rem; }
+.hud-dora .tile, .hud-dora .tile-face { width: 1.35rem; height: auto; }
+.hud-counts { display: flex; gap: .6rem; font-weight: 700; white-space: nowrap; }
 .table-stage .table-hint {
   position: absolute;
   inset: .5rem .5rem auto auto;
@@ -614,12 +615,12 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .seat-ability, .seat-uses { display: none; }
   .seat-score { font-size: 12px; }
   .seat-card .sp-bar { width: 2rem; }
-  .seat-card-head .apostle-portrait { width: 1.4rem; height: 1.4rem; }
-  .table-stage .dora-card { top: 3rem; left: .4rem; font-size: 12px; }
-  .seat-card[data-slot="left"] { top: .3rem; }
+  .seat-card-head .apostle-portrait { width: 1.9rem; height: 1.9rem; }
+  .table-stage .hud-info { top: .3rem; left: .4rem; font-size: 11px; padding: .15rem .3rem; }
+  .seat-card[data-slot="left"] { top: 3.1rem; }
   .seat-card[data-slot="top"] { top: 1.95rem; }
   .seat-card[data-slot="right"] { top: 4.75rem; }
-  .dora-card .tile, .dora-card .tile-face { width: 1.15rem; }
+  .hud-dora .tile, .hud-dora .tile-face { width: 1rem; }
   .table-stage .own-status .seat-card { width: min(11rem, 65%); }
   .table-stage .table-hint { font-size: 12px; inset: .3rem .4rem auto auto; }
 }
@@ -696,12 +697,12 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 @media (max-height: 430px) and (orientation: landscape) {
   .table-stage .seat-card { padding: .2rem .3rem; }
   .seat-card-head { gap: .15rem; }
-  .seat-card-head .apostle-portrait { width: 1.25rem; height: 1.25rem; }
+  .seat-card-head .apostle-portrait { width: 1.6rem; height: 1.6rem; }
   .seat-card-head .seat-wind, .seat-card-head .seat-oya { padding-inline: .15rem; }
   .seat-score { font-size: 12px; }
   .seat-ability, .seat-uses { display: none; }
-  .table-stage .dora-card { top: 3rem; font-size: .65rem; }
-  .dora-card .tile, .dora-card .tile-face { width: 1rem; }
+  .table-stage .hud-info { font-size: 10px; }
+  .hud-dora .tile, .hud-dora .tile-face { width: .9rem; }
 }
 
 .table-settings { display: flex; flex-wrap: wrap; }
@@ -1017,7 +1018,8 @@ main:has(> .lobby) { padding: 0; }
   }
   .home-apostle { max-height: 100%; max-width: 100%; width: auto; object-fit: contain; min-height: 0; }
   .home-title { display: none; }
-  .home-speech { display: none; }
+  .home-speech { display: block; top: 0; left: 0; max-width: 100%; padding: .3rem .5rem; font-size: .72rem; line-height: 1.25; z-index: 1; }
+  .home-speech::after { left: 1.2rem; }
   .home-top { margin-bottom: 1rem; }
   .home-name { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; }
   .home-name label { margin: 0; }
@@ -1163,3 +1165,41 @@ main:has(> .lobby) { padding: 0; }
 @media (prefers-reduced-motion: reduce) { .home-speech.is-new { animation: none; } }
 @media (max-width: 560px) { .home-speech { display: block; position: absolute; top: 0; right: 0; max-width: 60%; font-size: .8rem; } }
 .home-apostle.is-pose { background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; image-rendering: auto; }
+
+/* first-dealer dice overlay */
+.dice-overlay {
+  position: fixed;
+  z-index: 2;
+  text-align: center;
+  box-sizing: border-box;
+  color: #fff3d6;
+  text-shadow: 0 0 .4em #000, 0 .06em .12em #000;
+  pointer-events: none;
+  animation: dice-in var(--dice-ms, 1500ms) ease-out both;
+}
+.dice-overlay.dice-calm { animation: none; }
+.dice-title { font: 800 clamp(1.4rem, 4vw, 2.2rem) system-ui, sans-serif; }
+.dice-row { font-size: clamp(3rem, 10vw, 5.5rem); line-height: 1.1; }
+.dice-gap { display: inline-block; width: .5em; }
+.dice-caption { min-height: 1.4em; font: 700 clamp(1rem, 3vw, 1.5rem) system-ui, sans-serif; }
+@keyframes dice-in {
+  0% { opacity: 0; transform: translateY(-.5em); }
+  12% { opacity: 1; transform: none; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Desktop: top and right profile cards stack without overlap; my card stays clear of the near wall. */
+@media (min-height: 481px) {
+  .seat-card[data-slot="right"] { top: 9.2rem; }
+  .table-stage .own-status { margin-left: -12.5%; }
+  .table-stage .own-status .seat-card { width: min(12rem, 65%); }
+}
+
+/* Calls and the 론/쯔모 title appear on the acting seat side of the table. */
+.table-popup { translate: -50% -50%; padding: .1em .4em; white-space: nowrap; }
+.round-presentation h2[data-side] { position: absolute; margin: 0; translate: -50% -50%; white-space: nowrap; }
+.round-presentation h2[data-side="bottom"] { left: 50%; top: 60%; }
+.round-presentation h2[data-side="right"] { left: 80%; top: 38%; }
+.round-presentation h2[data-side="top"] { left: 50%; top: 14%; }
+.round-presentation h2[data-side="left"] { left: 20%; top: 38%; }

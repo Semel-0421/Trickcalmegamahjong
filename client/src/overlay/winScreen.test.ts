@@ -8,6 +8,19 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+test("the 론/쯔모 title sits on the winner's side relative to my seat", () => {
+  vi.useFakeTimers();
+  const sides: string[] = [];
+  for (const winner of [1, 2, 3, 0]) {
+    const screen = makeWinScreen(() => document.body, async () => {}, () => 1);
+    void screen(winEvent(winner), 1, 0);
+    const layer = document.querySelector<HTMLElement>(".round-presentation")!;
+    sides.push(layer.querySelector<HTMLElement>("h2")!.dataset.side!);
+    layer.remove();
+  }
+  expect(sides).toEqual(["bottom", "right", "top", "left"]);
+});
+
 test("draw shows tenpai hands", async () => {
   vi.useFakeTimers();
   const cutIn = vi.fn(async () => {});

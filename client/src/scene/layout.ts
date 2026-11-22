@@ -33,19 +33,41 @@ export const DEAD_WALL = 14;
 const WALL_SIDE = 34;
 const HAND_Z = 16.2;
 const HAND_X0 = -8;
-const MELD_X0 = 10.5;
-const WALL_Z = 12.6;
+const MELD_X0 = 11.5;
+/** Flat melds are drawn at river size so a call stays as readable as a discard. */
+export const MELD_SCALE = 1.45;
+/** Meld row: its far edge stays inside the hand row (HAND_Z) and its near edge outside the wall. */
+const MELD_Z = 14.8;
+const MELD_GAP = 0.3;
+/** Pushed out from 12.6 so three full river rows fit between the panel and the wall. */
+export const WALL_Z = 13;
 /** Flat discards, large enough to read beside the 10.5-wide center panel. */
-const RIVER_SCALE = 1.7;
+export const RIVER_SCALE = 1.45;
 /** Left and right edges meet. A sideways tile is 1.4 wide and uses that length. */
 const RIVER_GAP = 0;
 const RIVER_ROW = 1.4 * RIVER_SCALE + 0.04;
-const RIVER_Z = 6.5;
+/** Rows of 6; the lane between the panel edge (5.25) and the first row holds the riichi stick. */
+export const RIVER_EDGE = 5.95;
+const RIVER_Z = RIVER_EDGE + (1.4 * RIVER_SCALE) / 2;
+const STICK_Z = 5.6;
+const STICK_SCALE = 1.2;
+/** Rows of the river; discards past 18 keep extending the last row so the wall is never reached. */
+const RIVER_ROWS = 3;
 const FLAT_Y = 0.35;
 const STAND_Y = 0.7;
 /** My concealed hand is drawn bigger, like the reference games, so it stays readable. */
 export const MY_HAND_SCALE = 1.3;
 const MY_HAND_Z = 17.2;
+
+/** Camera of the table scene, shared with tests that check what stays in view. */
+export const TABLE_CAMERA = {
+  position: [0, 40, 29] as [number, number, number],
+  lookAt: [0, 0, 4] as [number, number, number],
+  fovWide: 34,
+  fovNarrow: 50,
+  /** Below this aspect ratio the narrow (taller) field of view is used. */
+  narrowBelow: 1.5,
+};
 
 type Layout = Map<string, Slot>;
 type Quad<T> = [T, T, T, T];
@@ -113,18 +135,18 @@ export function layout(view: PlayerView): Layout {
       const called = meldCalled(meld);
       for (const id of meldTiles(meld)) {
         const sideways = called === id;
-        const w = sideways ? 1.4 : 1;
-        out.set(`t${id}`, slot(me, seat, "meld", id, cursor - w / 2, FLAT_Y, HAND_Z, true, { sideways }));
+        const w = (sideways ? 1.4 : 1) * MELD_SCALE;
+        out.set(`t${id}`, slot(me, seat, "meld", id, cursor - w / 2, FLAT_Y, MELD_Z, true, { sideways, scale: MELD_SCALE }));
         cursor -= w;
       }
-      cursor -= 0.4;
+      cursor -= MELD_GAP;
     }
 
     // river: called tiles moved to a meld. Each row is packed from the left,
     // so a sideways riichi tile takes its real length and the next tile starts at its edge.
     const river: RiverTile[] = view.rivers[seat].filter(r => r.called_by === null);
-    for (let row = 0; row < Math.ceil(river.length / 6); row++) {
-      const tiles = river.slice(row * 6, row * 6 + 6);
+    for (let row = 0; row < Math.min(RIVER_ROWS, Math.ceil(river.length / 6)); row++) {
+      const tiles = river.slice(row * 6, row === RIVER_ROWS - 1 ? undefined : row * 6 + 6);
       let x = -(6 * RIVER_SCALE) / 2;
       for (const r of tiles) {
         const w = (r.riichi_declare ? 1.4 : 1) * RIVER_SCALE;
@@ -137,8 +159,8 @@ export function layout(view: PlayerView): Layout {
       }
     }
 
-    // a riichi stick lies in the groove of the seat's stick tray (see tools/blender/build_assets.py)
-    if (view.riichi[seat]) out.set(`s${seat}`, slot(me, seat, "stick", null, 0, 0.22, 14.7, true));
+    // exactly one 3D riichi stick lies in front of the declarer's river, beside the center panel
+    if (view.riichi[seat]) out.set(`s${seat}`, slot(me, seat, "stick", null, 0, 0.22, STICK_Z, true, { scale: STICK_SCALE }));
 
     // hand
     if (seat === me) {

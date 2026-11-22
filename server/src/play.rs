@@ -2,6 +2,7 @@ use crate::apostle::{SeatApostle, to_engine_seat};
 use crate::room::{hex, random_bytes};
 use engine::{
     action::{Action, ActionError},
+    dice::DiceRoll,
     event::Event,
     game::Game,
     rules::{AbilityConfig, GameLength, LocalYakumanSet, Rules},
@@ -48,6 +49,17 @@ impl Play {
         apostles: [SeatApostle; 4],
         local_yakuman: bool,
     ) -> Result<Self, ErrorCode> {
+        Self::new_with_dice(length, seed, apostles, local_yakuman, DiceRoll::from_seed(&seed))
+    }
+
+    /// Same as `new` with an explicit first-dealer roll (tests pin the dealer).
+    pub fn new_with_dice(
+        length: GameLength,
+        seed: GameSeed,
+        apostles: [SeatApostle; 4],
+        local_yakuman: bool,
+        dice: DiceRoll,
+    ) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
         let rules = Rules {
             length,
@@ -58,7 +70,7 @@ impl Play {
         };
         let engine_apostles = std::array::from_fn(|i| Some(to_engine_seat(&apostles[i])));
         Ok(Self {
-            game: Game::new_with_apostles(rules, seed, engine_apostles),
+            game: Game::new_with_dice(rules, seed, engine_apostles, dice),
             seed,
             salt,
             apostles,

@@ -2,6 +2,7 @@
 
 use crate::ability::{AbilityState, SeatApostle};
 use crate::action::{Action, ActionError};
+use crate::dice::DiceRoll;
 use crate::event::Event;
 use crate::round::Round;
 use crate::rules::{GameLength, Rules, consts};
@@ -23,11 +24,21 @@ pub struct GameResult {
     pub placement_points: [f64; 4],
 }
 
-/// Final standings. Leftover deposits go to 1st; ties go to the seat closer to the first
-/// dealer (seat 0).
+/// Final standings with seat 0 as the first dealer.
 pub fn finalize(scores: [i64; 4], deposits: i64) -> GameResult {
+    finalize_from(scores, deposits, Seat(0))
+}
+
+/// Final standings. Leftover deposits go to 1st; ties go to the seat closer to the first
+/// dealer (counting on from `first_dealer`).
+pub fn finalize_from(scores: [i64; 4], deposits: i64, first_dealer: Seat) -> GameResult {
     let mut order: [usize; 4] = [0, 1, 2, 3];
-    order.sort_by_key(|&i| (std::cmp::Reverse(scores[i]), i));
+    order.sort_by_key(|&i| {
+        (
+            std::cmp::Reverse(scores[i]),
+            (i + 4 - first_dealer.0 as usize) % 4,
+        )
+    });
     let mut final_scores = scores;
     final_scores[order[0]] += deposits;
     let mut ranks = [0u8; 4];
@@ -57,8 +68,10 @@ pub struct Game {
     /// Notation of the current round's wall as dealt, for the commitment.
     wall_notation: String,
     pub(crate) round: Round,
-    /// Round number from 0: wind = index / 4 (east, south), dealer seat = index % 4.
+    /// Round number from 0: wind = index / 4 (east, south), dealer seat = first dealer + index % 4.
     index: u8,
+    /// Seat of the first dealer (seat 0 unless the dice chose another).
+    first_dealer: Seat,
     honba: u32,
     result: Option<GameResult>,
     settled: Option<SettledRound>,
@@ -78,17 +91,38 @@ impl Game {
         Self::new_with_apostles(rules, seed, std::array::from_fn(|_| None))
     }
 
+    /// Seat 0 is the first dealer and no dice event is emitted.
     pub fn new_with_apostles(
         rules: Rules,
         seed: GameSeed,
         apostles: [Option<SeatApostle>; 4],
     ) -> Game {
+        Self::build(rules, seed, apostles, None)
+    }
+
+    /// The dice decide the first dealer; the opening events start with `DiceRolled`.
+    pub fn new_with_dice(
+        rules: Rules,
+        seed: GameSeed,
+        apostles: [Option<SeatApostle>; 4],
+        dice: DiceRoll,
+    ) -> Game {
+        Self::build(rules, seed, apostles, Some(dice))
+    }
+
+    fn build(
+        rules: Rules,
+        seed: GameSeed,
+        apostles: [Option<SeatApostle>; 4],
+        dice: Option<DiceRoll>,
+    ) -> Game {
+        let first_dealer = dice.map_or(Seat(0), |d| d.dealer);
         let wall = Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 0));
         let wall_notation = wall.notation();
         let (round, opening) = Round::new(
             rules,
             wall,
-            Seat(0),
+            first_dealer,
             TileKind(27),
             0,
             [consts::START_SCORE; 4],
@@ -98,6 +132,18 @@ impl Game {
             &seed,
             0,
         );
+        let mut opening = opening;
+        if let Some(d) = dice {
+            opening.insert(
+                0,
+                Event::DiceRolled {
+                    rolls: d.rolls,
+                    roller: d.roller,
+                    dealer: d.dealer,
+                    break_at: d.break_at,
+                },
+            );
+        }
         Game {
             rules,
             seed,
@@ -106,6 +152,7 @@ impl Game {
             wall_notation,
             round,
             index: 0,
+            first_dealer,
             honba: 0,
             result: None,
             settled: None,
@@ -185,7 +232,7 @@ impl Game {
     }
 
     pub fn dealer(&self) -> Seat {
-        Seat(self.index % 4)
+        Seat((self.first_dealer.0 + self.index % 4) % 4)
     }
 
     pub fn result(&self) -> Option<GameResult> {
@@ -228,7 +275,7 @@ impl Game {
             _ => unreachable!("a round ends with a win or a draw"),
         };
         if !renchan && self.index >= self.last_index() {
-            self.result = Some(finalize(scores, deposits));
+            self.result = Some(finalize_from(scores, deposits, self.first_dealer));
         } else {
             self.settled = Some(SettledRound {
                 scores,
@@ -348,6 +395,55 @@ mod tests {
             deltas: [0; 4],
             scores_after: [0; 4],
         }
+    }
+
+    #[test]
+    fn dice_choose_first_dealer_and_dealer_rotates_from_there() {
+        let roll = DiceRoll::from_rolls([[1, 2], [4, 4]]); // dealer seat 1
+        let mut g = Game::new_with_dice(
+            Rules::default(),
+            1.into(),
+            std::array::from_fn(|_| None),
+            roll,
+        );
+        assert_eq!(g.dealer(), Seat(1));
+        assert!(matches!(
+            g.opening_events()[0],
+            Event::DiceRolled {
+                dealer: Seat(1),
+                ..
+            }
+        ));
+        assert!(matches!(
+            g.opening_events()[1],
+            Event::Dealt {
+                dealer: Seat(1),
+                ..
+            }
+        ));
+        assert_eq!(g.round_label(), (TileKind(27), 1));
+        g.settled = Some(SettledRound {
+            scores: [consts::START_SCORE; 4],
+            deposits: 0,
+            renchan: false,
+            next_honba: 0,
+        });
+        g.start_next_round();
+        assert_eq!(g.dealer(), Seat(2));
+        assert_eq!(g.round_label(), (TileKind(27), 2));
+    }
+
+    #[test]
+    fn plain_game_keeps_seat_zero_dealer_without_dice_event() {
+        let g = game(GameLength::Tonpuu);
+        assert_eq!(g.dealer(), Seat(0));
+        assert!(matches!(g.opening_events()[0], Event::Dealt { .. }));
+    }
+
+    #[test]
+    fn ties_go_to_the_seat_closest_after_the_first_dealer() {
+        let r = finalize_from([100; 4], 0, Seat(2));
+        assert_eq!(r.ranks, [3, 4, 1, 2]);
     }
 
     #[test]

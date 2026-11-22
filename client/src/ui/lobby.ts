@@ -6,7 +6,7 @@ import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
-import { linesFor, nextLine } from "../lines";
+import { apostleLine, linesFor, nextLine } from "../lines";
 
 /** Timer choices offered at room creation (plan 12 task 4). Default 30 + 10. */
 export const BASE_SECONDS = [30, 60, 300] as const;
@@ -26,6 +26,7 @@ export function settingsLabel(settings: RoomSettings): string {
 export function lobby(
   name: string, send: (msg: ClientMsg) => void, practice: (msg: ClientMsg) => void = send,
   lastApostle?: string,
+  rng: () => number = Math.random,
 ) {
   const screen = document.createElement("section");
   screen.className = "lobby";
@@ -44,8 +45,8 @@ export function lobby(
       <h1 class="home-title">트릭컬 메가 마작</h1>
     </header>
     <div class="home-hero" role="button" tabindex="0" aria-label="캐릭터를 눌러 대사 바꾸기" data-hero>
-      <img class="home-apostle" src="/art/apostles/daya/clips/idle.webp" alt="" width="352" height="352">
-      <p class="home-speech lobby-pitch">교주님, 오늘도 한 판 해요!</p>
+      <img class="home-apostle" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="352" height="352">
+      <p class="home-speech lobby-pitch"></p>
     </div>
     <div class="home-modes lobby-options home-actions">
       <section class="home-card home-practice">
@@ -112,28 +113,42 @@ export function lobby(
   const apostleDialog = screen.querySelector<HTMLDialogElement>(".apostle-dialog")!;
   const apostleHelp = apostleDialog.querySelector(".apostle-dialog-help")!;
   const heroArt = screen.querySelector<HTMLImageElement>(".home-apostle")!;
-  const heroDefault = heroArt.src;
-  const showChosen = () => {
-    homeApostle.textContent = chosen ? `사도: ${chosen.apostle}` : "사도 선택";
-    // The home character is the chosen apostle (its first pose), so the lines match the speaker.
-    const file = chosen && portraitFile(chosen.apostle);
+  const speech = screen.querySelector<HTMLElement>(".home-speech")!;
+  const BLANK_GIF = heroArt.getAttribute("src")!;
+  let catalog: ApostleInfo[] = [];
+  let openRooms: BoardRoom[] = [];
+  // Feedback 2026-11-22 item 7: with no chosen apostle, one implemented apostle is featured per visit.
+  let featured: string | undefined;
+  const speaker = () => chosen?.apostle ?? featured;
+  // The character is the speaker's first pose, and its bubble shows one of its home greetings.
+  // With no speaker yet (catalog not loaded), both stay hidden: no fixed line, no default art.
+  const showHero = () => {
+    const name = speaker();
+    const file = name && portraitFile(name);
     heroArt.classList.toggle("is-pose", Boolean(file));
+    heroArt.style.visibility = file ? "" : "hidden";
+    speech.style.visibility = name ? "" : "hidden";
     if (file) {
-      heroArt.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+      heroArt.src = BLANK_GIF;
       heroArt.style.backgroundImage = 'url("' + import.meta.env.BASE_URL + "apostles/poses/" + file + '.webp")';
-      heroArt.alt = chosen!.apostle;
+      heroArt.alt = name!;
     } else {
-      heroArt.src = heroDefault;
+      heroArt.src = BLANK_GIF;
       heroArt.style.backgroundImage = "";
       heroArt.alt = "";
     }
+    speech.textContent = name
+      ? apostleLine(name, "home", rng) ?? linesFor(catalog.find(entry => entry.name === name))[0]
+      : "";
+  };
+  const showChosen = () => {
+    homeApostle.textContent = chosen ? `사도: ${chosen.apostle}` : "사도 선택";
+    showHero();
   };
   showChosen();
   // Rooms start with the defaults; the host changes them in the waiting room (방 설정).
   const selectedLength = (): GameLength => "Hanchan";
   const settings = (): RoomSettings => ({ ...DEFAULT_SETTINGS });
-  let catalog: ApostleInfo[] = [];
-  let openRooms: BoardRoom[] = [];
   nickname.value = name;
   const closePublic = () => {
     publicDialog.close?.();
@@ -271,10 +286,11 @@ export function lobby(
   });
   // Clicking the home character changes its speech-bubble line (public-test request).
   const hero = screen.querySelector<HTMLElement>("[data-hero]")!;
-  const speech = screen.querySelector<HTMLElement>(".home-speech")!;
   speech.setAttribute("aria-live", "polite");
   const speak = () => {
-    const apostle = catalog.find(entry => entry.name === chosen?.apostle);
+    const name = speaker();
+    if (!name) return;
+    const apostle = catalog.find(entry => entry.name === name);
     speech.textContent = nextLine(linesFor(apostle), speech.textContent ?? "");
     speech.classList.remove("is-new");
     void speech.offsetWidth;
@@ -290,6 +306,14 @@ export function lobby(
   function refresh(rooms: BoardRoom[], apostles: ApostleInfo[]): void {
     catalog = apostles;
     openRooms = rooms;
+    if (!featured && !chosen) {
+      // Implemented apostles: a portrait and written home lines (21 in the client data).
+      const pool = apostles.filter(entry => Boolean(portraitFile(entry.name)) && apostleLine(entry.name, "home", () => 0) !== null);
+      if (pool.length) {
+        featured = pool[Math.floor(rng() * pool.length) % pool.length].name;
+        showHero();
+      }
+    }
     boardToggle.textContent = `공개 방 ${rooms.length}개`;
     const rows = rooms.map(room => {
       const row = document.createElement("li");
