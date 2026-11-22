@@ -98,8 +98,27 @@ function meldCalled(m: Meld): TileId | null {
   return body.called ?? null;
 }
 
-/** Position of ring slot `s` (0..135) in the wall. Clockwise from a fixed break, 34 slots per side. */
-function wallSlot(me: Seat, s: number, tile: TileId | null, zone: Zone, faceUp: boolean): Slot {
+/**
+ * Where the wall is broken: the wall in front of seat `seat`, `stacks` stacks (the dice sum)
+ * counted from that wall's right end as its owner sees it. Dealing starts at the next stack.
+ */
+export type WallBreak = { seat: Seat; stacks: number };
+
+export function wallBreakOf(dice: { rolls: [[number, number], [number, number]]; break_at: Seat }): WallBreak {
+  return { seat: dice.break_at, stacks: dice.rolls[1][0] + dice.rolls[1][1] };
+}
+
+/** First physical ring slot (0..135) that is dealt; 0 when the break is unknown. */
+export function wallStartSlot(me: Seat, brk?: WallBreak): number {
+  if (!brk) return 0;
+  const rel = (brk.seat - me + 4) % 4;
+  const side = (4 - rel) % 4;
+  return side * WALL_SIDE + 2 * Math.min(brk.stacks, WALL_SIDE / 2 - 1);
+}
+
+/** Physical position of ring slot `ring` (0 = first tile dealt), counted from the break. */
+function wallSlot(me: Seat, ring: number, start: number, tile: TileId | null, zone: Zone, faceUp: boolean): Slot {
+  const s = (start + ring) % (LIVE_WALL + DEAD_WALL);
   const side = Math.floor(s / WALL_SIDE);
   const within = s % WALL_SIDE;
   const col = within >> 1;
@@ -107,24 +126,25 @@ function wallSlot(me: Seat, s: number, tile: TileId | null, zone: Zone, faceUp: 
   return slot(me, me, zone, tile, 8 - col, FLAT_Y + layer * 0.7, WALL_Z, faceUp, { rel: (4 - side) % 4 });
 }
 
-export function layout(view: PlayerView): Layout {
+export function layout(view: PlayerView, wallBreak?: WallBreak): Layout {
   const me = view.seat;
+  const start = wallStartSlot(me, wallBreak);
   const out: Layout = new Map();
 
   // wall: live tiles keep their ring slot, so a draw removes exactly one key
   const live = view.wall_remaining;
   for (let j = 0; j < live; j++) {
     const s = LIVE_WALL - live + j;
-    out.set(`w${s}`, wallSlot(me, s, null, "wall", false));
+    out.set(`w${s}`, wallSlot(me, s, start, null, "wall", false));
   }
   const indicators = view.dora_indicators.slice(0, 5);
   for (let d = 0; d < DEAD_WALL; d++) {
     const k = d >= 4 && d % 2 === 0 ? (d - 4) / 2 : -1;
     const s = LIVE_WALL + d;
     if (k >= 0 && k < indicators.length) {
-      out.set(`t${indicators[k]}`, wallSlot(me, s, indicators[k], "dora", true));
+      out.set(`t${indicators[k]}`, wallSlot(me, s, start, indicators[k], "dora", true));
     } else {
-      out.set(`d${d}`, wallSlot(me, s, null, "dead", false));
+      out.set(`d${d}`, wallSlot(me, s, start, null, "dead", false));
     }
   }
 
