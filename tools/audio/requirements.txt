@@ -1,0 +1,10 @@
+﻿# Python 3.12 venv: uv venv tools/audio/.venv --python 3.12
+# uv pip install --python tools/audio/.venv -r tools/audio/requirements.txt --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+numpy<2.3
+scipy
+soundfile
+librosa
+pyloudnorm
+torch
+torchaudio
+demucs
