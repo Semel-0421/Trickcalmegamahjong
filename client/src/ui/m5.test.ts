@@ -241,7 +241,7 @@ test("table_shows_apostle", () => {
     seat: 0, my_hand: [], my_draw: null, others_hand_sizes: [0, 0, 0, 0],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     scores: [25000000, 25000000, 25000000, 25000000], dora_indicators: [],
-    round: [27, 1], deposits: 0, honba: 0, wall_remaining: 70, legal_actions: [],
+    round: [27, 1], deposits: 0, honba: 0, wall_remaining: 70, wall_break: { seat: 0, stacks: 7 }, legal_actions: [],
     sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
   const { root } = setup({ screen: "table", room, view, seat: 0 });

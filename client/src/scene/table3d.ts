@@ -85,6 +85,8 @@ export interface TableScene {
   faceAtlas(): Texture | null;
   /** Number of meshes currently on the table (for tests and debugging). */
   meshCount(): number;
+  /** World position of the mesh with this layout key, or null (for tests and debugging). */
+  meshPosition(key: string): { x: number; y: number; z: number } | null;
   /** Riichi light-burst particles currently in the scene (low-spec uses fewer). */
   burstCount(): number;
   /** Win sparks currently in the scene. Low-spec mode keeps this at 0. */
@@ -102,6 +104,8 @@ export interface TableScene {
 export const STEP_MS = {
   /** Riichi light burst after the stick lands (plan 12 task 8). */
   riichiBurst: 1000,
+  /** The two stacks at the wall break slide apart and settle, just before the deal. */
+  wallBreak: 400,
   deal: 1200, draw: 250, drawMine: 330, discard: 280, tsumogiri: 200, riichi: 280, riichiStick: 300, call: 300, dora: 300,
 } as const;
 
@@ -444,6 +448,8 @@ class Table3D implements TableScene, SceneSink {
     const play = (name: SfxKind) => { if (alive()) this.sfx.play(name); };
     switch (kind) {
       case "deal": {
+        await this.breakWall(step.from, run, alive);
+        if (!alive()) break;
         play("deal");
         const n = moves.length;
         moves.forEach((m, i) => { m.delay = n > 1 ? (i / (n - 1)) * (STEP_MS.deal - 400) : 0; });
@@ -492,6 +498,43 @@ class Table3D implements TableScene, SceneSink {
         break;
     }
     if (alive()) this.applyLayout(step.to);
+  }
+
+  /**
+   * The wall is broken where the dice said: the stack that is dealt first (w0, w1) and the stack
+   * before it (the last two dead-wall tiles) slide apart along the wall and settle back. Skipped for
+   * reduced motion and low-spec.
+   */
+  private async breakWall(
+    from: Map<string, Slot>,
+    run: (ms: number, apply: (k: number) => void, ease?: Ease) => Promise<void>,
+    alive: () => boolean,
+  ): Promise<void> {
+    // Four meshes move: cheap enough for low-spec too. Only reduced motion skips it.
+    if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const near = ["d12", "d13"].map(k => this.meshes.get(k));
+    const far = ["w0", "w1"].map(k => this.meshes.get(k));
+    const a = from.get("d13"), b = from.get("w0");
+    if (!a || !b || near.some(m => !m) || far.some(m => !m)) return;
+    let dx = b.pos[0] - a.pos[0], dz = b.pos[2] - a.pos[2];
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-6) return;
+    dx /= len; dz /= len;
+    const gap = 0.9; // about one tile width, so the opening reads clearly
+    const base = [...near, ...far].map(m => ({ mesh: m!, x: m!.position.x, z: m!.position.z }));
+    await run(STEP_MS.wallBreak, k => {
+      if (!alive()) return;
+      // slide apart, hold, settle back: ends exactly on the layout, so the deal never starts displaced
+      const ramp = k < 0.3 ? k / 0.3 : k > 0.7 ? (1 - k) / 0.3 : 1;
+      const o = easeInOutQuad(ramp) * gap;
+      base.forEach((t, i) => {
+        const sign = i < 2 ? -1 : 1;
+        t.mesh.position.x = t.x + sign * dx * o;
+        t.mesh.position.z = t.z + sign * dz * o;
+      });
+    }, t => t);
+    if (!alive()) return;
+    base.forEach(t => { t.mesh.position.x = t.x; t.mesh.position.z = t.z; });
   }
 
   /** Tiny jitter of the landed tiles: the "tap" of a discard. */
@@ -730,6 +773,11 @@ class Table3D implements TableScene, SceneSink {
 
   meshCount(): number {
     return this.meshes.size;
+  }
+
+  meshPosition(key: string): { x: number; y: number; z: number } | null {
+    const mesh = this.meshes.get(key);
+    return mesh ? { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z } : null;
   }
 
   particleCount(): number {

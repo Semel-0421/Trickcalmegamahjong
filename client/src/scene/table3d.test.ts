@@ -231,7 +231,7 @@ function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): 
 }
 
 const cases: [Parameters<typeof stepFor>[0], Event, number][] = [
-  ["deal", dealtEvent, STEP_MS.deal],
+  ["deal", dealtEvent, STEP_MS.deal + STEP_MS.wallBreak],
   ["draw", { DrewHidden: { seat: 1 } }, STEP_MS.draw],
   ["draw", { Drew: { seat: 0, tile: 50 } }, STEP_MS.drawMine],
   ["discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } }, STEP_MS.discard],
@@ -343,3 +343,84 @@ describe("riichi light burst", () => {
     scene.dispose();
   });
 });
+
+describe("wall break animation at the deal", () => {
+  const dealStep = () => stepFor("deal", dealtEvent);
+  const mk = (lowSpec: boolean) =>
+    createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec, autoRun: false, sfx: { play: vi.fn() } })!;
+  const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("slides the two stacks at the break apart for about 400 ms, then they settle back", async () => {
+    const scene = mk(false);
+    const step = dealStep();
+    const p = scene.animate(step);
+    const gap0 = dist(scene.meshPosition("d13")!, scene.meshPosition("w0")!);
+    scene.tick(0);
+    scene.tick(200); // half way: widest
+    const gapMid = dist(scene.meshPosition("d13")!, scene.meshPosition("w0")!);
+    expect(gapMid).toBeGreaterThan(gap0 + 0.5);
+    // the stack partners move with their stack
+    expect(dist(scene.meshPosition("d12")!, scene.meshPosition("d13")!)).toBeCloseTo(
+      dist({ x: layoutPos(step, "d12")[0], z: layoutPos(step, "d12")[2] }, { x: layoutPos(step, "d13")[0], z: layoutPos(step, "d13")[2] }), 5);
+    let done = false;
+    void p.then(() => { done = true; });
+    scene.tick(400);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    const gapEnd = dist(scene.meshPosition("d13")!, scene.meshPosition("w0")!);
+    expect(gapEnd).toBeCloseTo(gap0, 5); // back on the layout, the deal starts from it
+    expect(done).toBe(false); // the deal itself still has to play
+    await runToEnd(scene, p);
+    expect(done).toBe(true);
+    scene.dispose();
+  });
+
+  it("is skipped for reduced motion but still runs in low-spec (four meshes, cheap)", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const calm = mk(false);
+    const p1 = calm.animate(dealStep());
+    const g0 = dist(calm.meshPosition("d13")!, calm.meshPosition("w0")!);
+    calm.tick(0);
+    calm.tick(200);
+    expect(dist(calm.meshPosition("d13")!, calm.meshPosition("w0")!)).toBeCloseTo(g0, 5);
+    await runToEnd(calm, p1);
+    calm.dispose();
+    vi.unstubAllGlobals();
+    const low = mk(true);
+    const p2 = low.animate(dealStep());
+    const l0 = dist(low.meshPosition("d13")!, low.meshPosition("w0")!);
+    low.tick(0);
+    low.tick(200);
+    expect(dist(low.meshPosition("d13")!, low.meshPosition("w0")!)).toBeGreaterThan(l0 + 0.5);
+    await runToEnd(low, p2);
+    low.dispose();
+  });
+
+  it("a snap during the break abandons it and the watchdog ends it without frames", async () => {
+    vi.useFakeTimers();
+    try {
+      const scene = mk(false);
+      let done = false;
+      void scene.animate(dealStep()).then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(5000); // no frames drawn at all (background tab)
+      expect(done).toBe(true);
+      scene.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+    const scene = mk(false);
+    const newer = new Map([...layout(base())].slice(0, 7));
+    const p = scene.animate(dealStep());
+    scene.tick(0);
+    scene.tick(100);
+    scene.snap(newer);
+    await runToEnd(scene, p);
+    expect(scene.meshCount()).toBe(7);
+    scene.dispose();
+  });
+});
+
+function layoutPos(step: Step, key: string): [number, number, number] {
+  return ("from" in step ? step.from.get(key)!.pos : [0, 0, 0]) as [number, number, number];
+}

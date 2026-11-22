@@ -26,6 +26,12 @@ pub enum Event {
         dealer: Seat,
         break_at: Seat,
     },
+    /// The dealer's wall-break dice of a later hand (the first hand uses `DiceRolled`).
+    WallBreakRolled {
+        roll: [u8; 2],
+        dealer: Seat,
+        break_at: Seat,
+    },
     Dealt {
         dealer: Seat,
         hands: [Vec<TileId>; 4],

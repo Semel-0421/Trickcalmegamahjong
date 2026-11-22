@@ -3,8 +3,8 @@ import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { Seat } from "../protocol/Seat";
 import type { ClipAction } from "../overlay/clips";
-import type { DiceInfo } from "../overlay/dice";
-import { applyEvent, layout as layoutAt, type Slot, type WallBreak, wallBreakOf } from "./layout";
+import type { BreakDiceInfo, DiceInfo } from "../overlay/dice";
+import { applyEvent, layout as layoutAt, type Slot } from "./layout";
 import { drawTier, winTier, type WinTier } from "./winTier";
 
 type Layout = Map<string, Slot>;
@@ -18,7 +18,7 @@ export type Step =
       abilityNotice?: AbilityNotice;
     }
   | { kind: "win" | "draw-end"; event: Event; tier: WinTier; index: number }
-  | { kind: "dice"; event: Event };
+  | { kind: "dice"; event: Event; /** The undealt wall, put on the table under the dice. */ preview?: Layout };
 
 /** `setSpeed` and `flush` are additions to the plan's interface: the Director needs them for catch-up. */
 export interface SceneSink {
@@ -36,6 +36,8 @@ export interface OverlaySink {
   winScreen(event: Event, tier: WinTier, index: number): Promise<void>;
   /** First-dealer dice before the first deal. */
   dice?(dice: DiceInfo, mySeat: Seat): Promise<void>;
+  /** The dealer's wall-break dice before a later deal. */
+  breakDice?(dice: BreakDiceInfo, mySeat: Seat): Promise<void>;
 }
 
 type Item = { step: Step; final: boolean };
@@ -65,6 +67,8 @@ function callText(event: Event): "치" | "퐁" | "깡" {
   return "깡";
 }
 
+const isDiceEvent = (e: Event): boolean => "DiceRolled" in e || "WallBreakRolled" in e;
+
 const BURST_LIMIT = 6;
 const KEEP_ON_MY_TURN = new Set<Step["kind"]>(["dice", "deal", "riichi", "call", "ability"]);
 const FAST_LIMIT = 2;
@@ -73,10 +77,9 @@ const OVERLAY_WAIT_MS = 700;
 export class Director {
   private queue: Item[] = [];
   private view: PlayerView | undefined;
-  private wallBreak: WallBreak | undefined;
 
   private lay(view: PlayerView) {
-    return layoutAt(view, this.wallBreak);
+    return layoutAt(view);
   }
   private current: Item | null = null;
   private running = false;
@@ -101,10 +104,9 @@ export class Director {
   }
 
   push(update: { view: PlayerView; events: Event[] }, opts: { reconnect?: boolean } = {}): void {
-    for (const e of update.events) if ("DiceRolled" in e) this.wallBreak = wallBreakOf(e.DiceRolled);
     const prev = this.view;
     this.view = update.view;
-    const first = update.events.find(e => !("DiceRolled" in e));
+    const first = update.events.find(e => !isDiceEvent(e));
     const startsWithDeal = first !== undefined && "Dealt" in first;
 
     const hasPresentation = update.events.some(event => "Win" in event || "Draw" in event);
@@ -122,7 +124,8 @@ export class Director {
     let winIndex = 0;
     update.events.forEach((event, i) => {
       const isLast = i === update.events.length - 1;
-      if ("DiceRolled" in event) {
+      if (isDiceEvent(event)) {
+        cur = applyEvent(cur, event); // later layouts of this update use the new hand's break
         items.push({ step: { kind: "dice", event }, final: false });
         return;
       }
@@ -155,6 +158,11 @@ export class Director {
         break;
       }
     }
+    // The dice are rolled over the undealt wall: show it under them.
+    items.forEach((item, i) => {
+      const next = items[i + 1]?.step;
+      if (item.step.kind === "dice" && next && next.kind === "deal") item.step.preview = next.from;
+    });
     this.queue.push(...items);
 
     this.catchUp(update.view);
@@ -235,7 +243,12 @@ export class Director {
 
   private async play(step: Step): Promise<void> {
     if (step.kind === "dice") {
+      if (step.preview) this.sink.snap(step.preview);
       if ("DiceRolled" in step.event) await this.overlay.dice?.(step.event.DiceRolled, this.mySeat());
+      else if ("WallBreakRolled" in step.event) {
+        const { roll, dealer, break_at } = step.event.WallBreakRolled;
+        await this.overlay.breakDice?.({ roll, dealer, break_at }, this.mySeat());
+      }
       return;
     }
     if (step.kind === "win" || step.kind === "draw-end") {

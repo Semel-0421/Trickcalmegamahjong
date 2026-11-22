@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { diceCaption, showDice, sideName, type DiceInfo } from "./dice";
+import { BREAK_DICE_MS, breakCaption, diceCaption, showBreakDice, showDice, sideName, type DiceInfo } from "./dice";
 import { domOverlay } from "../ui/overlay";
 
 const dice: DiceInfo = { rolls: [[1, 2], [4, 4]], roller: 2, dealer: 1, break_at: 0 };
@@ -67,4 +67,37 @@ test("the overlay still appears when the stage is not mounted yet", () => {
   vi.useFakeTimers();
   void showDice(() => null, dice, 0);
   expect(document.body.querySelector(".dice-overlay")).not.toBeNull();
+});
+
+test("later hands show one pair for at most 1.2 s with the break wall named", async () => {
+  vi.useFakeTimers();
+  expect(BREAK_DICE_MS).toBeLessThanOrEqual(1200);
+  let finished = false;
+  const info = { roll: [3, 4] as [number, number], dealer: 2, break_at: 1 };
+  void showBreakDice(stage(), info, 0).then(() => { finished = true; });
+  await vi.advanceTimersByTimeAsync(800);
+  expect([...document.querySelectorAll(".dice-face")].map(n => n.textContent)).toEqual(["⚂", "⚃"]);
+  expect(document.querySelector(".dice-caption")!.textContent).toBe(breakCaption(info, 0));
+  expect(breakCaption(info, 0)).toBe("오른쪽 앞 패산에서 시작합니다");
+  await vi.advanceTimersByTimeAsync(BREAK_DICE_MS);
+  expect(finished).toBe(true);
+});
+
+test("the overlay is gone before the promise resolves (it never lingers over the deal)", async () => {
+  vi.useFakeTimers();
+  let removedWhenDone: boolean | null = null;
+  void showDice(stage(), dice, 0).then(() => { removedWhenDone = document.querySelector(".dice-overlay") === null; });
+  await vi.advanceTimersByTimeAsync(1501);
+  expect(removedWhenDone).toBe(true);
+});
+
+test("the overlay sits below the score plate, not over it", () => {
+  vi.useFakeTimers();
+  const host = stage();
+  host().getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 600, right: 1000, bottom: 600, x: 0, y: 0, toJSON() {} });
+  void showDice(host, dice, 0);
+  const top = parseFloat((document.querySelector(".dice-overlay") as HTMLElement).style.top);
+  // tall stage: the felt between the plate (ends ~36%) and the near wall (starts ~49%)
+  expect(top / 600).toBeGreaterThanOrEqual(0.4);
+  expect(top / 600).toBeLessThanOrEqual(0.44);
 });

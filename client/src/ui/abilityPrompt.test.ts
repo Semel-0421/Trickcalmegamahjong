@@ -16,7 +16,7 @@ const fixture: Omit<PlayerView, "legal_actions" | "prompt"> = {
   ], [], []],
   scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
   dora_indicators: [31], round: [27, 1], deposits: 0, honba: 0,
-  wall_remaining: 52, sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
+  wall_remaining: 52, wall_break: { seat: 0, stacks: 7 }, sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
 };
 
 function prompt(kind: PromptKind, tiles: TileId[] = []): AbilityPrompt {

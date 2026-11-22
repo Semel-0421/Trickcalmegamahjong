@@ -15,7 +15,7 @@ function setup(actions: Action[] = [], pending = false) {
     ], [], []],
     scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
     dora_indicators: [31], round: [27, 1], deposits: 0, honba: 0,
-    wall_remaining: 52, legal_actions: actions,
+    wall_remaining: 52, wall_break: { seat: 0, stacks: 7 }, legal_actions: actions,
     sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
   const send = vi.fn(() => true);
@@ -106,7 +106,7 @@ test("hud_shows_sp_and_uses", () => {
     seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
-    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
     legal_actions: [], sp: [80, 0, 0, 0], uses_left: [2, null, null, null], effects: [],
   };
   const screen = tableScreen(base, { ...initialState, pending: false }, send);
@@ -123,7 +123,7 @@ test("ability_choice_is_named_and_survives_rerender", () => {
     rivers: [[{ tile: 80, tsumogiri: false, riichi_declare: false, called_by: null }], [], [], []],
     riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
-    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
     legal_actions: [{ UseAbility: { target: null, choice: 0 } }],
     sp: [100, 0, 0, 0], uses_left: [2, null, null, null], effects: [],
   };
@@ -156,7 +156,7 @@ test("ability_button_explains_why_it_is_disabled", () => {
     seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
-    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
     legal_actions: [], sp: [40, 0, 0, 0], uses_left: [2, null, null, null], effects: [],
   };
   const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
@@ -202,7 +202,7 @@ test("ability_button_with_target_picker", () => {
     seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [30_000_000, 25_000_000, 20_000_000, 25_000_000],
-    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
     legal_actions: [
       { UseAbility: { target: 1, choice: null } },
       { UseAbility: { target: 2, choice: null } },
@@ -226,7 +226,7 @@ test("ability event shows one cut-in and highlights only the actor for at most t
     seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
-    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
     legal_actions: [], sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
   vi.useFakeTimers();
@@ -273,7 +273,7 @@ test("hidden_river_tile_rendered_as_back", () => {
     rivers: [[{ tile: 255, tsumogiri: true, riichi_declare: false, called_by: null, face_down: true }], [], [], []],
     riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
-    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50,
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
     legal_actions: [], sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
   const screen = tableScreen(view, { ...initialState, pending: false }, send);

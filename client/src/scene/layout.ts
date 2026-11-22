@@ -101,12 +101,9 @@ function meldCalled(m: Meld): TileId | null {
 /**
  * Where the wall is broken: the wall in front of seat `seat`, `stacks` stacks (the dice sum)
  * counted from that wall's right end as its owner sees it. Dealing starts at the next stack.
+ * The server puts it in every view (`view.wall_break`).
  */
 export type WallBreak = { seat: Seat; stacks: number };
-
-export function wallBreakOf(dice: { rolls: [[number, number], [number, number]]; break_at: Seat }): WallBreak {
-  return { seat: dice.break_at, stacks: dice.rolls[1][0] + dice.rolls[1][1] };
-}
 
 /** First physical ring slot (0..135) that is dealt; 0 when the break is unknown. */
 export function wallStartSlot(me: Seat, brk?: WallBreak): number {
@@ -126,7 +123,7 @@ function wallSlot(me: Seat, ring: number, start: number, tile: TileId | null, zo
   return slot(me, me, zone, tile, 8 - col, FLAT_Y + layer * 0.7, WALL_Z, faceUp, { rel: (4 - side) % 4 });
 }
 
-export function layout(view: PlayerView, wallBreak?: WallBreak): Layout {
+export function layout(view: PlayerView, wallBreak: WallBreak | undefined = view.wall_break): Layout {
   const me = view.seat;
   const start = wallStartSlot(me, wallBreak);
   const out: Layout = new Map();
@@ -247,7 +244,13 @@ function setQuad<T>(q: Quad<T>, seat: Seat, value: T): Quad<T> {
 
 export function applyEvent(view: PlayerView, event: Event): PlayerView {
   const v: PlayerView = { ...view, legal_actions: [] };
-  if ("Dealt" in event) {
+  if ("WallBreakRolled" in event) {
+    const { roll, break_at } = event.WallBreakRolled;
+    v.wall_break = { seat: break_at, stacks: roll[0] + roll[1] };
+  } else if ("DiceRolled" in event) {
+    const { rolls, break_at } = event.DiceRolled;
+    v.wall_break = { seat: break_at, stacks: rolls[1][0] + rolls[1][1] };
+  } else if ("Dealt" in event) {
     const { dealer, hands, dora_indicator } = event.Dealt;
     const mine = hands[view.seat];
     const hasDraw = view.seat === dealer;
