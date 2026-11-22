@@ -6,7 +6,7 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { TileId } from "../protocol/TileId";
 import type { SceneSink, Step } from "./director";
-import type { Slot } from "./layout";
+import { TABLE_CAMERA, type Slot } from "./layout";
 import { drawPanel, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
@@ -223,8 +223,8 @@ class Table3D implements TableScene, SceneSink {
     this.scene.add(this.panelMesh);
     // steep, tight view like Mahjong Soul / Tenhou: walls fill the screen, my hand is large at the bottom
     // Closer and steeper than before so rivers and melds read larger (public test).
-    this.camera.position.set(0, 40, 29);
-    this.camera.lookAt(0, 0, 4);
+    this.camera.position.set(...TABLE_CAMERA.position);
+    this.camera.lookAt(...TABLE_CAMERA.lookAt);
     this.setLowSpec(lowSpec);
     this.allowSettle = true;
     this.resize(this.width, this.height);
@@ -319,7 +319,7 @@ class Table3D implements TableScene, SceneSink {
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     // keep the whole table in view on narrow canvases
-    this.camera.fov = this.camera.aspect < 1.5 ? 50 : 34;
+    this.camera.fov = this.camera.aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide;
     this.camera.updateProjectionMatrix();
   }
 
@@ -538,7 +538,7 @@ class Table3D implements TableScene, SceneSink {
         this.setPose(mesh, this.readPose(source));
         this.scene.remove(source);
       } else if (key.startsWith("s")) {
-        this.setPose(mesh, { ...target, x: target.x * 1.3, z: target.z * 1.3 });
+        this.setPose(mesh, { ...target, x: target.x * 2.6, z: target.z * 2.6 });
       } else {
         this.setPose(mesh, target);
       }
