@@ -97,5 +97,7 @@ test("the overlay sits below the score plate, not over it", () => {
   host().getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 600, right: 1000, bottom: 600, x: 0, y: 0, toJSON() {} });
   void showDice(host, dice, 0);
   const top = parseFloat((document.querySelector(".dice-overlay") as HTMLElement).style.top);
-  expect(top / 600).toBeGreaterThanOrEqual(0.45);
+  // tall stage: the felt between the plate (ends ~36%) and the near wall (starts ~49%)
+  expect(top / 600).toBeGreaterThanOrEqual(0.4);
+  expect(top / 600).toBeLessThanOrEqual(0.44);
 });

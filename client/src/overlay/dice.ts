@@ -82,7 +82,7 @@ function present(
   node.className = "dice-overlay";
   node.style.left = `${rect.left}px`;
   node.style.width = `${rect.width}px`;
-  node.style.top = `${rect.top + rect.height * 0.47}px`; // below the center score plate
+  node.style.top = `${rect.top + rect.height * (rect.height > 480 ? 0.42 : 0.5)}px`; // open felt between the score plate and the near wall
   const title = document.createElement("div");
   title.className = "dice-title";
   title.textContent = "주사위";
