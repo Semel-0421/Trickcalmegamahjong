@@ -101,7 +101,7 @@ export function hud3d(
   doraRow.append(el("span", "hud-label", "도라"), ...view.dora_indicators.map(id => tileFace(id)));
   const counts = el("div", "hud-counts");
   counts.append(
-    el("span", "hud-riichi-count", `리치봉 × ${view.deposits}`),
+    el("span", "hud-riichi-count", `리치봉 × ${view.deposits / 1_000_000}`),
     el("span", "hud-honba-count", `연장봉 × ${view.honba}`),
   );
   panel.append(doraRow, counts);

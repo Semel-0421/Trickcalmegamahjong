@@ -23,7 +23,7 @@ test("seat_cards_ranked_and_in_corners", () => {
 });
 
 test("info_panel_shows_dora_riichi_and_honba", () => {
-  const view = dealtView({ dora_indicators: [100, 104], deposits: 2, honba: 3 });
+  const view = dealtView({ dora_indicators: [100, 104], deposits: 2_000_000, honba: 3 });
   const nodes = hud3d(view, initialState, clock);
   const panel = nodes.find(n => n.classList.contains("hud-info"))!;
   expect(panel.querySelectorAll(".tile-face")).toHaveLength(2);
@@ -93,4 +93,10 @@ test("seat_cards_show_large_winds_and_riichi_badge", () => {
   expect(dealer.querySelector(".seat-wind")!.textContent).toBe("東");
   expect(cards[1].querySelector(".seat-riichi")!.parentElement).toBe(cards[1]);
   expect(cards[0].querySelector(".seat-riichi")).toBeNull();
+});
+
+test("riichi_count_is_sticks_not_points", () => {
+  const view = dealtView({ deposits: 2_000_000 });
+  const panel = hud3d(view, initialState, clock).find(n => n.classList.contains("hud-info"))!;
+  expect(panel.querySelector(".hud-riichi-count")!.textContent).toBe("리치봉 × 2");
 });

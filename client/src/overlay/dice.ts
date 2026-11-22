@@ -39,10 +39,12 @@ export function showDice(
   ms = DICE_MS,
 ): Promise<void> {
   const done = new Promise<void>(resolve => setTimeout(resolve, ms));
+  // The stage may not be mounted when the first update arrives; fall back to the viewport.
   const stage = host();
-  if (!stage) return done;
   const calm = reducedMotion();
-  const rect = stage.getBoundingClientRect();
+  const rect = stage
+    ? stage.getBoundingClientRect()
+    : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   const node = document.createElement("div");
   node.className = "dice-overlay";
   node.style.left = `${rect.left}px`;

@@ -62,3 +62,9 @@ test("domOverlay exposes the dice", async () => {
   expect(document.querySelector(".dice-overlay")).not.toBeNull();
   await vi.advanceTimersByTimeAsync(1600);
 });
+
+test("the overlay still appears when the stage is not mounted yet", () => {
+  vi.useFakeTimers();
+  void showDice(() => null, dice, 0);
+  expect(document.body.querySelector(".dice-overlay")).not.toBeNull();
+});

@@ -1018,7 +1018,8 @@ main:has(> .lobby) { padding: 0; }
   }
   .home-apostle { max-height: 100%; max-width: 100%; width: auto; object-fit: contain; min-height: 0; }
   .home-title { display: none; }
-  .home-speech { display: none; }
+  .home-speech { display: block; top: 0; left: 0; max-width: 100%; padding: .3rem .5rem; font-size: .72rem; line-height: 1.25; z-index: 1; }
+  .home-speech::after { left: 1.2rem; }
   .home-top { margin-bottom: 1rem; }
   .home-name { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; }
   .home-name label { margin: 0; }
@@ -1186,4 +1187,11 @@ main:has(> .lobby) { padding: 0; }
   12% { opacity: 1; transform: none; }
   85% { opacity: 1; }
   100% { opacity: 0; }
+}
+
+/* Desktop: top and right profile cards stack without overlap; my card stays clear of the near wall. */
+@media (min-height: 481px) {
+  .seat-card[data-slot="right"] { top: 9.2rem; }
+  .table-stage .own-status { margin-left: -12.5%; }
+  .table-stage .own-status .seat-card { width: min(12rem, 65%); }
 }
