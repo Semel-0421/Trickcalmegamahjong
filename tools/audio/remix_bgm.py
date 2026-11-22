@@ -60,8 +60,8 @@ class Preset:
 
 
 PRESETS = {
-    "base": Preset(tempo=1.06, prompt=PROMPT_BASE, shaker=False, block_beats=(1, 3), rhythm_db=-23.0, warmth_db=1.5, air_db=-2.0),
-    "riichi": Preset(tempo=1.04, prompt=PROMPT_RIICHI, shaker=False, block_beats=(0, 1, 2, 3), rhythm_db=-25.0, warmth_db=0.0, air_db=-2.0),
+    "base": Preset(tempo=1.06, prompt=PROMPT_BASE, shaker=False, block_beats=(), rhythm_db=-23.0, warmth_db=1.5, air_db=-2.0),
+    "riichi": Preset(tempo=1.04, prompt=PROMPT_RIICHI, shaker=False, block_beats=(), rhythm_db=-25.0, warmth_db=0.0, air_db=-2.0),
 }
 
 
@@ -337,9 +337,10 @@ def remix(src: Path, out: Path, preset_name: str, args, role: str = "") -> dict:
     x = eq(x, p)
     beats, bpm, phase = beat_grid(x)
     rhythm_db = args.rhythm_db if args.rhythm_db is not None else p.rhythm_db
-    layer = synth_hits(len(x), beats, phase, p)
-    layer *= rms(x) * 10 ** (rhythm_db / 20) / max(rms(layer), 1e-9)
-    x = x + layer[:, None]
+    if p.shaker or p.block_beats:  # rhythm layer off by default since 2026-11-23 (user)
+        layer = synth_hits(len(x), beats, phase, p)
+        layer *= rms(x) * 10 ** (rhythm_db / 20) / max(rms(layer), 1e-9)
+        x = x + layer[:, None]
 
     # loop on bar lines: try the first few downbeats at/after --loop-min as start and the downbeats in the
     # last 30% as end; keep the pair whose 0.5 s around the seam matches best (level + spectrum).
@@ -427,7 +428,7 @@ def main() -> None:
     ap.add_argument("--window", type=float, default=30.0, help="MusicGen window seconds (max 30)")
     ap.add_argument("--overlap", type=float, default=5.0, help="crossfade between generated windows")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--orig-mix", type=float, default=0.05, help="share of the original stems mixed into the generated track (0..1)")
+    ap.add_argument("--orig-mix", type=float, default=0.15, help="share of the original stems mixed into the generated track (0..1)")
     ap.add_argument("--only", help="with --all: comma-separated track ids")
     ap.add_argument("--limit", type=float, help="trial run: use only the first N seconds of the source")
     ap.add_argument("--loop-min", type=float, default=0.0, help="earliest loop start in seconds (skip an intro)")

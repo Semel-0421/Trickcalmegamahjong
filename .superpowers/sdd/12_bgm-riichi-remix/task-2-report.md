@@ -36,3 +36,18 @@ User direction: shaker removed; lobby/table prompt "Chinese traditional instrume
 | title | C# minor | 5.6657-119.397 s | -16.0 | -3.96 | 1.47 |
 All seams < 3 dB. brave_new_world (-17.15) and time_paradox (-16.68) end below -16 LUFS because the -1 dBTP ceiling won; about 1 dB quieter in game.
 - Not verified: listening (user ear check).
+
+## Revision 3 (2026-11-23): no woodblock, original 15%
+User direction: remove the woodblock rhythm, raise the original to 15%, keep the prompts. The rhythm layer is now off by default (`block_beats=()`); `--orig-mix` default 0.15. Rebuilt from the cached MusicGen output (0 new windows, 113 s).
+
+| id | loop | LUFS | true peak dB | seam jump dB |
+|---|---|---|---|---|
+| title | 4.95-118.63 s | -16.0 | -4.95 | 1.98 |
+| furry_forest | 11.12-69.80 s | -16.0 | -4.09 | 1.50 |
+| candyfloss | 4.85-66.76 s | -16.0 | -5.11 | 0.47 |
+| riichi_jwopaemteo | 11.70-89.93 s | -16.0 | -2.91 | 1.43 |
+| riichi_time_paradox | 6.18-73.75 s | -16.76 | -1.0 | 0.21 |
+| riichi_brave_new_world | 4.20-96.20 s | -17.03 | -1.0 | 0.19 |
+| riichi_alpha_omega | 10.77-97.36 s | -16.0 | -1.3 | 1.10 |
+
+All seams < 3 dB. Not verified: listening.
