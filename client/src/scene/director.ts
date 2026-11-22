@@ -18,7 +18,7 @@ export type Step =
       abilityNotice?: AbilityNotice;
     }
   | { kind: "win" | "draw-end"; event: Event; tier: WinTier; index: number }
-  | { kind: "dice"; event: Event };
+  | { kind: "dice"; event: Event; /** The undealt wall, put on the table under the dice. */ preview?: Layout };
 
 /** `setSpeed` and `flush` are additions to the plan's interface: the Director needs them for catch-up. */
 export interface SceneSink {
@@ -158,6 +158,11 @@ export class Director {
         break;
       }
     }
+    // The dice are rolled over the undealt wall: show it under them.
+    items.forEach((item, i) => {
+      const next = items[i + 1]?.step;
+      if (item.step.kind === "dice" && next && next.kind === "deal") item.step.preview = next.from;
+    });
     this.queue.push(...items);
 
     this.catchUp(update.view);
@@ -238,6 +243,7 @@ export class Director {
 
   private async play(step: Step): Promise<void> {
     if (step.kind === "dice") {
+      if (step.preview) this.sink.snap(step.preview);
       if ("DiceRolled" in step.event) await this.overlay.dice?.(step.event.DiceRolled, this.mySeat());
       else if ("WallBreakRolled" in step.event) {
         const { roll, dealer, break_at } = step.event.WallBreakRolled;

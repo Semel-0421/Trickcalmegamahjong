@@ -510,7 +510,8 @@ class Table3D implements TableScene, SceneSink {
     run: (ms: number, apply: (k: number) => void, ease?: Ease) => Promise<void>,
     alive: () => boolean,
   ): Promise<void> {
-    if (this.lowSpec || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    // Four meshes move: cheap enough for low-spec too. Only reduced motion skips it.
+    if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const near = ["d12", "d13"].map(k => this.meshes.get(k));
     const far = ["w0", "w1"].map(k => this.meshes.get(k));
     const a = from.get("d13"), b = from.get("w0");
@@ -519,18 +520,19 @@ class Table3D implements TableScene, SceneSink {
     const len = Math.hypot(dx, dz);
     if (len < 1e-6) return;
     dx /= len; dz /= len;
-    const gap = 0.45;
+    const gap = 0.9; // about one tile width, so the opening reads clearly
     const base = [...near, ...far].map(m => ({ mesh: m!, x: m!.position.x, z: m!.position.z }));
     await run(STEP_MS.wallBreak, k => {
       if (!alive()) return;
-      // out and back: ends exactly on the layout, so the deal never starts from a displaced pose
-      const o = Math.sin(Math.PI * k) * gap;
+      // slide apart, hold, settle back: ends exactly on the layout, so the deal never starts displaced
+      const ramp = k < 0.3 ? k / 0.3 : k > 0.7 ? (1 - k) / 0.3 : 1;
+      const o = easeInOutQuad(ramp) * gap;
       base.forEach((t, i) => {
         const sign = i < 2 ? -1 : 1;
         t.mesh.position.x = t.x + sign * dx * o;
         t.mesh.position.z = t.z + sign * dz * o;
       });
-    }, easeInOutQuad);
+    }, t => t);
     if (!alive()) return;
     base.forEach(t => { t.mesh.position.x = t.x; t.mesh.position.z = t.z; });
   }

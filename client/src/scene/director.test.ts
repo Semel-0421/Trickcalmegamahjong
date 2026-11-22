@@ -116,6 +116,18 @@ describe("director", () => {
     expect(sink.steps.map(s => s.kind)).toEqual(["deal"]);
   });
 
+  it("the undealt full wall is on the table under the dice, before the deal animates", async () => {
+    const { sink, overlay, director } = setup();
+    const order: string[] = [];
+    overlay.dice = async () => { order.push(`dice(wall=${sink.current?.has("w0")},hand=${sink.current?.has("t0")})`); };
+    const origAnimate = sink.animate.bind(sink);
+    sink.animate = step => { order.push(step.kind); return origAnimate(step); };
+    const diceEvent: Event = { DiceRolled: { rolls: [[1, 2], [4, 4]], roller: 2, dealer: 1, break_at: 0 } };
+    director.push({ view: dealtView(), events: [diceEvent, dealtEvent] });
+    await director.idle();
+    expect(order).toEqual(["dice(wall=true,hand=false)", "deal"]);
+  });
+
   it("later hand: wall-break dice plays before the deal, layout uses the new view's break", async () => {
     const { sink, overlay, director } = setup();
     const ev: Event = { WallBreakRolled: { roll: [3, 4], dealer: 2, break_at: 1 } };

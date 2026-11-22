@@ -231,7 +231,7 @@ function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): 
 }
 
 const cases: [Parameters<typeof stepFor>[0], Event, number][] = [
-  ["deal", dealtEvent, STEP_MS.deal],
+  ["deal", dealtEvent, STEP_MS.deal + STEP_MS.wallBreak],
   ["draw", { DrewHidden: { seat: 1 } }, STEP_MS.draw],
   ["draw", { Drew: { seat: 0, tile: 50 } }, STEP_MS.drawMine],
   ["discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } }, STEP_MS.discard],
@@ -376,7 +376,7 @@ describe("wall break animation at the deal", () => {
     scene.dispose();
   });
 
-  it("is skipped for reduced motion and for low-spec", async () => {
+  it("is skipped for reduced motion but still runs in low-spec (four meshes, cheap)", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     const calm = mk(false);
     const p1 = calm.animate(dealStep());
@@ -392,7 +392,7 @@ describe("wall break animation at the deal", () => {
     const l0 = dist(low.meshPosition("d13")!, low.meshPosition("w0")!);
     low.tick(0);
     low.tick(200);
-    expect(dist(low.meshPosition("d13")!, low.meshPosition("w0")!)).toBeCloseTo(l0, 5);
+    expect(dist(low.meshPosition("d13")!, low.meshPosition("w0")!)).toBeGreaterThan(l0 + 0.5);
     await runToEnd(low, p2);
     low.dispose();
   });

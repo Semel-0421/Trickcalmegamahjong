@@ -82,3 +82,20 @@ test("later hands show one pair for at most 1.2 s with the break wall named", as
   await vi.advanceTimersByTimeAsync(BREAK_DICE_MS);
   expect(finished).toBe(true);
 });
+
+test("the overlay is gone before the promise resolves (it never lingers over the deal)", async () => {
+  vi.useFakeTimers();
+  let removedWhenDone: boolean | null = null;
+  void showDice(stage(), dice, 0).then(() => { removedWhenDone = document.querySelector(".dice-overlay") === null; });
+  await vi.advanceTimersByTimeAsync(1501);
+  expect(removedWhenDone).toBe(true);
+});
+
+test("the overlay sits below the score plate, not over it", () => {
+  vi.useFakeTimers();
+  const host = stage();
+  host().getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 600, right: 1000, bottom: 600, x: 0, y: 0, toJSON() {} });
+  void showDice(host, dice, 0);
+  const top = parseFloat((document.querySelector(".dice-overlay") as HTMLElement).style.top);
+  expect(top / 600).toBeGreaterThanOrEqual(0.45);
+});

@@ -70,7 +70,8 @@ function present(
   finalCaption: string,
   ms: number,
 ): Promise<void> {
-  const done = new Promise<void>(resolve => setTimeout(resolve, ms));
+  // The overlay is removed first, then the caller goes on: it never lingers over the deal.
+  const done = new Promise<void>(resolve => setTimeout(() => { node.remove(); resolve(); }, ms));
   // The stage may not be mounted when the first update arrives; fall back to the viewport.
   const stage = host();
   const calm = reducedMotion();
@@ -81,7 +82,7 @@ function present(
   node.className = "dice-overlay";
   node.style.left = `${rect.left}px`;
   node.style.width = `${rect.width}px`;
-  node.style.top = `${rect.top + rect.height * 0.3}px`;
+  node.style.top = `${rect.top + rect.height * 0.47}px`; // below the center score plate
   const title = document.createElement("div");
   title.className = "dice-title";
   title.textContent = "주사위";
@@ -117,6 +118,5 @@ function present(
       caption.textContent = finalCaption;
     }, TUMBLE_MS);
   }
-  setTimeout(() => node.remove(), ms + 50);
   return done;
 }
