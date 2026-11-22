@@ -14,7 +14,7 @@ export function domOverlay(
   const cutIn = makeCutIn(host, resolveApostle, mySeat);
   return {
     cutIn,
-    callPopup: makeCallPopup(host),
+    callPopup: makeCallPopup(host, mySeat),
     dice: (dice, seat) => showDice(host, dice, seat),
     winScreen: makeWinScreen(host, cutIn, mySeat, nameFor),
   };

@@ -1195,3 +1195,11 @@ main:has(> .lobby) { padding: 0; }
   .table-stage .own-status { margin-left: -12.5%; }
   .table-stage .own-status .seat-card { width: min(12rem, 65%); }
 }
+
+/* Calls and the 론/쯔모 title appear on the acting seat side of the table. */
+.table-popup { translate: -50% -50%; padding: .1em .4em; white-space: nowrap; }
+.round-presentation h2[data-side] { position: absolute; margin: 0; translate: -50% -50%; white-space: nowrap; }
+.round-presentation h2[data-side="bottom"] { left: 50%; top: 60%; }
+.round-presentation h2[data-side="right"] { left: 80%; top: 38%; }
+.round-presentation h2[data-side="top"] { left: 50%; top: 14%; }
+.round-presentation h2[data-side="left"] { left: 20%; top: 38%; }
