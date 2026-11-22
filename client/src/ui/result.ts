@@ -123,10 +123,10 @@ export function gameOver(state: AppState, game: NonNullable<AppState["game"]>, b
   screen.className = "panel game-over";
   screen.innerHTML = `
     <h1>게임 종료</h1>
-    <table>
+    <div class="game-over-table"><table>
       <thead><tr><th scope="col">순위</th><th scope="col">이름</th><th scope="col">점수</th><th scope="col">순위점</th><th scope="col">우마</th></tr></thead>
       <tbody></tbody>
-    </table>`;
+    </table></div>`;
   const tbody = screen.querySelector("tbody")!;
   const seats = [0, 1, 2, 3].sort((a, b) => game.result.ranks[a] - game.result.ranks[b]);
   const uma = [30, 10, -10, -30];
