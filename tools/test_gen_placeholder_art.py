@@ -3,12 +3,20 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
+from unittest import mock
+
+from PIL import Image, ImageDraw
 
 from gen_placeholder_art import generate
 
 
 class ArtTest(unittest.TestCase):
+    def test_no_text_labels(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(ImageDraw.ImageDraw, "text") as text:
+            generate(Path(tmp))
+            text.assert_not_called()
+
     def test_generated_sizes_and_alpha(self):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
