@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dealtView } from "./fixtures";
-import { applyEvent, layout, MY_HAND_SCALE, wallBreakOf, wallStartSlot } from "./layout";
+import { applyEvent, layout, MY_HAND_SCALE, wallStartSlot } from "./layout";
 
 const count = (m: Map<string, unknown>, prefix: string) => [...m.keys()].filter(k => k.startsWith(prefix)).length;
 
@@ -111,8 +111,12 @@ describe("wall break", () => {
   const view = (wall: number) => ({ ...dealtView(), wall_remaining: wall });
   const keys = (m: Map<string, unknown>, p: string) => [...m.keys()].filter(k => k.startsWith(p));
 
-  it("breakOf uses the second roll sum and the break seat", () => {
-    expect(wallBreakOf({ rolls: [[1, 2], [3, 4]], break_at: 2 })).toEqual({ seat: 2, stacks: 7 });
+  it("layout uses the view's own wall break (a reconnect view, then a later hand with a new break)", () => {
+    const first = layout({ ...view(122), wall_break: { seat: 0, stacks: 7 } });
+    const second = layout({ ...view(122), wall_break: { seat: 2, stacks: 4 } });
+    expect(first.get("w0")!.pos[0]).toBeCloseTo(8 - 7);
+    expect(second.get("w0")!.pos).not.toEqual(first.get("w0")!.pos);
+    expect(second.get("w0")!.pos).toEqual(layout(view(122), { seat: 2, stacks: 4 }).get("w0")!.pos);
   });
 
   it("start slot is the break wall plus two tiles per counted stack", () => {

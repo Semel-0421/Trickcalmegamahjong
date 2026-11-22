@@ -7,7 +7,7 @@ import type { TileId } from "./TileId";
 import type { TileKind } from "./TileKind";
 import type { WinResult } from "./WinResult";
 
-export type Event = { "DiceRolled": { rolls: [[number, number], [number, number]], roller: Seat, dealer: Seat, break_at: Seat, } } | { "Dealt": { dealer: Seat, hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], dora_indicator: TileId, } } | { "Drew": { seat: Seat, tile: TileId, } } | { "DrewHidden": { seat: Seat, } } | { "Discarded": { seat: Seat, tile: TileId, tsumogiri: boolean, riichi: boolean, 
+export type Event = { "DiceRolled": { rolls: [[number, number], [number, number]], roller: Seat, dealer: Seat, break_at: Seat, } } | { "WallBreakRolled": { roll: [number, number], dealer: Seat, break_at: Seat, } } | { "Dealt": { dealer: Seat, hands: [Array<TileId>, Array<TileId>, Array<TileId>, Array<TileId>], dora_indicator: TileId, } } | { "Drew": { seat: Seat, tile: TileId, } } | { "DrewHidden": { seat: Seat, } } | { "Discarded": { seat: Seat, tile: TileId, tsumogiri: boolean, riichi: boolean, 
 /**
  * `Some(true)` when this discard is face down for other seats.
  * Absent on an ordinary discard so older logs still deserialize.

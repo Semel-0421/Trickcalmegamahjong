@@ -8,6 +8,7 @@ import type { Seat } from "./Seat";
 import type { TileId } from "./TileId";
 import type { TileKind } from "./TileKind";
 import type { VisibleEffect } from "./VisibleEffect";
+import type { WallBreak } from "./WallBreak";
 
 export type PlayerView = { seat: Seat, 
 /**
@@ -25,7 +26,11 @@ others_hand_sizes: [number, number, number, number], melds: [Array<Meld>, Array<
 /**
  * Round wind tile and dealer number 1..=4.
  */
-round: [TileKind, number], wall_remaining: number, legal_actions: Array<Action>, 
+round: [TileKind, number], wall_remaining: number, 
+/**
+ * Where this hand's wall is broken (the dealer's dice), so a reconnect can lay out the wall.
+ */
+wall_break: WallBreak, legal_actions: Array<Action>, 
 /**
  * Current SP per seat. All zero when abilities are off.
  */

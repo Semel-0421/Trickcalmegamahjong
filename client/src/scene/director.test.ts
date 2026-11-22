@@ -38,6 +38,10 @@ class FakeOverlay implements OverlaySink {
   async dice(d: { dealer: number }) {
     this.dices.push(d.dealer);
   }
+  breaks: number[] = [];
+  async breakDice(d: { dealer: number }) {
+    this.breaks.push(d.dealer);
+  }
   async cutIn() {}
   async callPopup() {}
   async winScreen(_e: Event, _tier: number, index: number) {
@@ -112,6 +116,32 @@ describe("director", () => {
     expect(sink.steps.map(s => s.kind)).toEqual(["deal"]);
   });
 
+  it("later hand: wall-break dice plays before the deal, layout uses the new view's break", async () => {
+    const { sink, overlay, director } = setup();
+    const ev: Event = { WallBreakRolled: { roll: [3, 4], dealer: 2, break_at: 1 } };
+    const view = { ...dealtView(), wall_break: { seat: 1, stacks: 7 } };
+    director.push({ view, events: [ev, dealtEvent] });
+    await director.idle();
+    expect(overlay.breaks).toEqual([2]);
+    expect(overlay.dices).toEqual([]);
+    expect(sink.steps.map(s => s.kind)).toEqual(["deal"]);
+    expect(sink.snaps.at(-1)).toEqual(layout(view));
+  });
+
+  it("second hand: the deal step lays the wall out from the new break, not the first hand's", async () => {
+    const { sink, director } = setup();
+    const first = { ...dealtView(), wall_break: { seat: 0, stacks: 7 } };
+    director.push({ view: first, events: [] });
+    const ev: Event = { WallBreakRolled: { roll: [5, 6], dealer: 1, break_at: 2 } };
+    const next = { ...dealtView(), wall_break: { seat: 2, stacks: 11 } };
+    director.push({ view: next, events: [ev, dealtEvent, { Drew: { seat: 1, tile: 14 } }] });
+    await director.idle();
+    const deal = sink.steps.find(step => step.kind === "deal")!;
+    expect("from" in deal && deal.from.get("w0")!.pos).toEqual(layout({ ...next, wall_remaining: 122 }).get("w0")!.pos);
+    expect("to" in deal && deal.to.get("w60")!.pos).toEqual(layout(next).get("w60")!.pos);
+    expect("to" in deal && deal.to.get("w60")!.pos).not.toEqual(layout(first).get("w60")!.pos);
+  });
+
   it("reconnect snaps without animation", async () => {
     const { sink, director } = setup();
     const view = dealtView();
@@ -119,6 +149,15 @@ describe("director", () => {
     await director.idle();
     expect(sink.steps).toHaveLength(0);
     expect(sink.snaps.at(-1)).toEqual(layout(view));
+  });
+
+  it("reconnect lays the wall out from the view's break, no dice event needed", async () => {
+    const { sink, director } = setup();
+    const view = { ...dealtView(), wall_break: { seat: 3, stacks: 9 } };
+    director.push({ view, events: [] }, { reconnect: true });
+    await director.idle();
+    expect(sink.snaps.at(-1)).toEqual(layout(view, { seat: 3, stacks: 9 }));
+    expect(sink.snaps.at(-1)).not.toEqual(layout({ ...view, wall_break: { seat: 0, stacks: 7 } }));
   });
 
   it("burst ends on latest layout", async () => {

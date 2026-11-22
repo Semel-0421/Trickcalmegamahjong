@@ -221,6 +221,22 @@ mod tests {
                         .any(|(_, msg)| matches!(msg, ServerMsg::WallCommit { .. }))
                 );
                 assert_eq!(play.salt, [7; 16]);
+                // every seat gets the new hand's wall-break dice, and its view carries the break
+                let updates: Vec<_> = messages
+                    .iter()
+                    .filter_map(|(_, msg)| match msg {
+                        ServerMsg::Update { view, events, .. } => Some((view, events)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(updates.len(), 4);
+                for (view, events) in updates {
+                    let Some(Event::WallBreakRolled { break_at, .. }) = events.first() else {
+                        panic!("a later hand opens with the wall-break dice");
+                    };
+                    assert_eq!(*break_at, view.wall_break.seat);
+                    assert_eq!(view.wall_break, play.game.wall_break());
+                }
                 return;
             }
             play.game = candidate;

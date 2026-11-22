@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { diceCaption, showDice, sideName, type DiceInfo } from "./dice";
+import { BREAK_DICE_MS, breakCaption, diceCaption, showBreakDice, showDice, sideName, type DiceInfo } from "./dice";
 import { domOverlay } from "../ui/overlay";
 
 const dice: DiceInfo = { rolls: [[1, 2], [4, 4]], roller: 2, dealer: 1, break_at: 0 };
@@ -67,4 +67,18 @@ test("the overlay still appears when the stage is not mounted yet", () => {
   vi.useFakeTimers();
   void showDice(() => null, dice, 0);
   expect(document.body.querySelector(".dice-overlay")).not.toBeNull();
+});
+
+test("later hands show one pair for at most 1.2 s with the break wall named", async () => {
+  vi.useFakeTimers();
+  expect(BREAK_DICE_MS).toBeLessThanOrEqual(1200);
+  let finished = false;
+  const info = { roll: [3, 4] as [number, number], dealer: 2, break_at: 1 };
+  void showBreakDice(stage(), info, 0).then(() => { finished = true; });
+  await vi.advanceTimersByTimeAsync(800);
+  expect([...document.querySelectorAll(".dice-face")].map(n => n.textContent)).toEqual(["⚂", "⚃"]);
+  expect(document.querySelector(".dice-caption")!.textContent).toBe(breakCaption(info, 0));
+  expect(breakCaption(info, 0)).toBe("오른쪽 앞 패산에서 시작합니다");
+  await vi.advanceTimersByTimeAsync(BREAK_DICE_MS);
+  expect(finished).toBe(true);
 });

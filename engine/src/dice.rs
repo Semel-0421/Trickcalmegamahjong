@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 /// Stream name for the first-dealer dice.
 pub const STREAM_DICE: &str = "dice";
 
+/// Stream name for the per-hand wall-break dice.
+pub const STREAM_BREAK: &str = "break";
+
 /// The host always rolls first.
 pub const HOST: Seat = Seat(0);
 
@@ -26,6 +29,34 @@ pub struct DiceRoll {
     pub dealer: Seat,
     /// Seat whose wall is broken (dealing starts there).
     pub break_at: Seat,
+}
+
+/// Where the wall is broken: the wall in front of `seat`, `stacks` stacks (the dice sum)
+/// from that wall's right end as its owner sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct WallBreak {
+    pub seat: Seat,
+    pub stacks: u8,
+}
+
+/// The dealer's wall-break roll of one hand (two dice), counted from the dealer.
+pub fn roll_wall_break(rng: &mut impl RngExt, dealer: Seat) -> ([u8; 2], WallBreak) {
+    let roll = [rng.random_range(1..=6u8), rng.random_range(1..=6u8)];
+    (roll, wall_break_of(roll, dealer))
+}
+
+pub fn wall_break_of(roll: [u8; 2], dealer: Seat) -> WallBreak {
+    let stacks = roll[0] + roll[1];
+    WallBreak {
+        seat: count_from(dealer, stacks),
+        stacks,
+    }
+}
+
+/// The wall-break roll of hand number `round_index` (0 is decided by the opening dice).
+pub fn hand_wall_break(seed: &GameSeed, round_index: u32, dealer: Seat) -> ([u8; 2], WallBreak) {
+    roll_wall_break(&mut round_rng(seed, STREAM_BREAK, round_index), dealer)
 }
 
 fn count_from(start: Seat, sum: u8) -> Seat {
@@ -43,6 +74,13 @@ impl DiceRoll {
             roller,
             dealer: count_from(roller, sums[1]),
             break_at: count_from(count_from(roller, sums[1]), sums[1]),
+        }
+    }
+
+    pub fn wall_break(&self) -> WallBreak {
+        WallBreak {
+            seat: self.break_at,
+            stacks: self.rolls[1][0] + self.rolls[1][1],
         }
     }
 
@@ -94,6 +132,32 @@ mod tests {
             seen[DiceRoll::from_seed(&s.into()).dealer.0 as usize] = true;
         }
         assert!(seen.iter().all(|&b| b));
+    }
+
+    #[test]
+    fn hand_break_is_deterministic_and_counted_from_the_dealer() {
+        let (r1, b1) = hand_wall_break(&9.into(), 3, Seat(2));
+        let (r2, b2) = hand_wall_break(&9.into(), 3, Seat(2));
+        assert_eq!((r1, b1), (r2, b2));
+        assert_eq!(b1.stacks, r1[0] + r1[1]);
+        assert_eq!(b1.seat, Seat((2 + b1.stacks - 1) % 4));
+        let rolls: Vec<_> = (0..8)
+            .map(|i| hand_wall_break(&9.into(), i, Seat(2)).0)
+            .collect();
+        assert!(rolls.iter().any(|r| *r != rolls[0]), "hands roll differently");
+    }
+
+    #[test]
+    fn opening_roll_wall_break_matches_break_at() {
+        let r = DiceRoll::from_rolls([[1, 2], [4, 4]]);
+        assert_eq!(
+            r.wall_break(),
+            WallBreak {
+                seat: r.break_at,
+                stacks: 8
+            }
+        );
+        assert_eq!(r.wall_break(), wall_break_of(r.rolls[1], r.dealer));
     }
 
     #[test]

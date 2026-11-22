@@ -2,7 +2,7 @@
 
 use crate::ability::{AbilityState, SeatApostle};
 use crate::action::{Action, ActionError};
-use crate::dice::DiceRoll;
+use crate::dice::{DiceRoll, WallBreak, hand_wall_break};
 use crate::event::Event;
 use crate::round::Round;
 use crate::rules::{GameLength, Rules, consts};
@@ -72,6 +72,8 @@ pub struct Game {
     index: u8,
     /// Seat of the first dealer (seat 0 unless the dice chose another).
     first_dealer: Seat,
+    /// Where this hand's wall is broken.
+    wall_break: WallBreak,
     honba: u32,
     result: Option<GameResult>,
     settled: Option<SettledRound>,
@@ -117,6 +119,10 @@ impl Game {
         dice: Option<DiceRoll>,
     ) -> Game {
         let first_dealer = dice.map_or(Seat(0), |d| d.dealer);
+        let wall_break = dice.map_or_else(
+            || hand_wall_break(&seed, 0, first_dealer).1,
+            |d| d.wall_break(),
+        );
         let wall = Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 0));
         let wall_notation = wall.notation();
         let (round, opening) = Round::new_from(
@@ -154,11 +160,17 @@ impl Game {
             round,
             index: 0,
             first_dealer,
+            wall_break,
             honba: 0,
             result: None,
             settled: None,
             opening,
         }
+    }
+
+    /// Where the current hand's wall is broken.
+    pub fn wall_break(&self) -> WallBreak {
+        self.wall_break
     }
 
     pub fn apostles(&self) -> &[Option<SeatApostle>; 4] {
@@ -307,6 +319,8 @@ impl Game {
             self.index += 1;
         }
         self.round_index += 1;
+        let (roll, wall_break) = hand_wall_break(&self.seed, self.round_index, self.dealer());
+        self.wall_break = wall_break;
         let wall = Wall::shuffled(&mut round_rng(&self.seed, STREAM_WALL, self.round_index));
         self.wall_notation = wall.notation();
         let ability = self.round.carried_ability();
@@ -325,7 +339,13 @@ impl Game {
             self.round_index,
         );
         self.round = round;
-        events
+        let mut all = vec![Event::WallBreakRolled {
+            roll,
+            dealer: self.dealer(),
+            break_at: wall_break.seat,
+        }];
+        all.extend(events);
+        all
     }
 }
 
@@ -436,6 +456,35 @@ mod tests {
     }
 
     #[test]
+    fn every_hand_has_its_own_wall_break_and_event() {
+        let mut g = game(GameLength::Hanchan);
+        // opening hand without dice: the break comes from the seeded per-hand roll
+        assert_eq!(
+            g.wall_break(),
+            crate::dice::hand_wall_break(&1.into(), 0, Seat(0)).1
+        );
+        let mut seen = vec![g.wall_break()];
+        for _ in 0..6 {
+            g.settle(&win(g.dealer().0 + 1, None, 0));
+            let events = g.start_next_round();
+            let Event::WallBreakRolled {
+                roll,
+                dealer,
+                break_at,
+            } = events[0]
+            else {
+                panic!("first event is the wall break roll")
+            };
+            assert_eq!(dealer, g.dealer());
+            assert_eq!(break_at, g.wall_break().seat);
+            assert_eq!(g.wall_break().stacks, roll[0] + roll[1]);
+            assert!(matches!(events[1], Event::Dealt { .. }));
+            seen.push(g.wall_break());
+        }
+        assert!(seen.iter().any(|b| *b != seen[0]));
+    }
+
+    #[test]
     fn plain_game_keeps_seat_zero_dealer_without_dice_event() {
         let g = game(GameLength::Tonpuu);
         assert_eq!(g.dealer(), Seat(0));
@@ -478,7 +527,7 @@ mod tests {
         assert!((0..4).all(|seat| g.legal_actions(Seat(seat)).is_empty()));
         assert_eq!(g.wall_commitment_inputs().0, 0);
         assert!(matches!(
-            g.start_next_round().first(),
+            g.start_next_round().get(1),
             Some(Event::Dealt { .. })
         ));
         assert!(!g.is_between_rounds());

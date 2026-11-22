@@ -22,7 +22,7 @@ export function dealtView(over: Partial<PlayerView> = {}): PlayerView {
     deposits: 0,
     honba: 0,
     round: [27, 1],
-    wall_remaining: 69,
+    wall_remaining: 69, wall_break: { seat: 0, stacks: 7 },
     legal_actions: [],
     sp: [0, 0, 0, 0],
     uses_left: [null, null, null, null],

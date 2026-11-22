@@ -3,6 +3,7 @@
 
 use crate::ability::{PrivateNote, VisibleEffect};
 use crate::action::Action;
+use crate::dice::WallBreak;
 use crate::event::Event;
 use crate::game::Game;
 use crate::hand::Meld;
@@ -30,6 +31,8 @@ pub struct PlayerView {
     /// Round wind tile and dealer number 1..=4.
     pub round: (TileKind, u8),
     pub wall_remaining: usize,
+    /// Where this hand's wall is broken (the dealer's dice), so a reconnect can lay out the wall.
+    pub wall_break: WallBreak,
     pub legal_actions: Vec<Action>,
     /// Current SP per seat. All zero when abilities are off.
     #[serde(default)]
@@ -112,6 +115,7 @@ impl Game {
             honba: self.honba(),
             round: self.round_label(),
             wall_remaining: r.wall_remaining(),
+            wall_break: self.wall_break(),
             legal_actions: self.legal_actions(seat),
             sp: r.ability_sp(),
             uses_left: r.ability_uses(),
@@ -256,6 +260,16 @@ mod tests {
             }
             _ => {}
         }
+    }
+
+    #[test]
+    fn every_view_carries_the_hands_wall_break() {
+        let g = Game::new(Rules::default(), 42.into());
+        for me in 0..4u8 {
+            assert_eq!(g.view(Seat(me)).wall_break, g.wall_break());
+        }
+        let json = serde_json::to_value(g.view(Seat(0))).unwrap();
+        assert_eq!(json["wall_break"]["stacks"], g.wall_break().stacks);
     }
 
     #[test]
