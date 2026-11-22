@@ -18,3 +18,21 @@ Builder: Claude Code.
 All seam jumps < 3 dB; all LUFS -16.0; all true peaks ≤ -1.0 dBTP.
 - Note: some loops are shorter than the source (e.g. time_paradox 46 s, candyfloss 54 s) because the best-matching seam was earlier. Use `--loop-min` or edit end candidates if the user wants longer loops.
 - Not verified: listening (user ear check). Riichi BPM for time_paradox (92) and alpha_omega (83) may be half-time detections; the woodblock then lands on every other beat.
+
+## Revision 2 (2026-11-23): MusicGen-melody generation
+User direction: shaker removed; lobby/table prompt "Chinese traditional instruments, Guzheng, Erhu, upbeat, lo-fi jazz, playful, game lobby BGM, mahjong"; riichi prompt "Fast-paced, intense, oriental electronic, Guzheng, Taiko drums, anime battle BGM, suspenseful, mahjong"; original mixed back at 5%; woodblock 5 dB lower (base -23, riichi -25 dB); per-track nuance words for a mahjong-arcade feel.
+- Model: `facebook/musicgen-melody` (weights CC-BY-NC 4.0: fine for the dev build, re-check before any release). Conditioned on the source stems without drums; 30 s windows, 5 s equal-power crossfades; output mono 32 kHz, upsampled to 44.1 kHz stereo.
+- Venv now has CUDA torch 2.14.1+cu126 (GTX 1070, sm_61) and transformers 5.24. Speed: about 26 s per audio second in fp32 (fp16 slower on Pascal). All 7 tracks: 15,300 s.
+- Per-track prompt words come from `nuance()`: key/mode (Krumhansl), tempo, spectral centroid, energy swing, plus role words. The exact prompt per track is stored in its json.
+- Bug found and fixed: the first 40 s trial lost its output because the gen cache folder was not created. Gen cache key now uses the source id, not stem bytes.
+
+| id | key | loop | LUFS | true peak dB | seam jump dB |
+|---|---|---|---|---|---|| candyfloss | D# major | 4.4582-72.4695 s | -16.0 | -3.56 | 0.34 |
+| furry_forest | C minor | 11.1224-72.9571 s | -16.0 | -4.32 | 0.5 |
+| riichi_alpha_omega | C# minor | 10.7741-97.3613 s | -16.0 | -1.45 | 0.82 |
+| riichi_brave_new_world | C major | 10.4954-100.4495 s | -17.15 | -1.0 | 0.04 |
+| riichi_jwopaemteo | C minor | 8.4288-103.5146 s | -16.0 | -2.63 | 0.42 |
+| riichi_time_paradox | C minor | 2.3917-76.1382 s | -16.68 | -1.0 | 0.4 |
+| title | C# minor | 5.6657-119.397 s | -16.0 | -3.96 | 1.47 |
+All seams < 3 dB. brave_new_world (-17.15) and time_paradox (-16.68) end below -16 LUFS because the -1 dBTP ceiling won; about 1 dB quieter in game.
+- Not verified: listening (user ear check).

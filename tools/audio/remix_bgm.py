@@ -1,4 +1,4 @@
-"""Riichi-mahjong style remix of BGM tracks (dev build only).
+﻿"""Riichi-mahjong style remix of BGM tracks (dev build only).
 
 Spec: docs/plans/12_bgm-riichi-remix.md, Task 2.
 Run with the venv in tools/audio/.venv (see requirements.txt):
@@ -39,9 +39,18 @@ TRACKS = {
 }
 
 
+PROMPT_BASE = ("Chinese traditional instruments, Guzheng, Erhu, upbeat, lo-fi jazz, playful, "
+               "game lobby BGM, mahjong")
+PROMPT_RIICHI = ("Fast-paced, intense, oriental electronic, Guzheng, Taiko drums, anime battle BGM, "
+                 "suspenseful, mahjong")
+GEN_MODEL = "facebook/musicgen-melody"
+GEN_SR = 32000
+
+
 @dataclass
 class Preset:
     tempo: float  # 1.06 = +6%
+    prompt: str  # MusicGen-melody text prompt; the source melody (stems without drums) conditions it
     shaker: bool  # soft shaker on 8ths
     block_beats: tuple[int, ...]  # beats in the bar (0..3) that get a woodblock click
     rhythm_db: float  # rhythm layer RMS relative to the music RMS
@@ -50,8 +59,8 @@ class Preset:
 
 
 PRESETS = {
-    "base": Preset(tempo=1.06, shaker=True, block_beats=(1, 3), rhythm_db=-18.0, warmth_db=1.5, air_db=-2.0),
-    "riichi": Preset(tempo=1.04, shaker=False, block_beats=(0, 1, 2, 3), rhythm_db=-20.0, warmth_db=0.0, air_db=-2.0),
+    "base": Preset(tempo=1.06, prompt=PROMPT_BASE, shaker=False, block_beats=(1, 3), rhythm_db=-23.0, warmth_db=1.5, air_db=-2.0),
+    "riichi": Preset(tempo=1.04, prompt=PROMPT_RIICHI, shaker=False, block_beats=(0, 1, 2, 3), rhythm_db=-25.0, warmth_db=0.0, air_db=-2.0),
 }
 
 
@@ -92,6 +101,99 @@ def separate(wav: Path, cache: Path):
         run_env = [sys.executable, "-m", "demucs", "-n", "htdemucs", "-o", str(cache), str(wav)]
         subprocess.run(run_env, check=True, env=env)
     return {n: sf.read(stem_dir / f"{n}.wav", dtype="float32", always_2d=True)[0] for n in names}
+
+
+KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+
+
+def nuance(x, role: str) -> tuple[str, dict]:
+    """Read the track's character and turn it into prompt words that push it toward a mahjong arcade feel.
+
+    Key/mode (Krumhansl profiles on chroma), tempo, brightness (spectral centroid) and energy
+    variation decide the words. Returns (prompt suffix, measured features).
+    """
+    import librosa
+    import numpy as np
+
+    y = librosa.resample(x.mean(axis=1), orig_sr=SR, target_sr=22050)
+    chroma = librosa.feature.chroma_cqt(y=y, sr=22050).mean(axis=1)
+    scores = [(np.corrcoef(np.roll(prof, k), chroma)[0, 1], k, mode)
+              for prof, mode in ((MAJOR, "major"), (MINOR, "minor")) for k in range(12)]
+    _, k, mode = max(scores)
+    bpm = float(np.atleast_1d(librosa.beat.beat_track(y=y, sr=22050)[0])[0])
+    centroid = float(librosa.feature.spectral_centroid(y=y, sr=22050).mean())
+    frame = librosa.feature.rms(y=y)[0]
+    swing = float(np.std(frame) / (np.mean(frame) + 1e-9))
+    words = [f"{KEYS[k]} {mode}"]
+    if role == "title":
+        words += ["main menu theme", "welcoming", "grand opening fanfare feel", "arcade attract mode"]
+    elif role == "riichi":
+        words += ["high stakes", "tension building", "arcade showdown"]
+        words += ["driving rhythm"] if bpm >= 110 else ["heavy taiko pulse", "slow-burn suspense"]
+    else:
+        words += ["arcade mahjong parlor", "light and bouncy"]
+    words += ["cheerful" if mode == "major" else "mysterious oriental scale"]
+    words += ["sparkling bright tone"] if centroid > 2500 else ["warm mellow tone"]
+    words += ["dynamic builds and drops"] if swing > 0.45 else ["steady groove"]
+    feats = {"key": f"{KEYS[k]} {mode}", "bpm": round(bpm, 1), "centroidHz": round(centroid), "energySwing": round(swing, 2)}
+    return ", ".join(words), feats
+
+
+def generate(melody, prompt: str, cache: Path, window: float, overlap: float, seed: int, cache_id: str = ""):
+    """MusicGen-melody: re-perform the source melody in the prompt's style.
+
+    The model makes at most 30 s at a time, so the track is generated in overlapping windows,
+    each conditioned on its own slice of the melody, and joined with equal-power crossfades.
+    Input: float32 (n, 2) at SR. Output: float32 (n, 2) at SR. Cached per input/prompt/seed.
+    """
+    import numpy as np
+    import soundfile as sf
+    from scipy.signal import resample_poly
+
+    # cache by source id (not stem bytes: Demucs reruns differ slightly) + generation settings
+    key = hashlib.sha1(f"{cache_id}|{len(melody)}|{prompt}|{window}|{overlap}|{seed}".encode()).hexdigest()[:12]
+    cache.mkdir(parents=True, exist_ok=True)
+    hit = cache / f"gen_{key}.wav"
+    if hit.exists():
+        return sf.read(hit, dtype="float32", always_2d=True)[0]
+
+    os.environ.setdefault("HF_HOME", str(MODELS / "hf"))
+    import torch
+    from transformers import MusicgenMelodyForConditionalGeneration, MusicgenMelodyProcessor
+
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    processor = MusicgenMelodyProcessor.from_pretrained(GEN_MODEL)
+    model = MusicgenMelodyForConditionalGeneration.from_pretrained(GEN_MODEL).to(dev).eval()
+    mono = resample_poly(melody.mean(axis=1), GEN_SR, SR).astype("float32")
+    total = len(mono)
+    win, hop = int(window * GEN_SR), int((window - overlap) * GEN_SR)
+    ov = win - hop
+    out = np.zeros(total + win, dtype="float32")
+    starts = list(range(0, max(total - ov, 1), hop))
+    for k, st in enumerate(starts):
+        chunk = mono[st : st + win]
+        secs = len(chunk) / GEN_SR
+        inputs = processor(audio=chunk, sampling_rate=GEN_SR, text=[prompt], padding=True, return_tensors="pt").to(dev)
+        torch.manual_seed(seed + k)
+        with torch.no_grad():
+            audio = model.generate(**inputs, do_sample=True, guidance_scale=3.0,
+                                   max_new_tokens=int(secs * 50) + 2)[0, 0].float().cpu().numpy()
+        audio = audio[: len(chunk)]
+        if k and ov:
+            t = np.linspace(0, np.pi / 2, min(ov, len(audio)), dtype="float32")
+            n = len(t)
+            out[st : st + n] = out[st : st + n] * np.cos(t) + audio[:n] * np.sin(t)
+            out[st + n : st + len(audio)] = audio[n:]
+        else:
+            out[st : st + len(audio)] = audio
+        print(f"  gen window {k + 1}/{len(starts)}", file=sys.stderr, flush=True)
+    out = out[:total]
+    y = resample_poly(out, SR, GEN_SR).astype("float32")
+    y = np.stack([y, y], axis=1)
+    sf.write(hit, y, SR, subtype="FLOAT")
+    return y
 
 
 def biquad(kind: str, f0: float, gain_db: float, q: float = 0.707):
@@ -186,12 +288,14 @@ def true_peak_db(x) -> float:
     return float(20 * np.log10(np.max(np.abs(up)) + 1e-12))
 
 
-def remix(src: Path, out: Path, preset_name: str, args) -> dict:
+def remix(src: Path, out: Path, preset_name: str, args, role: str = "") -> dict:
     import numpy as np
     import pyloudnorm as pyln
     import soundfile as sf
 
     p = PRESETS[preset_name]
+    role = role or ("riichi" if preset_name == "riichi" else "base")
+    prompt, feats = None, {}
     tempo = args.tempo if args.tempo is not None else p.tempo
     ffmpeg = find_ffmpeg()
     OUT_CACHE.mkdir(parents=True, exist_ok=True)
@@ -204,8 +308,25 @@ def remix(src: Path, out: Path, preset_name: str, args) -> dict:
         x, _ = sf.read(wav, dtype="float32", always_2d=True)
     else:
         stems = separate(wav, OUT_CACHE / "stems")
+        if args.limit:
+            stems = {k: v[: int(args.limit * SR)] for k, v in stems.items()}
         g = 10 ** (args.orig_drums_db / 20)
-        x = stems["drums"] * g + stems["bass"] + stems["other"] + stems["vocals"]
+        if args.no_gen:
+            x = stems["drums"] * g + stems["bass"] + stems["other"] + stems["vocals"]
+        else:
+            melody = stems["bass"] + stems["other"] + stems["vocals"]  # no drums: chroma follows the tune
+            prompt = args.prompt or p.prompt
+            if not args.no_nuance:
+                suffix, feats = nuance(melody + stems["drums"], role)
+                prompt = f"{prompt}, {suffix}"
+            print(f"  prompt: {prompt}", file=sys.stderr, flush=True)
+            x = generate(melody, prompt, OUT_CACHE / "gen", args.window, args.overlap, args.seed, f"{src.name}|{tempo}")
+            if args.orig_mix > 0:  # blend some of the original back in, both at equal RMS first
+                orig = stems["drums"] * g + melody
+                n = min(len(x), len(orig))
+                x, orig = x[:n], orig[:n]
+                orig = orig * (rms(x) / max(rms(orig), 1e-9))
+                x = (1 - args.orig_mix) * x + args.orig_mix * orig
 
     x = eq(x, p)
     beats, bpm, phase = beat_grid(x)
@@ -231,7 +352,8 @@ def remix(src: Path, out: Path, preset_name: str, args) -> dict:
         spec = 1 - float(fa @ fb / (np.linalg.norm(fa) * np.linalg.norm(fb) + 1e-9))
         return lvl + 10 * spec
 
-    pairs = [(seam_cost(st, en), st, en) for st in starts for en in ends if en - st >= 30]
+    min_loop = 15 if args.limit else 30
+    pairs = [(seam_cost(st, en), st, en) for st in starts for en in ends if en - st >= min_loop]
     if pairs:
         _, loop_start, loop_end = min(pairs)
         loop_start, loop_end = float(loop_start), float(loop_end)
@@ -274,6 +396,9 @@ def remix(src: Path, out: Path, preset_name: str, args) -> dict:
         "truePeakDb": round(tp, 2),
         "seamPeakJumpDb": round(float(seam_jump_db), 2),
         "seamSampleJump": round(sample_jump, 4),
+        "origMix": 0 if args.no_gen else args.orig_mix,
+        "prompt": prompt,
+        "features": feats,
     }
     out.with_suffix(".json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     return info
@@ -289,7 +414,16 @@ def main() -> None:
     ap.add_argument("--pitch", type=float, default=0.0, help="pitch shift in semitones")
     ap.add_argument("--orig-drums-db", type=float, default=-6.0, help="gain of the original drum stem")
     ap.add_argument("--rhythm-db", type=float, help="rhythm layer RMS vs music (default: preset)")
-    ap.add_argument("--no-stems", action="store_true", help="skip Demucs separation")
+    ap.add_argument("--no-stems", action="store_true", help="skip Demucs separation (also skips generation)")
+    ap.add_argument("--no-gen", action="store_true", help="skip MusicGen; remix the original stems instead")
+    ap.add_argument("--prompt", help="override the preset's MusicGen prompt")
+    ap.add_argument("--no-nuance", action="store_true", help="do not add per-track prompt words from analysis")
+    ap.add_argument("--window", type=float, default=30.0, help="MusicGen window seconds (max 30)")
+    ap.add_argument("--overlap", type=float, default=5.0, help="crossfade between generated windows")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--orig-mix", type=float, default=0.05, help="share of the original stems mixed into the generated track (0..1)")
+    ap.add_argument("--only", help="with --all: comma-separated track ids")
+    ap.add_argument("--limit", type=float, help="trial run: use only the first N seconds of the source")
     ap.add_argument("--loop-min", type=float, default=0.0, help="earliest loop start in seconds (skip an intro)")
     ap.add_argument("--xfade-ms", type=float, default=30.0)
     ap.add_argument("--lufs", type=float, default=-16.0)
@@ -297,13 +431,16 @@ def main() -> None:
 
     if args.all:
         manifest = {"title": None, "base": [], "riichi": []}
+        only = set(args.only.split(",")) if args.only else None
         for tid, (name, preset, role) in TRACKS.items():
-            info = remix(DOWNLOADS / name, BGM_DIR / f"{tid}.ogg", preset, args)
-            print(json.dumps(info))
             if role == "title":
                 manifest["title"] = tid
             else:
                 manifest[role].append(tid)
+            if only and tid not in only:
+                continue
+            info = remix(DOWNLOADS / name, BGM_DIR / f"{tid}.ogg", preset, args, role)
+            print(json.dumps(info), flush=True)
         (BGM_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         return
     if not args.src or not args.out:
