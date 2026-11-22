@@ -1,6 +1,6 @@
 import {
   AmbientLight, BoxGeometry, BufferGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Raycaster, Scene, SRGBColorSpace, Texture,
+  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Quaternion, Raycaster, Scene, SRGBColorSpace, Texture,
   Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -12,6 +12,7 @@ import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
 import { tileKind } from "../tiles";
 import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
+import { DICE_REST_Y, DiceRig, restingQuaternion, topFaceValue } from "./dice3d";
 import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 import { PRESENTATION_MS, type WinTier } from "./winTier";
 
@@ -95,6 +96,10 @@ export interface TableScene {
   project(world: Vector3): { x: number; y: number };
   /** Canvas-pixel bounding boxes of every tile with its zone and seat (layout checks). */
   tileRects(): { zone: string; seat: number; x: number; y: number; width: number; height: number }[];
+  /** Rolls the dice in the table's center, one entry per roll (see Table3D.rollDice). */
+  rollDice(rolls: [number, number][]): Promise<void>;
+  /** The dice and result label currently on the table (for tests and debugging). */
+  diceState(): { visible: boolean; tops: number[]; label: string };
   /** Advances tweens and draws one frame; the rAF loop calls it (tests call it with a fake clock). */
   tick(nowMs: number): void;
   dispose(): void;
@@ -106,6 +111,8 @@ export const STEP_MS = {
   riichiBurst: 1000,
   /** The two stacks at the wall break slide apart and settle, just before the deal. */
   wallBreak: 400,
+  /** Dice: first hand rolls twice (a short second roll), later hands once. Tumble, then the result label. */
+  diceFirst: 650, diceSecond: 450, diceOnce: 800, diceHoldTwo: 400, diceHoldOne: 550, diceFade: 200, diceCalm: 500,
   deal: 1200, draw: 250, drawMine: 330, discard: 280, tsumogiri: 200, riichi: 280, riichiStick: 300, call: 300, dora: 300,
 } as const;
 
@@ -187,6 +194,10 @@ class Table3D implements TableScene, SceneSink {
   private perfFrames = 0;
   /** Bumped by flush() and snap(): an animation that sees a newer epoch stops without touching the scene. */
   private epoch = 0;
+  private diceRig: DiceRig | null = null;
+  /** Dice run on their own clock and epoch: a late asset load re-lays the table but must not cut a roll short. */
+  private diceTweens = new Tweens();
+  private diceEpoch = 0;
 
   constructor(
     private canvas: HTMLCanvasElement, private renderer: RendererLike, private lowSpec: boolean,
@@ -245,7 +256,7 @@ class Table3D implements TableScene, SceneSink {
     this.atlas?.dispose();
     this.atlas = atlas;
     this.tiles = new TileFactory(atlas, this.models.tile);
-    if (this.lastLayout.size) this.snap(this.lastLayout);
+    if (this.lastLayout.size) this.snapLayout(this.lastLayout);
   }
 
   private useModels(models: Models): void {
@@ -331,6 +342,13 @@ class Table3D implements TableScene, SceneSink {
 
   /** Jump to a layout. Any animation still running is abandoned so it cannot overwrite this. */
   snap(layout: Map<string, Slot>): void {
+    this.diceEpoch++;
+    this.diceTweens.finishAll();
+    this.snapLayout(layout);
+  }
+
+  /** Re-lays the table without touching the dice: late asset loads call this too. */
+  private snapLayout(layout: Map<string, Slot>): void {
     this.epoch++;
     this.tweens.finishAll();
     this.applyLayout(layout);
@@ -723,8 +741,83 @@ class Table3D implements TableScene, SceneSink {
   }
 
   flush(): void {
+    this.diceEpoch++;
+    this.diceTweens.finishAll();
     this.epoch++;
     this.tweens.finishAll();
+  }
+
+  /**
+   * Rolls the two dice in the middle of the table once per entry of `rolls` (first hand: roller's then
+   * dealer's), shows "a + b = sum" after each, then sinks them and takes them off the table. The final
+   * orientation is exact: the rolled values end on top. Reduced motion skips the tumble.
+   */
+  async rollDice(rolls: [number, number][]): Promise<void> {
+    if (!rolls.length || this.disposed) return;
+    const epoch = this.diceEpoch;
+    const alive = () => !this.disposed && epoch === this.diceEpoch;
+    const calm = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const rig = (this.diceRig ??= new DiceRig(this.canvas.ownerDocument));
+    const run = (ms: number, apply: (k: number) => void, ease: Ease = t => t) => {
+      const guard = setTimeout(() => this.diceTweens.finishAll(), ms * 2 + 500);
+      return this.diceTweens.add(ms, apply, ease).finally(() => clearTimeout(guard));
+    };
+    rig.dice.forEach(d => { d.castShadow = !this.lowSpec; });
+    rig.group.scale.setScalar(1);
+    (rig.label.material as { opacity: number }).opacity = 1;
+    rig.label.visible = false;
+    rig.label.position.set(0, 1.2, 4.2);
+    rig.group.visible = true;
+    this.scene.add(rig.group);
+    const q = new Quaternion(), spin = new Quaternion(), axis = new Vector3();
+    try {
+      for (let i = 0; i < rolls.length; i++) {
+        if (!alive()) return;
+        const roll = rolls[i];
+        const pose = (k: number) => {
+          const e = easeOutCubic(k);
+          rig.dice.forEach((die, d) => {
+            const side = d === 0 ? -1 : 1;
+            const endX = side * 1.7 + i * 0.4, endZ = -0.4 + side * 0.3 - i * 0.3;
+            die.position.set(
+              lerp(side * -4 - 1, endX, e),
+              DICE_REST_Y + 6 * (1 - k) * (1 - k) * Math.abs(Math.cos(k * Math.PI * 2.5)),
+              lerp(7 + d, endZ, e),
+            );
+            restingQuaternion(roll[d], side * (0.35 + i * 0.5), q);
+            axis.set(1, 0.4 * side, 0.7).normalize();
+            die.quaternion.copy(spin.setFromAxisAngle(axis, (1 - e) * (3 + d) * Math.PI * 2)).multiply(q);
+          });
+        };
+        rig.label.visible = false;
+        if (calm) pose(1);
+        else await run(rolls.length > 1 ? (i === 0 ? STEP_MS.diceFirst : STEP_MS.diceSecond) : STEP_MS.diceOnce, pose, t => t);
+        if (!alive()) return;
+        pose(1);
+        rig.setLabel(`${roll[0]} + ${roll[1]} = ${roll[0] + roll[1]}`);
+        rig.label.visible = true;
+        await run(calm ? STEP_MS.diceCalm : rolls.length > 1 ? STEP_MS.diceHoldTwo : STEP_MS.diceHoldOne, () => undefined);
+      }
+      if (alive() && !calm) {
+        await run(STEP_MS.diceFade, k => {
+          rig.group.scale.setScalar(1 - k);
+          (rig.label.material as { opacity: number }).opacity = 1 - k;
+        });
+      }
+    } finally {
+        rig.group.visible = false;
+      this.scene.remove(rig.group);
+    }
+  }
+
+  diceState(): { visible: boolean; tops: number[]; label: string } {
+    const rig = this.diceRig;
+    if (!rig) return { visible: false, tops: [], label: "" };
+    return {
+      visible: rig.group.visible && rig.group.parent === this.scene,
+      tops: rig.dice.map(d => topFaceValue(d.quaternion)),
+      label: rig.label.visible ? rig.labelText : "",
+    };
   }
 
   // ---- picking and frame loop ------------------------------------------------------------
@@ -823,6 +916,7 @@ class Table3D implements TableScene, SceneSink {
   tick(nowMs: number): void {
     this.sampleFrame(nowMs);
     this.tweens.update(nowMs);
+    this.diceTweens.update(nowMs);
     const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
     if (this.latestDiscard !== null) this.applyLatest(pulse);
@@ -869,6 +963,7 @@ class Table3D implements TableScene, SceneSink {
     (this.panelMesh.material as MeshBasicMaterial).dispose();
     this.felt.geometry.dispose();
     (this.felt.material as MeshStandardMaterial).dispose();
+    this.diceRig?.dispose();
     this.meshes.clear();
     this.renderer.dispose();
   }

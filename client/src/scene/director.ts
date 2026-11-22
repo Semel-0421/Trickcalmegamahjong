@@ -28,6 +28,8 @@ export interface SceneSink {
   setSpeed(speed: number): void;
   /** Finish every running animation immediately (they resolve). */
   flush(): void;
+  /** Rolls 3D dice in the table's center, one entry per roll. Without it the overlay's dice are used. */
+  rollDice?(rolls: [number, number][]): Promise<void>;
 }
 
 export interface OverlaySink {
@@ -87,6 +89,8 @@ export class Director {
   private cut: (() => void) | null = null;
   private idleWaiters: (() => void)[] = [];
   private doneCallbacks: ((event: Event) => void)[] = [];
+  private dealingCallbacks: ((dealing: boolean) => void)[] = [];
+  private wasDealing = false;
 
   constructor(
     private sink: SceneSink,
@@ -96,6 +100,26 @@ export class Director {
 
   onPresentationDone(cb: (event: Event) => void): void {
     this.doneCallbacks.push(cb);
+  }
+
+  /**
+   * True from the moment a dice or deal step is queued until the deal step has finished playing.
+   * The UI hides the hand, hint, buttons and clocks meanwhile. Dropped steps (catch-up) end it too.
+   */
+  isDealing(): boolean {
+    const dealish = (s: Step) => s.kind === "dice" || s.kind === "deal";
+    return this.queue.some(i => dealish(i.step)) || (this.current !== null && dealish(this.current.step));
+  }
+
+  onDealingChange(cb: (dealing: boolean) => void): void {
+    this.dealingCallbacks.push(cb);
+  }
+
+  private notifyDealing(): void {
+    const now = this.isDealing();
+    if (now === this.wasDealing) return;
+    this.wasDealing = now;
+    for (const cb of this.dealingCallbacks) cb(now);
   }
 
   idle(): Promise<void> {
@@ -115,6 +139,7 @@ export class Director {
       this.finishCurrent();
       if (!this.currentIsPresentation()) this.sink.snap(this.lay(update.view));
       this.lastWasPresentation = false;
+      this.notifyDealing();
       return;
     }
 
@@ -166,6 +191,7 @@ export class Director {
     this.queue.push(...items);
 
     this.catchUp(update.view);
+    this.notifyDealing();
     void this.pump();
   }
 
@@ -228,6 +254,7 @@ export class Director {
           await this.play(item.step);
         } finally {
           this.current = null;
+          this.notifyDealing();
         }
         this.lastWasPresentation = isPresentation(item.step);
         if (item.final) for (const cb of this.doneCallbacks) cb(item.step.event);
@@ -235,6 +262,7 @@ export class Director {
       if (!this.lastWasPresentation && this.view) this.sink.snap(this.lay(this.view));
     } finally {
       this.running = false;
+      this.notifyDealing();
       const waiters = this.idleWaiters;
       this.idleWaiters = [];
       for (const w of waiters) w();
@@ -244,7 +272,10 @@ export class Director {
   private async play(step: Step): Promise<void> {
     if (step.kind === "dice") {
       if (step.preview) this.sink.snap(step.preview);
-      if ("DiceRolled" in step.event) await this.overlay.dice?.(step.event.DiceRolled, this.mySeat());
+      const rolls = "DiceRolled" in step.event ? step.event.DiceRolled.rolls
+        : "WallBreakRolled" in step.event ? [step.event.WallBreakRolled.roll] : [];
+      if (this.sink.rollDice) await this.sink.rollDice(rolls as [number, number][]);
+      else if ("DiceRolled" in step.event) await this.overlay.dice?.(step.event.DiceRolled, this.mySeat());
       else if ("WallBreakRolled" in step.event) {
         const { roll, dealer, break_at } = step.event.WallBreakRolled;
         await this.overlay.breakDice?.({ roll, dealer, break_at }, this.mySeat());
