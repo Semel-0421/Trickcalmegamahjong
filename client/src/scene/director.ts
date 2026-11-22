@@ -4,7 +4,7 @@ import type { PlayerView } from "../protocol/PlayerView";
 import type { Seat } from "../protocol/Seat";
 import type { ClipAction } from "../overlay/clips";
 import type { DiceInfo } from "../overlay/dice";
-import { applyEvent, layout, type Slot } from "./layout";
+import { applyEvent, layout as layoutAt, type Slot, type WallBreak, wallBreakOf } from "./layout";
 import { drawTier, winTier, type WinTier } from "./winTier";
 
 type Layout = Map<string, Slot>;
@@ -73,6 +73,11 @@ const OVERLAY_WAIT_MS = 700;
 export class Director {
   private queue: Item[] = [];
   private view: PlayerView | undefined;
+  private wallBreak: WallBreak | undefined;
+
+  private lay(view: PlayerView) {
+    return layoutAt(view, this.wallBreak);
+  }
   private current: Item | null = null;
   private running = false;
   private lastWasPresentation = false;
@@ -96,6 +101,7 @@ export class Director {
   }
 
   push(update: { view: PlayerView; events: Event[] }, opts: { reconnect?: boolean } = {}): void {
+    for (const e of update.events) if ("DiceRolled" in e) this.wallBreak = wallBreakOf(e.DiceRolled);
     const prev = this.view;
     this.view = update.view;
     const first = update.events.find(e => !("DiceRolled" in e));
@@ -105,7 +111,7 @@ export class Director {
     if (opts.reconnect || (!prev && !startsWithDeal && !hasPresentation)) {
       this.dropPending(false);
       this.finishCurrent();
-      if (!this.currentIsPresentation()) this.sink.snap(layout(update.view));
+      if (!this.currentIsPresentation()) this.sink.snap(this.lay(update.view));
       this.lastWasPresentation = false;
       return;
     }
@@ -139,7 +145,7 @@ export class Director {
           };
         }
         const abilityNotice = "AbilityUsed" in event ? { ...event.AbilityUsed, expires: abilityExpires } : undefined;
-        items.push({ step: { kind, event, from: layout(fromView), to: layout(to), abilityNotice }, final: false });
+        items.push({ step: { kind, event, from: this.lay(fromView), to: this.lay(to), abilityNotice }, final: false });
       }
       cur = to;
     });
@@ -170,7 +176,7 @@ export class Director {
     if (pendingPlain > BURST_LIMIT) {
       this.dropPending(true);
       this.finishCurrent();
-      this.sink.snap(layout(view));
+      this.sink.snap(this.lay(view));
     } else if (this.myTurn(view)) {
       // Input never waits for animation (hand clicks use the newest view), so most steps just finish.
       // The deal, a riichi declaration and a call are short and happen once; they still play.
@@ -178,7 +184,7 @@ export class Director {
       const keeping = this.queue.length > 0 || (this.current !== null && KEEP_ON_MY_TURN.has(this.current.step.kind));
       if (!keeping) {
         this.finishCurrent();
-        this.sink.snap(layout(view));
+        this.sink.snap(this.lay(view));
       }
     }
   }
@@ -218,7 +224,7 @@ export class Director {
         this.lastWasPresentation = isPresentation(item.step);
         if (item.final) for (const cb of this.doneCallbacks) cb(item.step.event);
       }
-      if (!this.lastWasPresentation && this.view) this.sink.snap(layout(this.view));
+      if (!this.lastWasPresentation && this.view) this.sink.snap(this.lay(this.view));
     } finally {
       this.running = false;
       const waiters = this.idleWaiters;
