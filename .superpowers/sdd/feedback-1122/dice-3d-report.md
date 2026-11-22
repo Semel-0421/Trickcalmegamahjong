@@ -14,3 +14,9 @@
 Tests: `scene/dice3d.test.ts` (8): top faces for all values, first hand/later hand sequences, removal, reduced motion,
 flush, watchdog, Director ordering. Full suite 265 passed, typecheck and build OK.
 Screenshots (1280x720, 812x375, CDP screencast): scratchpad `shots6/` (d1280-*, d812-*). Labels matched the visible top faces.
+
+## Follow-up: hide the hand until the deal lands
+- `Director.isDealing()` / `onDealingChange`: true from a queued dice or deal step until the deal step finishes (dropped steps
+  and reconnect views end it). `table.ts` puts `.dealing` on the table screen (re-renders re-check it); CSS hides and disables
+  hand row, hint, buttons, clocks. Canvas click and auto-play wait until it clears.
+- Tests: director dealing state (2), table screen class (1). Hand 2 was not reached in the browser run.

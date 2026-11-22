@@ -1,7 +1,9 @@
 import { expect, test, vi } from "vitest";
 import type { Action } from "../protocol/Action";
+import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import { initialState, reduce } from "../state";
+import { dealtEvent } from "../scene/fixtures";
 import { feedStage, loadLowSpec, resetStage, saveLowSpec, tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
@@ -375,5 +377,34 @@ test("turning off tsumogiri cancels the queued discard", async () => {
   } finally {
     vi.useRealTimers();
     localStorage.clear();
+  }
+});
+
+test("hand, hint and buttons stay hidden while the dice and deal play, and come back after", async () => {
+  const { view } = setup(["Tsumo"]);
+  vi.useFakeTimers();
+  document.querySelectorAll(".table-screen").forEach(node => node.remove()); // leftovers of other tests
+  const mount = document.createElement("div");
+  document.body.append(mount);
+  try {
+    resetStage();
+    const events = [
+      { DiceRolled: { rolls: [[1, 2], [4, 4]] as [[number, number], [number, number]], roller: 2 as const, dealer: 1 as const, break_at: 0 as const } },
+      dealtEvent,
+    ] as unknown as Event[];
+    feedStage({ view, events }, initialState);
+    const render = () => { mount.replaceChildren(tableScreen(view, initialState, vi.fn(() => true))); return mount.querySelector(".table-screen")!; };
+    expect(render().classList.contains("dealing")).toBe(true);
+    expect(render().classList.contains("dealing")).toBe(true); // a re-render during the roll keeps it hidden
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(mount.querySelector(".table-screen.dealing")).toBeNull(); // cleared on the mounted screen without a re-render
+    expect(render().classList.contains("dealing")).toBe(false);
+    resetStage();
+    feedStage({ view, events: [] }, initialState, { reconnect: true });
+    expect(render().classList.contains("dealing")).toBe(false);
+  } finally {
+    resetStage();
+    mount.remove();
+    vi.useRealTimers();
   }
 });

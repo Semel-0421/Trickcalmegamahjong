@@ -1205,3 +1205,15 @@ main:has(> .lobby) { padding: 0; }
 .round-presentation h2[data-side="right"] { left: 80%; top: 38%; }
 .round-presentation h2[data-side="top"] { left: 50%; top: 14%; }
 .round-presentation h2[data-side="left"] { left: 20%; top: 38%; }
+
+/* Until the deal has landed (Director: dice, wall break, deal) the hand, hint, buttons and clocks stay hidden and inert. */
+.table-screen.dealing .hand-row,
+.table-screen.dealing .action-bar,
+.table-screen.dealing .riichi-confirm,
+.table-screen.dealing .own-hand,
+.table-screen.dealing .table-hint,
+.table-screen.dealing .clock,
+.table-screen.dealing .hand-clock {
+  visibility: hidden;
+  pointer-events: none;
+}

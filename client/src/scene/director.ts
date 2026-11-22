@@ -89,6 +89,8 @@ export class Director {
   private cut: (() => void) | null = null;
   private idleWaiters: (() => void)[] = [];
   private doneCallbacks: ((event: Event) => void)[] = [];
+  private dealingCallbacks: ((dealing: boolean) => void)[] = [];
+  private wasDealing = false;
 
   constructor(
     private sink: SceneSink,
@@ -98,6 +100,26 @@ export class Director {
 
   onPresentationDone(cb: (event: Event) => void): void {
     this.doneCallbacks.push(cb);
+  }
+
+  /**
+   * True from the moment a dice or deal step is queued until the deal step has finished playing.
+   * The UI hides the hand, hint, buttons and clocks meanwhile. Dropped steps (catch-up) end it too.
+   */
+  isDealing(): boolean {
+    const dealish = (s: Step) => s.kind === "dice" || s.kind === "deal";
+    return this.queue.some(i => dealish(i.step)) || (this.current !== null && dealish(this.current.step));
+  }
+
+  onDealingChange(cb: (dealing: boolean) => void): void {
+    this.dealingCallbacks.push(cb);
+  }
+
+  private notifyDealing(): void {
+    const now = this.isDealing();
+    if (now === this.wasDealing) return;
+    this.wasDealing = now;
+    for (const cb of this.dealingCallbacks) cb(now);
   }
 
   idle(): Promise<void> {
@@ -117,6 +139,7 @@ export class Director {
       this.finishCurrent();
       if (!this.currentIsPresentation()) this.sink.snap(this.lay(update.view));
       this.lastWasPresentation = false;
+      this.notifyDealing();
       return;
     }
 
@@ -168,6 +191,7 @@ export class Director {
     this.queue.push(...items);
 
     this.catchUp(update.view);
+    this.notifyDealing();
     void this.pump();
   }
 
@@ -230,6 +254,7 @@ export class Director {
           await this.play(item.step);
         } finally {
           this.current = null;
+          this.notifyDealing();
         }
         this.lastWasPresentation = isPresentation(item.step);
         if (item.final) for (const cb of this.doneCallbacks) cb(item.step.event);
@@ -237,6 +262,7 @@ export class Director {
       if (!this.lastWasPresentation && this.view) this.sink.snap(this.lay(this.view));
     } finally {
       this.running = false;
+      this.notifyDealing();
       const waiters = this.idleWaiters;
       this.idleWaiters = [];
       for (const w of waiters) w();

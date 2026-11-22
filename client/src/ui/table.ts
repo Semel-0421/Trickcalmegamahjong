@@ -160,6 +160,7 @@ export function feedStage(
   if (!director) {
     const current = new Director(getStage()?.scene ?? domScene, overlay, () => mySeat);
     current.onPresentationDone(event => { if (director === current) presentationDone?.(event); });
+    current.onDealingChange(dealing => document.querySelector(".table-screen")?.classList.toggle("dealing", dealing));
     director = current;
   }
   director.push(update, options);
@@ -379,6 +380,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     : real;
   const screen = document.createElement("section");
   screen.className = "table-screen";
+  // The Director owns this: no hand, hint, buttons or clock until the deal has landed (re-renders keep it).
+  const dealt = () => director?.isDealing() !== true;
   const board = document.createElement("div");
   board.className = "board";
   const gl = getStage();
@@ -489,6 +492,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     rotate.textContent = "가로 화면으로 돌려 주세요";
     wrap.append(actions, openMelds, rotate);
     if (!director) feedStage({ view, events: [] }, state);
+    screen.classList.toggle("dealing", !dealt());
     let latest: number | null = null;
     for (let i = state.log.length - 1; i >= 0 && latest === null; i--) {
       const event = state.log[i];
@@ -514,7 +518,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     gl.canvas.onclick = event => {
       const rect = gl.canvas.getBoundingClientRect();
       const id = gl.scene.pick(event.clientX - rect.left, event.clientY - rect.top);
-      if (id !== null) screen.querySelector<HTMLButtonElement>(`button.hand-tile[data-tile="${id}"]`)?.click();
+      if (id !== null && dealt()) screen.querySelector<HTMLButtonElement>(`button.hand-tile[data-tile="${id}"]`)?.click();
     };
     if (typeof ResizeObserver !== "undefined") {
       gl.observer ??= new ResizeObserver(() => {
@@ -527,11 +531,13 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   } else {
     board.append(center);
     screen.append(board, actions);
+    screen.classList.toggle("dealing", !dealt());
   }
   let scheduled: ReturnType<typeof setTimeout> | undefined;
   const autoPlay = () => {
     clearTimeout(scheduled);
     const action = autoActionFor(view, settings);
+    if (!dealt()) { scheduled = setTimeout(() => { if (screen.isConnected) autoPlay(); }, 200); return; }
     if (!action || state.pending) return;
     // Let the draw show briefly. main.ts rejects actions from an older view.
     scheduled = setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);

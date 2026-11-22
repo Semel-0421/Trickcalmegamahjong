@@ -143,3 +143,42 @@ describe("director with 3D dice", () => {
     expect(order).toEqual(["dice:[[3,4]]", "deal"]);
   });
 });
+
+describe("director dealing state", () => {
+  function gated() {
+    const gates: (() => void)[] = [];
+    const wait = () => new Promise<void>(r => gates.push(r));
+    const sink: SceneSink = { snap() {}, setSpeed() {}, flush() {}, animate: () => wait(), rollDice: () => wait() };
+    const overlay = { cutIn: async () => {}, callPopup: async () => {}, winScreen: async () => {} } as unknown as OverlaySink;
+    const director = new Director(sink, overlay, () => 0);
+    const changes: boolean[] = [];
+    director.onDealingChange(d => changes.push(d));
+    const open = async () => { gates.shift()!(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+    return { director, changes, open };
+  }
+
+  it("is dealing from the dice until the deal step has finished", async () => {
+    const { director, changes, open } = gated();
+    const diceEvent: Event = { DiceRolled: { rolls: [[1, 2], [4, 4]], roller: 2, dealer: 1, break_at: 0 } };
+    expect(director.isDealing()).toBe(false);
+    director.push({ view: dealtView(), events: [diceEvent, dealtEvent] });
+    expect(director.isDealing()).toBe(true);
+    await open(); // dice done, deal playing
+    expect(director.isDealing()).toBe(true);
+    await open(); // deal done
+    expect(director.isDealing()).toBe(false);
+    expect(changes).toEqual([true, false]);
+  });
+
+  it("a later hand (break roll + deal) is dealing too, a reconnect view is not", async () => {
+    const { director, open } = gated();
+    director.push({ view: dealtView(), events: [{ WallBreakRolled: { roll: [3, 4], dealer: 1, break_at: 0 } }, dealtEvent] });
+    expect(director.isDealing()).toBe(true);
+    await open(); await open();
+    expect(director.isDealing()).toBe(false);
+    const again = gated();
+    again.director.push({ view: dealtView(), events: [] }, { reconnect: true });
+    expect(again.director.isDealing()).toBe(false);
+    expect(again.changes).toEqual([]);
+  });
+});
