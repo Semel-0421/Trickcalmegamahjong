@@ -40,11 +40,24 @@ TRACKS = {
 }
 
 
-PROMPT_BASE = ("Chinese traditional instruments, Guzheng, Erhu, upbeat, lo-fi jazz, playful, "
-               "game lobby BGM, mahjong")
-PROMPT_RIICHI = ("Fast-paced, intense, oriental electronic, Guzheng, Taiko drums, anime battle BGM, "
-                 "suspenseful, mahjong")
-GEN_MODEL = "facebook/musicgen-melody"
+# Prompts v2 (2026-11-23): same direction as the user's v1 prompts, rewritten with explicit
+# instrumentation, mix-quality words and a loopable game-BGM structure for the stereo large model.
+PROMPT_BASE = ("high quality studio recording, wide stereo, crisp and clear mix, "
+               "playful upbeat lo-fi jazz fused with Chinese traditional instruments, "
+               "bright guzheng plucks, expressive erhu lead melody, soft jazz piano chords, "
+               "warm upright bass, brushed jazz drums, cozy and charming, "
+               "mahjong parlor game lobby background music, catchy and loopable")
+PROMPT_RIICHI = ("high quality studio recording, wide stereo, punchy and clear mix, "
+                 "fast-paced intense oriental electronic battle music, rapid guzheng runs, "
+                 "powerful taiko drums, driving synth bass, tense erhu and string ostinato, "
+                 "rising suspense, anime battle background music for a high-stakes mahjong showdown, loopable")
+PROMPT_V1_BASE = ("Chinese traditional instruments, Guzheng, Erhu, upbeat, lo-fi jazz, playful, "
+                  "game lobby BGM, mahjong")
+PROMPT_V1_RIICHI = ("Fast-paced, intense, oriental electronic, Guzheng, Taiko drums, anime battle BGM, "
+                    "suspenseful, mahjong")
+# Stereo, 3.3B: best quality of the melody-conditioned MusicGen models (needs ~8 GB VRAM in fp16, e.g. Colab T4).
+# The 8 GB GTX 1070 runs fp32 only, so use --model facebook/musicgen-melody there.
+GEN_MODEL = "facebook/musicgen-stereo-melody-large"
 GEN_SR = 32000
 
 
@@ -142,19 +155,25 @@ def nuance(x, role: str) -> tuple[str, dict]:
     return ", ".join(words), feats
 
 
-def generate(melody, prompt: str, cache: Path, window: float, overlap: float, seed: int, cache_id: str = ""):
+def generate(melody, prompt: str, cache: Path, window: float, overlap: float, seed: int, cache_id: str = "",
+             model_id: str = "", guidance: float = 3.0):
     """MusicGen-melody: re-perform the source melody in the prompt's style.
 
     The model makes at most 30 s at a time, so the track is generated in overlapping windows,
     each conditioned on its own slice of the melody, and joined with equal-power crossfades.
-    Input: float32 (n, 2) at SR. Output: float32 (n, 2) at SR. Cached per input/prompt/seed.
+    Stereo checkpoints (musicgen-stereo-melody*) return 2 channels; mono ones are duplicated.
+    Input: float32 (n, 2) at SR. Output: float32 (n, 2) at SR. Cached per input/prompt/model/seed.
     """
     import numpy as np
     import soundfile as sf
     from scipy.signal import resample_poly
 
+    model_id = model_id or GEN_MODEL
     # cache by source id (not stem bytes: Demucs reruns differ slightly) + generation settings
-    key = hashlib.sha1(f"{cache_id}|{len(melody)}|{prompt}|{window}|{overlap}|{seed}".encode()).hexdigest()[:12]
+    tag = f"{cache_id}|{len(melody)}|{prompt}|{window}|{overlap}|{seed}"
+    if model_id != "facebook/musicgen-melody" or guidance != 3.0:  # keeps older cache keys valid
+        tag += f"|{model_id}|{guidance}"
+    key = hashlib.sha1(tag.encode()).hexdigest()[:12]
     cache.mkdir(parents=True, exist_ok=True)
     hit = cache / f"gen_{key}.wav"
     if hit.exists():
@@ -165,39 +184,40 @@ def generate(melody, prompt: str, cache: Path, window: float, overlap: float, se
     from transformers import MusicgenMelodyForConditionalGeneration, MusicgenMelodyProcessor
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    processor = MusicgenMelodyProcessor.from_pretrained(GEN_MODEL)
+    processor = MusicgenMelodyProcessor.from_pretrained(model_id)
     # fp16 only where it is fast (tensor cores, compute capability >= 7: T4, RTX); Pascal stays fp32
     half = dev == "cuda" and torch.cuda.get_device_capability()[0] >= 7
     dtype = torch.float16 if half else torch.float32
-    model = MusicgenMelodyForConditionalGeneration.from_pretrained(GEN_MODEL, torch_dtype=dtype).to(dev).eval()
+    model = MusicgenMelodyForConditionalGeneration.from_pretrained(model_id, torch_dtype=dtype).to(dev).eval()
     mono = resample_poly(melody.mean(axis=1), GEN_SR, SR).astype("float32")
     total = len(mono)
     win, hop = int(window * GEN_SR), int((window - overlap) * GEN_SR)
     ov = win - hop
-    out = np.zeros(total + win, dtype="float32")
+    out = np.zeros((total + win, 2), dtype="float32")
     starts = list(range(0, max(total - ov, 1), hop))
-    for k, st in enumerate(starts):
+    for w, st in enumerate(starts):
         chunk = mono[st : st + win]
         secs = len(chunk) / GEN_SR
         inputs = processor(audio=chunk, sampling_rate=GEN_SR, text=[prompt], padding=True, return_tensors="pt").to(dev)
         if half:
-            inputs = {k: (v.half() if v.is_floating_point() else v) for k, v in inputs.items()}
-        torch.manual_seed(seed + k)
+            inputs = {name: (v.half() if v.is_floating_point() else v) for name, v in inputs.items()}
+        torch.manual_seed(seed + w)
         with torch.no_grad():
-            audio = model.generate(**inputs, do_sample=True, guidance_scale=3.0,
-                                   max_new_tokens=int(secs * 50) + 2)[0, 0].float().cpu().numpy()
-        audio = audio[: len(chunk)]
-        if k and ov:
-            t = np.linspace(0, np.pi / 2, min(ov, len(audio)), dtype="float32")
-            n = len(t)
+            audio = model.generate(**inputs, do_sample=True, guidance_scale=guidance,
+                                   max_new_tokens=int(secs * 50) + 2)[0].float().cpu().numpy()
+        audio = audio.T[: len(chunk)]  # (samples, channels)
+        if audio.shape[1] == 1:
+            audio = np.repeat(audio, 2, axis=1)
+        if w and ov:
+            n = min(ov, len(audio))
+            t = np.linspace(0, np.pi / 2, n, dtype="float32")[:, None]
             out[st : st + n] = out[st : st + n] * np.cos(t) + audio[:n] * np.sin(t)
             out[st + n : st + len(audio)] = audio[n:]
         else:
             out[st : st + len(audio)] = audio
-        print(f"  gen window {k + 1}/{len(starts)}", file=sys.stderr, flush=True)
+        print(f"  gen window {w + 1}/{len(starts)}", file=sys.stderr, flush=True)
     out = out[:total]
-    y = resample_poly(out, SR, GEN_SR).astype("float32")
-    y = np.stack([y, y], axis=1)
+    y = resample_poly(out, SR, GEN_SR, axis=0).astype("float32")
     sf.write(hit, y, SR, subtype="FLOAT")
     return y
 
@@ -326,7 +346,8 @@ def remix(src: Path, out: Path, preset_name: str, args, role: str = "") -> dict:
                 suffix, feats = nuance(melody + stems["drums"], role)
                 prompt = f"{prompt}, {suffix}"
             print(f"  prompt: {prompt}", file=sys.stderr, flush=True)
-            x = generate(melody, prompt, OUT_CACHE / "gen", args.window, args.overlap, args.seed, f"{src.name}|{tempo}")
+            x = generate(melody, prompt, OUT_CACHE / "gen", args.window, args.overlap, args.seed, f"{src.name}|{tempo}",
+                         args.model, args.guidance)
             if args.orig_mix > 0:  # blend some of the original back in, both at equal RMS first
                 orig = stems["drums"] * g + melody
                 n = min(len(x), len(orig))
@@ -390,7 +411,7 @@ def remix(src: Path, out: Path, preset_name: str, args, role: str = "") -> dict:
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = OUT_CACHE / f"{out.stem}_final.wav"
     sf.write(tmp, x, SR, subtype="FLOAT")
-    run([ffmpeg, "-v", "error", "-y", "-i", str(tmp), "-c:a", "libvorbis", "-q:a", "5", str(out)])
+    run([ffmpeg, "-v", "error", "-y", "-i", str(tmp), "-c:a", "libvorbis", "-q:a", str(args.ogg_q), str(out)])
     info = {
         "id": out.stem,
         "source": src.name,
@@ -428,12 +449,15 @@ def main() -> None:
     ap.add_argument("--window", type=float, default=30.0, help="MusicGen window seconds (max 30)")
     ap.add_argument("--overlap", type=float, default=5.0, help="crossfade between generated windows")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--model", default=GEN_MODEL, help="MusicGen melody checkpoint (stereo large by default)")
+    ap.add_argument("--guidance", type=float, default=3.0, help="classifier-free guidance; higher follows the prompt more")
     ap.add_argument("--orig-mix", type=float, default=0.15, help="share of the original stems mixed into the generated track (0..1)")
     ap.add_argument("--only", help="with --all: comma-separated track ids")
     ap.add_argument("--limit", type=float, help="trial run: use only the first N seconds of the source")
     ap.add_argument("--loop-min", type=float, default=0.0, help="earliest loop start in seconds (skip an intro)")
     ap.add_argument("--xfade-ms", type=float, default=30.0)
     ap.add_argument("--lufs", type=float, default=-16.0)
+    ap.add_argument("--ogg-q", type=int, default=8, help="Ogg Vorbis quality 0-10 (8 = about 256 kbps)")
     args = ap.parse_args()
 
     if args.all:
