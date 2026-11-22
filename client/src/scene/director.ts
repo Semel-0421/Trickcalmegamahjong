@@ -28,6 +28,8 @@ export interface SceneSink {
   setSpeed(speed: number): void;
   /** Finish every running animation immediately (they resolve). */
   flush(): void;
+  /** Rolls 3D dice in the table's center, one entry per roll. Without it the overlay's dice are used. */
+  rollDice?(rolls: [number, number][]): Promise<void>;
 }
 
 export interface OverlaySink {
@@ -244,7 +246,10 @@ export class Director {
   private async play(step: Step): Promise<void> {
     if (step.kind === "dice") {
       if (step.preview) this.sink.snap(step.preview);
-      if ("DiceRolled" in step.event) await this.overlay.dice?.(step.event.DiceRolled, this.mySeat());
+      const rolls = "DiceRolled" in step.event ? step.event.DiceRolled.rolls
+        : "WallBreakRolled" in step.event ? [step.event.WallBreakRolled.roll] : [];
+      if (this.sink.rollDice) await this.sink.rollDice(rolls as [number, number][]);
+      else if ("DiceRolled" in step.event) await this.overlay.dice?.(step.event.DiceRolled, this.mySeat());
       else if ("WallBreakRolled" in step.event) {
         const { roll, dealer, break_at } = step.event.WallBreakRolled;
         await this.overlay.breakDice?.({ roll, dealer, break_at }, this.mySeat());
