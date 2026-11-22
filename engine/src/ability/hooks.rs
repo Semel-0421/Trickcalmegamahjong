@@ -96,14 +96,16 @@ pub struct AbilityCtx {
     /// Open calls (chi, pon, daiminkan, kakan) already on the table, including the one
     /// that just resolved. Ankan is not a call.
     pub calls: u8,
-    /// 1-based standing before this win. Ties go to the lower seat index, the same
-    /// rule as the final ranking (closer to the first dealer).
+    /// 1-based standing before this win. Ties go to the seat closer to the first dealer,
+    /// the same rule as the final ranking.
     pub rank: u8,
     /// This seat's discards that are still in the river (not taken by a call), in order.
     pub river: Vec<TileId>,
     /// Last live-wall tile. `None` when the live wall is empty.
     pub live_back: Option<TileId>,
     pub scores: [i64; 4],
+    /// Seat of the first dealer; tie-breaks count on from it.
+    pub first_dealer: Seat,
     /// Riichi or double riichi, per seat.
     pub riichi: [bool; 4],
     /// Open calls (not ankan) per seat.

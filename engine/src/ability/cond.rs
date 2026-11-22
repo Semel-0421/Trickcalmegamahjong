@@ -4,10 +4,21 @@ use crate::hand::{self, Meld};
 use crate::tile::{Seat, Suit, TileId, TileKind};
 use crate::yaku::Yaku;
 
-/// Ranks 1..=4. A tied score goes to the lower seat index (closer to the first dealer).
-pub fn ranks(scores: [i64; 4]) -> [u8; 4] {
+/// Position of `seat` counting on from the first dealer (0 = the first dealer itself).
+fn from_first_dealer(seat: usize, first_dealer: Seat) -> usize {
+    (seat + 4 - usize::from(first_dealer.0)) % 4
+}
+
+/// Ranks 1..=4. A tied score goes to the seat closer to the first dealer (counting on from
+/// `first_dealer`), the same rule as the final ranking.
+pub fn ranks(scores: [i64; 4], first_dealer: Seat) -> [u8; 4] {
     let mut order = [0usize, 1, 2, 3];
-    order.sort_by_key(|&i| (std::cmp::Reverse(scores[i]), i));
+    order.sort_by_key(|&i| {
+        (
+            std::cmp::Reverse(scores[i]),
+            from_first_dealer(i, first_dealer),
+        )
+    });
     let mut out = [0u8; 4];
     for (rank, seat) in order.iter().enumerate() {
         out[*seat] = rank as u8 + 1;
@@ -16,13 +27,13 @@ pub fn ranks(scores: [i64; 4]) -> [u8; 4] {
 }
 
 /// Seat in first place under [`ranks`].
-pub fn leader(scores: [i64; 4]) -> Seat {
-    let order = ranks(scores);
+pub fn leader(scores: [i64; 4], first_dealer: Seat) -> Seat {
+    let order = ranks(scores, first_dealer);
     Seat(order.iter().position(|&r| r == 1).unwrap_or(0) as u8)
 }
 
-/// Highest-scoring payer other than `winner`. A tie goes to the lower seat index.
-pub fn best_payer(scores: [i64; 4], winner: Seat) -> (Seat, i64) {
+/// Highest-scoring payer other than `winner`. A tie goes to the seat closer to the first dealer.
+pub fn best_payer(scores: [i64; 4], winner: Seat, first_dealer: Seat) -> (Seat, i64) {
     let mut best: Option<(usize, i64)> = None;
     for (i, &score) in scores.iter().enumerate() {
         if i == winner.0 as usize {
@@ -30,7 +41,11 @@ pub fn best_payer(scores: [i64; 4], winner: Seat) -> (Seat, i64) {
         }
         let take = match best {
             None => true,
-            Some((bi, bs)) => score > bs || (score == bs && i < bi),
+            Some((bi, bs)) => {
+                score > bs
+                    || (score == bs
+                        && from_first_dealer(i, first_dealer) < from_first_dealer(bi, first_dealer))
+            }
         };
         if take {
             best = Some((i, score));
@@ -303,16 +318,28 @@ mod tests {
     #[test]
     fn rank_tie_goes_to_the_lower_seat() {
         // Equal pairs: seat 0 beats seat 1, seat 2 beats seat 3.
-        assert_eq!(ranks([10, 10, 5, 5]), [1, 2, 3, 4]);
-        assert_eq!(ranks([5, 5, 10, 10]), [3, 4, 1, 2]);
-        assert_eq!(leader([5, 9, 9, 1]), Seat(1));
-        assert_eq!(leader([7, 7, 7, 7]), Seat(0));
+        assert_eq!(ranks([10, 10, 5, 5], Seat(0)), [1, 2, 3, 4]);
+        assert_eq!(ranks([5, 5, 10, 10], Seat(0)), [3, 4, 1, 2]);
+        assert_eq!(leader([5, 9, 9, 1], Seat(0)), Seat(1));
+        assert_eq!(leader([7, 7, 7, 7], Seat(0)), Seat(0));
+    }
+
+    #[test]
+    fn ties_count_on_from_the_first_dealer() {
+        // First dealer seat 2: order 2, 3, 0, 1.
+        assert_eq!(ranks([10, 10, 5, 5], Seat(2)), [1, 2, 3, 4]);
+        assert_eq!(ranks([7, 7, 7, 7], Seat(2)), [3, 4, 1, 2]);
+        assert_eq!(leader([7, 7, 7, 7], Seat(2)), Seat(2));
+        assert_eq!(leader([5, 9, 1, 9], Seat(2)), Seat(3));
+        // Seat 3 comes before seat 1 when counting from seat 2.
+        assert_eq!(best_payer([1, 5, 3, 5], Seat(0), Seat(2)), (Seat(3), 5));
+        assert_eq!(best_payer([9, 4, 4, 4], Seat(0), Seat(2)), (Seat(2), 4));
     }
 
     #[test]
     fn best_payer_tie_goes_to_the_lower_seat() {
-        assert_eq!(best_payer([1, 5, 5, 3], Seat(0)), (Seat(1), 5));
-        assert_eq!(best_payer([9, 4, 4, 4], Seat(0)), (Seat(1), 4));
+        assert_eq!(best_payer([1, 5, 5, 3], Seat(0), Seat(0)), (Seat(1), 5));
+        assert_eq!(best_payer([9, 4, 4, 4], Seat(0), Seat(0)), (Seat(1), 4));
     }
 
     #[test]

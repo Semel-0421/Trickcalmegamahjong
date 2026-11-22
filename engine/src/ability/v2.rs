@@ -229,7 +229,7 @@ impl Ability for V2 {
                 if ctx.draws != 1 || ctx.rinshan {
                     return Vec::new();
                 }
-                let ranks = cond::ranks(ctx.scores);
+                let ranks = cond::ranks(ctx.scores, ctx.first_dealer);
                 let target = (0..4u8)
                     .filter(|&s| s != ctx.seat.0)
                     .max_by_key(|&s| ranks[usize::from(s)])
