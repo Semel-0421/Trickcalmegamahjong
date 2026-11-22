@@ -18,8 +18,18 @@ test("seat_cards_ranked_and_in_corners", () => {
   expect(cards[0].classList.contains("me")).toBe(true);
   expect(cards[0].classList.contains("dealer")).toBe(true);
   expect(cards[0].querySelector(".seat-oya")!.textContent).toBe("친");
-  const dora = hud3d(view, initialState, clock).find(n => n.classList.contains("dora-card"))!;
-  expect(dora.querySelector(".tile-face")).not.toBeNull();
+  expect(cards.map(c => [...c.classList].find(k => k.startsWith("seat-pos-")))).toEqual(
+    ["seat-pos-bottom", "seat-pos-right", "seat-pos-top", "seat-pos-left"]);
+});
+
+test("info_panel_shows_dora_riichi_and_honba", () => {
+  const view = dealtView({ dora_indicators: [100, 104], deposits: 2, honba: 3 });
+  const nodes = hud3d(view, initialState, clock);
+  const panel = nodes.find(n => n.classList.contains("hud-info"))!;
+  expect(panel.querySelectorAll(".tile-face")).toHaveLength(2);
+  expect(panel.querySelector(".hud-riichi-count")!.textContent).toBe("리치봉 × 2");
+  expect(panel.querySelector(".hud-honba-count")!.textContent).toBe("연장봉 × 3");
+  expect(nodes.some(n => n.classList.contains("dora-card"))).toBe(false);
 });
 
 test("seat_cards_show_sp_and_my_uses", () => {
