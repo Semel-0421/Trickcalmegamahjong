@@ -21,10 +21,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT_CACHE = ROOT / "tools" / "audio" / "out"
-MODELS = ROOT / "tools" / "audio" / "models"
-BGM_DIR = ROOT / "client" / "dev-assets" / "bgm"
-DOWNLOADS = Path.home() / "Downloads"
+# Paths can be moved with env vars (Colab: tools/audio/colab_bgm.ipynb points them at Google Drive).
+OUT_CACHE = Path(os.environ.get("BGM_CACHE_DIR", ROOT / "tools" / "audio" / "out"))
+MODELS = Path(os.environ.get("BGM_MODELS_DIR", ROOT / "tools" / "audio" / "models"))
+BGM_DIR = Path(os.environ.get("BGM_OUT_DIR", ROOT / "client" / "dev-assets" / "bgm"))
+DOWNLOADS = Path(os.environ.get("BGM_SRC_DIR", Path.home() / "Downloads"))
 SR = 44100
 
 # id -> (source file name in Downloads, preset, role)
@@ -165,7 +166,10 @@ def generate(melody, prompt: str, cache: Path, window: float, overlap: float, se
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     processor = MusicgenMelodyProcessor.from_pretrained(GEN_MODEL)
-    model = MusicgenMelodyForConditionalGeneration.from_pretrained(GEN_MODEL).to(dev).eval()
+    # fp16 only where it is fast (tensor cores, compute capability >= 7: T4, RTX); Pascal stays fp32
+    half = dev == "cuda" and torch.cuda.get_device_capability()[0] >= 7
+    dtype = torch.float16 if half else torch.float32
+    model = MusicgenMelodyForConditionalGeneration.from_pretrained(GEN_MODEL, torch_dtype=dtype).to(dev).eval()
     mono = resample_poly(melody.mean(axis=1), GEN_SR, SR).astype("float32")
     total = len(mono)
     win, hop = int(window * GEN_SR), int((window - overlap) * GEN_SR)
@@ -176,6 +180,8 @@ def generate(melody, prompt: str, cache: Path, window: float, overlap: float, se
         chunk = mono[st : st + win]
         secs = len(chunk) / GEN_SR
         inputs = processor(audio=chunk, sampling_rate=GEN_SR, text=[prompt], padding=True, return_tensors="pt").to(dev)
+        if half:
+            inputs = {k: (v.half() if v.is_floating_point() else v) for k, v in inputs.items()}
         torch.manual_seed(seed + k)
         with torch.no_grad():
             audio = model.generate(**inputs, do_sample=True, guidance_scale=3.0,
