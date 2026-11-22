@@ -19,3 +19,7 @@ test("죠안 uses the user's own lines and 나타 is labelled", () => {
   const joan = { name: "죠안", ability_name: "제가 목도한 것을", personality: "gloomy" } as Parameters<typeof linesFor>[0];
   expect(linesFor(joan)).toHaveLength(3);
 });
+
+test("no fixed greeting is left in the home pool", () => {
+  expect(linesFor(undefined)).not.toContain("교주님, 오늘도 한 판 해요!");
+});

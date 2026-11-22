@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import apostleLines from "../apostle-lines.json";
 import { lobby } from "./lobby";
 import { roomScreen } from "./room";
 import type { RoomInfo } from "../protocol/RoomInfo";
@@ -205,5 +206,67 @@ test("clicking the home character changes its line, using the chosen apostle", a
   expect(linesFor(catalog[0])).toContain(speech.textContent);
   // 클로에 has written home lines (docs/design/16), so the bubble cycles through those.
   expect(linesFor(catalog[0])).toHaveLength(3);
+  localStorage.clear();
+});
+
+// Feedback 2026-11-22 item 7: no fixed home line, a random implemented apostle when none is chosen.
+const FIXED_LINE = "교주님, 오늘도 한 판 해요!";
+const homeLines = apostleLines as Record<string, { home: string[] }>;
+const info = (name: string) => ({
+  name, race: "요정", personality: "pure" as const, eldain: false,
+  ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
+});
+const catalog = [info("다야(퓨어샤인)"), info("없는 사도"), info("비비"), info("실비아")];
+
+test("home screen shows no fixed line and no default Daya art", () => {
+  localStorage.clear();
+  const screen = lobby("손님", vi.fn(), vi.fn(), undefined, () => 0);
+  document.body.append(screen);
+  expect(screen.textContent).not.toContain(FIXED_LINE);
+  expect(screen.querySelector(".home-apostle")!.getAttribute("src") ?? "").not.toContain("daya");
+  screen.refresh([], catalog);
+  expect(screen.querySelector(".home-speech")!.textContent).not.toContain(FIXED_LINE);
+});
+
+test("unchosen home picks a random implemented apostle through rng", () => {
+  localStorage.clear();
+  const rng = vi.fn(() => 0.5);
+  const screen = lobby("손님", vi.fn(), vi.fn(), undefined, rng);
+  document.body.append(screen);
+  screen.refresh([], catalog);
+  expect(rng).toHaveBeenCalled();
+  // Implemented pool: 다야, 비비, 실비아 (없는 사도 has no portrait or lines). rng 0.5 picks index 1.
+  const hero = screen.querySelector<HTMLImageElement>(".home-apostle")!;
+  expect(hero.alt).toBe("비비");
+  expect(hero.style.backgroundImage).toContain("apostles/poses/");
+  const line = screen.querySelector(".home-speech")!.textContent;
+  expect(homeLines["비비"].home).toContain(line);
+  expect(line).not.toBe(FIXED_LINE);
+});
+
+test("rng zero shows the first implemented apostle and its first home line", () => {
+  localStorage.clear();
+  const screen = lobby("손님", vi.fn(), vi.fn(), undefined, () => 0);
+  document.body.append(screen);
+  screen.refresh([], catalog);
+  expect(screen.querySelector<HTMLImageElement>(".home-apostle")!.alt).toBe("다야(퓨어샤인)");
+  expect(screen.querySelector(".home-speech")!.textContent).toBe(homeLines["다야(퓨어샤인)"].home[0]);
+});
+
+test("the random pick is kept across later refreshes", () => {
+  localStorage.clear();
+  const screen = lobby("손님", vi.fn(), vi.fn(), undefined, () => 0);
+  screen.refresh([], catalog);
+  screen.refresh([], [info("실비아")]);
+  expect(screen.querySelector<HTMLImageElement>(".home-apostle")!.alt).toBe("다야(퓨어샤인)");
+});
+
+test("a chosen apostle is shown and its home lines are used instead of a random pick", () => {
+  localStorage.setItem("trickcal.apostle", JSON.stringify({ apostle: "실비아", personality: null }));
+  const screen = lobby("손님", vi.fn(), vi.fn(), undefined, () => 0);
+  document.body.append(screen);
+  screen.refresh([], catalog);
+  expect(screen.querySelector<HTMLImageElement>(".home-apostle")!.alt).toBe("실비아");
+  expect(homeLines["실비아"].home).toContain(screen.querySelector(".home-speech")!.textContent);
   localStorage.clear();
 });
