@@ -2,6 +2,7 @@
 
 pub mod ability;
 pub mod action;
+pub mod dice;
 pub mod event;
 pub mod fu;
 pub mod game;

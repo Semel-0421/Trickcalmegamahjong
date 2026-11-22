@@ -1,4 +1,5 @@
 import type { Seat } from "../protocol/Seat";
+import { showDice } from "../overlay/dice";
 import type { OverlaySink } from "../scene/director";
 import { makeCutIn, type ResolveApostle } from "../overlay/cutin";
 import { makeCallPopup } from "../overlay/popup";
@@ -14,6 +15,7 @@ export function domOverlay(
   return {
     cutIn,
     callPopup: makeCallPopup(host),
+    dice: (dice, seat) => showDice(host, dice, seat),
     winScreen: makeWinScreen(host, cutIn, mySeat, nameFor),
   };
 }

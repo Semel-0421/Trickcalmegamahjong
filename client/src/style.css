@@ -1163,3 +1163,26 @@ main:has(> .lobby) { padding: 0; }
 @media (prefers-reduced-motion: reduce) { .home-speech.is-new { animation: none; } }
 @media (max-width: 560px) { .home-speech { display: block; position: absolute; top: 0; right: 0; max-width: 60%; font-size: .8rem; } }
 .home-apostle.is-pose { background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; image-rendering: auto; }
+
+/* first-dealer dice overlay */
+.dice-overlay {
+  position: fixed;
+  z-index: 2;
+  text-align: center;
+  box-sizing: border-box;
+  color: #fff3d6;
+  text-shadow: 0 0 .4em #000, 0 .06em .12em #000;
+  pointer-events: none;
+  animation: dice-in var(--dice-ms, 1500ms) ease-out both;
+}
+.dice-overlay.dice-calm { animation: none; }
+.dice-title { font: 800 clamp(1.4rem, 4vw, 2.2rem) system-ui, sans-serif; }
+.dice-row { font-size: clamp(3rem, 10vw, 5.5rem); line-height: 1.1; }
+.dice-gap { display: inline-block; width: .5em; }
+.dice-caption { min-height: 1.4em; font: 700 clamp(1rem, 3vw, 1.5rem) system-ui, sans-serif; }
+@keyframes dice-in {
+  0% { opacity: 0; transform: translateY(-.5em); }
+  12% { opacity: 1; transform: none; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}

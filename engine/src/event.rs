@@ -19,6 +19,13 @@ pub enum PaoYaku {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Event {
+    /// The first-dealer dice, once per game before the first deal.
+    DiceRolled {
+        rolls: [[u8; 2]; 2],
+        roller: Seat,
+        dealer: Seat,
+        break_at: Seat,
+    },
     Dealt {
         dealer: Seat,
         hands: [Vec<TileId>; 4],
