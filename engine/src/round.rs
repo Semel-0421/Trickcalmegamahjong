@@ -168,6 +168,8 @@ pub struct Round {
     melds: [Vec<Meld>; 4],
     rivers: [Vec<RiverTile>; 4],
     dealer: Seat,
+    /// Seat of the first dealer of the game; score tie-breaks count on from it.
+    first_dealer: Seat,
     round_wind: TileKind,
     honba: u32,
     scores: [i64; 4],
@@ -280,6 +282,38 @@ impl Round {
         scores: [i64; 4],
         deposits: i64,
         apostles: &[Option<SeatApostle>; 4],
+        ability: [AbilityState; 4],
+        seed: &GameSeed,
+        round_index: u32,
+    ) -> (Round, Vec<Event>) {
+        Self::new_from(
+            rules,
+            wall,
+            dealer,
+            Seat(0),
+            round_wind,
+            honba,
+            scores,
+            deposits,
+            apostles,
+            ability,
+            seed,
+            round_index,
+        )
+    }
+
+    /// Like [`Round::new`], with the game's first dealer for score tie-breaks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_from(
+        rules: Rules,
+        wall: Wall,
+        dealer: Seat,
+        first_dealer: Seat,
+        round_wind: TileKind,
+        honba: u32,
+        scores: [i64; 4],
+        deposits: i64,
+        apostles: &[Option<SeatApostle>; 4],
         mut ability: [AbilityState; 4],
         seed: &GameSeed,
         round_index: u32,
@@ -297,6 +331,7 @@ impl Round {
             (std::array::from_fn(|_| None), std::array::from_fn(|_| None))
         };
         let mut r = Round::blank(rules, wall, dealer, round_wind, honba, scores, deposits);
+        r.first_dealer = first_dealer;
         r.ability_rng = round_rng(seed, STREAM_ABILITY, round_index);
         r.apostles = apostle_names;
         r.personalities = personalities;
@@ -336,6 +371,7 @@ impl Round {
             melds: Default::default(),
             rivers: Default::default(),
             dealer,
+            first_dealer: Seat(0),
             round_wind,
             honba,
             scores,
@@ -2050,6 +2086,7 @@ impl Round {
                 .collect(),
             live_back: self.wall.live_back(),
             scores: self.scores,
+            first_dealer: self.first_dealer,
             riichi: std::array::from_fn(|k| self.riichi[k] || self.double_riichi[k]),
             open_of: std::array::from_fn(|k| {
                 self.melds[k].iter().filter(|m| m.is_open()).count() as u8
@@ -2146,11 +2183,9 @@ impl Round {
         self.melds.iter().flatten().filter(|m| m.is_open()).count() as u8
     }
 
-    /// Higher score first. An equal score goes to the lower seat index.
+    /// Higher score first. An equal score goes to the seat closer to the first dealer.
     fn rank_of(&self, seat: Seat) -> u8 {
-        let mut order = [0usize, 1, 2, 3];
-        order.sort_by_key(|&i| (std::cmp::Reverse(self.scores[i]), i));
-        (order.iter().position(|&i| i == ix(seat)).unwrap() as u8) + 1
+        cond::ranks(self.scores, self.first_dealer)[ix(seat)]
     }
 
     /// Fold stored ability mods into a win that was evaluated before the score hooks.
@@ -3536,7 +3571,8 @@ impl Round {
         for i in 0..4 {
             after[i] = after[i].saturating_add(delta[i]);
         }
-        cond::ranks(after)[ix(seat)] < cond::ranks(self.scores)[ix(seat)]
+        cond::ranks(after, self.first_dealer)[ix(seat)]
+            < cond::ranks(self.scores, self.first_dealer)[ix(seat)]
     }
 
     fn win_tiles(&self, seat: Seat, from: Option<Seat>) -> Vec<TileId> {
@@ -3668,7 +3704,7 @@ impl Round {
         {
             closed.remove(pos);
         }
-        let (_, best_payer_score) = cond::best_payer(self.scores, winner);
+        let (_, best_payer_score) = cond::best_payer(self.scores, winner, self.first_dealer);
         let hand_dora = cond::hand_dora(&tiles, &dora_kinds);
         ScoreSnap {
             yaku: result.yaku.clone(),

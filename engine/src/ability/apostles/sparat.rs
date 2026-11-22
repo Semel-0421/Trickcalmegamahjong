@@ -17,7 +17,7 @@ impl Ability for Sparat {
             return Vec::new();
         }
         vec![Effect::ArmScore {
-            mark: Some(cond::leader(ctx.scores)),
+            mark: Some(cond::leader(ctx.scores, ctx.first_dealer)),
         }]
     }
 

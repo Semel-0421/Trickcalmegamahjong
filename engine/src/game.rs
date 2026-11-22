@@ -119,9 +119,10 @@ impl Game {
         let first_dealer = dice.map_or(Seat(0), |d| d.dealer);
         let wall = Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 0));
         let wall_notation = wall.notation();
-        let (round, opening) = Round::new(
+        let (round, opening) = Round::new_from(
             rules,
             wall,
+            first_dealer,
             first_dealer,
             TileKind(27),
             0,
@@ -309,10 +310,11 @@ impl Game {
         let wall = Wall::shuffled(&mut round_rng(&self.seed, STREAM_WALL, self.round_index));
         self.wall_notation = wall.notation();
         let ability = self.round.carried_ability();
-        let (round, events) = Round::new(
+        let (round, events) = Round::new_from(
             self.rules,
             wall,
             self.dealer(),
+            self.first_dealer,
             TileKind(27 + self.index / 4),
             self.honba,
             scores,
