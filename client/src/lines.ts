@@ -17,7 +17,6 @@ export function apostleLine(name: string | undefined, situation: LineSituation, 
  * Original fan-written lines only; nothing is quoted from the game.
  */
 const COMMON = [
-  "교주님, 오늘도 한 판 해요!",
   "패가 잘 들어오는 날이에요. 느낌이 와요!",
   "리치 걸 때는 숨 한 번 고르고요.",
   "버림패도 잘 보세요. 상대 대기가 보일지도 몰라요.",
@@ -44,8 +43,7 @@ export function linesFor(apostle: ApostleInfo | undefined): string[] {
     `${apostle.name}, 준비됐어요! 오늘은 ‘${apostle.ability_name}’ 보여 드릴게요.`,
     `‘${apostle.ability_name}’ 쓸 타이밍, 같이 노려 봐요.`,
     ...(BY_PERSONALITY[apostle.personality] ?? []),
-    // The default greeting is left out so the first click moves to this apostle's own lines.
-    ...COMMON.slice(1),
+    ...COMMON,
   ];
 }
 
