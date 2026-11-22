@@ -507,12 +507,21 @@ impl Room {
         let seed = GameSeed(random_bytes()?);
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
-        let play = Play::new(
-            self.info.length,
-            seed,
-            choices.clone(),
-            self.info.settings.is_none_or(|s| s.local_yakuman),
-        )?;
+        let local_yakuman = self.info.settings.is_none_or(|s| s.local_yakuman);
+        #[cfg(not(test))]
+        let play = Play::new(self.info.length, seed, choices.clone(), local_yakuman)?;
+        // Seeded test rooms keep the host as dealer so scripted tests stay stable.
+        #[cfg(test)]
+        let play = match self.seed {
+            Some(_) => Play::new_with_dice(
+                self.info.length,
+                seed,
+                choices.clone(),
+                local_yakuman,
+                engine::dice::DiceRoll::host_dealer(),
+            )?,
+            None => Play::new(self.info.length, seed, choices.clone(), local_yakuman)?,
+        };
         let opening = play.opening();
         self.play = Some(play);
         self.info.started = true;

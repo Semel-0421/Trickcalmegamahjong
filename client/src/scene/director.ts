@@ -3,6 +3,7 @@ import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import type { Seat } from "../protocol/Seat";
 import type { ClipAction } from "../overlay/clips";
+import type { DiceInfo } from "../overlay/dice";
 import { applyEvent, layout, type Slot } from "./layout";
 import { drawTier, winTier, type WinTier } from "./winTier";
 
@@ -16,7 +17,8 @@ export type Step =
       to: Layout;
       abilityNotice?: AbilityNotice;
     }
-  | { kind: "win" | "draw-end"; event: Event; tier: WinTier; index: number };
+  | { kind: "win" | "draw-end"; event: Event; tier: WinTier; index: number }
+  | { kind: "dice"; event: Event };
 
 /** `setSpeed` and `flush` are additions to the plan's interface: the Director needs them for catch-up. */
 export interface SceneSink {
@@ -32,6 +34,8 @@ export interface OverlaySink {
   cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier, clip?: ClipAction, notice?: AbilityNotice): Promise<void>;
   callPopup(seat: Seat, text: "치" | "퐁" | "깡"): Promise<void>;
   winScreen(event: Event, tier: WinTier, index: number): Promise<void>;
+  /** First-dealer dice before the first deal. */
+  dice?(dice: DiceInfo, mySeat: Seat): Promise<void>;
 }
 
 type Item = { step: Step; final: boolean };
@@ -62,7 +66,7 @@ function callText(event: Event): "치" | "퐁" | "깡" {
 }
 
 const BURST_LIMIT = 6;
-const KEEP_ON_MY_TURN = new Set<Step["kind"]>(["deal", "riichi", "call", "ability"]);
+const KEEP_ON_MY_TURN = new Set<Step["kind"]>(["dice", "deal", "riichi", "call", "ability"]);
 const FAST_LIMIT = 2;
 const OVERLAY_WAIT_MS = 700;
 
@@ -94,7 +98,8 @@ export class Director {
   push(update: { view: PlayerView; events: Event[] }, opts: { reconnect?: boolean } = {}): void {
     const prev = this.view;
     this.view = update.view;
-    const startsWithDeal = update.events.length > 0 && "Dealt" in update.events[0];
+    const first = update.events.find(e => !("DiceRolled" in e));
+    const startsWithDeal = first !== undefined && "Dealt" in first;
 
     const hasPresentation = update.events.some(event => "Win" in event || "Draw" in event);
     if (opts.reconnect || (!prev && !startsWithDeal && !hasPresentation)) {
@@ -111,6 +116,10 @@ export class Director {
     let winIndex = 0;
     update.events.forEach((event, i) => {
       const isLast = i === update.events.length - 1;
+      if ("DiceRolled" in event) {
+        items.push({ step: { kind: "dice", event }, final: false });
+        return;
+      }
       if ("Win" in event) {
         items.push({ step: { kind: "win", event, tier: winTier(event.Win.result), index: winIndex++ }, final: false });
         return;
@@ -219,6 +228,10 @@ export class Director {
   }
 
   private async play(step: Step): Promise<void> {
+    if (step.kind === "dice") {
+      if ("DiceRolled" in step.event) await this.overlay.dice?.(step.event.DiceRolled, this.mySeat());
+      return;
+    }
     if (step.kind === "win" || step.kind === "draw-end") {
       await Promise.all([this.sink.animate(step), this.overlay.winScreen(step.event, step.tier, step.index)]);
       return;

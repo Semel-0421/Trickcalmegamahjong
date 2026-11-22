@@ -34,6 +34,10 @@ class FakeSink implements SceneSink {
 
 class FakeOverlay implements OverlaySink {
   wins: [number, number][] = [];
+  dices: number[] = [];
+  async dice(d: { dealer: number }) {
+    this.dices.push(d.dealer);
+  }
   async cutIn() {}
   async callPopup() {}
   async winScreen(_e: Event, _tier: number, index: number) {
@@ -97,6 +101,15 @@ describe("director", () => {
     await director.idle();
     expect(cutIn).toHaveBeenCalledExactlyOnceWith(1, "riichi", undefined, "pon");
     expect(popup).toHaveBeenCalledExactlyOnceWith(1, "퐁");
+  });
+
+  it("dice event shows the dice overlay before the deal and the deal still plays", async () => {
+    const { sink, overlay, director } = setup();
+    const diceEvent: Event = { DiceRolled: { rolls: [[1, 2], [4, 4]], roller: 2, dealer: 1, break_at: 0 } };
+    director.push({ view: dealtView(), events: [diceEvent, dealtEvent] });
+    await director.idle();
+    expect(overlay.dices).toEqual([1]);
+    expect(sink.steps.map(s => s.kind)).toEqual(["deal"]);
   });
 
   it("reconnect snaps without animation", async () => {
