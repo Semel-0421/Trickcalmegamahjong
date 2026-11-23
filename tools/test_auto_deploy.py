@@ -1,0 +1,103 @@
+"""Safety regression tests for the local Cloudflare auto-deploy supervisor."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from tools import auto_deploy as deploy
+
+
+class AutoDeployTests(unittest.TestCase):
+    def test_restore_verified_cached_release(self):
+        sha = "a" * 40
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            release = root / "slot-a"
+            release.mkdir()
+            manifest = root / "active.json"
+            manifest.write_text(
+                json.dumps({"sha": sha, "slot": "slot-a"}), encoding="utf-8"
+            )
+            with (
+                mock.patch.object(deploy, "DEPLOY", root),
+                mock.patch.object(deploy, "ACTIVE_FILE", manifest),
+                mock.patch.object(deploy, "checkout_commit", return_value=sha),
+            ):
+                self.assertEqual(
+                    deploy.previous_deployment(), (release, sha, "slot-a")
+                )
+
+    def test_untrusted_manifest_never_selects_arbitrary_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "active.json"
+            manifest.write_text(
+                json.dumps({"sha": "a" * 40, "slot": "../other"}),
+                encoding="utf-8",
+            )
+            with (
+                mock.patch.object(deploy, "DEPLOY", Path(directory)),
+                mock.patch.object(deploy, "ACTIVE_FILE", manifest),
+                mock.patch.object(deploy, "git", return_value="b" * 40),
+                mock.patch.object(deploy, "checkout_commit") as checkout,
+            ):
+                self.assertEqual(deploy.previous_deployment()[2], None)
+                checkout.assert_not_called()
+
+    def test_current_version_is_not_redeployed(self):
+        sha = "a" * 40
+        with mock.patch.object(
+            deploy, "previous_deployment", return_value=(Path("/old"), sha, None)
+        ):
+            supervisor = deploy.AutoDeploy()
+        with (
+            mock.patch.object(supervisor, "fetch_head", return_value=sha),
+            mock.patch.object(supervisor, "prepare_slot") as prepare,
+        ):
+            supervisor.update_if_needed()
+            prepare.assert_not_called()
+
+    def test_failed_candidate_does_not_interrupt_running_game(self):
+        old_sha = "a" * 40
+        new_sha = "b" * 40
+        with mock.patch.object(
+            deploy, "previous_deployment", return_value=(Path("/old"), old_sha, None)
+        ):
+            supervisor = deploy.AutoDeploy()
+        supervisor.game = mock.Mock()
+        with (
+            mock.patch.object(supervisor, "fetch_head", return_value=new_sha),
+            mock.patch.object(supervisor, "prepare_slot", return_value=Path("/new")),
+            mock.patch.object(supervisor, "verify", side_effect=RuntimeError("bad build")),
+            mock.patch.object(supervisor, "promote") as promote,
+        ):
+            supervisor.update_if_needed()
+            promote.assert_not_called()
+            supervisor.game.stop.assert_not_called()
+            self.assertEqual(supervisor.sha, old_sha)
+            self.assertEqual(supervisor.failed_sha, new_sha)
+
+    def test_failed_new_server_rolls_back_old_release(self):
+        old_sha = "a" * 40
+        with mock.patch.object(
+            deploy, "previous_deployment", return_value=(Path("/old"), old_sha, None)
+        ):
+            supervisor = deploy.AutoDeploy()
+        old_game = mock.Mock()
+        supervisor.game = old_game
+        with mock.patch.object(deploy, "GameServices") as services:
+            restored = mock.Mock()
+            services.return_value.start.side_effect = [
+                RuntimeError("new server crashed"),
+                restored,
+            ]
+            with self.assertRaisesRegex(RuntimeError, "new server crashed"):
+                supervisor.promote(Path("/new"), "b" * 40, "slot-a")
+        old_game.stop.assert_called_once()
+        self.assertIs(supervisor.game, restored)
+        self.assertEqual(supervisor.sha, old_sha)
+
+
+if __name__ == "__main__":
+    unittest.main()

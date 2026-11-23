@@ -1,0 +1,59 @@
+# Cloudflare 테스트 서버 자동 배포
+
+## 동작 방식
+
+기존 Windows 테스트 서버를 유지하며 GitHub의 main 브랜치를 **60초마다** 확인합니다.
+
+1. 실행 중인 게임 서버와 Cloudflare Tunnel은 그대로 유지합니다.
+2. git fetch origin main으로 새 커밋을 확인합니다. 사용자 작업 폴더의 git pull, reset, checkout은 실행하지 않습니다.
+3. 업데이트를 발견하면 .autodeploy/slot-a 또는 slot-b라는 **별도 Git worktree**에 체크아웃합니다.
+4. 이 별도 폴더에서 python tools/check.py로 Rust/TypeScript 검사, 테스트, WASM 빌드, 프런트엔드 빌드를 완료합니다.
+5. 검증에 성공한 버전만 게임 서버와 Vite 프로세스를 재시작해 반영합니다. **Cloudflare Tunnel 자체는 재시작하지 않습니다.**
+6. 새 서버의 /health와 Vite 홈페이지가 정상 응답하지 않으면 이전 버전으로 되돌립니다.
+7. 검증 실패 시 기존 서버는 건드리지 않습니다. 실패한 커밋은 현재 실행에서 재시도하지 않고 새 커밋이 생기거나 런처를 재시작할 때 다시 검사합니다.
+
+**주의:** PC가 켜져 있고 자동 배포 런처가 실행 중이어야 자동 배포됩니다. 첫 업데이트에서는 별도 worktree와 의존성 빌드로 시간이 걸릴 수 있습니다.
+
+## 최초 1회 설치
+
+게임을 실행하는 Windows PC의 프로젝트 루트에서 PowerShell을 엽니다.
+
+기존 트레이 서버가 실행 중이면 먼저 종료합니다(작업 표시줄의 **Trickcal test server → Quit**). 아직 커밋하지 않은 작업이 있다면 별도로 보존하고, Git 브랜치를 전환할 수 있는 상태인지 확인합니다.
+
+~~~powershell
+git status -sb
+git fetch origin
+git switch main
+git pull --ff-only origin main
+~~~
+
+최초 동기화 후 기존 방식으로 트레이 런처를 실행합니다.
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File tools/dev-tunnel-tray.ps1
+~~~
+
+또는 tools/dev-tunnel-tray.cmd를 실행합니다. 이후에는 main에 새 커밋이 올라올 때 자동으로 검사하고 반영하므로 **매번 수동으로 git pull을 실행할 필요가 없습니다**.
+
+Rust, Node.js 24, npm, Python 3.10+, 프로젝트에 맞는 wasm-bindgen, cloudflared가 PC에 설치되어 있어야 합니다. Git이 비공개 저장소 origin에 접근 가능한 상태여야 합니다.
+
+## 버전 및 로그 확인
+
+- 트레이 메뉴 **Copy URL**: 현재 공개 주소 복사
+- https://현재-공개-주소/deploy-version.json : 마지막으로 자동 배포에 성공한 main 커밋의 전체 SHA 확인 (최초 배포 전에는 없을 수 있음)
+- .superpowers/sdd/12_dev-tunnel/logs/auto-deploy.log : 업데이트 감지, 성공, 오류
+- .superpowers/sdd/12_dev-tunnel/logs/deploy-check.log : 빌드와 테스트 출력
+- .superpowers/sdd/12_dev-tunnel/logs/server.err.log : Rust 서버 오류
+- .superpowers/sdd/12_dev-tunnel/logs/client.err.log : Vite 오류
+- .superpowers/sdd/12_dev-tunnel/logs/tunnel.err.log : Cloudflare 연결 및 URL
+
+git rev-parse origin/main에서 보이는 SHA와 공개 주소의 deploy-version.json에 있는 commit 값이 같으면 자동 배포 버전이 GitHub 최신 커밋과 일치합니다.
+
+## 한계 및 보안
+
+- Cloudflare **Quick Tunnel**을 그대로 쓰므로 트레이를 완전히 종료했다가 재실행하면 trycloudflare.com 공개 주소가 바뀔 수 있습니다. **업데이트 과정에서는** 터널 프로세스를 유지해 URL 변경을 방지합니다.
+- PC가 꺼지거나 트레이가 종료되면 배포 및 공개 서비스가 중지됩니다. Windows 자동 시작, 별도 서버 호스팅, 고정 도메인은 이 설정에 포함되지 않습니다.
+- 온라인 대국 중 새 버전으로 전환되면 WebSocket 연결과 현재 대국이 끊길 수 있습니다. 공개 서비스로 운영하기 전에는 대국이 없을 때만 전환하는 기능 또는 유지보수 시간을 추가하는 것이 좋습니다.
+- 로컬 비공개 리소스(client/assets-private/)는 GitHub에 없고 별도 배포 폴더에도 복사되지 않습니다. Tunnel은 기존대로 해당 리소스 공개를 막습니다.
+- .autodeploy는 Git에서 제외됩니다. 해당 폴더는 자동 배포 전용이므로 임의로 파일을 수정하거나 삭제하지 마세요.
+- 공개 사이트의 deploy-version.json에는 배포된 커밋 SHA만 노출됩니다. GitHub 접근 자격 증명은 사이트에 제공하지 않습니다.
