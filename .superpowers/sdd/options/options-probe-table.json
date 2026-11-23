@@ -1,0 +1,68 @@
+[
+  {
+    "view": "phone-667x375",
+    "id": "lobby-gear",
+    "ok": true,
+    "text": "gear 78x44"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "dialog-controls",
+    "ok": true,
+    "text": "14 controls"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "dialog-fits",
+    "ok": true,
+    "text": "dialog 629x359 in 667x375"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "persist",
+    "ok": true,
+    "text": "sfxVolume saved 40"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "focus-return",
+    "ok": true,
+    "text": "focus back on gear"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "lobby-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "table-gear",
+    "ok": true,
+    "text": "gear 44x44"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "table-gear-overlap",
+    "ok": true,
+    "text": "clear of 13 HUD elements"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "rerender",
+    "ok": true,
+    "text": "{\"n\":1,\"v\":\"55\",\"inBody\":true}"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "table-dialog-controls",
+    "ok": true,
+    "text": "14 controls"
+  },
+  {
+    "view": "phone-667x375",
+    "id": "quickbar-size",
+    "ok": true,
+    "text": "5 ok"
+  }
+]

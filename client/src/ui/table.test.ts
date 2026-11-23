@@ -4,6 +4,7 @@ import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import { initialState, reduce } from "../state";
 import { dealtEvent } from "../scene/fixtures";
+import { closeOptions } from "./options";
 import { feedStage, loadLowSpec, resetStage, saveLowSpec, tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
@@ -186,16 +187,11 @@ test("one_tap_discard_sends_on_the_first_click", () => {
   localStorage.clear();
 });
 
-test("sound_toggle_reads_the_same_in_both_states", () => {
+test("quick_bar_has_no_sound_toggle_and_has_a_gear", () => {
   const { screen } = setup();
-  const button = screen.querySelector<HTMLButtonElement>('[data-setting="soundOff"]')!;
-  expect(button.textContent).toBe("효과음");
-  expect(button.getAttribute("aria-pressed")).toBe("true");
-  button.click();
-  expect(button.textContent).toBe("효과음");
-  expect(button.getAttribute("aria-pressed")).toBe("false");
-  button.click();
-  localStorage.clear();
+  expect(screen.querySelector('[data-setting="soundOff"]')).toBeNull();
+  const gear = screen.querySelector<HTMLButtonElement>("[data-open-options]")!;
+  expect(gear.getAttribute("aria-label")).toBe("설정");
 });
 
 test("ability_button_with_target_picker", () => {
@@ -296,17 +292,18 @@ test("falls_back_to_dom_board_without_webgl", () => {
   expect(screen.querySelector("canvas")).toBeNull();
 });
 
-test("low_spec_toggle_is_saved", () => {
+test("low_spec_toggle_in_the_options_window_is_saved", () => {
   localStorage.removeItem("trickcal.lowSpec");
-  const first = setup().screen;
-  const button = first.querySelector<HTMLButtonElement>('[data-setting="lowSpec"]')!;
-  expect(button.textContent).toBe("저사양 모드");
-  expect(button.getAttribute("aria-pressed")).toBe("false");
-  button.click();
-  expect(button.getAttribute("aria-pressed")).toBe("true");
+  const gear = setup().screen.querySelector<HTMLButtonElement>("[data-open-options]")!;
+  gear.click();
+  const row = () => [...document.querySelectorAll<HTMLButtonElement>("dialog.options-dialog .opt-switch")]
+    .find(button => button.textContent!.startsWith("저사양 모드"))!;
+  expect(row().getAttribute("aria-checked")).toBe("false");
+  row().click();
+  expect(row().getAttribute("aria-checked")).toBe("true");
   expect(localStorage.getItem("trickcal.lowSpec")).toBe("1");
-  expect(setup().screen.querySelector('[data-setting="lowSpec"]')!.getAttribute("aria-pressed")).toBe("true");
-  button.click();
+  closeOptions();
+  expect(loadLowSpec()).toBe(true);
   localStorage.removeItem("trickcal.lowSpec");
 });
 

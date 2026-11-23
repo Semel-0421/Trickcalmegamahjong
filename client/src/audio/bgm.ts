@@ -3,6 +3,7 @@
 // dev-only Vite middleware; in a production build every export here is a no-op and nothing is fetched.
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
+import { currentOptions, liveOptions, subscribeSettings } from "../ui/settings";
 
 export type Screen = "lobby" | "room" | "table" | "gameover";
 export interface Manifest { title: string; base: string[]; riichi: string[] }
@@ -68,6 +69,11 @@ export class BgmDirector {
 
 export function clampVolume(v: number): number {
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
+
+/** Master gain from the options window: 0-100 percent, silent while muted. */
+export function masterGainFor(percent: number, muted: boolean): number {
+  return muted ? 0 : clampVolume(percent / 100);
 }
 
 const BASE_URL = "/dev-bgm/";
@@ -148,7 +154,14 @@ export function createBgm(dev: boolean = import.meta.env.DEV): Bgm {
   if (!import.meta.env.DEV || !dev || typeof AudioContext === "undefined") return noop;
   let director: BgmDirector | null = null;
   let player: Player | null = null;
-  let volume = 1;
+  const wanted = () => { const o = liveOptions(); return masterGainFor(o.bgmVolume, o.bgmMuted); };
+  currentOptions(); // read the saved options once at start
+  let volume = wanted();
+  subscribeSettings(change => {
+    if (change !== "options" && change !== "reset") return;
+    volume = wanted();
+    player?.setVolume(volume);
+  });
   const queued: Array<(d: BgmDirector) => Play | null> = [];
   const run = (f: (d: BgmDirector) => Play | null) => {
     if (!director || !player) { queued.push(f); return; }

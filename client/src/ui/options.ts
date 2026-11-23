@@ -1,0 +1,277 @@
+import {
+  clampPercent, liveOptions, liveQuick, lowSpecOn, reducedMotionOn, resetAllSettings, setLowSpecOption,
+  subscribeSettings, updateOptions, updateQuick, type OptionSettings, type QuickSettings,
+} from "./settings";
+
+/**
+ * In-game options window (설정): sound, play toggles, screen, reset.
+ * It lives on <body> like the other popups, because the table DOM is rebuilt on every server update.
+ */
+
+const FOCUSABLE = "button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex='-1'])";
+
+const playToggles: Array<[keyof QuickSettings, string, string]> = [
+  ["autoDiscard", "쯔모기리", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다."],
+  ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다."],
+  ["autoWin", "자동화료", "화료가 가능하면 확인 없이 론이나 쯔모를 합니다."],
+  ["autoSort", "자동정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다."],
+  ["oneTapDiscard", "한 번 눌러 버리기", "손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다."],
+  ["riichiConfirm", "리치 확인", "리치할 패를 고르면 대기패와 후리텐 위험을 보여 주고 한 번 더 확인합니다."],
+];
+
+let open: { dialog: HTMLDialogElement; close(): void } | null = null;
+let counter = 0;
+
+/** A full-width on/off row. `role="switch"` button, so the whole row is one 44px-plus target. */
+function switchRow(name: string, help: string, get: () => boolean, set: (on: boolean) => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "opt-switch";
+  button.setAttribute("role", "switch");
+  const text = document.createElement("span");
+  text.className = "opt-text";
+  const title = document.createElement("span");
+  title.className = "opt-name";
+  title.textContent = name;
+  const note = document.createElement("small");
+  note.className = "opt-help";
+  note.textContent = help;
+  text.append(title, note);
+  const state = document.createElement("span");
+  state.className = "opt-state";
+  state.setAttribute("aria-hidden", "true");
+  button.append(text, state);
+  const sync = () => {
+    const on = get();
+    button.setAttribute("aria-checked", String(on));
+    state.textContent = on ? "켜짐" : "꺼짐";
+  };
+  button.addEventListener("click", () => set(!get()));
+  sync();
+  return { node: button, sync };
+}
+
+function sliderRow(
+  name: string, volume: () => number, muted: () => boolean,
+  setVolume: (value: number) => void, setMuted: (on: boolean) => void,
+) {
+  const id = `opt-vol-${counter++}`;
+  const row = document.createElement("div");
+  row.className = "opt-row opt-slider";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-labelledby", id);
+  const label = document.createElement("span");
+  label.className = "opt-name";
+  label.id = id;
+  label.textContent = name;
+  const range = document.createElement("input");
+  range.type = "range";
+  range.min = "0";
+  range.max = "100";
+  range.step = "1";
+  range.className = "opt-range";
+  range.setAttribute("aria-label", `${name} 볼륨`);
+  const output = document.createElement("output");
+  output.className = "opt-value";
+  const mute = switchRow("음소거", "", muted, setMuted);
+  mute.node.classList.add("opt-mute");
+  range.addEventListener("input", () => setVolume(clampPercent(Number(range.value))));
+  row.append(label, range, output, mute.node);
+  const sync = () => {
+    const value = volume();
+    range.value = String(value);
+    range.setAttribute("aria-valuetext", `${value}%`);
+    output.textContent = `${value}%`;
+    row.classList.toggle("is-muted", muted());
+    mute.sync();
+  };
+  sync();
+  return { node: row, sync };
+}
+
+function section(title: string, ...children: HTMLElement[]): HTMLElement {
+  const node = document.createElement("section");
+  node.className = "opt-section";
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  node.append(heading, ...children);
+  return node;
+}
+
+/** Open the options window. A second call while it is open just returns focus to it. */
+export function openOptions(opener: Element | null = document.activeElement): HTMLDialogElement {
+  if (open) {
+    open.dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    return open.dialog;
+  }
+  const dialog = document.createElement("dialog");
+  dialog.className = "options-dialog";
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-labelledby", "options-title");
+
+  const frame = document.createElement("div");
+  frame.className = "options-frame";
+  const head = document.createElement("header");
+  head.className = "options-head";
+  const title = document.createElement("h2");
+  title.id = "options-title";
+  title.textContent = "설정";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "options-close";
+  close.textContent = "닫기";
+  close.setAttribute("aria-label", "설정 닫기");
+  head.append(title, close);
+
+  const syncs: Array<() => void> = [];
+  const track = <T extends { node: HTMLElement; sync: () => void }>(item: T): HTMLElement => {
+    syncs.push(item.sync);
+    return item.node;
+  };
+  const opt = (): OptionSettings => liveOptions();
+
+  const sound = section("소리",
+    track(sliderRow("배경음악", () => opt().bgmVolume, () => opt().bgmMuted,
+      value => updateOptions({ bgmVolume: value }), on => updateOptions({ bgmMuted: on }))),
+    track(sliderRow("효과음", () => opt().sfxVolume, () => opt().sfxMuted,
+      value => updateOptions({ sfxVolume: value }), on => updateOptions({ sfxMuted: on }))));
+
+  const play = section("플레이", ...playToggles.map(([key, name, help]) =>
+    track(switchRow(name, help, () => liveQuick()[key], on => updateQuick({ [key]: on })))));
+
+  const screen = section("화면",
+    track(switchRow("저사양 모드", "그림자와 파티클을 끕니다. 처음 3초가 느리면 자동으로 켜집니다.",
+      lowSpecOn, setLowSpecOption)),
+    track(switchRow("움직임 줄이기", "연출과 화면 전환의 움직임을 줄입니다. 정하기 전에는 기기 설정을 따릅니다.",
+      () => reducedMotionOn(opt()), on => updateOptions({ reducedMotion: on }))));
+
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.className = "opt-action";
+  reset.textContent = "설정 초기화";
+  const confirm = document.createElement("div");
+  confirm.className = "opt-confirm";
+  confirm.hidden = true;
+  confirm.setAttribute("role", "group");
+  confirm.setAttribute("aria-label", "설정 초기화 확인");
+  const ask = document.createElement("p");
+  ask.textContent = "모든 설정을 처음 상태로 되돌릴까요?";
+  const yes = document.createElement("button");
+  yes.type = "button";
+  yes.className = "opt-action opt-danger";
+  yes.textContent = "되돌리기";
+  const no = document.createElement("button");
+  no.type = "button";
+  no.className = "opt-action";
+  no.textContent = "취소";
+  confirm.append(ask, yes, no);
+  reset.addEventListener("click", () => {
+    reset.hidden = true;
+    confirm.hidden = false;
+    no.focus();
+  });
+  no.addEventListener("click", () => {
+    confirm.hidden = true;
+    reset.hidden = false;
+    reset.focus();
+  });
+  yes.addEventListener("click", () => {
+    resetAllSettings();
+    confirm.hidden = true;
+    reset.hidden = false;
+    reset.focus();
+    status.textContent = "설정을 처음 상태로 되돌렸습니다.";
+  });
+  const status = document.createElement("p");
+  status.className = "opt-status";
+  status.setAttribute("role", "status");
+  const other = section("기타", reset, confirm, status);
+
+  const body = document.createElement("div");
+  body.className = "options-body";
+  body.append(sound, play, screen, other);
+  frame.append(head, body);
+  dialog.append(frame);
+
+  const sync = () => syncs.forEach(fn => fn());
+  const unsubscribe = subscribeSettings(sync);
+
+  let closed = false;
+  const closeDialog = () => {
+    if (closed) return;
+    closed = true;
+    unsubscribe();
+    open = null;
+    try { dialog.close?.(); } catch { /* not open */ }
+    dialog.remove();
+    // The table redraws its DOM, so the gear that opened this may be gone: fall back to the live one.
+    const target = opener instanceof HTMLElement && opener.isConnected
+      ? opener : document.querySelector<HTMLElement>("[data-open-options]");
+    target?.focus();
+  };
+  close.addEventListener("click", closeDialog);
+  dialog.addEventListener("cancel", event => { event.preventDefault(); closeDialog(); });
+  dialog.addEventListener("click", event => { if (event.target === dialog) closeDialog(); });
+  dialog.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeDialog();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(item => !item.closest("[hidden]"));
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !dialog.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  document.body.append(dialog);
+  try {
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  } catch {
+    dialog.setAttribute("open", "");
+  }
+  open = { dialog, close: closeDialog };
+  sync();
+  dialog.querySelector<HTMLElement>(".opt-range")?.focus();
+  return dialog;
+}
+
+/** Close the window if it is open (used when a screen is torn down and by tests). */
+export function closeOptions(): void {
+  open?.close();
+}
+
+/** The gear that opens the window. `compact` is the icon-only 44x44 button for the table corner. */
+export function optionsButton({ compact = false }: { compact?: boolean } = {}): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = compact ? "options-gear is-compact" : "options-gear";
+  button.dataset.openOptions = "";
+  button.setAttribute("aria-haspopup", "dialog");
+  button.setAttribute("aria-label", "설정");
+  button.title = "설정";
+  const icon = document.createElement("span");
+  icon.className = "options-gear-icon";
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = "⚙";
+  button.append(icon);
+  if (!compact) {
+    const label = document.createElement("span");
+    label.className = "options-gear-label";
+    label.textContent = "설정";
+    button.append(label);
+  }
+  button.addEventListener("click", () => openOptions(button));
+  return button;
+}

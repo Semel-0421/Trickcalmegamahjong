@@ -501,23 +501,26 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 /* 3D table overlay: seat cards in the corners like the reference games */
 .table-stage .seat-card {
   position: absolute;
-  width: clamp(7.5rem, 13vw, 10rem);
-  padding: .2rem .35rem;
-  border: 1px solid #ffffff2e;
-  border-left: 3px solid #8aa59b;
+  display: grid;
+  width: var(--portrait);
+  height: var(--portrait);
+  padding: 0;
+  border: 2px solid #ffffff3d;
   border-radius: .4rem;
   background: #0d1f1bd9;
   color: #fff9e7;
-  font-size: clamp(10px, .75vw, 12px);
-  line-height: 1.25;
+  cursor: pointer;
+  touch-action: manipulation;
 }
+.table-screen.is3d { --portrait: clamp(44px, 7vh, 4.4rem); }
+.table-stage .seat-card .apostle-portrait { width: 100%; height: 100%; border-radius: .25rem; aspect-ratio: 1; }
+.table-stage .seat-card .apostle-portrait img { object-fit: cover; }
+.table-stage .seat-card:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+.table-stage .seat-card .clock { position: absolute; top: calc(100% + 2px); left: 50%; translate: -50% 0; width: max-content; padding: 0 .3rem; border-radius: .3rem; background: #0d1f1bd9; }
 /* Opponent profiles hug the stage corners so they cover no hand, river or meld. */
 /* Top-right column: hint, top seat, right seat. Top-left column: left seat, then dora. */
-.seat-card[data-slot="top"] { top: 2.3rem; right: .45rem; }
 .own-status { display: flex; align-items: end; gap: .5rem; margin-bottom: .75rem; }
-.table-stage .own-status .seat-card { position: relative; width: min(13.5rem, 65%); pointer-events: auto; }
-.seat-card[data-slot="left"] { left: .45rem; top: 4.2rem; }
-.seat-card[data-slot="right"] { right: .45rem; top: 7rem; }
+.table-stage .own-status .seat-card { position: relative; flex: none; pointer-events: auto; }
 .table-stage .open-melds {
   position: absolute;
   right: .6rem;
@@ -531,47 +534,48 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 }
 .open-melds .meld { display: flex; }
 .open-melds .tile-face { width: 1.55rem; }
-.seat-card.me { border-left-color: #b79bff; }
-.seat-card.acting { border-left-color: #ffd677; box-shadow: 0 0 0 1px #ffd67766; }
-.seat-card.riichi .seat-score { color: #ff9a90; }
-.seat-card-head { display: flex; align-items: center; gap: .3rem; min-width: 0; }
-.seat-wind {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 1.7em;
-  height: 1.7em;
-  border-radius: .25rem;
-  background: #3a3220;
-  color: #fff3d6;
-  font: 800 1.15rem/1 "Noto Serif CJK KR", "Noto Serif KR", serif;
-  box-shadow: inset 0 0 0 1px #e0b44a99;
+.seat-card.me { border-color: #b79bff; }
+.seat-card.dealer { border-color: #e0b44a; }
+/* Turn indicator: glowing border on the portrait of the player who must act. */
+.seat-card.acting {
+  border-color: #fff1a8;
+  box-shadow: 0 0 0 2px #ffd677, 0 0 14px 4px #ffd677cc;
+  animation: seat-turn 1.4s ease-in-out infinite;
 }
-.seat-wind.is-dealer { background: #c22d38; color: #fff8e7; box-shadow: inset 0 0 0 1px #ffd7d0; }
-.seat-oya { flex: none; padding: 0 .28rem; border-radius: .2rem; background: #c22d38; color: #fff8e7; font-weight: 700; }
-.seat-card.dealer { border-left-color: #e0b44a; }
-.seat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.seat-rank { flex: none; color: #ffd677; font-weight: 700; }
-.seat-score { font: 700 1.05rem system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.seat-card { position: relative; }
-.seat-riichi {
-  position: absolute;
-  right: .4rem;
-  bottom: .35rem;
-  padding: .15rem .4rem;
-  border-radius: 999px;
-  background: #fff8e7;
-  color: #c22d38;
-  box-shadow: 0 0 0 2px #c22d38, 0 2px 6px #0008;
-  font: 800 .78rem/1.1 system-ui, sans-serif;
-  white-space: nowrap;
+@keyframes seat-turn {
+  50% { box-shadow: 0 0 0 3px #fff1a8, 0 0 22px 8px #ffd677; }
+}
+@media (prefers-reduced-motion: reduce) { .seat-card.acting { animation: none; } }
+.seat-popover {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  gap: .1rem;
+  max-width: min(16rem, 60vw);
+  padding: .4rem .6rem;
+  border: 1px solid #ffd677;
+  border-radius: .5rem;
+  background: #0d1f1bf5;
+  color: #fff9e7;
+  font-size: .85rem;
+  line-height: 1.3;
   pointer-events: none;
 }
-.seat-ability { display: flex; align-items: center; gap: .25rem; color: #cfe0d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seat-card-head .apostle-portrait { width: 2.6rem; height: 2.6rem; }
+.seat-popover-name { font-size: .95rem; }
+.seat-popover-apostle, .seat-popover-ability { color: #ffd677; font-weight: 700; }
+.seat-popover-effect { font-size: .78rem; opacity: .9; }
+/* Each portrait sits at the edge of its own seat: across at the top (right of the across wall, below the hint row),
+   left and right at mid height on their side edges, me above my hand. */
+.table-stage .seat-card[data-slot="top"] { top: 3.4rem; left: 64%; right: auto; }
+.table-stage .seat-card[data-slot="left"] { left: .45rem; top: .45rem; }
+.table-stage .seat-card[data-slot="right"] { right: .45rem; top: 3.4rem; }
+.seat-empty { display: block; width: 100%; height: 100%; border-radius: .25rem; background: #31443e; }
+.is3d .action-bar { align-self: center; max-width: 100%; }
+.ability-meter { display: inline-flex; align-items: center; gap: .3rem; color: #fff9e7; font: 700 .8rem system-ui, sans-serif; white-space: nowrap; }
+.ability-meter .sp-bar { width: 3rem; height: .5rem; }
 .table-stage .hud-info {
   position: absolute;
-  inset: .45rem auto auto .45rem;
+  inset: .45rem auto auto calc(.45rem + var(--portrait) + .5rem);
   display: grid;
   gap: .2rem;
   padding: .25rem .45rem;
@@ -596,8 +600,6 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   font-size: .8rem;
   pointer-events: none;
 }
-.sp-thin { width: 2.6rem; height: .35rem; }
-.seat-uses { color: #ffd677; }
 .rotate-prompt { display: none; }
 @media (height > 520px) {
   @supports selector(::details-content) {
@@ -606,25 +608,8 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  .table-stage .seat-card {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: .25rem;
-    width: min(11rem, 30%);
-    padding: .15rem .3rem;
-    font-size: 12px;
-  }
-  .seat-ability, .seat-uses { display: none; }
-  .seat-score { font-size: 12px; }
-  .seat-card .sp-bar { width: 2rem; }
-  .seat-card-head .apostle-portrait { width: 1.9rem; height: 1.9rem; }
-  .table-stage .hud-info { top: .3rem; left: .4rem; font-size: 11px; padding: .15rem .3rem; }
-  .seat-card[data-slot="left"] { top: 3.1rem; }
-  .seat-card[data-slot="top"] { top: 1.95rem; }
-  .seat-card[data-slot="right"] { top: 4.75rem; }
+  .table-stage .hud-info { top: .3rem; left: calc(.4rem + var(--portrait) + .4rem); font-size: 11px; padding: .15rem .3rem; }
   .hud-dora .tile, .hud-dora .tile-face { width: 1rem; }
-  .table-stage .own-status .seat-card { width: min(11rem, 65%); }
   .table-stage .table-hint { font-size: 12px; inset: .3rem .4rem auto auto; }
 }
 @media (orientation: landscape) {
@@ -698,12 +683,6 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 }
 
 @media (max-height: 430px) and (orientation: landscape) {
-  .table-stage .seat-card { padding: .2rem .3rem; }
-  .seat-card-head { gap: .15rem; }
-  .seat-card-head .apostle-portrait { width: 1.6rem; height: 1.6rem; }
-  .seat-card-head .seat-wind, .seat-card-head .seat-oya { padding-inline: .15rem; }
-  .seat-score { font-size: 12px; }
-  .seat-ability, .seat-uses { display: none; }
   .table-stage .hud-info { font-size: 10px; }
   .hud-dora .tile, .hud-dora .tile-face { width: .9rem; }
 }
@@ -1044,12 +1023,6 @@ main:has(> .lobby) { padding: 0; }
   .home-create .home-check + .home-check { grid-column: 1 / -1; grid-row: auto; }
 }
 /* Public test: rank and score overlapped on short landscape phones. Give each its own space. */
-@media (max-height: 480px) and (orientation: landscape) {
-  .table-stage .seat-card { width: auto; max-width: 46%; }
-  .seat-card .seat-card-head { flex: 1 1 auto; min-width: 0; }
-  .seat-card .seat-score { flex: none; margin-left: .35rem; }
-  .seat-card .sp-bar { display: none; }
-}
 /* Public test: the phone home screen was cut off and could not scroll. Let it scroll everywhere. */
 @media (max-width: 760px), (max-height: 480px) {
   .lobby { height: auto; min-height: calc(100dvh - var(--home-footer-height)); overflow: visible; }
@@ -1199,9 +1172,7 @@ main:has(> .lobby) { padding: 0; }
 
 /* Desktop: top and right profile cards stack without overlap; my card stays clear of the near wall. */
 @media (min-height: 481px) {
-  .seat-card[data-slot="right"] { top: 9.2rem; }
-  .table-stage .own-status { margin-left: -12.5%; }
-  .table-stage .own-status .seat-card { width: min(12rem, 65%); }
+    .table-stage .own-status { margin-left: -12.5%; }
 }
 
 /* Calls and the 론/쯔모 title appear on the acting seat side of the table. */
@@ -1250,9 +1221,6 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
   .is3d .action-bar { padding: .2rem; gap: .3rem; }
   .is3d .action-bar button { min-height: 44px; padding: .25rem .8rem; }
   .table-stage .own-status { margin-bottom: .25rem; }
-  .table-stage .seat-card[data-slot="top"] { top: 3.3rem; }
-  .table-stage .seat-card[data-slot="right"] { top: 6.1rem; }
-  .table-stage .seat-card[data-slot="left"] { top: 3.2rem; }
 }
 
 /* Short screens: the picker body scrolls on its own and 확인/닫기 sit below it, so no row hides under a sticky bar. */
@@ -1263,18 +1231,21 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
   .apostle-dialog .apostle-dialog-actions { position: static; flex: none; }
 }
 
+/* The toggle lives in the footer strip at the bottom-right, so it never sits on a room, lobby or table control.
+   The footer reserves the room for it. 44 px keeps it a valid touch target. */
 .fullscreen-toggle {
   position: fixed;
   z-index: 10;
-  top: max(.5rem, env(safe-area-inset-top));
-  right: max(.5rem, env(safe-area-inset-right));
+  bottom: env(safe-area-inset-bottom, 0px);
+  right: max(.4rem, env(safe-area-inset-right));
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border-radius: 50% !important;
 }
+footer { min-height: 44px; padding-block: .5rem; padding-inline: 1rem calc(44px + 1rem); line-height: 1.7; }
 .fullscreen-toggle svg { width: 1.2rem; height: 1.2rem; }
 
 /* One screen, no page scroll. Only lists that can truly grow scroll inside their own panel. */
@@ -1350,7 +1321,6 @@ footer { min-width: 0; }
   .table-main { padding: .3rem .5rem; }
   .table-screen { --below: 2.6rem; row-gap: .25rem; }
   .table-screen > .table-abilities { padding: .1rem .6rem; }
-  .seat-card[data-slot="left"], .seat-card[data-slot="right"] { top: 2.9rem; transform: none; }
   button:not(.hand-tile) { padding: .35rem .8rem; }
   .room { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
   .room h1 { font-size: 1.2rem; margin-bottom: .3rem; }
@@ -1382,4 +1352,123 @@ footer { min-width: 0; }
   .yaku-lines { margin: .2rem 0; }
   .result-scores { margin: .3rem 0 0; padding-top: .3rem; }
   .result-scores li { line-height: 1.5; }
+}
+
+/* ---- options (설정) ---- */
+.options-gear {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  min-width: 44px; min-height: 44px; padding: .25rem .8rem;
+  border: 1px solid #245547; border-radius: 999px; background: #fffdf5; color: #245547;
+  font: inherit; font-size: .9rem; cursor: pointer;
+}
+.options-gear.is-compact { width: 44px; padding: 0; border-radius: 50%; }
+.options-gear-icon { font-size: 1.35rem; line-height: 1; }
+.options-gear:focus-visible, .options-dialog button:focus-visible, .opt-range:focus-visible { outline: 3px solid #ffd677; outline-offset: 2px; }
+.home-options { margin-left: auto; margin-right: 3rem; }
+.room-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+@media (max-height: 520px) { .room-head { margin-bottom: 0; } .room-head h1 { margin: 0; } .room-head .options-gear { align-self: flex-start; margin-top: -1.1rem; } .table-screen.is3d .stage-menu { right: 3.4rem; } }
+.table-screen.is3d { position: relative; }
+.table-screen > .options-gear.is-compact {
+  position: absolute; z-index: 6; top: .35rem; right: .35rem;
+  background: #0d1f1bd9; color: #fff9e7; border-color: #fff9e766;
+}
+.table-stage .table-hint { right: 3.6rem; }
+/* Tall screens: the gear takes the stage's top-right corner, so the top profile card moves below it. */
+@media (min-height: 521px) {
+  .table-stage .seat-card[data-slot="top"] { top: 3.2rem; }
+  .table-stage .seat-card[data-slot="right"] { top: 9.6rem; }
+}
+
+.options-dialog {
+  width: min(44rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); padding: 0; margin: auto;
+  border: 1px solid #173c32; border-radius: .85rem; background: #fffdf5; color: #1d2b26;
+  box-shadow: 0 .75rem 2.5rem #000a; overflow: hidden;
+}
+.options-dialog[open] { display: flex; flex-direction: column; }
+.options-dialog::backdrop { background: #0d1f1bb3; }
+.options-frame { display: flex; flex-direction: column; min-height: 0; max-height: calc(100dvh - 1rem); }
+.options-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .75rem .5rem 1rem; background: #245547; color: #fff9e7; }
+.options-head h2 { margin: 0; font-size: 1.15rem; }
+.options-close, .opt-action {
+  min-width: 44px; min-height: 44px; padding: .25rem .9rem; border: 1px solid #245547; border-radius: 999px;
+  background: #fffdf5; color: #245547; font: inherit; cursor: pointer;
+}
+.options-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem 1.25rem; padding: .75rem 1rem 1rem; overflow-y: auto; overscroll-behavior: contain; }
+.opt-section { display: grid; gap: .4rem; align-content: start; min-width: 0; }
+.opt-section h3 { margin: 0; font-size: .95rem; color: #245547; border-bottom: 1px solid #24554733; padding-bottom: .2rem; }
+.opt-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .15rem .6rem; }
+.opt-slider .opt-name { grid-column: 1 / -1; font-weight: 700; }
+.opt-slider .opt-range { grid-column: 1; width: 100%; height: 44px; margin: 0; accent-color: #245547; }
+.opt-slider .opt-value { grid-column: 2; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.opt-slider .opt-mute { grid-column: 1 / -1; }
+.opt-slider.is-muted .opt-range { opacity: .45; }
+.opt-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 44px;
+  padding: .3rem .7rem; border: 1px solid #24554766; border-radius: .6rem; background: #fff; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.opt-switch[aria-checked="true"] { background: #e3f1ea; border-color: #245547; }
+.opt-text { display: grid; gap: .05rem; min-width: 0; }
+.opt-name { font-size: .95rem; }
+.opt-help { color: #4a5b54; font-size: .78rem; line-height: 1.3; }
+.opt-help:empty { display: none; }
+.opt-state { flex: none; min-width: 3.2rem; padding: .15rem .5rem; border-radius: 999px; background: #c9d2ce; color: #1d2b26; font-size: .8rem; font-weight: 700; text-align: center; }
+.opt-switch[aria-checked="true"] .opt-state { background: #245547; color: #fff9e7; }
+.opt-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.opt-confirm[hidden], .opt-action[hidden] { display: none; }
+.opt-confirm p { flex: 1 1 100%; margin: 0; }
+.opt-danger { background: #a3262f; border-color: #a3262f; color: #fff; }
+.opt-status { margin: 0; min-height: 1.2em; font-size: .85rem; color: #245547; }
+@media (max-height: 520px) {
+  .options-head { padding-block: .2rem; }
+  .options-body { padding: .5rem .75rem .75rem; gap: .5rem 1rem; }
+  .opt-help { font-size: .72rem; }
+}
+/* 움직임 줄이기 on: stop CSS motion even when the device asks for it. The 3D scene follows the device setting. */
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
+  animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important; scroll-behavior: auto !important;
+}
+
+/* Short landscape phones: the 3D table takes the whole main area (footer included in the layout) and the quick-play row sits under it. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-main:has(.table-screen.is3d) { min-height: 0; }
+  .table-screen.is3d { --below: 0px; }
+  .table-screen.is3d .table-stage { width: 100%; height: calc(100cqh - var(--quick-play-height)); max-height: none; }
+}
+
+/* Short landscape room: drop the settings sentence (the 방 설정 dialog has it), keep code and leave on one row, give the seats the freed height. */
+@media (max-height: 420px) and (orientation: landscape) {
+  .room { grid-template-columns: minmax(14rem, 15rem) minmax(0, 1fr); }
+  .room-settings { display: none; }
+  .room-code { flex-wrap: nowrap; }
+  .room-code strong { font-size: 1.1rem; }
+  .room-seats { min-height: 5rem; gap: .2rem; }
+  .room-seat { padding: .15rem; font-size: .7rem; }
+  .room-seat-art { aspect-ratio: auto; height: 2.6rem; font-size: 1.4rem; }
+  .apostle-body { grid-template-columns: minmax(0, 1fr) 7.5rem; }
+}
+
+/* Portrait (lobby, picker and room work in portrait): the room is one column that scrolls inside its own box, the apostle sheet sits above the footer. */
+@media (orientation: portrait) and (max-width: 700px) {
+  .room { display: block; overflow: auto; overscroll-behavior: contain; }
+  .room > .room-picker { margin-top: 1rem; display: block; }
+  .room-picker > .apostle-picker { display: block; padding-bottom: 11rem; }
+  .apostle-body { grid-template-columns: 1fr; }
+  .apostle-sheet {
+    position: fixed; left: .5rem; right: .5rem; bottom: calc(44px + env(safe-area-inset-bottom, 0px)); top: auto; z-index: 3;
+    max-height: 38vh; border-radius: .7rem;
+  }
+  .room-seats { overflow: visible; }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  .race-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; }
+  .race-filters button { flex: none; }
+}
+
+/* Short landscape table: the footer notice shrinks to one thin line.
+   The fullscreen toggle then takes the bottom-right corner and the abilities summary moves left of it. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-screen > .table-abilities { right: calc(44px + .6rem); }
+  #app:has(.table-screen.is3d) > footer { min-height: 0; padding-block: .1rem; line-height: 1.2; }
 }
