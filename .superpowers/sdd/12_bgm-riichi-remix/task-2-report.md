@@ -60,3 +60,10 @@ All seams < 3 dB. Not verified: listening.
 - Loops: title 6.99-89.98, furry_forest 0.98-64.18, candyfloss 2.21-53.73, jwopaemteo 6.57-81.59, time_paradox 12.86-80.83, brave_new_world 12.79-97.80, alpha_omega 10.47-96.32 s.
 - Previous mono set kept in tools/audio/out/bgm_backup_v3_mono (git-ignored).
 - Not verified: listening.
+
+## Revision 5 (2026-11-23): back to original-based arrangement
+User verdict on revision 4 (MusicGen stereo large): all 7 rejected. Reasons: smeared audio, too far from the original, wrong mood, loose structure. Chosen direction: arrangement on the original audio.
+- Command: `remix_bgm.py --all --no-gen --orig-drums-db 0` (Demucs stems remixed at unity, tempo base +6% / riichi +4%, EQ, bar-line loop, -16 LUFS, Ogg q8; no rhythm layer, no AI generation).
+- All 7: stereo 44.1 kHz, LUFS -16.0, true peak -5.7 to -8.2 dBTP, seam jumps 0.12-1.53 dB.
+- Revision 4 set backed up in tools/audio/out/bgm_backup_v4_stereo_gen (git-ignored).
+- Not verified: listening.
