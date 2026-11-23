@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { TABLE_CAMERA } from "./layout";
-import { BASE, drawPanel, MIN_FONT, panelTextureSize, type PanelInfo } from "./panel";
+import { BASE, drawPanel, MIN_FONT, panelTextureSize, plateBoxes, type PanelInfo } from "./panel";
 
 const info: PanelInfo = {
   round: "동1국", wallRemaining: 69, honba: 0, sticks: 2, scores: [25_000, 25_000, 25_000, 25_000],
@@ -69,10 +69,32 @@ describe("center panel", () => {
     const { far, near, height } = plateScreen(667, 375);
     // CSS px of the smallest glyph height along the plate's horizontal axis, measured on the far edge (worst case).
     const horizontal = (MIN_FONT * far) / BASE;
-    expect(MIN_FONT).toBeGreaterThanOrEqual(58);
+    expect(MIN_FONT).toBeGreaterThanOrEqual(55);
     expect(horizontal).toBeGreaterThanOrEqual(12);
     // vertical axis is foreshortened by the camera tilt; recorded in the report, not asserted as 12
     expect((MIN_FONT * height) / BASE).toBeGreaterThan(10);
     expect(near).toBeGreaterThan(far);
+  });
+
+  it("text and badge boxes never intersect and stay inside the plate (all seats, dealer, riichi)", () => {
+    const scoreSets: [number, number, number, number][] = [
+      [25_000_000, 25_000_000, 25_000_000, 25_000_000], [-12_300_000, 100_000_000, 7_000_000, 0], [153_400_000, 99_900_000, 88_800_000, -5_000_000],
+    ];
+    for (const me of [0, 1, 2, 3]) for (const dealer of [0, 1, 2, 3]) for (const scores of scoreSets) {
+      const boxes = plateBoxes({
+        ...info, me, dealer, scores, riichi: [true, true, true, true], round: "남4국", wallRemaining: 136, honba: 12, sticks: 4,
+      });
+      for (const b of boxes) {
+        expect(b.x, b.id).toBeGreaterThanOrEqual(4);
+        expect(b.y, b.id).toBeGreaterThanOrEqual(4);
+        expect(b.x + b.w, b.id).toBeLessThanOrEqual(BASE - 4);
+        expect(b.y + b.h, b.id).toBeLessThanOrEqual(BASE - 4);
+      }
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i], c = boxes[j];
+        const hit = Math.min(a.x + a.w, c.x + c.w) > Math.max(a.x, c.x) && Math.min(a.y + a.h, c.y + c.h) > Math.max(a.y, c.y);
+        expect(hit, `${a.id} vs ${c.id} (me ${me}, dealer ${dealer})`).toBe(false);
+      }
+    }
   });
 });

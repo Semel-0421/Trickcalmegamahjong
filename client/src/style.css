@@ -519,11 +519,8 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .table-stage .seat-card .clock { position: absolute; top: calc(100% + 2px); left: 50%; translate: -50% 0; width: max-content; padding: 0 .3rem; border-radius: .3rem; background: #0d1f1bd9; }
 /* Opponent profiles hug the stage corners so they cover no hand, river or meld. */
 /* Top-right column: hint, top seat, right seat. Top-left column: left seat, then dora. */
-.seat-card[data-slot="top"] { top: 2.3rem; right: .45rem; }
 .own-status { display: flex; align-items: end; gap: .5rem; margin-bottom: .75rem; }
 .table-stage .own-status .seat-card { position: relative; flex: none; pointer-events: auto; }
-.seat-card[data-slot="left"] { left: .45rem; top: 4.2rem; }
-.seat-card[data-slot="right"] { right: .45rem; top: 7rem; }
 .table-stage .open-melds {
   position: absolute;
   right: .6rem;
@@ -567,6 +564,12 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .seat-popover-name { font-size: .95rem; }
 .seat-popover-apostle, .seat-popover-ability { color: #ffd677; font-weight: 700; }
 .seat-popover-effect { font-size: .78rem; opacity: .9; }
+/* Each portrait sits at the edge of its own seat: across at the top (right of the across wall, below the hint row),
+   left and right at mid height on their side edges, me above my hand. */
+.table-stage .seat-card[data-slot="top"] { top: 3.4rem; left: 64%; right: auto; }
+.table-stage .seat-card[data-slot="left"] { left: .45rem; top: 5rem; }
+.table-stage .seat-card[data-slot="right"] { right: .45rem; top: 3.4rem; }
+@media (max-height: 520px) { .table-stage .seat-card[data-slot="left"] { top: 3.4rem; } }
 .seat-empty { display: block; width: 100%; height: 100%; border-radius: .25rem; background: #31443e; }
 .is3d .action-bar { align-self: center; max-width: 100%; }
 .ability-meter { display: inline-flex; align-items: center; gap: .3rem; color: #fff9e7; font: 700 .8rem system-ui, sans-serif; white-space: nowrap; }
@@ -607,9 +610,6 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .table-stage .hud-info { top: .3rem; left: .4rem; font-size: 11px; padding: .15rem .3rem; }
-  .seat-card[data-slot="left"] { top: 3.1rem; }
-  .seat-card[data-slot="top"] { top: 1.95rem; }
-  .seat-card[data-slot="right"] { top: 4.75rem; }
   .hud-dora .tile, .hud-dora .tile-face { width: 1rem; }
   .table-stage .table-hint { font-size: 12px; inset: .3rem .4rem auto auto; }
 }
@@ -1222,9 +1222,6 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
   .is3d .action-bar { padding: .2rem; gap: .3rem; }
   .is3d .action-bar button { min-height: 44px; padding: .25rem .8rem; }
   .table-stage .own-status { margin-bottom: .25rem; }
-  .table-stage .seat-card[data-slot="top"] { top: 3.3rem; }
-  .table-stage .seat-card[data-slot="right"] { top: 6.1rem; }
-  .table-stage .seat-card[data-slot="left"] { top: 3.2rem; }
 }
 
 /* Short screens: the picker body scrolls on its own and 확인/닫기 sit below it, so no row hides under a sticky bar. */
@@ -1322,7 +1319,6 @@ footer { min-width: 0; }
   .table-main { padding: .3rem .5rem; }
   .table-screen { --below: 2.6rem; row-gap: .25rem; }
   .table-screen > .table-abilities { padding: .1rem .6rem; }
-  .seat-card[data-slot="left"], .seat-card[data-slot="right"] { top: 2.9rem; transform: none; }
   button:not(.hand-tile) { padding: .35rem .8rem; }
   .room { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
   .room h1 { font-size: 1.2rem; margin-bottom: .3rem; }

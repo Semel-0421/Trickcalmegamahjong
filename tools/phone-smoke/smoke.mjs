@@ -133,7 +133,22 @@ const PAGE_HELPERS = () => {
         const w = Math.min(c.x + c.w, t.x + t.w) - Math.max(c.x, t.x), h = Math.min(c.y + c.h, t.y + t.h) - Math.max(c.y, t.y);
         if (w > 2 && h > 2) wallHits.push(Math.round(w * h));
       }
-      return { n: cards.length, squares, wallTiles: wall.length, wallHits };
+      const fs = [...document.querySelectorAll(".fullscreen-toggle")].filter(visible).map(rect);
+      const fsHits = [];
+      for (const c of cards) for (const f of fs) {
+        const w = Math.min(c.x + c.w, f.x + f.w) - Math.max(c.x, f.x), h = Math.min(c.y + c.h, f.y + f.h) - Math.max(c.y, f.y);
+        if (w > 0 && h > 0) fsHits.push(Math.round(w * h));
+      }
+      const meterEl = [...document.querySelectorAll(".ability-meter")].filter(visible)[0];
+      let meter = null;
+      if (meterEl && !document.querySelector(".toast")) {
+        const r = meterEl.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        const t = meterEl.querySelector(".ability-meter-text");
+        const tr = t ? t.getBoundingClientRect() : r;
+        meter = { inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, topmost: !!top && meterEl.contains(top), textClipped: !!t && t.scrollWidth > t.clientWidth + 1, text: t ? t.textContent : "", w: tr.width };
+      }
+      return { n: cards.length, squares, wallTiles: wall.length, wallHits, fsHits, meter };
     },
     table() {
       const hand =[...document.querySelectorAll(".own-hand .hand-tile")].filter(visible).map(e => {
@@ -191,6 +206,7 @@ function checkOverlaps(groups) {
 async function shot(page, dir, name, notes) {
   const file = `${name}.png`;
   try {
+    await page.waitForSelector(".toast", { state: "detached", timeout: 5000 }).catch(() => {}); // no error toast in screenshots
     await page.screenshot({ path: resolve(dir, file), timeout: 15000 });
     notes.shots.push(file);
   } catch (e) {
@@ -378,6 +394,8 @@ async function tableChecks(page, dev, rec, notes, vp, sample) {
     s.samples++; s.cards = Math.max(s.cards, p.n); s.wallTiles = Math.max(s.wallTiles, p.wallTiles);
     for (const q of p.squares) { s.minSide = Math.min(s.minSide, q.w, q.h); if (!q.ok) s.notSquare.push(`${q.w.toFixed(1)}x${q.h.toFixed(1)}`); }
     s.wallHits += p.wallHits.length;
+    s.fsHits = (s.fsHits ?? 0) + p.fsHits.length;
+    if (p.meter) { s.meter ??= { seen: 0, bad: [] }; s.meter.seen++; if (!p.meter.inView || !p.meter.topmost || p.meter.textClipped) s.meter.bad.push(JSON.stringify(p.meter)); }
   }
   // hand tiles: size, inside viewport minus insets, topmost at centre
   if (t.hand.length) {
@@ -632,8 +650,8 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
   if (sample.portrait) {
     const s = sample.portrait;
     const seatOverlaps = [...sample.overlaps].filter(o => /seat/.test(o));
-    const bad = s.notSquare.length > 0 || s.wallHits > 0 || seatOverlaps.length > 0 || s.cards < 4 || s.wallTiles === 0;
-    R("P1", bad ? "fail" : "pass", `portraits: ${s.cards} per sample over ${s.samples} samples, min side ${s.minSide.toFixed(1)}px, non-square ${s.notSquare.length}${s.notSquare.length ? ` (${[...new Set(s.notSquare)].join(",")})` : ""}, wall-tile overlaps ${s.wallHits} (${s.wallTiles} wall tiles seen), portrait overlaps with dora/hand/buttons/hint/bar ${seatOverlaps.length}${seatOverlaps.length ? ` (${seatOverlaps.join(",")})` : ""}`);
+    const bad = s.notSquare.length > 0 || s.wallHits > 0 || (s.fsHits ?? 0) > 0 || (s.meter?.bad.length ?? 0) > 0 || seatOverlaps.length > 0 || s.cards < 4 || s.wallTiles === 0;
+    R("P1", bad ? "fail" : "pass", `portraits: ${s.cards} per sample over ${s.samples} samples, min side ${s.minSide.toFixed(1)}px, non-square ${s.notSquare.length}${s.notSquare.length ? ` (${[...new Set(s.notSquare)].join(",")})` : ""}, wall-tile overlaps ${s.wallHits} (${s.wallTiles} wall tiles seen), fullscreen-toggle overlaps ${s.fsHits ?? 0}, SP label seen ${s.meter?.seen ?? 0}x bad ${s.meter?.bad.length ?? 0}${s.meter?.bad.length ? " " + s.meter.bad[0] : ""}, portrait overlaps with dora/hand/buttons/hint/bar ${seatOverlaps.length}${seatOverlaps.length ? ` (${seatOverlaps.join(",")})` : ""}`);
   }
   R("B7", sample.overlaps.size ? "fail" : "pass", sample.overlaps.size ? `overlaps: ${[...sample.overlaps].join(", ")}` : `no overlap among seat cards/dora/hand/buttons/hint over ${sample.seen} samples`);
   if (sample.btnMin) {
