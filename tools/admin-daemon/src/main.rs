@@ -55,7 +55,10 @@ fn load_or_create_token(dir: &std::path::Path) -> std::io::Result<String> {
 
 /// The machine's Tailscale IPv4, from the `tailscale` CLI. None when Tailscale is not running.
 fn tailscale_ip() -> Option<std::net::Ipv4Addr> {
-    let out = std::process::Command::new("tailscale").args(["ip", "-4"]).output().ok()?;
+    // PATH may not include Tailscale until the next sign-in, so also try its install path.
+    let out = ["tailscale", r"C:\Program Files\Tailscale\tailscale.exe"]
+        .iter()
+        .find_map(|exe| std::process::Command::new(exe).args(["ip", "-4"]).output().ok().filter(|o| o.status.success()))?;
     let text = String::from_utf8_lossy(&out.stdout);
     text.lines().next()?.trim().parse().ok()
 }
