@@ -49,12 +49,16 @@ pub struct Stack {
 }
 
 fn now_s() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 impl Inner {
     fn event(&mut self, kind: &str, detail: impl Into<String>) {
-        self.events.push_front(json!({ "at": now_s(), "kind": kind, "detail": detail.into() }));
+        self.events
+            .push_front(json!({ "at": now_s(), "kind": kind, "detail": detail.into() }));
         self.events.truncate(50);
     }
 }
@@ -84,7 +88,9 @@ fn kill_tree(pid: u32) {
         .stderr(Stdio::null())
         .status();
     #[cfg(not(windows))]
-    let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
+    let _ = std::process::Command::new("kill")
+        .arg(pid.to_string())
+        .status();
 }
 
 impl Stack {
@@ -104,11 +110,22 @@ impl Stack {
         }
     }
 
-    fn spawn(&self, name: &'static str, program: &str, args: &[&str], dir: PathBuf, envs: &[(&str, &str)]) -> std::io::Result<Child> {
+    fn spawn(
+        &self,
+        name: &'static str,
+        program: &str,
+        args: &[&str],
+        dir: PathBuf,
+        envs: &[(&str, &str)],
+    ) -> std::io::Result<Child> {
         let out = std::fs::File::create(self.logs.join(format!("{name}.log")))?;
         let err = out.try_clone()?;
         let mut cmd = tokio::process::Command::new(program);
-        cmd.args(args).current_dir(dir).stdin(Stdio::null()).stdout(out).stderr(err);
+        cmd.args(args)
+            .current_dir(dir)
+            .stdin(Stdio::null())
+            .stdout(out)
+            .stderr(err);
         for (k, v) in envs {
             cmd.env(k, v);
         }
@@ -122,16 +139,36 @@ impl Stack {
         let root = self.root.clone();
         match name {
             "server" => {
-                let caps = [("TRICKCAL_MAX_CONNECTIONS", MAX_CONNECTIONS), ("TRICKCAL_MAX_ROOMS", MAX_ROOMS)];
+                let caps = [
+                    ("TRICKCAL_MAX_CONNECTIONS", MAX_CONNECTIONS),
+                    ("TRICKCAL_MAX_ROOMS", MAX_ROOMS),
+                ];
                 self.spawn("server", "cargo", &["run", "-p", "server"], root, &caps)
             }
             "client" => {
                 let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
-                self.spawn("client", npm, &["run", "dev", "--", "--strictPort"], root.join("client"), &[("TUNNEL", "1")])
+                self.spawn(
+                    "client",
+                    npm,
+                    &["run", "dev", "--", "--strictPort"],
+                    root.join("client"),
+                    &[("TUNNEL", "1")],
+                )
             }
             _ => self
-                .spawn("tunnel", "cloudflared", &["tunnel", "--url", "http://localhost:5173"], root, &[])
-                .map_err(|e| std::io::Error::new(e.kind(), format!("cloudflared: {e} (winget install --id Cloudflare.cloudflared)"))),
+                .spawn(
+                    "tunnel",
+                    "cloudflared",
+                    &["tunnel", "--url", "http://localhost:5173"],
+                    root,
+                    &[],
+                )
+                .map_err(|e| {
+                    std::io::Error::new(
+                        e.kind(),
+                        format!("cloudflared: {e} (winget install --id Cloudflare.cloudflared)"),
+                    )
+                }),
         }
     }
 
@@ -140,7 +177,10 @@ impl Stack {
     }
 
     pub async fn is_live(&self) -> bool {
-        matches!(self.inner.lock().await.state, State::Starting | State::Running)
+        matches!(
+            self.inner.lock().await.state,
+            State::Starting | State::Running
+        )
     }
 
     pub async fn log_event(&self, kind: &str, detail: impl Into<String>) {
@@ -255,7 +295,8 @@ impl Stack {
                     }
                 }
                 if crashed.is_none() && g.url.is_none() {
-                    let log = std::fs::read_to_string(self.logs.join("tunnel.log")).unwrap_or_default();
+                    let log =
+                        std::fs::read_to_string(self.logs.join("tunnel.log")).unwrap_or_default();
                     if let Some(url) = find_tunnel_url(&log) {
                         g.event("url", url.clone());
                         g.url = Some(url);
@@ -283,20 +324,37 @@ impl Stack {
             let procs: Vec<Value> = PROCS
                 .iter()
                 .map(|p| {
-                    let alive = g.children.iter_mut().any(|(n, c)| n == p && matches!(c.try_wait(), Ok(None)));
+                    let alive = g
+                        .children
+                        .iter_mut()
+                        .any(|(n, c)| n == p && matches!(c.try_wait(), Ok(None)));
                     json!({ "name": p, "alive": alive })
                 })
                 .collect();
-            (g.state, g.url.clone(), g.started.map(|s| s.elapsed().as_secs()), g.last_error.clone(), procs)
+            (
+                g.state,
+                g.url.clone(),
+                g.started.map(|s| s.elapsed().as_secs()),
+                g.last_error.clone(),
+                procs,
+            )
         };
-        let stats = if state == State::Running { server_stats().await } else { None };
+        let stats = if state == State::Running {
+            server_stats().await
+        } else {
+            None
+        };
         let (cpu, mem_used, mem_total) = {
             let mut guard = self.sys.lock().expect("sysinfo lock");
             match guard.as_mut() {
                 Some(sys) => {
                     sys.refresh_cpu_usage();
                     sys.refresh_memory();
-                    (sys.global_cpu_usage(), sys.used_memory(), sys.total_memory())
+                    (
+                        sys.global_cpu_usage(),
+                        sys.used_memory(),
+                        sys.total_memory(),
+                    )
                 }
                 None => (0.0, 0, 0),
             }
@@ -320,7 +378,9 @@ impl Stack {
         if !PROCS.contains(&proc) {
             return None;
         }
-        let text = tokio::fs::read_to_string(self.logs.join(format!("{proc}.log"))).await.unwrap_or_default();
+        let text = tokio::fs::read_to_string(self.logs.join(format!("{proc}.log")))
+            .await
+            .unwrap_or_default();
         let all: Vec<&str> = text.lines().collect();
         Some(all[all.len().saturating_sub(lines)..].join("\n"))
     }
@@ -333,7 +393,10 @@ pub fn listening_pids(netstat: &str, port: u16) -> Vec<u32> {
         .lines()
         .filter_map(|l| {
             let cols: Vec<&str> = l.split_whitespace().collect();
-            (cols.len() >= 5 && cols[0] == "TCP" && cols[1].ends_with(&suffix) && cols[3] == "LISTENING")
+            (cols.len() >= 5
+                && cols[0] == "TCP"
+                && cols[1].ends_with(&suffix)
+                && cols[3] == "LISTENING")
                 .then(|| cols[4].parse().ok())
                 .flatten()
         })
@@ -345,7 +408,10 @@ pub fn listening_pids(netstat: &str, port: u16) -> Vec<u32> {
 
 /// Our own stack's programs. Anything else on our ports is left alone and reported.
 fn is_ours(image: &str) -> bool {
-    matches!(image.to_ascii_lowercase().as_str(), "node.exe" | "server.exe" | "node" | "server")
+    matches!(
+        image.to_ascii_lowercase().as_str(),
+        "node.exe" | "server.exe" | "node" | "server"
+    )
 }
 
 /// Kills leftover game server / Vite processes holding `ports`. Returns what it freed,
@@ -354,7 +420,10 @@ fn free_ports(ports: &[u16]) -> Result<Vec<String>, String> {
     if !cfg!(windows) {
         return Ok(Vec::new());
     }
-    let out = std::process::Command::new("netstat").args(["-ano", "-p", "TCP"]).output().map_err(|e| e.to_string())?;
+    let out = std::process::Command::new("netstat")
+        .args(["-ano", "-p", "TCP"])
+        .output()
+        .map_err(|e| e.to_string())?;
     let netstat = String::from_utf8_lossy(&out.stdout);
     let mut freed = Vec::new();
     for &port in ports {
@@ -364,12 +433,21 @@ fn free_ports(ports: &[u16]) -> Result<Vec<String>, String> {
                 .output()
                 .map_err(|e| e.to_string())?;
             let line = String::from_utf8_lossy(&list.stdout);
-            let image = line.split(',').next().unwrap_or("").trim_matches(|c| c == '"' || c == '\r' || c == '\n').to_owned();
+            let image = line
+                .split(',')
+                .next()
+                .unwrap_or("")
+                .trim_matches(|c| c == '"' || c == '\r' || c == '\n')
+                .to_owned();
             if !is_ours(&image) {
-                return Err(format!("port {port} is used by another program ({image}, PID {pid}); close it and start again"));
+                return Err(format!(
+                    "port {port} is used by another program ({image}, PID {pid}); close it and start again"
+                ));
             }
             kill_tree(pid);
-            freed.push(format!("stopped leftover {image} (PID {pid}) on port {port}"));
+            freed.push(format!(
+                "stopped leftover {image} (PID {pid}) on port {port}"
+            ));
         }
     }
     if !freed.is_empty() {
@@ -378,7 +456,10 @@ fn free_ports(ports: &[u16]) -> Result<Vec<String>, String> {
     Ok(freed)
 }
 
-fn cleanup(v:Vec<(&'static str, Child)>, e: std::io::Error) -> std::io::Result<Vec<(&'static str, Child)>> {
+fn cleanup(
+    v: Vec<(&'static str, Child)>,
+    e: std::io::Error,
+) -> std::io::Result<Vec<(&'static str, Child)>> {
     for (_, c) in v {
         if let Some(pid) = c.id() {
             kill_tree(pid);
@@ -391,15 +472,22 @@ fn cleanup(v:Vec<(&'static str, Child)>, e: std::io::Error) -> std::io::Result<V
 async fn server_stats() -> Option<Value> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let fut = async {
-        let mut s = tokio::net::TcpStream::connect("127.0.0.1:8787").await.ok()?;
-        s.write_all(b"GET /admin/stats HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n").await.ok()?;
+        let mut s = tokio::net::TcpStream::connect("127.0.0.1:8787")
+            .await
+            .ok()?;
+        s.write_all(b"GET /admin/stats HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+            .await
+            .ok()?;
         let mut buf = Vec::new();
         s.read_to_end(&mut buf).await.ok()?;
         let text = String::from_utf8_lossy(&buf);
         let body = text.split_once("\r\n\r\n")?.1;
         serde_json::from_str(body).ok()
     };
-    tokio::time::timeout(Duration::from_secs(2), fut).await.ok().flatten()
+    tokio::time::timeout(Duration::from_secs(2), fut)
+        .await
+        .ok()
+        .flatten()
 }
 
 #[cfg(test)]
@@ -430,7 +518,10 @@ mod tests {
         let log = "INF Requesting new quick Tunnel on trycloudflare.com...\n\
                    ERR retry https://api.trycloudflare.com/tunnel\n\
                    INF |  https://calm-river-1234.trycloudflare.com  |\n";
-        assert_eq!(find_tunnel_url(log).as_deref(), Some("https://calm-river-1234.trycloudflare.com"));
+        assert_eq!(
+            find_tunnel_url(log).as_deref(),
+            Some("https://calm-river-1234.trycloudflare.com")
+        );
         assert_eq!(find_tunnel_url("nothing here"), None);
     }
 }

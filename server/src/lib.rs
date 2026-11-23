@@ -129,9 +129,17 @@ mod admin_tests {
 
     #[tokio::test]
     async fn stats_reports_caps_and_zero_load() {
-        let config = config::Config { max_connections: Some(32), max_rooms: Some(8), ..Default::default() };
+        let config = config::Config {
+            max_connections: Some(32),
+            max_rooms: Some(8),
+            ..Default::default()
+        };
         let res = app(AppState::new(config))
-            .oneshot(axum::http::Request::get("/admin/stats").body(axum::body::Body::empty()).unwrap())
+            .oneshot(
+                axum::http::Request::get("/admin/stats")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK);
@@ -145,7 +153,10 @@ mod admin_tests {
 
     #[tokio::test]
     async fn connection_cap_refuses_extra_sockets() {
-        let config = config::Config { max_connections: Some(0), ..Default::default() };
+        let config = config::Config {
+            max_connections: Some(0),
+            ..Default::default()
+        };
         let state = AppState::new(config);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();

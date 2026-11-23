@@ -30,7 +30,9 @@ struct App {
 }
 
 fn data_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     base.join("trickcal-admin")
 }
 
@@ -59,7 +61,13 @@ fn tailscale_ip() -> Option<std::net::Ipv4Addr> {
     // PATH may not include Tailscale until the next sign-in, so also try its install path.
     let out = ["tailscale", r"C:\Program Files\Tailscale\tailscale.exe"]
         .iter()
-        .find_map(|exe| std::process::Command::new(exe).args(["ip", "-4"]).output().ok().filter(|o| o.status.success()))?;
+        .find_map(|exe| {
+            std::process::Command::new(exe)
+                .args(["ip", "-4"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+        })?;
     let text = String::from_utf8_lossy(&out.stdout);
     text.lines().next()?.trim().parse().ok()
 }
@@ -87,7 +95,11 @@ async fn require_token(State(app): State<App>, req: Request, next: Next) -> Resp
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .is_some_and(|t| constant_eq(t.as_bytes(), app.token.as_bytes()));
-    if ok { next.run(req).await } else { StatusCode::UNAUTHORIZED.into_response() }
+    if ok {
+        next.run(req).await
+    } else {
+        StatusCode::UNAUTHORIZED.into_response()
+    }
 }
 
 fn constant_eq(a: &[u8], b: &[u8]) -> bool {
@@ -97,7 +109,11 @@ fn constant_eq(a: &[u8], b: &[u8]) -> bool {
 async fn status(State(app): State<App>) -> Json<serde_json::Value> {
     let mut s = app.stack.status().await;
     let root = app.stack.root().to_path_buf();
-    s["commit"] = tokio::task::spawn_blocking(move || deploy::current_commit(&root)).await.ok().flatten().into();
+    s["commit"] = tokio::task::spawn_blocking(move || deploy::current_commit(&root))
+        .await
+        .ok()
+        .flatten()
+        .into();
     Json(s)
 }
 async fn start(State(app): State<App>) -> Json<serde_json::Value> {
@@ -115,10 +131,18 @@ async fn restart(State(app): State<App>) -> Json<serde_json::Value> {
 }
 async fn logs(State(app): State<App>, Query(q): Query<HashMap<String, String>>) -> Response {
     let proc = q.get("proc").map(String::as_str).unwrap_or("server");
-    let lines = q.get("lines").and_then(|n| n.parse().ok()).unwrap_or(200usize).min(1000);
+    let lines = q
+        .get("lines")
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(200usize)
+        .min(1000);
     match app.stack.tail(proc, lines).await {
         Some(text) => text.into_response(),
-        None => (StatusCode::BAD_REQUEST, "proc must be server, client or tunnel").into_response(),
+        None => (
+            StatusCode::BAD_REQUEST,
+            "proc must be server, client or tunnel",
+        )
+            .into_response(),
     }
 }
 async fn events(State(app): State<App>) -> Json<serde_json::Value> {
@@ -132,7 +156,11 @@ async fn pair(State(app): State<App>) -> Response {
     };
     let payload = serde_json::json!({ "url": url, "token": app.token.as_str() }).to_string();
     let svg = qrcode::QrCode::new(payload.as_bytes())
-        .map(|c| c.render::<qrcode::render::svg::Color>().min_dimensions(280, 280).build())
+        .map(|c| {
+            c.render::<qrcode::render::svg::Color>()
+                .min_dimensions(280, 280)
+                .build()
+        })
         .unwrap_or_default();
     Html(format!(
         "<meta charset=utf-8><title>관리자 앱 연결</title><body style='font-family:sans-serif;text-align:center'>\
@@ -148,10 +176,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(dir.join("logs"))?;
     let token = load_or_create_token(&dir)?;
     // The live checkout follows GitHub; set it with TRICKCAL_ROOT or %LOCALAPPDATA%/trickcal-admin/live-root.
-    let live = std::env::var_os("TRICKCAL_ROOT").map(PathBuf::from).or_else(|| {
-        std::fs::read_to_string(dir.join("live-root")).ok().map(|s| PathBuf::from(s.trim()))
-    });
-    let root = live.clone().unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    let live = std::env::var_os("TRICKCAL_ROOT")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::fs::read_to_string(dir.join("live-root"))
+                .ok()
+                .map(|s| PathBuf::from(s.trim()))
+        });
+    let root = live
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let ts = tailscale_ip();
     let app = App {
         stack: Arc::new(Stack::new(root, dir.join("logs"))),
@@ -161,10 +195,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(app.stack.clone().watch());
     if live.is_some() {
         let branch = std::env::var("TRICKCAL_DEPLOY_BRANCH").unwrap_or_else(|_| "master".into());
-        println!("auto-deploy: {} follows origin/{branch}", app.stack.root().display());
+        println!(
+            "auto-deploy: {} follows origin/{branch}",
+            app.stack.root().display()
+        );
         let (stack, prep_root) = (app.stack.clone(), app.stack.root().to_path_buf());
         tokio::spawn(async move {
-            if let Ok(Err(e)) = tokio::task::spawn_blocking(move || deploy::prepare(&prep_root)).await {
+            if let Ok(Err(e)) =
+                tokio::task::spawn_blocking(move || deploy::prepare(&prep_root)).await
+            {
                 stack.log_event("deploy-error", e).await;
             }
             deploy::watch(stack, branch, std::time::Duration::from_secs(30)).await;
@@ -209,24 +248,42 @@ mod tests {
         if let Some(a) = auth {
             req = req.header(header::AUTHORIZATION, a);
         }
-        r.oneshot(req.body(axum::body::Body::empty()).unwrap()).await.unwrap().status()
+        r.oneshot(req.body(axum::body::Body::empty()).unwrap())
+            .await
+            .unwrap()
+            .status()
     }
 
     #[tokio::test]
     async fn remote_requires_token() {
         let app = test_app();
-        assert_eq!(call(router(app.clone(), false), "/status", None).await, StatusCode::UNAUTHORIZED);
-        assert_eq!(call(router(app.clone(), false), "/status", Some("Bearer wrong")).await, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            call(router(app.clone(), false), "/status", None).await,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            call(router(app.clone(), false), "/status", Some("Bearer wrong")).await,
+            StatusCode::UNAUTHORIZED
+        );
         let good = format!("Bearer {}", app.token);
-        assert_eq!(call(router(app, false), "/status", Some(&good)).await, StatusCode::OK);
+        assert_eq!(
+            call(router(app, false), "/status", Some(&good)).await,
+            StatusCode::OK
+        );
     }
 
     #[tokio::test]
     async fn pairing_page_is_local_only() {
         let app = test_app();
-        assert_eq!(call(router(app.clone(), true), "/pair", None).await, StatusCode::OK);
+        assert_eq!(
+            call(router(app.clone(), true), "/pair", None).await,
+            StatusCode::OK
+        );
         let good = format!("Bearer {}", app.token);
-        assert_eq!(call(router(app, false), "/pair", Some(&good)).await, StatusCode::NOT_FOUND);
+        assert_eq!(
+            call(router(app, false), "/pair", Some(&good)).await,
+            StatusCode::NOT_FOUND
+        );
     }
 
     #[tokio::test]

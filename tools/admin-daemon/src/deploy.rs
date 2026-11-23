@@ -33,7 +33,9 @@ pub fn plan(changed: &[&str]) -> Plan {
             p.build_wasm = true;
             p.restart_client = true;
         }
-        let rust = ["engine/", "protocol/", "bot/", "server/"].iter().any(|d| f.starts_with(d));
+        let rust = ["engine/", "protocol/", "bot/", "server/"]
+            .iter()
+            .any(|d| f.starts_with(d));
         if rust || f == "Cargo.toml" || f == "Cargo.lock" {
             p.restart_server = true;
         }
@@ -42,20 +44,39 @@ pub fn plan(changed: &[&str]) -> Plan {
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, String> {
-    let out = Command::new("git").args(args).current_dir(root).output().map_err(|e| format!("git: {e}"))?;
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
     } else {
-        Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()))
+        Err(format!(
+            "git {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
     }
 }
 
 fn run(root: &Path, program: &str, args: &[&str]) -> Result<(), String> {
-    let out = Command::new(program).args(args).current_dir(root).output().map_err(|e| format!("{program}: {e}"))?;
+    let out = Command::new(program)
+        .args(args)
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("{program}: {e}"))?;
     if out.status.success() {
         Ok(())
     } else {
-        let tail: String = String::from_utf8_lossy(&out.stderr).chars().rev().take(300).collect::<String>().chars().rev().collect();
+        let tail: String = String::from_utf8_lossy(&out.stderr)
+            .chars()
+            .rev()
+            .take(300)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
         Err(format!("{program} {} failed: {tail}", args.join(" ")))
     }
 }
@@ -77,7 +98,8 @@ pub fn prepare(root: &Path) -> Result<(), String> {
 
 /// The served code must keep the tunnel-mode guards (private atlas blocked, host allow-list).
 fn tunnel_safe(root: &Path) -> bool {
-    std::fs::read_to_string(root.join("client/vite.config.ts")).is_ok_and(|s| s.contains("TUNNEL") && s.contains("allowedHosts"))
+    std::fs::read_to_string(root.join("client/vite.config.ts"))
+        .is_ok_and(|s| s.contains("TUNNEL") && s.contains("allowedHosts"))
 }
 
 /// One poll. Returns a short description when it deployed something.
@@ -92,10 +114,33 @@ fn step(root: &Path, branch: &str) -> Result<Option<(String, Plan)>, String> {
         return Err("live checkout has local edits; auto-deploy paused".into());
     }
     let changed = git(root, &["diff", "--name-only", &head, &target])?;
-    git(root, &["-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", &target])?;
+    git(
+        root,
+        &[
+            "-c",
+            "advice.detachedHead=false",
+            "checkout",
+            "--quiet",
+            "--detach",
+            &target,
+        ],
+    )?;
     if !tunnel_safe(root) {
-        git(root, &["-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", &head])?;
-        return Err(format!("origin/{branch} lacks tunnel-mode guards in client/vite.config.ts; kept {}", &head[..8]));
+        git(
+            root,
+            &[
+                "-c",
+                "advice.detachedHead=false",
+                "checkout",
+                "--quiet",
+                "--detach",
+                &head,
+            ],
+        )?;
+        return Err(format!(
+            "origin/{branch} lacks tunnel-mode guards in client/vite.config.ts; kept {}",
+            &head[..8]
+        ));
     }
     let lines: Vec<&str> = changed.lines().collect();
     let p = plan(&lines);
@@ -115,7 +160,9 @@ pub async fn watch(stack: Arc<Stack>, branch: String, interval: Duration) {
     loop {
         let r = {
             let (root, branch) = (root.clone(), branch.clone());
-            tokio::task::spawn_blocking(move || step(&root, &branch)).await.unwrap_or_else(|e| Err(e.to_string()))
+            tokio::task::spawn_blocking(move || step(&root, &branch))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
         };
         match r {
             Ok(Some((subject, p))) => {
@@ -159,14 +206,25 @@ mod tests {
 
     #[test]
     fn server_change_restarts_server_only() {
-        assert_eq!(plan(&["server/src/lib.rs"]), Plan { restart_server: true, ..Plan::default() });
+        assert_eq!(
+            plan(&["server/src/lib.rs"]),
+            Plan {
+                restart_server: true,
+                ..Plan::default()
+            }
+        );
     }
 
     #[test]
     fn engine_change_rebuilds_wasm_and_restarts_both() {
         assert_eq!(
             plan(&["engine/src/rules.rs"]),
-            Plan { build_wasm: true, restart_client: true, restart_server: true, ..Plan::default() }
+            Plan {
+                build_wasm: true,
+                restart_client: true,
+                restart_server: true,
+                ..Plan::default()
+            }
         );
     }
 
