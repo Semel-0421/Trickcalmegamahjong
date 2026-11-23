@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 # Starts the server and the client for phone tests on the same Wi-Fi (LAN).
-# The server stays on 127.0.0.1. Only the Vite client listens on the LAN, and TUNNEL=1 keeps private art out.
+# The server stays on 127.0.0.1. Only the Vite client listens on the LAN, and TUNNEL=1 blocks raw private folders (atlas/BGM served via middleware for the private alpha).
 # Stop both with Ctrl+C. No firewall rule is added here: see docs/plans/14_smartphone-playtest-setup.ko.md.
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,6 +26,9 @@ $processes = @()
 try {
     $processes += Start-Process cargo -ArgumentList 'run', '-p', 'server' -WorkingDirectory $root -PassThru -WindowStyle Hidden -RedirectStandardOutput "$logDir/server.out.log" -RedirectStandardError "$logDir/server.err.log"
     $env:TUNNEL = '1'
+    # Private alpha (user decision 2026-11-24): vite serves the gitignored atlas/BGM from the main checkout.
+    $commonDir = (& git -C $root rev-parse --path-format=absolute --git-common-dir).Trim()
+    $env:TRICKCAL_PRIVATE_CLIENT_DIR = if ($commonDir) { Join-Path (Split-Path -Parent $commonDir) 'client' } else { "$root/client" }
     $processes += Start-Process npm.cmd -ArgumentList 'run', 'dev', '--', '--host', '--strictPort' -WorkingDirectory "$root/client" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$logDir/client.out.log" -RedirectStandardError "$logDir/client.err.log"
 
     Write-Host ''
@@ -45,5 +48,6 @@ try {
         & taskkill.exe /PID $process.Id /T /F 2>$null | Out-Null
     }
     Remove-Item Env:TUNNEL -ErrorAction SilentlyContinue
+    Remove-Item Env:TRICKCAL_PRIVATE_CLIENT_DIR -ErrorAction SilentlyContinue
     Write-Host 'Stopped server and client.'
 }

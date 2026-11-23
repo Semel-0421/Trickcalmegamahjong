@@ -77,3 +77,6 @@ Steps applied in order, every value a CLI flag with the default below:
 ## Open questions for the user
 1. (Answered 2026-11-22) Separate tense tracks: four, random; any seat's riichi; a later riichi restarts with a new pick.
 2. (Answered 2026-11-22) Base track by round wind. East = Furry Forest, South = Candyfloss (confirmed by the user).
+
+## 결정 메모 (2026-11-24, 한국어)
+사용자 결정(비공개 알파 한정, 라이선스 위험 감수): Cloudflare 터널의 알파 테스터에게도 개발 버전의 리믹스 BGM을 제공합니다. 터널 모드에서도 `/dev-bgm/...` 미들웨어가 켜지며, 원본 폴더 직접 접근은 막습니다. 운영 빌드에는 계속 포함하지 않습니다. 자세한 내용은 `docs/auto-deploy.md` 참고.

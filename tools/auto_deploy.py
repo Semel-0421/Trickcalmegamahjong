@@ -47,6 +47,27 @@ def git(*args: str, timeout: int = 120) -> str:
     return result.stdout.strip()
 
 
+def private_client_dir(root: Path = ROOT) -> Path:
+    """Client dir of the main checkout, which holds the gitignored assets-private/ and dev-assets/.
+
+    A linked worktree resolves to the main checkout through the shared git dir.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+        common = Path(result.stdout.strip())
+        if common.name == ".git":
+            return common.parent / "client"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return root / "client"
+
+
 def checkout_commit(path: Path) -> str | None:
     if not (path / ".git").exists():
         return None
@@ -133,6 +154,8 @@ class GameServices:
     def start(self) -> "GameServices":
         logging.info("Starting game from %s", self.directory)
         os.environ["TUNNEL"] = "1"
+        # Alpha testers get the private atlas and BGM (user decision 2026-11-24); deploy worktrees lack the gitignored files.
+        os.environ["TRICKCAL_PRIVATE_CLIENT_DIR"] = str(private_client_dir())
         cargo = shutil.which("cargo")
         npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
         if not cargo or not npm:
