@@ -14,3 +14,9 @@ client/src/wasm/
 
 # Hungeul font: private dev only until Epid permission (05_결정기록 2026-11-19)
 client/assets-private/
+
+# BGM dev-only audio (copyrighted sources, see docs/plans/12_bgm-riichi-remix.md)
+client/dev-assets/
+tools/audio/out/
+tools/audio/models/
+tools/audio/.venv/
