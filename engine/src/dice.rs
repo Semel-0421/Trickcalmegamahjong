@@ -144,7 +144,10 @@ mod tests {
         let rolls: Vec<_> = (0..8)
             .map(|i| hand_wall_break(&9.into(), i, Seat(2)).0)
             .collect();
-        assert!(rolls.iter().any(|r| *r != rolls[0]), "hands roll differently");
+        assert!(
+            rolls.iter().any(|r| *r != rolls[0]),
+            "hands roll differently"
+        );
     }
 
     #[test]

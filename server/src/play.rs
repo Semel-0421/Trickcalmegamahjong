@@ -49,7 +49,13 @@ impl Play {
         apostles: [SeatApostle; 4],
         local_yakuman: bool,
     ) -> Result<Self, ErrorCode> {
-        Self::new_with_dice(length, seed, apostles, local_yakuman, DiceRoll::from_seed(&seed))
+        Self::new_with_dice(
+            length,
+            seed,
+            apostles,
+            local_yakuman,
+            DiceRoll::from_seed(&seed),
+        )
     }
 
     /// Same as `new` with an explicit first-dealer roll (tests pin the dealer).
