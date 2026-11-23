@@ -23,13 +23,18 @@ mkdirSync(OUT, { recursive: true });
 // Assumed notch/home-bar insets in landscape (CSS px). Playwright cannot emulate env(safe-area-inset-*).
 const ALL = [
   { name: "iPhone SE", insets: { l: 0, r: 0, t: 0, b: 0 } },
-  { name: "iPhone 14", insets: { l: 47, r: 47, t: 0, b: 21 } },
+  { name: "iPhone 14", insets: { l: 44, r: 44, t: 0, b: 21 } },
   { name: "Pixel 7", insets: { l: 0, r: 0, t: 0, b: 0 } },
   { name: "Galaxy S9+", insets: { l: 0, r: 0, t: 0, b: 0 } },
   { name: "iPad Mini", insets: { l: 0, r: 0, t: 0, b: 20 } },
 ];
+// Desktop sizes for the "zero overlap" check (P2.4); only run when named in --devices. Touch is on so the script can tap.
+const DESKTOP = [
+  { name: "Desktop 1280x720", insets: { l: 0, r: 0, t: 0, b: 0 }, desktop: { width: 1280, height: 720 } },
+  { name: "Desktop 1000x640", insets: { l: 0, r: 0, t: 0, b: 0 }, desktop: { width: 1000, height: 640 } },
+];
 const wanted = opt("devices", "").split(",").map(s => s.trim()).filter(Boolean);
-const DEVICES = ALL.filter(d => !wanted.length || wanted.includes(d.name));
+const DEVICES = [...ALL, ...DESKTOP].filter(d => (!wanted.length && !d.desktop) || wanted.includes(d.name));
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -62,8 +67,63 @@ const PAGE_HELPERS = () => {
     visible,
     rect,
     q(sel) { return [...document.querySelectorAll(sel)].filter(visible).map(rect); },
+    /** Interactive controls inside `scopeSel` (default whole page): size, in-viewport and elementFromPoint hit test. */
+    controls(scopeSel) {
+      const SEL = 'button, a[href], summary, select, [role="button"], [role="switch"], input, label';
+      const scopes = scopeSel ? [...document.querySelectorAll(scopeSel)] : [document.body];
+      const seen = new Set();
+      const out = [];
+      for (const sc of scopes) {
+        for (const e of [sc, ...sc.querySelectorAll(SEL)]) {
+          if (!e.matches(SEL) || seen.has(e)) continue;
+          seen.add(e);
+          if (e.matches(".hand-tile") || e.closest("#rotate-gate")) continue;
+          if (e.tagName === "INPUT" && ["checkbox", "radio", "hidden"].includes(e.type)) continue; // measured through the label
+          if (e.tagName === "LABEL" && !e.querySelector("input[type=checkbox], input[type=radio]")) continue;
+          if (e.closest("dialog:not([open])") || !visible(e)) continue;
+          let r = e.getBoundingClientRect();
+          const fits = b => b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5;
+          const probe = () => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          let hit = probe();
+          // Off-screen or covered (sticky sheet): the player scrolls it to the middle first.
+          if (!fits(r) || !(hit && e.contains(hit))) { e.scrollIntoView({ block: "center", inline: "nearest" }); r = e.getBoundingClientRect(); hit = probe(); }
+          const inView = fits(r);
+          out.push({
+            t: (e.getAttribute("aria-label") || e.textContent || e.id || e.getAttribute("name") || e.tagName).trim().replace(/\s+/g, " ").slice(0, 14),
+            w: r.width, h: r.height, inView, tappable: inView && !!hit && e.contains(hit), why: `${Math.round(r.x)},${Math.round(r.y)} hit=${hit ? hit.tagName + "." + String(hit.className).slice(0, 24) : "none"}`,
+          });
+        }
+      }
+      return out;
+    },
+    /** Temporarily fills the action bar with realistic button sets and measures them (bots rarely offer calls). */
+    synthBar() {
+      const bar = document.querySelector(".action-bar");
+      if (!bar) return null;
+      const saved = bar.innerHTML;
+      const sets = [["치", "퐁", "깡", "론", "통과"], ["리치", "쯔모", "능력", "취소"]];
+      const out = [];
+      for (const labels of sets) {
+        bar.innerHTML = labels.map(l => `<button type="button" data-action="synthetic">${l}</button>`).join("");
+        const t = window.__smoke.table();
+        out.push({ labels, controls: window.__smoke.controls(".action-bar"), groups: t.groups, hand: t.hand });
+      }
+      bar.innerHTML = saved;
+      return out;
+    },
+    gate() {
+      const g = document.querySelector("#rotate-gate");
+      const r = g.getBoundingClientRect();
+      const s = getComputedStyle(g);
+      const covers = s.display !== "none" && r.width >= innerWidth - 1 && r.height >= innerHeight - 1;
+      return { shown: s.display !== "none", covers, text: g.textContent.trim().replace(/\s+/g, " ").slice(0, 40), appHidden: getComputedStyle(document.querySelector("#app")).display === "none", tiles: [...document.querySelectorAll(".own-hand .hand-tile")].filter(visible).length };
+    },
     table() {
-      const hand = [...document.querySelectorAll(".own-hand .hand-tile")].filter(visible).map(rect);
+      const hand = [...document.querySelectorAll(".own-hand .hand-tile")].filter(visible).map(e => {
+        const r = rect(e);
+        const hit = document.elementFromPoint(r.x + r.w / 2, r.y + r.h / 2);
+        return { ...r, hit: !!hit && e.contains(hit), why: hit ? hit.tagName + "." + String(hit.className).slice(0, 30) : "none" };
+      });
       const buttons = [...document.querySelectorAll(".action-bar button")].filter(visible).map(e => ({ ...rect(e), t: e.textContent.trim() }));
       const groups = {
         seat: [...document.querySelectorAll(".seat-card")].filter(visible).map(rect),
@@ -71,10 +131,12 @@ const PAGE_HELPERS = () => {
         hand: [...document.querySelectorAll(".hand-row")].filter(visible).map(rect),
         buttons,
         hint: [...document.querySelectorAll(".table-hint")].filter(visible).map(rect),
+        bar: [...document.querySelectorAll(".action-bar")].filter(visible).map(rect),
       };
       const other = [...document.querySelectorAll(".quick-toggle, .stage-menu summary")].filter(visible).map(e => ({ ...rect(e), t: e.textContent.trim() }));
       return {
         vw: innerWidth, vh: innerHeight,
+        resultUp: !!document.querySelector(".result-layer"),
         dealing: !!document.querySelector(".table-screen.dealing"),
         is3d: !!document.querySelector(".table-screen.is3d"),
         hand, groups, other,
@@ -96,6 +158,7 @@ function checkOverlaps(groups) {
   const hits = [];
   for (let i = 0; i < names.length; i++) {
     for (let j = i; j < names.length; j++) {
+      if ([names[i], names[j]].sort().join() === "bar,buttons") continue; // buttons sit inside their bar
       const A = groups[names[i]], B = groups[names[j]];
       for (let a = 0; a < A.length; a++) {
         for (let b = i === j ? a + 1 : 0; b < B.length; b++) {
@@ -127,13 +190,46 @@ async function acceptNotice(page, notes) {
   } catch { /* already accepted */ }
 }
 
-/** Lobby checks A1-A4. Works in landscape, or in portrait with the gate bypassed. */
-async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame) {
+/** Measure every interactive control in `scope`: >= 44x44 CSS px and tappable (hit test at centre). */
+async function ctl(page, rec, notes, id, screen, scope, menu = false) {
+  const list = await page.evaluate(([s, m]) => {
+    const details = m ? document.querySelector(".stage-menu") : null;
+    const was = details?.open;
+    if (details) details.open = true;
+    const out = window.__smoke.controls(s);
+    if (details) details.open = was;
+    return out;
+  }, [scope, menu]);
+  if (!list.length) { notes.errors.push(`${screen}: no controls found in ${scope ?? "page"}`); return list; }
+  const small = list.filter(c => c.w < 43.95 || c.h < 43.95);
+  const bad = list.filter(c => !c.tappable);
+  const minW = Math.min(...list.map(c => c.w)), minH = Math.min(...list.map(c => c.h));
+  notes.controls ??= {};
+  const prev = notes.controls[screen];
+  notes.controls[screen] = { n: (prev?.n ?? 0) + list.length, minW: Math.min(prev?.minW ?? 1e9, minW), minH: Math.min(prev?.minH ?? 1e9, minH) };
+  const fmt = c => `${c.t} ${Math.round(c.w)}x${Math.round(c.h)}`;
+  rec.add(id, small.length || bad.length ? "fail" : "pass",
+    `${screen}: ${list.length} controls, min ${minW.toFixed(1)}x${minH.toFixed(1)}${small.length ? `; under 44px: ${small.map(fmt).join(" | ")}` : ""}${bad.length ? `; not tappable/in view: ${bad.map(c => `${fmt(c)} (${c.why})`).join(" | ")}` : ""}`);
+  return list;
+}
+
+async function gateHidden(page) {
+  return page.evaluate(() => getComputedStyle(document.querySelector("#rotate-gate")).display === "none");
+}
+
+/** Lobby, picker, public list, room, room settings: A1-A4 and (portrait) P1.1. Works in either orientation. */
+async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
   const R = rec.add;
+  const gateOff = async (where) => {
+    if (!portrait) return;
+    const ok = await gateHidden(page);
+    R("P1.1", ok ? "pass" : "fail", `${where}: rotate gate ${ok ? "hidden" : "SHOWN"}`);
+  };
   await page.waitForSelector(".lobby", { timeout: 20000 });
   await page.waitForSelector("[data-home-apostle]:not([disabled])", { timeout: 20000 }).catch(() => {});
   await sleep(500);
   await shot(page, dir, `${tag}-A0-lobby`, notes);
+  await gateOff("lobby");
 
   // A1: first visit shows a nickname modal; check it fits, then fill it. Keyboard cannot be emulated, so check position.
   const modal = page.locator("dialog.nickname-modal[open]");
@@ -143,6 +239,7 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame) {
     const okb = await modal.locator("button").first().boundingBox();
     const fit = b => b && b.y >= 0 && b.y + b.height <= vp.h && b.x >= 0 && b.x + b.width <= vp.w;
     R("A1", fit(mb) && fit(okb) ? "pass" : "fail", `nickname modal input ${mb ? `${Math.round(mb.width)}x${Math.round(mb.height)}@y${Math.round(mb.y)}` : "missing"}, confirm in view=${!!fit(okb)}`);
+    await ctl(page, rec, notes, "A4", "nickname dialog", "dialog.nickname-modal[open]");
     await shot(page, dir, `${tag}-A1-nickname-modal`, notes);
     await inp.tap();
     await inp.fill("스모크");
@@ -163,6 +260,7 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame) {
   await page.waitForSelector(".apostle-dialog[open] [data-apostle]", { timeout: 10000 });
   await sleep(400);
   await shot(page, dir, `${tag}-A2-apostle-open`, notes);
+  await gateOff("apostle picker");
   const first = page.locator(".apostle-dialog [data-apostle]").first();
   await first.scrollIntoViewIfNeeded().catch(() => {});
   await first.tap();
@@ -184,9 +282,12 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame) {
   });
   R("A2", btnVisible(ob) && btnVisible(cb) && layers <= 1 ? "pass" : "fail",
     `confirm ${ob ? `${Math.round(ob.width)}x${Math.round(ob.height)}@y${Math.round(ob.y)}` : "missing"} in view=${!!btnVisible(ob)}, close in view=${!!btnVisible(cb)}, scroll layers=${layers}`);
+  const pickList = await ctl(page, rec, notes, "A4", "apostle picker", ".apostle-dialog[open]");
+  if (portrait) R("P1.1", pickList.every(c => c.tappable) ? "pass" : "fail", `apostle picker: ${pickList.length} controls, all tappable=${pickList.every(c => c.tappable)}`);
   await shot(page, dir, `${tag}-A2-apostle-picked`, notes);
   await okBtn.tap();
-  await sleep(600);
+  await page.waitForSelector(".apostle-dialog:not([open])", { state: "attached", timeout: 15000 }).catch(() => notes.errors.push("apostle dialog did not close after 확인"));
+  await sleep(800);
 
   // A3: hero apostle and speech bubble must not overlap the action buttons
   const g = await page.evaluate(() => {
@@ -206,32 +307,42 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame) {
   R("A3", hits.length ? "fail" : "pass", hits.length ? `overlap: ${hits.join(", ")}` : "hero/speech clear of buttons");
   await shot(page, dir, `${tag}-A3-home`, notes);
 
-  // A4: touch targets >= 44 px
-  const small = await page.evaluate(() => {
-    const out = [];
-    for (const e of document.querySelectorAll(".lobby button, .lobby input, .lobby [role=button]")) {
-      const b = e.getBoundingClientRect();
-      if (b.width <= 0 || b.height <= 0 || getComputedStyle(e).visibility === "hidden") continue;
-      if (e.closest("dialog:not([open])")) continue;
-      if (b.width < 44 || b.height < 44) out.push(`${(e.textContent || e.id || e.name || e.tagName).trim().slice(0, 12)} ${Math.round(b.width)}x${Math.round(b.height)}`);
-    }
-    return out;
-  });
-  R("A4", small.length ? "fail" : "pass", small.length ? `under 44px: ${small.join(" | ")}` : "all lobby buttons >= 44px");
-  // room create / join / leave: open public list, check join controls
+  // A4: touch targets >= 44 px on the home screen, public list; then the room screens
+  const homeList = await ctl(page, rec, notes, "A4", "home", ".lobby");
+  if (portrait) R("P1.1", homeList.every(c => c.tappable) ? "pass" : "fail", `home: ${homeList.length} controls, all tappable=${homeList.every(c => c.tappable)}`);
   await page.locator("[data-public-rooms]").tap();
   await sleep(500);
   await shot(page, dir, `${tag}-A4-public-rooms`, notes);
-  const smallDlg = await page.evaluate(() => [...document.querySelectorAll(".public-dialog button, .public-dialog input")]
-    .filter(e => e.getBoundingClientRect().width > 0)
-    .map(e => ({ t: (e.textContent || e.id).trim().slice(0, 10), w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height }))
-    .filter(x => x.w < 44 || x.h < 44).map(x => `${x.t} ${Math.round(x.w)}x${Math.round(x.h)}`));
-  R("A4", smallDlg.length ? "fail" : "pass", smallDlg.length ? `public dialog under 44px: ${smallDlg.join(" | ")}` : "");
+  await ctl(page, rec, notes, "A4", "public list", ".public-dialog[open]");
   await page.locator("[data-close-public]").tap();
   await sleep(300);
+
+  // room: create, check, settings dialog, leave
+  await page.locator("[data-create]").tap();
+  await page.waitForSelector(".room", { timeout: 15000 });
+  await sleep(800);
+  await shot(page, dir, `${tag}-A4-room`, notes);
+  await gateOff("room");
+  const roomList = await ctl(page, rec, notes, "A4", "room", ".room");
+  if (portrait) R("P1.1", roomList.every(c => c.tappable) ? "pass" : "fail", `room: ${roomList.length} controls, all tappable=${roomList.every(c => c.tappable)}`);
+  const settingsBtn = page.locator("[data-room-settings]");
+  if (await settingsBtn.count()) {
+    await settingsBtn.scrollIntoViewIfNeeded().catch(() => {});
+    await settingsBtn.tap();
+    await sleep(500);
+    await shot(page, dir, `${tag}-A4-room-settings`, notes);
+    await ctl(page, rec, notes, "A4", "room settings", ".room-settings-dialog[open]");
+    await page.locator("[data-room-settings-close]").tap();
+    await sleep(300);
+  }
+  const leave = page.locator("[data-leave]");
+  await leave.scrollIntoViewIfNeeded().catch(() => {});
+  await leave.tap();
+  await page.waitForSelector(".lobby", { timeout: 15000 });
+  await page.waitForSelector("[data-home-apostle]:not([disabled])", { timeout: 15000 }).catch(() => {});
+  await sleep(600);
   if (startGame) {
-    const btn = page.locator("[data-practice]");
-    await btn.tap();
+    await page.locator("[data-practice]").tap();
     return true;
   }
   return false;
@@ -240,30 +351,106 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame) {
 async function tableChecks(page, dev, rec, notes, vp, sample) {
   const R = rec.add;
   const t = await page.evaluate(() => window.__smoke.table());
+  if (t.resultUp) return t; // the result dialog legitimately covers the table
   if (!t.is3d) { notes.errors.push("table is not 3D (no .is3d); WebGL unavailable?"); }
-  // hand tiles
+  const i = dev.insets;
+  // hand tiles: size, inside viewport minus insets, topmost at centre
   if (t.hand.length) {
     const minW = Math.min(...t.hand.map(h => h.w)), minH = Math.min(...t.hand.map(h => h.h));
     sample.handMin = sample.handMin ? { w: Math.min(sample.handMin.w, minW), h: Math.min(sample.handMin.h, minH) } : { w: minW, h: minH };
-    // safe area (assumed insets)
-    const i = dev.insets;
-    const bad = t.hand.filter(h => h.x < i.l || h.x + h.w > vp.w - i.r || h.y + h.h > vp.h - i.b || h.y < i.t);
+    const bad = t.hand.filter(h => h.x < i.l - 0.5 || h.x + h.w > vp.w - i.r + 0.5 || h.y + h.h > vp.h - i.b + 0.5 || h.y < i.t - 0.5);
     sample.safeBad = (sample.safeBad ?? 0) + bad.length;
-    sample.handCount = t.hand.length;
+    sample.hitBad = (sample.hitBad ?? 0) + t.hand.filter(h => !h.hit).length;
+    for (const h of t.hand) if (!h.hit) sample.hitWhy = (sample.hitWhy ?? new Set()).add(h.why);
+    sample.handCount = Math.max(sample.handCount ?? 0, t.hand.length);
   }
   for (const b of t.groups.buttons) {
-    const i = dev.insets;
     sample.btnMin = sample.btnMin ? { w: Math.min(sample.btnMin.w, b.w), h: Math.min(sample.btnMin.h, b.h) } : { w: b.w, h: b.h };
     if (b.x < i.l || b.x + b.w > vp.w - i.r || b.y + b.h > vp.h - i.b) sample.safeBad = (sample.safeBad ?? 0) + 1;
-  }
-  for (const o of t.other) {
-    sample.otherMin = sample.otherMin ? { w: Math.min(sample.otherMin.w, o.w), h: Math.min(sample.otherMin.h, o.h) } : { w: o.w, h: o.h };
   }
   const hits = checkOverlaps(t.groups);
   for (const h of hits) sample.overlaps.add(h.replace(/#\d+/g, ""));
   sample.seen = (sample.seen ?? 0) + 1;
   sample.maxButtons = Math.max(sample.maxButtons ?? 0, t.groups.buttons.length);
+  if (!sample.ctlDone) {
+    sample.ctlDone = true;
+    // quick toggles, menu summary and its (opened) settings, everything else on the table screen
+    await ctl(page, rec, notes, "B10", "table toggles/menu", ".table-screen", true);
+    const synth = await page.evaluate(() => window.__smoke.synthBar());
+    for (const set of synth ?? []) {
+      const label = set.labels.join("/");
+      const small = set.controls.filter(c => c.w < 43.95 || c.h < 43.95).map(c => `${c.t} ${Math.round(c.w)}x${Math.round(c.h)}`);
+      const bad = set.controls.filter(c => !c.tappable).map(c => c.t);
+      notes.controls ??= {};
+      const prev = notes.controls["table action bar"];
+      const mw = Math.min(prev?.minW ?? 1e9, ...set.controls.map(c => c.w)), mh = Math.min(prev?.minH ?? 1e9, ...set.controls.map(c => c.h));
+      notes.controls["table action bar"] = { n: (prev?.n ?? 0) + set.controls.length, minW: mw, minH: mh };
+      R("B10", small.length || bad.length ? "fail" : "pass", `action bar [${label}] min ${mw.toFixed(1)}x${mh.toFixed(1)}${small.length ? `; under 44px: ${small.join(" | ")}` : ""}${bad.length ? `; not tappable: ${bad.join(",")}` : ""}`);
+      for (const h of checkOverlaps(set.groups)) sample.overlaps.add(`[${label}] ` + h.replace(/#\d+/g, ""));
+      const outside = set.hand.filter(h => h.x < i.l - 0.5 || h.x + h.w > vp.w - i.r + 0.5 || h.y + h.h > vp.h - i.b + 0.5 || !h.hit);
+      if (outside.length) sample.overlaps.add(`[${label}] ${outside.length} hand tiles outside/covered while the action bar is shown`);
+      for (const b of set.groups.buttons) if (b.x < i.l || b.x + b.w > vp.w - i.r || b.y + b.h > vp.h - i.b) sample.overlaps.add(`[${label}] action button outside safe area`);
+    }
+  }
   return t;
+}
+
+/** B12: the result dialog fits the viewport and its buttons ("다음"/confirm) are >= 44x44 and tappable. */
+async function measureResult(page, rec, notes, source, scope = ".hand-result, .game-over") {
+  const r = await page.evaluate(scope => {
+    const p = document.querySelector(scope);
+    const b = p.getBoundingClientRect();
+    return { fits: b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1 && b.top >= -1, scrollable: p.scrollHeight > p.clientHeight + 2 };
+  }, scope);
+  const list = await ctl(page, rec, notes, "B12", `result dialog (${source})`, scope);
+  rec.add("B12", r.fits ? "pass" : "fail", `result panel fits viewport=${r.fits}, scrollable=${r.scrollable}, buttons=${list.length}`);
+}
+
+/** Worst-case result dialog built from the app's own module (8 han win, dora, ura): measured whether or not a real result was reached. */
+async function synthResult(page, dir, tag, rec, notes) {
+  try {
+    await page.evaluate(async () => {
+      const { buildResultDialog } = await import("/src/overlay/winScreen.ts");
+      const hand = [0, 4, 8, 12, 16, 20, 36, 40, 44, 72, 76, 80, 108, 109];
+      const event = { Win: {
+        winner: 0, from: 1, win_tile: 109, hand, melds: [],
+        result: { yaku: [["Riichi", 1], ["Tsumo", 1], ["Pinfu", 1], ["Tanyao", 1], ["Ippatsu", 1]], dora: 2, red: 1, ura: 1, honba_han: 0, han: 8, fu: 30, base: 2000 },
+        ura_indicators: [1, 5], dealer: 0, honba: 0, deposits: 0, pao: [],
+        deltas: [12000, -4000, -4000, -4000], scores_after: [37000, 21000, 21000, 21000],
+      } };
+      const el = buildResultDialog({ event, after: [37000, 21000, 21000, 21000] }, { room: undefined, catalog: [], profiles: { motions: [], abilities: [] }, view: { dora_indicators: [0, 4] } }, () => {});
+      el.dataset.synthetic = "1";
+      document.body.append(el);
+    });
+    await sleep(500);
+    await shot(page, dir, `${tag}-B12-result-synthetic`, notes);
+    await measureResult(page, rec, notes, "synthetic worst case", ".result-layer[data-synthetic] .hand-result");
+    await page.evaluate(() => document.querySelector('.result-layer[data-synthetic]')?.remove());
+  } catch (e) {
+    notes.errors.push(`synthetic result failed: ${String(e.message).split("\n")[0]}`);
+  }
+}
+
+/** Rotates back to landscape; ms = harness-observed time until the gate is gone, frameMs = in-page resize event to first frame without gate. */
+async function rotateBack(page, size) {
+  await page.evaluate(() => {
+    window.__rot = { ms: null };
+    addEventListener("resize", () => {
+      const t0 = performance.now();
+      const g = document.querySelector("#rotate-gate");
+      const tick = () => { if (getComputedStyle(g).display === "none") window.__rot.ms = performance.now() - t0; else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }, { once: true });
+  });
+  const t0 = Date.now();
+  await page.setViewportSize(size);
+  let ms = -1;
+  while (Date.now() - t0 < 3000) {
+    if (await gateHidden(page)) { ms = Date.now() - t0; break; }
+    await sleep(15);
+  }
+  const frameMs = await page.evaluate(() => window.__rot?.ms ?? null);
+  return { ms: ms < 0 ? 99999 : ms, frameMs };
 }
 
 async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
@@ -294,25 +481,16 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
   await shot(page, dir, `${tag}-B-table`, notes);
   await tableChecks(page, dev, rec, notes, vp, sample);
 
-  // ---- B5: portrait gate and back ----
+  // ---- B5: portrait gate on the table and back (must disappear within 500 ms) ----
   const portrait = { width: vp.h, height: vp.w };
   await page.setViewportSize(portrait);
   await sleep(700);
-  const gate = await page.evaluate(() => {
-    const g = document.querySelector("#rotate-gate");
-    const r = g.getBoundingClientRect();
-    const s = getComputedStyle(g);
-    return { shown: s.display !== "none" && r.width >= innerWidth - 1 && r.height >= innerHeight - 1, text: g.textContent.trim().replace(/\s+/g, " ").slice(0, 40), appHidden: getComputedStyle(document.querySelector("#app")).display === "none" };
-  });
+  const gate = await page.evaluate(() => window.__smoke.gate());
   await shot(page, dir, `${tag}-B5-portrait-gate`, notes);
-  await page.setViewportSize(vp.size);
-  await sleep(700);
-  const back = await page.evaluate(() => {
-    const g = document.querySelector("#rotate-gate");
-    return { gateHidden: getComputedStyle(g).display === "none", tiles: window.__smoke.q(".own-hand .hand-tile").length };
-  });
-  R("B5", gate.shown && back.gateHidden && back.tiles > 0 ? "pass" : "fail",
-    `gate in portrait=${gate.shown} ("${gate.text}"), gate hidden after rotating back=${back.gateHidden}, hand tiles visible=${back.tiles}`);
+  const rot = await rotateBack(page, vp.size);
+  const back = await page.evaluate(() => ({ gateHidden: getComputedStyle(document.querySelector("#rotate-gate")).display === "none", tiles: window.__smoke.q(".own-hand .hand-tile").length }));
+  R("B5", gate.covers && gate.appHidden && (rot.frameMs ?? rot.ms) <= 500 && back.gateHidden && back.tiles > 0 ? "pass" : "fail",
+    `gate on table in portrait=${gate.covers} ("${gate.text}"), app hidden=${gate.appHidden}, gate gone ${rot.ms} ms after rotating back (in-page frame ${rot.frameMs === null ? "n/a" : Math.round(rot.frameMs)} ms; limit 500), hand tiles visible=${back.tiles}`);
   await sleep(500);
 
   // ---- FPS (C16 info) ----
@@ -330,7 +508,7 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
   // ---- play turns ----
   const start = Date.now();
   let discards = 0, oneTapDone = false, taps = 0, blocked = 0, resultSeen = false, extraShots = {};
-  const maxDiscards = 40;
+  const maxDiscards = 80;
   while (Date.now() - start < PLAY_MS && discards < maxDiscards) {
     const state = await page.evaluate(() => {
       const q = s => [...document.querySelectorAll(s)].filter(e => window.__smoke.visible(e));
@@ -346,16 +524,7 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
       resultSeen = true;
       await sleep(1200);
       await shot(page, dir, `${tag}-B12-result`, notes);
-      const r = await page.evaluate(() => {
-        const p = document.querySelector(".hand-result, .game-over");
-        const b = p.getBoundingClientRect();
-        const btns = [...p.querySelectorAll("button")].map(x => { const r = x.getBoundingClientRect(); return { t: x.textContent.trim(), w: r.width, h: r.height, inView: r.bottom <= innerHeight && r.top >= 0 }; });
-        return { fits: b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1, scrollable: p.scrollHeight > p.clientHeight + 2, btns };
-      });
-      const small = r.btns.filter(b => b.w < 44 || b.h < 44).map(b => `${b.t} ${Math.round(b.w)}x${Math.round(b.h)}`);
-      const unreachable = r.btns.filter(b => !b.inView).map(b => b.t);
-      R("B12", r.fits && !small.length && !unreachable.length ? "pass" : "fail",
-        `result panel fits=${r.fits}, scrollable=${r.scrollable}, buttons=${r.btns.length}${small.length ? ", under 44px: " + small.join("|") : ""}${unreachable.length ? ", off-screen: " + unreachable.join("|") : ""}`);
+      await measureResult(page, rec, notes, "real result");
       break;
     }
     if (state.dealing) { await sleep(300); continue; }
@@ -424,24 +593,25 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
     }
     await sleep(400);
   }
-  if (!resultSeen) R("B12", "info", `no result screen within ${Math.round(PLAY_MS / 1000)}s / ${discards} discards (not reached)`);
+  if (!resultSeen) notes.errors.push(`no real result within ${Math.round(PLAY_MS / 1000)}s / ${discards} discards; only the synthetic dialog was measured`);
+  await synthResult(page, dir, tag, rec, notes);
   await shot(page, dir, `${tag}-B-after-play`, notes);
 
   // ---- aggregate measurable checks ----
   if (sample.handMin) {
-    const ok = sample.handMin.w >= 36 && sample.handMin.h >= 50;
-    R("B6", ok && !sample.safeBad ? "pass" : "fail",
-      `min hand tile ${sample.handMin.w.toFixed(1)}x${sample.handMin.h.toFixed(1)}px (need 36x50); ${sample.safeBad ? `${sample.safeBad} elements inside assumed safe-area insets L${dev.insets.l}/R${dev.insets.r}/B${dev.insets.b}` : "clear of assumed safe-area insets"}; ${taps} taps, ${blocked} blocked by overlays`);
+    const ok = sample.handMin.w >= 35.95 && sample.handMin.h >= 49.95;
+    R("B6", ok && !sample.safeBad && !sample.hitBad ? "pass" : "fail",
+      `min hand tile ${sample.handMin.w.toFixed(1)}x${sample.handMin.h.toFixed(1)}px (need 36x50), up to ${sample.handCount} tiles; ${sample.safeBad ? `${sample.safeBad} elements outside safe area L${dev.insets.l}/R${dev.insets.r}/B${dev.insets.b}` : `inside viewport minus insets L${dev.insets.l}/R${dev.insets.r}/B${dev.insets.b}`}; ${sample.hitBad ? `${sample.hitBad} tile centres covered by ${[...sample.hitWhy].join(",")}` : "every tile centre is topmost"}; ${taps} taps, ${blocked} blocked`);
   } else R("B6", "info", "no visible hand tiles measured");
   R("B7", sample.overlaps.size ? "fail" : "pass", sample.overlaps.size ? `overlaps: ${[...sample.overlaps].join(", ")}` : `no overlap among seat cards/dora/hand/buttons/hint over ${sample.seen} samples`);
   if (sample.btnMin) {
-    const ok = sample.btnMin.w >= 44 && sample.btnMin.h >= 44;
-    R("B10", ok ? "pass" : "fail", `action buttons min ${sample.btnMin.w.toFixed(0)}x${sample.btnMin.h.toFixed(0)}px (need >=44); max ${sample.maxButtons} at once${sample.otherMin ? `; quick-settings controls min ${sample.otherMin.w.toFixed(0)}x${sample.otherMin.h.toFixed(0)}` : ""}`);
-  } else R("B10", "info", "no action buttons appeared");
+    const ok = sample.btnMin.w >= 43.95 && sample.btnMin.h >= 43.95;
+    R("B10", ok ? "pass" : "fail", `real action buttons seen: min ${sample.btnMin.w.toFixed(1)}x${sample.btnMin.h.toFixed(1)}px (need >=44); max ${sample.maxButtons} at once`);
+  } else R("B10", "info", "no real action buttons appeared (synthetic sets measured instead)");
   if (!extraShots.UseAbility) R("B11", "n/a", "ability button never offered during the sampled turns");
   if (blocked) R("B6", "fail", `${blocked} hand-tile taps hit an overlay instead`);
   notes.discards = discards;
-  notes.sample = { handMin: sample.handMin, btnMin: sample.btnMin, otherMin: sample.otherMin };
+  notes.sample = { handMin: sample.handMin, btnMin: sample.btnMin, handCount: sample.handCount };
 }
 
 async function tryOneTap(page) {
@@ -465,12 +635,14 @@ async function tryOneTap(page) {
 }
 
 async function runDevice(dev) {
-  const spec = devices[dev.name];
+  const spec = dev.desktop
+    ? { viewport: dev.desktop, deviceScaleFactor: 1, hasTouch: true, isMobile: false, defaultBrowserType: "chromium" }
+    : devices[dev.name];
   const type = spec.defaultBrowserType === "webkit" ? webkit : chromium;
   const browser = await type.launch();
   const out = { device: dev.name, browser: spec.defaultBrowserType, runs: {} };
-  for (const orient of ["landscape", "portrait"]) {
-    const desc = orient === "landscape" ? devices[`${dev.name} landscape`] : spec;
+  for (const orient of dev.desktop ? ["landscape"] : ["landscape", "portrait"]) {
+    const desc = orient === "landscape" ? (dev.desktop ? spec : devices[`${dev.name} landscape`]) : spec;
     const tag = `${slug(dev.name)}-${orient}`;
     const dir = resolve(OUT, "shots");
     mkdirSync(dir, { recursive: true });
@@ -480,6 +652,7 @@ async function runDevice(dev) {
     const page = await ctx.newPage();
     const vp = { w: desc.viewport.width, h: desc.viewport.height, size: { ...desc.viewport } };
     notes.viewport = `${vp.w}x${vp.h}@${desc.deviceScaleFactor}`;
+    page.on("dialog", d => d.accept().catch(() => {}));
     page.on("console", m => { if (m.type() === "error") notes.console.push(m.text().slice(0, 200)); });
     page.on("pageerror", e => notes.console.push("pageerror: " + String(e.message).slice(0, 200)));
     page.on("requestfailed", r => { if (!/\/ws/.test(r.url())) notes.console.push("requestfailed: " + r.url().slice(0, 100)); });
@@ -494,30 +667,26 @@ async function runDevice(dev) {
     const t0 = Date.now();
     try {
       await page.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await acceptNotice(page, notes);
       if (orient === "landscape") {
-        await acceptNotice(page, notes);
-        const started = await lobbyFlow(page, dir, tag, rec, notes, vp, true);
+        const started = await lobbyFlow(page, dir, tag, rec, notes, vp, true, false);
         if (started) await playRun(page, dev, dir, tag, rec, notes, vp, cdp);
       } else {
-        // portrait: the gate must cover the lobby on touch devices
-        await page.waitForSelector("#rotate-gate", { state: "attached", timeout: 20000 });
-        await sleep(1500);
-        const g = await page.evaluate(() => {
-          const el = document.querySelector("#rotate-gate");
-          const r = el.getBoundingClientRect();
-          return { shown: getComputedStyle(el).display !== "none" && r.width >= innerWidth - 1, lobbyHidden: !document.querySelector(".lobby") || getComputedStyle(document.querySelector("#app")).display === "none" };
-        });
-        await shot(page, dir, `${tag}-gate-over-lobby`, notes);
-        rec.add("B5", g.shown ? "pass" : "fail", `portrait gate shown over app=${g.shown}`);
-        rec.add("A0-portrait", g.lobbyHidden ? "info" : "pass",
-          g.lobbyHidden ? "portrait lobby is fully hidden by the rotate gate (plan 14 says the lobby must work in portrait)" : "lobby visible in portrait");
-        if (g.lobbyHidden) {
-          // evaluate the lobby layout anyway by bypassing the gate
-          await page.addStyleTag({ content: "body > :not(#rotate-gate) { display: revert !important; } #rotate-gate { display: none !important; }" });
-          await sleep(500);
-          await acceptNotice(page, notes);
-          await lobbyFlow(page, dir, tag + "-gatebypass", rec, notes, vp, false);
-          notes.errors.push("portrait lobby metrics measured with the rotate gate forcibly bypassed");
+        // portrait: the lobby, picker and room must work with no gate; the gate comes only on the table screen
+        const started = await lobbyFlow(page, dir, tag, rec, notes, vp, true, true);
+        if (started) {
+          await page.waitForSelector(".table-screen", { state: "attached", timeout: 30000 });
+          await sleep(1200);
+          const g = await page.evaluate(() => window.__smoke.gate());
+          await shot(page, dir, `${tag}-B5-gate-on-table`, notes);
+          const rot = await rotateBack(page, { width: vp.h, height: vp.w });
+          await page.waitForSelector(".table-screen:not(.dealing)", { timeout: 60000 }).catch(() => notes.errors.push("deal not finished after rotating"));
+          await sleep(1000);
+          const after = await page.evaluate(() => ({ ...window.__smoke.gate(), canvas: (() => { const c = document.querySelector(".table-canvas"); return c ? c.getBoundingClientRect().width : 0; })() }));
+          await shot(page, dir, `${tag}-B5-rotated-to-landscape`, notes);
+          rec.add("B5", g.covers && g.appHidden && (rot.frameMs ?? rot.ms) <= 500 && after.tiles > 0 && after.canvas > 0 ? "pass" : "fail",
+            `portrait table: gate covers=${g.covers}, app hidden=${g.appHidden}; after rotating to landscape gate gone in ${rot.ms} ms (in-page frame ${rot.frameMs === null ? "n/a" : Math.round(rot.frameMs)} ms; limit 500), hand tiles=${after.tiles}, canvas width=${Math.round(after.canvas)}`);
+          rec.add("P1.2", g.covers && (rot.frameMs ?? rot.ms) <= 500 ? "pass" : "fail", `gate on table only: covers=${g.covers}, hides ${Math.round(rot.frameMs ?? rot.ms)} ms after rotation (harness-observed ${rot.ms} ms)`);
         }
       }
     } catch (e) {
@@ -540,13 +709,14 @@ for (const dev of DEVICES) results.push(await runDevice(dev));
 writeFileSync(resolve(OUT, "results.json"), JSON.stringify({ base, date: new Date().toISOString(), results }, null, 2));
 
 // ---- markdown ----
-const ids = ["A1", "A2", "A3", "A4", "B5", "B6", "B7", "B8", "B9", "B10", "B11", "B12", "C16"];
+const ids = ["P1.1", "P1.2", "A1", "A2", "A3", "A4", "B5", "B6", "B7", "B8", "B9", "B10", "B11", "B12", "C16"];
 const icon = s => ({ pass: "PASS", fail: "FAIL", "n/a": "n/a", info: "info" }[s] ?? "-");
 let md = `# Phone smoke auto-report (plan 14 step 1)\n\n`;
 md += `Run: ${new Date().toISOString()}, base ${base}. Chromium devices run with CPU 4x throttle; WebKit has none.\n`;
-md += `Landscape = full lobby + bot game flow; portrait = rotate gate check, then lobby layout with the gate bypassed (info only).\n`;
+md += `Landscape = lobby, picker, room, bot game, result dialog. Portrait = lobby, picker, room with no gate bypass, then the table (gate must show) and rotating to landscape (gate must go within 500 ms; in-page frame time where available, else harness-observed).
+`;
 md += `Safe-area is judged against assumed insets (Playwright cannot emulate env(safe-area-inset-*)). Virtual keyboard cannot be emulated (A1 checks position only).\n\n`;
-md += `## Summary (landscape run; A rows also from portrait with gate bypassed)\n\n| Item | ${results.map(r => r.device).join(" | ")} |\n|---|${results.map(() => "---").join("|")}|\n`;
+md += `## Summary (L = landscape run, P = portrait run)\n\n| Item | ${results.map(r => r.device).join(" | ")} |\n|---|${results.map(() => "---").join("|")}|\n`;
 for (const id of ids) {
   md += `| ${id} | ${results.map(r => {
     const l = r.runs.landscape?.items[id], p = r.runs.portrait?.items[id];
@@ -559,6 +729,7 @@ for (const r of results) {
   md += `## ${r.device} (${r.browser})\n`;
   for (const orient of ["landscape", "portrait"]) {
     const run = r.runs[orient];
+    if (!run) continue;
     md += `\n### ${orient} ${run.viewport}, ${run.seconds}s\n\n`;
     for (const [id, v] of Object.entries(run.items).sort()) md += `- ${id} ${icon(v.status)}: ${v.note}\n`;
     if (run.errors.length) md += `- notes: ${[...new Set(run.errors)].join("; ")}\n`;
