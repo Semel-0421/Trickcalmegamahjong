@@ -59,6 +59,7 @@ export default defineConfig({
         next();
       });
     },
-  }] : [privateAtlas(), devBgm()], // tunnel (public test): no private atlas, no copyrighted BGM  test: { environment: "jsdom" },
+  }] : [privateAtlas(), devBgm()], // tunnel (public test): no private atlas, no copyrighted BGM
+  test: { environment: "jsdom" },
   server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com"], fs: { deny: ["**/assets-private/**"] } } : {}), proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
 });
