@@ -124,6 +124,20 @@ impl Stack {
         }
         g.url = None;
         g.last_error = None;
+        // Leftovers from an earlier run (tray crash, manual `npm run dev`) would hold the ports.
+        match free_ports(&[8787, 5173]) {
+            Ok(freed) => {
+                for f in freed {
+                    g.event("cleanup", f);
+                }
+            }
+            Err(e) => {
+                g.state = State::Error;
+                g.last_error = Some(e.clone());
+                g.event("error", e);
+                return;
+            }
+        }
         let root = self.root.clone();
         let result = (|| -> std::io::Result<Vec<(&'static str, Child)>> {
             let caps = [("TRICKCAL_MAX_CONNECTIONS", MAX_CONNECTIONS), ("TRICKCAL_MAX_ROOMS", MAX_ROOMS)];
@@ -261,7 +275,59 @@ impl Stack {
     }
 }
 
-fn cleanup(v: Vec<(&'static str, Child)>, e: std::io::Error) -> std::io::Result<Vec<(&'static str, Child)>> {
+/// PIDs listening on `port`, from `netstat -ano` output.
+pub fn listening_pids(netstat: &str, port: u16) -> Vec<u32> {
+    let suffix = format!(":{port}");
+    let mut pids: Vec<u32> = netstat
+        .lines()
+        .filter_map(|l| {
+            let cols: Vec<&str> = l.split_whitespace().collect();
+            (cols.len() >= 5 && cols[0] == "TCP" && cols[1].ends_with(&suffix) && cols[3] == "LISTENING")
+                .then(|| cols[4].parse().ok())
+                .flatten()
+        })
+        .collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
+/// Our own stack's programs. Anything else on our ports is left alone and reported.
+fn is_ours(image: &str) -> bool {
+    matches!(image.to_ascii_lowercase().as_str(), "node.exe" | "server.exe" | "node" | "server")
+}
+
+/// Kills leftover game server / Vite processes holding `ports`. Returns what it freed,
+/// or an error naming a foreign program it will not touch.
+fn free_ports(ports: &[u16]) -> Result<Vec<String>, String> {
+    if !cfg!(windows) {
+        return Ok(Vec::new());
+    }
+    let out = std::process::Command::new("netstat").args(["-ano", "-p", "TCP"]).output().map_err(|e| e.to_string())?;
+    let netstat = String::from_utf8_lossy(&out.stdout);
+    let mut freed = Vec::new();
+    for &port in ports {
+        for pid in listening_pids(&netstat, port) {
+            let list = std::process::Command::new("tasklist")
+                .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+                .output()
+                .map_err(|e| e.to_string())?;
+            let line = String::from_utf8_lossy(&list.stdout);
+            let image = line.split(',').next().unwrap_or("").trim_matches(|c| c == '"' || c == '\r' || c == '\n').to_owned();
+            if !is_ours(&image) {
+                return Err(format!("port {port} is used by another program ({image}, PID {pid}); close it and start again"));
+            }
+            kill_tree(pid);
+            freed.push(format!("stopped leftover {image} (PID {pid}) on port {port}"));
+        }
+    }
+    if !freed.is_empty() {
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Ok(freed)
+}
+
+fn cleanup(v:Vec<(&'static str, Child)>, e: std::io::Error) -> std::io::Result<Vec<(&'static str, Child)>> {
     for (_, c) in v {
         if let Some(pid) = c.id() {
             kill_tree(pid);
@@ -287,7 +353,26 @@ async fn server_stats() -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::find_tunnel_url;
+    use super::{find_tunnel_url, is_ours, listening_pids};
+
+    #[test]
+    fn parses_netstat_listeners() {
+        let n = "  Proto  Local Address          Foreign Address        State           PID\n\
+                 \x20 TCP    127.0.0.1:8787         0.0.0.0:0              LISTENING       24724\n\
+                 \x20 TCP    [::1]:5173             [::]:0                 LISTENING       21172\n\
+                 \x20 TCP    127.0.0.1:51730        127.0.0.1:8787         ESTABLISHED     999\n\
+                 \x20 TCP    0.0.0.0:15173          0.0.0.0:0              LISTENING       5\n";
+        assert_eq!(listening_pids(n, 8787), vec![24724]);
+        assert_eq!(listening_pids(n, 5173), vec![21172]);
+        assert!(listening_pids(n, 9999).is_empty());
+    }
+
+    #[test]
+    fn only_our_programs_are_killed() {
+        assert!(is_ours("node.exe"));
+        assert!(is_ours("server.exe"));
+        assert!(!is_ours("chrome.exe"));
+    }
 
     #[test]
     fn finds_quick_tunnel_url_not_api_host() {
