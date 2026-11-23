@@ -1,66 +1,66 @@
 [
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "lobby-gear",
     "ok": true,
     "text": "gear 78x44"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "dialog-controls",
     "ok": true,
     "text": "14 controls"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "dialog-fits",
     "ok": true,
-    "text": "dialog 704x344 in 863x360"
+    "text": "dialog 629x359 in 667x375"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "persist",
     "ok": true,
     "text": "sfxVolume saved 40"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "focus-return",
     "ok": true,
     "text": "focus back on gear"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "lobby-gear-overlap",
     "ok": true,
     "text": "clear"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "table-gear",
     "ok": true,
     "text": "gear 44x44"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "table-gear-overlap",
     "ok": true,
-    "text": "clear of 14 HUD elements"
+    "text": "clear of 13 HUD elements"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "rerender",
     "ok": true,
     "text": "{\"n\":1,\"v\":\"55\",\"inBody\":true}"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "table-dialog-controls",
     "ok": true,
     "text": "14 controls"
   },
   {
-    "view": "pixel-7-landscape",
+    "view": "phone-667x375",
     "id": "quickbar-size",
     "ok": true,
     "text": "5 ok"

@@ -27,4 +27,8 @@ A4/B6/B7/B9 fail on master here too, so they are master baseline, not regression
 움직임 줄이기 now reaches the 3D scene: table3d.ts reads `reducedMotionOn()` from settings.ts instead of matchMedia.
 Gear vs `.fullscreen-toggle`: zero overlap at 667x375, 812x375, 1280x720 on lobby, room and table (options-probe). `check:no-scroll` fails identically on master at 812x375 and 667x375 (lobby main-clipped, setup timeouts); fullscreen-toggle fixes belong to the other branch.
 
+## Update 2: merged master c6decf2 (toggle moved to the footer)
+Baseline = c6decf2 in its own worktree (`base/`), branch = `smoke/`, `se/`, `se2/`. The first merged run regressed SE A4/B9/B10 (5th quick toggle hit the abilities summary; room gear row wrapped). Fixes: quick bar back to master's four toggles with 한 번 눌러 버리기 and 리치 확인 in the `메뉴` disclosure, gear at the screen corner (clear of the menu), room gear in the title row.
+Final, all 5 devices, both orientations: A4, B6, B7, B9, B10 pass, same as baseline. C16 fps fails on 4 devices on both. `check:no-scroll`: 14 failing cases on the branch and on c6decf2 alike (lobby main-clipped at 812x375/667x375, setup timeouts), so master baseline.
+
 Screenshots: options-dialog-desktop-1280x720.png, options-dialog-phone-812x375.png, options-dialog-table-desktop-1280x720.png, options-dialog-table-phone-812x375.png, plus table-*.png and room-*.png.

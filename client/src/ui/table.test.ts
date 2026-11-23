@@ -331,7 +331,7 @@ test("gameplay toggles are visible outside the settings disclosure", () => {
   const { screen } = setup();
   const controls = screen.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')!;
   expect([...controls.querySelectorAll("button")].map(button => button.textContent))
-    .toEqual(["쯔모기리", "후로없음", "자동화료", "자동정리", "한 번 눌러 버리기"]);
+    .toEqual(["쯔모기리", "후로없음", "자동화료", "자동정리"]);
   expect(controls.closest("details")).toBeNull();
 });
 

@@ -284,7 +284,10 @@ const playLabels: QuickLabel[] = [
   ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
   ["autoWin", "자동화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
   ["autoSort", "자동정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+];
+const optionLabels: QuickLabel[] = [
   ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
+  ["riichiConfirm", "리치 확인", "리치할 패를 고르면 대기패와 후리텐 위험을 보여 주고 한 번 더 확인합니다"],
 ];
 
 /** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
@@ -464,7 +467,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     rotate.className = "rotate-prompt";
     rotate.setAttribute("role", "status");
     rotate.textContent = "가로 화면으로 돌려 주세요";
-    wrap.append(actions, openMelds, rotate, optionsButton({ compact: true }));
+    wrap.append(actions, openMelds, rotate);
+    screen.append(optionsButton({ compact: true }));
     if (!director) feedStage({ view, events: [] }, state);
     screen.classList.toggle("dealing", !dealt());
     let latest: number | null = null;
@@ -524,7 +528,13 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   playBar.classList.add("quick-play");
   const settingsRow = document.createElement("div");
   settingsRow.className = "table-settings";
-  settingsRow.append(playBar);
+  const bar = quickBar(settings, optionLabels, "표시 및 입력 설정");
+  const menu = document.createElement("details");
+  menu.className = "stage-menu";
+  const summary = document.createElement("summary");
+  summary.textContent = "메뉴";
+  menu.append(summary, bar);
+  settingsRow.append(playBar, menu);
   if (!gl) settingsRow.append(optionsButton({ compact: true }));
   screen.append(settingsRow);
   autoPlay();

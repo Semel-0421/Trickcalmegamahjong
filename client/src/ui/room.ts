@@ -20,7 +20,7 @@ export function roomScreen(
   const screen = document.createElement("section");
   screen.className = "panel room";
   screen.innerHTML = `
-    <h1>대국 준비</h1>
+    <div class="room-head"><h1>대국 준비</h1></div>
     <div class="room-code"><strong></strong><button type="button">코드 복사</button></div>
     <ol class="room-seats" aria-label="좌석"></ol>
     <p class="room-settings"></p>
@@ -35,7 +35,7 @@ export function roomScreen(
       showToast("방 코드를 복사할 수 없습니다.");
     }
   });
-  screen.querySelector(".room-code")!.append(optionsButton());
+  screen.querySelector(".room-head")!.append(optionsButton());
   screen.querySelector(".room-settings")!.textContent =
     `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"}${
       room.settings ? ` · ${settingsLabel(room.settings)}` : ""} · 빈자리는 시작할 때 봇이 채웁니다.`;
