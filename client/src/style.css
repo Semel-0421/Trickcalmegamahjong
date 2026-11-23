@@ -961,12 +961,12 @@ footer { min-width: 0; }
 }
 .table-screen > .quick-settings { grid-row: 2; justify-self: start; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; }
 .table-screen > .table-abilities {
-  position: absolute; z-index: 4; right: 0; bottom: 0; width: auto; margin: 0; padding: .3rem .8rem;
+  position: absolute; z-index: 2; right: 0; bottom: 0; width: auto; margin: 0; padding: .3rem .8rem;
 }
 .table-screen > .table-abilities[open] {
   width: min(100%, 36rem); max-height: calc(100% - 1rem); overflow: auto; overscroll-behavior: contain;
 }
-.table-screen > .reconnect-ready { position: absolute; z-index: 4; left: 50%; bottom: 0; transform: translateX(-50%); }
+.table-screen > .reconnect-ready { position: absolute; z-index: 2; left: 50%; bottom: 0; transform: translateX(-50%); }
 
 @media (max-height: 420px) {
   html { font-size: 14px; }
@@ -998,5 +998,12 @@ footer { min-width: 0; }
   .game-over h1 { font-size: 1.3rem; margin-bottom: .3rem; }
   .game-over th, .game-over td { padding: .2rem .23rem; }
   .game-over p { margin: .25rem 0; }
-  .hand-result h2 { font-size: 1.1rem; margin-bottom: .2rem; }
+  .hand-result { gap: .3rem; padding: .5rem .8rem; }
+  .hand-result h2 { font-size: 1.1rem; margin-bottom: .1rem; }
+  .hand-result p { margin: .1rem 0; }
+  .result-tiles { margin-block: .1rem; gap: .1rem; }
+  .result-tiles .tile, .result-tiles .tile-face { width: 1.55rem; }
+  .yaku-lines { margin: .2rem 0; }
+  .result-scores { margin: .3rem 0 0; padding-top: .3rem; }
+  .result-scores li { line-height: 1.5; }
 }
