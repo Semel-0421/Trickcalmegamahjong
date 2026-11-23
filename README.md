@@ -110,7 +110,7 @@ PC에서 서버를 켜고 Cloudflare Quick Tunnel로 테스터에게 공유합�
 
 ```powershell
 git worktree add --detach D:\Trickcalmegamahjong-live origin/master
-Set-Content "$env:LOCALAPPDATA	rickcal-admin\live-root" "D:\Trickcalmegamahjong-live"
+Set-Content "$env:LOCALAPPDATA\trickcal-admin\live-root" "D:\Trickcalmegamahjong-live"
 ```
 
 설정한 뒤 트레이 앱을 종료했다가 다시 실행하면 적용됩니다. 첫 실행 때는 `npm ci`와 wasm 빌드 때문에 몇 분 걸립니다.
