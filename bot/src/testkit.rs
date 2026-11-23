@@ -51,11 +51,17 @@ pub fn empty_view(seat: u8) -> PlayerView {
         honba: 0,
         round: (TileKind(27), 1),
         wall_remaining: 60,
+        wall_break: engine::dice::WallBreak {
+            seat: Seat(0),
+            stacks: 7,
+        },
         legal_actions: vec![],
         sp: [0; 4],
         uses_left: [None; 4],
         effects: Vec::new(),
         wall_choice: None,
+        private_notes: None,
+        prompt: None,
     }
 }
 

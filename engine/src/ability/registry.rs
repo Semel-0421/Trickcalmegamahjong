@@ -169,3 +169,20 @@ static TEST_REACTIVE: TestReactive = TestReactive;
 static TEST_CALL: TestCall = TestCall;
 #[cfg(test)]
 static TEST_SEAL: TestSeal = TestSeal;
+
+#[cfg(test)]
+mod every_row_tests {
+    use super::*;
+
+    #[test]
+    fn every_csv_row_has_an_implementation() {
+        let rows = meta::all_abilities();
+        assert_eq!(rows.len(), 137);
+        let missing: Vec<&str> = rows
+            .iter()
+            .filter(|r| implementation(&r.apostle).is_none())
+            .map(|r| r.apostle.as_str())
+            .collect();
+        assert!(missing.is_empty(), "no implementation for {missing:?}");
+    }
+}

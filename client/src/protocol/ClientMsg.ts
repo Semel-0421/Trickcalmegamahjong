@@ -3,5 +3,10 @@ import type { Action } from "./Action";
 import type { ApostleChoice } from "./ApostleChoice";
 import type { GameLength } from "./GameLength";
 import type { Personality } from "./Personality";
+import type { RoomSettings } from "./RoomSettings";
 
-export type ClientMsg = { "type": "create_room", nickname: string, length: GameLength, public: boolean, apostle: ApostleChoice | null, } | { "type": "join_room", code: string, nickname: string, } | { "type": "choose_apostle", apostle: string, personality: Personality | null, } | { "type": "start_game" } | { "type": "next_round" } | { "type": "act", action: Action, } | { "type": "reconnect", code: string, token: string, } | { "type": "subscribe" } | { "type": "unsubscribe" } | { "type": "ping" };
+export type ClientMsg = { "type": "create_room", nickname: string, length: GameLength, public: boolean, apostle: ApostleChoice | null, 
+/**
+ * Room options chosen at creation. Absent = server defaults.
+ */
+settings: RoomSettings | null, } | { "type": "join_room", code: string, nickname: string, } | { "type": "choose_apostle", apostle: string, personality: Personality | null, } | { "type": "start_game" } | { "type": "update_room", length: GameLength, public: boolean, settings: RoomSettings, } | { "type": "next_round" } | { "type": "act", action: Action, } | { "type": "reconnect", code: string, token: string, } | { "type": "subscribe" } | { "type": "unsubscribe" } | { "type": "ping" };

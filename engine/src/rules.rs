@@ -74,6 +74,17 @@ impl Default for AbilityConfig {
     }
 }
 
+/// Which ability set the 21 pilot apostles use. Every other apostle always plays v1.
+/// `Rules::default()` stays `V1` so the M7 tests keep their meaning; rooms and the
+/// simulator opt in to `V2` (the room default).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AbilityVersion {
+    #[default]
+    V1,
+    V2,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rules {
     pub length: GameLength,
@@ -81,6 +92,9 @@ pub struct Rules {
     /// When false, no SP and no ability hooks (plain M4 table).
     pub abilities: bool,
     pub ability: AbilityConfig,
+    /// Passive/active (v2) abilities for the pilot apostles, or the M7 set (v1).
+    #[serde(default)]
+    pub ability_version: AbilityVersion,
 }
 
 impl Default for Rules {
@@ -90,6 +104,7 @@ impl Default for Rules {
             local_yakuman: LocalYakumanSet::default(),
             abilities: false,
             ability: AbilityConfig::default(),
+            ability_version: AbilityVersion::V1,
         }
     }
 }

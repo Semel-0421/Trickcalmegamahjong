@@ -1,8 +1,9 @@
 //! Events a round emits. Views (Task 12) hide other seats' concealed tiles.
 
+use crate::ability::branch::Branch;
 use crate::hand::Meld;
 use crate::settle::{PaymentMods, PersonalityCtx, settle_draw, settle_win_adjusted};
-use crate::tile::{Seat, TileId};
+use crate::tile::{Seat, TileId, TileKind};
 use crate::win::WinResult;
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,19 @@ pub enum PaoYaku {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Event {
+    /// The first-dealer dice, once per game before the first deal.
+    DiceRolled {
+        rolls: [[u8; 2]; 2],
+        roller: Seat,
+        dealer: Seat,
+        break_at: Seat,
+    },
+    /// The dealer's wall-break dice of a later hand (the first hand uses `DiceRolled`).
+    WallBreakRolled {
+        roll: [u8; 2],
+        dealer: Seat,
+        break_at: Seat,
+    },
     Dealt {
         dealer: Seat,
         hands: [Vec<TileId>; 4],
@@ -50,6 +64,14 @@ pub enum Event {
         /// Index in the live wall the winning tile was taken from (0 is the next draw).
         index: u16,
         tile: TileId,
+    },
+    /// 바롱 disguised one of her river tiles. Another seat's filtered log carries the disguise
+    /// id (`TileId::disguised_as`) in `tile`, never the real tile, and every earlier
+    /// `Discarded` of that tile is rewritten to the same id (`Game::events_for`).
+    Disguised {
+        seat: Seat,
+        tile: TileId,
+        kind: TileKind,
     },
     Called {
         seat: Seat,
@@ -87,6 +109,11 @@ pub enum Event {
         apostle: String,
         ability: String,
         target: Option<Seat>,
+    },
+    /// A random ability drew its branch (B22). Public, before any target is chosen.
+    BranchDrawn {
+        seat: Seat,
+        branch: Branch,
     },
     /// 벨라 traded a river tile (public: the river is open). `index` is the position in
     /// `from`'s river that now holds `placed`.

@@ -17,11 +17,15 @@ const board: BoardRoom[] = [{ code: "ABC234", host: "방장", length: "Tonpuu", 
 const host = { nickname: "방장", kind: "human", apostle: "클로에", personality: "mad" } as const;
 const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
 const room: RoomInfo = {
-  code: "ABC234", host: 0, length: "Tonpuu", started: false, locked: false, public: true,
+  code: "ABC234", host: 0, length: "Tonpuu", started: false, locked: false, settings: null, public: true,
   seats: [host, { ...host, nickname: "손님", apostle: "우로스", personality: "cool" }, empty, empty],
 };
 
 afterEach(() => document.body.replaceChildren());
+
+// jsdom does not implement opening or closing a native dialog.
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+HTMLDialogElement.prototype.close = function () { this.open = false; };
 
 function setup(overrides: Partial<typeof initialState> = {}) {
   const root = document.createElement("div");
@@ -40,20 +44,46 @@ test("board_renders_rows_and_empty_state", () => {
   for (const text of ["ABC234", "방장", "동풍전", "2/4"]) expect(root.textContent).toContain(text);
 });
 
+test("picker opens as dialog and Esc closes it returning focus", () => {
+  // No open room: quick start falls back to a bot game and its picker.
+  const { root, button } = setup({ board: [] });
+  const trigger = button("[data-practice]");
+  trigger.click();
+  const dialog = root.querySelector<HTMLDialogElement>('[role="dialog"][open]')!;
+  expect(dialog?.getAttribute("aria-modal")).toBe("true");
+  expect(document.activeElement).toBe(dialog.querySelector("input[type=search]"));
+  dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(dialog.open).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+});
+
+test("public rooms button shows the count and opens the room list", () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const { root, button, send, practice } = setup();
+  const toggle = button("[data-public-rooms]");
+  expect(toggle?.textContent).toBe("공개 방 1개");
+  toggle.click();
+  expect(root.querySelector<HTMLDialogElement>(".public-dialog")!.open).toBe(true);
+  render({ ...initialState, board: [...board, { ...board[0]!, code: "XYZ234" }] },
+    root, send, "test", vi.fn(), practice);
+  expect(toggle.textContent).toBe("공개 방 2개");
+  expect(root.textContent).toContain("2/4");
+});
+
+test("quick start joins a random open public room", () => {
+  const { send, button, practice } = setup();
+  button("[data-practice]").click();
+  expect(send).toHaveBeenCalledWith({ type: "join_room", nickname: "참가자", code: "ABC234" });
+  expect(practice).not.toHaveBeenCalled();
+});
+
 test("join_from_board_sends_join_room", () => {
   const { send, button } = setup();
   button("[data-board-code]").click();
   expect(send).toHaveBeenCalledWith({ type: "join_room", nickname: "참가자", code: "ABC234" });
 });
 
-test("public_checkbox_sent", () => {
-  const { root, send, button } = setup();
-  const checkbox = root.querySelector<HTMLInputElement>("[name=public]")!;
-  expect(checkbox.checked).toBe(true);
-  checkbox.click();
-  button("[data-create]").click();
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "create_room", public: false }));
-});
+
 
 test("picker_filters_by_race_and_search", () => {
   const { root, button } = setup({ screen: "room", room, seat: 0 });
@@ -63,6 +93,31 @@ test("picker_filters_by_race_and_search", () => {
   search.value = "없는사도";
   search.dispatchEvent(new Event("input"));
   expect(root.querySelectorAll("[data-apostle]")).toHaveLength(0);
+});
+
+test("picker hides unfinished apostles and sorts the playable roster by name", () => {
+  const unfinished = { ...chloe, name: "가비아" };
+  const { root } = setup({ screen: "room", room, seat: 0, catalog: [chloe, unfinished, ouros] });
+  const list = () => Array.from(root.querySelectorAll<HTMLElement>("[data-apostle]"), card => card.dataset.apostle);
+  expect(list()).toEqual(["우로스", "클로에"]);
+  const search = root.querySelector<HTMLInputElement>("input[type=search]")!;
+  search.value = unfinished.name;
+  search.dispatchEvent(new Event("input"));
+  expect(list()).toEqual([]);
+});
+
+test("picker_confirm_stays_visible", () => {
+  const { root, button } = setup({ screen: "room", room, seat: 0 });
+  const sheet = root.querySelector(".apostle-sheet")!;
+  expect(sheet.querySelector<HTMLButtonElement>("[data-select-apostle]")!.disabled).toBe(true);
+  expect(root.querySelector(".apostle-count")?.textContent).toBe("2명");
+  expect(root.querySelector('[data-apostle="클로에"] .apostle-ability')?.textContent).toBe("쁘띠 세바스티안");
+  button('[data-apostle="클로에"]').click();
+  const confirm = root.querySelector<HTMLButtonElement>(".apostle-sheet [data-select-apostle]")!;
+  expect(confirm.textContent).toBe("클로에 선택");
+  expect(confirm.disabled).toBe(false);
+  expect(root.textContent).toContain("게임당 제한");
+  expect(root.textContent).toContain("1회");
 });
 
 test("choose_sends_choose_apostle", () => {
@@ -104,7 +159,7 @@ test("ability_cards_for_all_seats", () => {
   expect(root.textContent).toContain("압도");
 });
 
-test("practice_picks_apostle_then_starts", async () => {
+test("practice starts after joining and both pickers update the next lobby avatar", async () => {
   class Socket {
     static OPEN = 1;
     static current: Socket;
@@ -112,6 +167,7 @@ test("practice_picks_apostle_then_starts", async () => {
     onopen?: () => void;
     onmessage?: (event: { data: string }) => void;
     send = vi.fn();
+    close() {}
     constructor() { Socket.current = this; }
   }
   const root = document.createElement("div");
@@ -119,6 +175,7 @@ test("practice_picks_apostle_then_starts", async () => {
   document.body.append(root);
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", Socket);
+  vi.stubGlobal("confirm", () => true);
   vi.doMock("../wasm/engine_wasm.js", () => ({ default: async () => {}, engine_version: () => "test" }));
   try {
     localStorage.setItem("trickcal.notice.v1", "1");
@@ -132,6 +189,8 @@ test("practice_picks_apostle_then_starts", async () => {
     nickname.value = "참가자";
     nickname.dispatchEvent(new Event("input"));
     const click = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!.click();
+    const avatar = () => root.querySelector(".home-avatar img")?.getAttribute("src");
+    expect(avatar()).toBeUndefined();
     click("[data-practice]");
     expect(socket.send).toHaveBeenCalledTimes(1);
     click('[data-apostle="클로에"]');
@@ -139,11 +198,34 @@ test("practice_picks_apostle_then_starts", async () => {
     expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({
       type: "create_room", nickname: "참가자", length: "Hanchan", public: false,
       apostle: { apostle: "클로에", personality: null },
+      settings: { base_s: 30, bonus_s: 10, local_yakuman: true },
     }));
     expect(socket.send).not.toHaveBeenCalledWith(JSON.stringify({ type: "start_game" }));
     socket.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 0, token: "token", code: room.code, room }) });
     await vi.advanceTimersByTimeAsync(0);
     expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "start_game" }));
+    click("[data-leave]");
+    const practiceAvatar = avatar();
+
+    const regular = Socket.current;
+    regular.onopen?.();
+    regular.onmessage?.({ data: JSON.stringify({ type: "catalog", apostles: [chloe, ouros] }) });
+    await vi.advanceTimersByTimeAsync(0);
+    click("[data-create]");
+    regular.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 0, token: "token", code: room.code, room }) });
+    await vi.advanceTimersByTimeAsync(0);
+    click('[data-apostle="우로스"]');
+    const personality = root.querySelector<HTMLSelectElement>("[name=personality]")!;
+    personality.value = "cool";
+    personality.dispatchEvent(new Event("change"));
+    click("[data-select-apostle]");
+    expect(regular.send).toHaveBeenLastCalledWith(JSON.stringify({
+      type: "choose_apostle", apostle: "우로스", personality: "cool",
+    }));
+    click("[data-leave]");
+    expect([practiceAvatar, avatar()]).toEqual([
+      "/apostles/portraits/chloe.webp", "/apostles/portraits/uros.webp",
+    ]);
   } finally {
     sessionStorage.clear();
     localStorage.removeItem("trickcal.notice.v1");
@@ -159,11 +241,66 @@ test("table_shows_apostle", () => {
     seat: 0, my_hand: [], my_draw: null, others_hand_sizes: [0, 0, 0, 0],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     scores: [25000000, 25000000, 25000000, 25000000], dora_indicators: [],
-    round: [27, 1], deposits: 0, honba: 0, wall_remaining: 70, legal_actions: [],
+    round: [27, 1], deposits: 0, honba: 0, wall_remaining: 70, wall_break: { seat: 0, stacks: 7 }, legal_actions: [],
     sp: [0, 0, 0, 0], uses_left: [null, null, null, null], effects: [],
   };
   const { root } = setup({ screen: "table", room, view, seat: 0 });
   expect(root.textContent).toContain("클로에");
   expect(root.textContent).toContain("우로스");
-  expect(root.querySelectorAll(".apostle-portrait")).toHaveLength(2);
+  const icons = root.querySelectorAll<HTMLImageElement>(".table-scores .apostle-portrait img");
+  expect(Array.from(icons, icon => icon.getAttribute("src"))).toEqual([
+    "/apostles/portraits/chloe.webp", "/apostles/portraits/uros.webp",
+  ]);
+  expect(icons[0].closest("li")?.textContent).toContain(host.nickname);
+});
+
+test("joining a room pre-applies the home apostle", async () => {
+  class Socket {
+    static OPEN = 1;
+    static current: Socket;
+    readyState = 1;
+    onopen?: () => void;
+    onmessage?: (event: { data: string }) => void;
+    send = vi.fn();
+    close() {}
+    constructor() { Socket.current = this; }
+  }
+  vi.resetModules();
+  const root = document.createElement("div");
+  root.id = "app";
+  document.body.replaceChildren(root);
+  vi.useFakeTimers();
+  vi.stubGlobal("WebSocket", Socket);
+  vi.doMock("../wasm/engine_wasm.js", () => ({ default: async () => {}, engine_version: () => "test" }));
+  try {
+    localStorage.setItem("trickcal.notice.v1", "1");
+    localStorage.setItem("trickcal.nickname", "참가자");
+    localStorage.setItem("trickcal.apostle", JSON.stringify({ apostle: "클로에", personality: null }));
+    await import("../main");
+    const socket = Socket.current;
+    socket.onopen?.();
+    socket.onmessage?.({ data: JSON.stringify({ type: "catalog", apostles: [chloe] }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const code = root.querySelector<HTMLInputElement>("[name=code]")!;
+    code.value = "ABC234";
+    code.dispatchEvent(new Event("input"));
+    root.querySelector<HTMLButtonElement>("[data-join]")!.click();
+    expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "join_room", nickname: "참가자", code: "ABC234" }));
+    const empty = { nickname: null, kind: "empty", apostle: null, personality: null };
+    const joinedRoom = {
+      code: "ABC234", length: "Hanchan", host: 0, started: false, public: true, locked: false, settings: null,
+      seats: [{ nickname: "방장", kind: "human", apostle: null, personality: null },
+        { nickname: "참가자", kind: "human", apostle: null, personality: null }, empty, empty],
+    };
+    socket.onmessage?.({ data: JSON.stringify({ type: "joined", seat: 1, token: "t", code: "ABC234", room: joinedRoom }) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "choose_apostle", apostle: "클로에", personality: null }));
+  } finally {
+    sessionStorage.clear();
+    localStorage.clear();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.doUnmock("../wasm/engine_wasm.js");
+  }
 });

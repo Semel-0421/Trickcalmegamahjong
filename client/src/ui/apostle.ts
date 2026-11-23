@@ -1,3 +1,4 @@
+import portraitManifest from "../apostle-portraits.json";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { Personality } from "../protocol/Personality";
@@ -10,13 +11,41 @@ const raceColors: Record<string, string> = {
   유령: "#56517a", 마녀: "#844668", 엘프: "#38624d", 미스틱: "#4d5e8b",
 };
 
-export function portrait(apostle: ApostleInfo): HTMLElement {
+const portraitFiles = new Map(Object.entries(portraitManifest));
+
+export function portraitFile(name: string): string | undefined {
+  return portraitFiles.get(name);
+}
+
+export function portrait(apostle: ApostleInfo, labelled = false): HTMLElement {
   const mark = document.createElement("span");
   mark.className = "apostle-portrait";
-  mark.textContent = Array.from(apostle.name)[0];
   mark.style.backgroundColor = raceColors[apostle.race] ?? "#546153";
-  mark.setAttribute("aria-hidden", "true");
+  if (labelled) {
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", apostle.name);
+    mark.title = apostle.name;
+  } else {
+    mark.setAttribute("aria-hidden", "true");
+  }
+
+  const file = portraitFile(apostle.name);
+  const initial = () => { mark.textContent = Array.from(apostle.name)[0]; };
+  if (file) {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.addEventListener("error", initial, { once: true });
+    image.src = import.meta.env.BASE_URL + "apostles/portraits/" + file + ".webp";
+    mark.append(image);
+  } else {
+    initial();
+  }
   return mark;
+}
+
+/** CSV `제한` is a count ("1") or a named pool ("잎 수"). 02 calls that column 게임당 제한. */
+export function limitLabel(limit: string): string {
+  return /^\d+$/.test(limit) ? `${limit}회` : limit;
 }
 
 export function abilityCard(apostle: ApostleInfo): HTMLElement {
@@ -33,7 +62,7 @@ export function abilityCard(apostle: ApostleInfo): HTMLElement {
   }
   const details = document.createElement("dl");
   for (const [label, value] of [
-    ["발동 시점", apostle.trigger], ["제한", apostle.limit], ["효과", apostle.effect], ["유형", apostle.kind],
+    ["발동 시점", apostle.trigger], ["게임당 제한", limitLabel(apostle.limit)], ["효과", apostle.effect], ["유형", apostle.kind],
   ]) {
     const term = document.createElement("dt");
     const description = document.createElement("dd");
@@ -52,25 +81,39 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
     <h2>사도 선택</h2>
     <label>이름 검색 <input type="search"></label>
     <div class="race-filters" role="group" aria-label="종족 필터"></div>
-    <div class="apostle-grid"></div>
-    <div class="apostle-selection"></div>`;
+    <p class="apostle-count" role="status"></p>
+    <div class="apostle-body">
+      <div class="apostle-grid"></div>
+      <div class="apostle-selection apostle-sheet"></div>
+    </div>`;
   const search = picker.querySelector<HTMLInputElement>("input")!;
   const filters = picker.querySelector(".race-filters")!;
   const grid = picker.querySelector(".apostle-grid")!;
   const selection = picker.querySelector(".apostle-selection")!;
+  const playable = catalog.filter(apostle => portraitFiles.has(apostle.name))
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  const count = picker.querySelector(".apostle-count")!;
   let race = "";
   let selected: ApostleInfo | undefined;
 
   function showGrid(): void {
     const query = search.value.trim();
-    const cards = catalog.filter(apostle =>
+    const cards = playable.filter(apostle =>
       (!race || apostle.race === race) && apostle.name.includes(query),
     ).map(apostle => {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.apostle = apostle.name;
       button.setAttribute("aria-pressed", String(apostle === selected));
-      button.append(portrait(apostle), " ", apostle.name);
+      const name = document.createElement("span");
+      name.className = "apostle-name";
+      name.textContent = apostle.name;
+      const ability = document.createElement("span");
+      ability.className = "apostle-ability";
+      ability.textContent = apostle.ability_name;
+      const mark = portrait(apostle);
+      button.append(mark, name, ability);
+      button.style.borderLeftColor = mark.style.backgroundColor;
       button.addEventListener("click", () => {
         selected = apostle;
         grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
@@ -79,15 +122,25 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
       });
       return button;
     });
+    count.textContent = `${cards.length}명`;
     grid.replaceChildren(...(cards.length ? cards : ["검색 결과가 없습니다."]));
   }
 
-  function showSelection(apostle: ApostleInfo): void {
+  function confirmButton(label: string, enabled: boolean): HTMLButtonElement {
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.dataset.selectApostle = "";
-    confirm.textContent = `${apostle.name} 선택`;
-    selection.replaceChildren(abilityCard(apostle));
+    confirm.textContent = label;
+    confirm.disabled = !enabled;
+    return confirm;
+  }
+
+  function showSelection(apostle: ApostleInfo): void {
+    const title = document.createElement("p");
+    title.className = "apostle-picked";
+    title.append(portrait(apostle), ` ${apostle.name}`);
+    const confirm = confirmButton(`${apostle.name} 선택`, apostle.personality !== "resonance");
+    selection.replaceChildren(title, abilityCard(apostle));
     let personality: Personality | null = null;
     if (apostle.personality === "resonance") {
       const label = document.createElement("label");
@@ -97,7 +150,6 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
       for (const [value, name] of Object.entries(personalityNames)) {
         if (value !== "resonance") select.add(new Option(name, value));
       }
-      confirm.disabled = true;
       select.addEventListener("change", () => {
         personality = (select.value || null) as Personality | null;
         confirm.disabled = personality === null;
@@ -109,7 +161,7 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
     selection.append(confirm);
   }
 
-  for (const name of ["", ...new Set(catalog.map(apostle => apostle.race))]) {
+  for (const name of ["", ...new Set(playable.map(apostle => apostle.race))]) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.race = name;
@@ -124,6 +176,10 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
     filters.append(button);
   }
   search.addEventListener("input", showGrid);
+  selection.append(
+    Object.assign(document.createElement("p"), { textContent: "사도를 고르면 능력과 확정 버튼이 여기에 남습니다." }),
+    confirmButton("사도 선택", false),
+  );
   showGrid();
   return picker;
 }

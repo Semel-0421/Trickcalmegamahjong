@@ -66,6 +66,8 @@ impl Lobby {
 
     pub fn update(&self, room: &RoomInfo) {
         if !room.public {
+            // A room switched to private from the waiting room leaves the board.
+            let _ = self.0.send(Command::Update(room.code.clone(), None));
             return;
         }
         let humans = room
@@ -73,7 +75,8 @@ impl Lobby {
             .iter()
             .filter(|seat| matches!(seat.kind, SeatKind::Human | SeatKind::Disconnected))
             .count() as u8;
-        let listed = (!room.started && humans < 4).then(|| BoardRoom {
+        let host_connected = room.seats[usize::from(room.host.0)].kind == SeatKind::Human;
+        let listed = (!room.started && host_connected && humans < 4).then(|| BoardRoom {
             code: room.code.clone(),
             host: room.seats[usize::from(room.host.0)]
                 .nickname

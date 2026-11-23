@@ -29,7 +29,7 @@
 1. Reconnect mid-hand: first `update` after reconnect must place everything instantly from `view` with no replayed animations (Task 3 test `reconnect snaps without animation`).
 2. Burst of events (bots acting fast, several `update`s in < 100 ms): queue must speed up and the scene must end exactly on the last `view` layout (Task 3 test `burst ends on latest layout`).
 3. My turn arrives while discards are still animating: pending non-win animations complete instantly and hand clicks work (Task 3 test `my turn flushes queue`).
-4. Double ron (two `Win` events in one update): both play in order, second shorter; `next_round` sent once, after both (Task 7 test `double ron plays both then readies once`).
+4. One `Win` per update (atamahane, no double ron); `next_round` sent once after the presentation (Task 7 test `single win per update readies once`).
 5. WebGL unavailable (old device / context lost): client falls back to the existing DOM board instead of a blank screen (Task 4 test `falls back to DOM board without WebGL`).
 
 ---
@@ -133,15 +133,17 @@ Durations (ms, at speed 1): deal 1200 total; draw 250 (my draw: +80 hop); discar
 - [ ] **Step 1:** Tests: `cutIn removes itself after resolve`, `artFor is stable per seat`.
 - [ ] **Step 2:** Implement, run generator, `npm test` PASS. Commit (PNGs < 300 KB each).
 
+**Amendment (2026-11-19):** the user's art track delivered real apostle cut-in clips (Daya Pure Shine sample: 13 animated WebP clips, 352×352, 20 fps, `manifest.json`; rules in `asset-work/사도_연출_제작규칙.md`). Cut-ins are flat 2D frames facing the camera, with a floor shadow, the near table edge in front and a small camera shift (`docs/design/05_결정기록.md` 2026-11-19). So Task 6 plays the clips (copied to `client/public/art/apostles/daya/`) through `clipFor(apostle, action)`; the generated 1024×2048 standing art becomes generated 352×352 `cutin_<n>.png` fallback stills for apostles without clips. Details: `.superpowers/sdd/ui-3d-table/task-6-codex-brief.md`.
+
 ### Task 7: Win and draw presentations, ready handshake
 
 **Files:**
 - Create: `client/src/overlay/winScreen.ts`, test
 - Modify: `client/src/ui/render.ts:30` and `client/src/main.ts` (send `next_round` from `Director.onPresentationDone` + result overlay confirm, not before)
 
-Tiers (cumulative): 1 text "론"/"쯔모" + hand reveal + score; 2 + standing cut-in, light shake; 3 + 0.5 s slow-mo, flash, particles; 4 + camera zoom, strong shake, background dim; 5 + two-stage cut-in, full-screen effect, layered sfx. Draw: "유국" text + tenpai hands revealed (tier 1). Double ron: second win at 0.6× durations. Result overlay (existing `handOverlay`) appears after presentation; its confirm button sends `next_round`; if the user does nothing, auto-send 4 s after the overlay appears.
+Tiers (cumulative): 1 text "론"/"쯔모" + hand reveal + score; 2 + apostle clip cut-in (`ron` / `tsumo_win`), light shake; 3 + 0.5 s slow-mo, flash, particles; 4 + camera zoom, strong shake, background dim; 5 + two-stage cut-in, full-screen effect, layered sfx. Draw: "유국" text + tenpai hands revealed (tier 1). Result overlay (existing `handOverlay`) appears after presentation; its confirm button sends `next_round`; if the user does nothing, auto-send 4 s after the overlay appears.
 
-- [ ] **Step 1:** Tests: `double ron plays both then readies once`, `next_round not sent before presentation done`, `draw shows tenpai hands`.
+- [ ] **Step 1:** Tests: `next_round not sent before presentation done`, `draw shows tenpai hands`.
 - [ ] **Step 2:** Implement → PASS. Manual: force tiers via `?debug=win<1-5>`; GIF in report. Commit.
 
 ### Task 8: Blender assets
@@ -175,7 +177,7 @@ Decisions: `docs/design/05_결정기록.md` 2026-11-19. Reference set (CC0, layo
 - Create: `client/public/tiles/atlas.png` (fallback font build, committed), `client/assets-private/tiles/atlas.png` (Hungeul build, gitignored)
 - Modify: `client/src/scene/tileMesh.ts` (prefer `assets-private` atlas in dev when present)
 
-Faces: man = number kanji in Hungeul (private) or a free rounded font (public, license checked) over red 萬; pin = gold coins in standard pin layouts; sou = elif stalks in standard sou layouts, 1-sou = elif bundle; winds = element background (東 wind, 南 fire, 西 water, 北 earth) with large centered glyph; haku = sugar cube, hatsu = world-tree sprout (green), chun = red cult seal. Red fives keep a red accent.
+Faces: man = Arabic numeral 1-9 in Hungeul over a red "만" in Hungeul (user decision 2026-11-19: Hungeul has no CJK glyphs; private test build uses Hungeul only, no kanji, no fallback font for man); pin = gold coins in standard pin layouts; sou = elif stalks in standard sou layouts, 1-sou = elif bundle; winds = element background (wind, fire, water, earth) with a large centered Hungeul 동/남/서/북; haku = sugar cube, hatsu = world-tree sprout (green), chun = red cult seal. Red fives keep a red accent.
 
 - [ ] **Step 1:** Test: `atlas has 38 cells of 128x172` (Python, `tools/tiles/test_build_faces.py`).
 - [ ] **Step 2:** Implement, render both builds, eyeball readability at 48 px tile width. Commit only the public atlas.

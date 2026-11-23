@@ -31,6 +31,7 @@ pub(crate) fn goal_kinds(goal: OddsGoal, hand: &[TileId], melds: &[Meld]) -> Vec
             .filter(|k| k.suit() == Some(suit))
             .collect(),
         OddsGoal::Honors => (27..34u8).map(TileKind).collect(),
+        OddsGoal::Kind(kind) => vec![kind],
     }
 }
 
@@ -114,4 +115,21 @@ pub(crate) fn heavy_suit(hand: &[TileId], melds: &[Meld]) -> Option<Suit> {
                 >= 9
         })
         .map(|(_, suit)| suit)
+}
+
+/// The suit holding the most tiles, when it holds at least `min` (melds included). Ties go to
+/// the lower suit.
+pub(crate) fn suit_with_at_least(hand: &[TileId], melds: &[Meld], min: usize) -> Option<Suit> {
+    let counts = with_melds(hand, melds);
+    let mut best: Option<(usize, usize)> = None;
+    for suit in 0..3usize {
+        let held: usize = counts[suit * 9..suit * 9 + 9]
+            .iter()
+            .map(|&c| usize::from(c))
+            .sum();
+        if held >= min && best.is_none_or(|(_, h)| held > h) {
+            best = Some((suit, held));
+        }
+    }
+    best.map(|(suit, _)| [Suit::Man, Suit::Pin, Suit::Sou][suit])
 }

@@ -405,3 +405,4 @@ fn bundle4_gwyn_tie_goes_to_the_seat_nearest_after_the_discarder() {
     act(&mut round, 0, Action::Pass);
     assert_eq!(round.rivers[1][0].called_by, Some(Seat(3)));
 }
+

@@ -1,6 +1,7 @@
 //! Ability hooks and the effects a hook may return. The round applies effects;
 //! an implementation does not touch the wall, the score or another seat directly.
 
+use super::branch::Branch;
 use crate::fu::WaitKind;
 use crate::hand::Meld;
 use crate::tile::{Seat, Suit, TileId, TileKind};
@@ -95,14 +96,16 @@ pub struct AbilityCtx {
     /// Open calls (chi, pon, daiminkan, kakan) already on the table, including the one
     /// that just resolved. Ankan is not a call.
     pub calls: u8,
-    /// 1-based standing before this win. Ties go to the lower seat index, the same
-    /// rule as the final ranking (closer to the first dealer).
+    /// 1-based standing before this win. Ties go to the seat closer to the first dealer,
+    /// the same rule as the final ranking.
     pub rank: u8,
     /// This seat's discards that are still in the river (not taken by a call), in order.
     pub river: Vec<TileId>,
     /// Last live-wall tile. `None` when the live wall is empty.
     pub live_back: Option<TileId>,
     pub scores: [i64; 4],
+    /// Seat of the first dealer; tie-breaks count on from it.
+    pub first_dealer: Seat,
     /// Riichi or double riichi, per seat.
     pub riichi: [bool; 4],
     /// Open calls (not ankan) per seat.
@@ -154,6 +157,12 @@ pub struct AbilityCtx {
     pub calls_from: [u8; 4],
     /// Revealed dora indicator tiles.
     pub indicators: Vec<TileId>,
+    /// Tile this seat fetched into its next draw this round (시온 loaded it, 벨라 traded for it).
+    pub fetched: Option<TileId>,
+    /// Dora kinds of every silver indicator this seat opened (실비아), one per use.
+    pub silver_kinds: Vec<TileKind>,
+    /// River tiles still on the table, all seats together (not taken by a call).
+    pub river_total: usize,
 }
 
 /// How `ChangeSp` rewrites one seat's gauge. Half truncates.
@@ -172,6 +181,8 @@ pub enum OddsGoal {
     Suit(Suit),
     /// Any honor tile (우이).
     Honors,
+    /// Exactly this tile kind (다야(퓨어샤인): white dragon).
+    Kind(TileKind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,6 +230,34 @@ pub enum Effect {
         from: Seat,
         take: TileId,
         give: TileId,
+    },
+    /// Marks a use whose effect waits for a second choice (바롱, 셰이디(역전)). Spends, applies
+    /// nothing.
+    PickFollowUp,
+    /// Show the branch just drawn to everyone (B22).
+    Branch(Branch),
+    /// 바롱: the river tile reads as `kind` to every other seat. Judgement uses the real tile.
+    Disguise {
+        tile: TileId,
+        kind: TileKind,
+    },
+    /// 셰이디: shuffle the display order of every river.
+    ShuffleRivers,
+    /// 리스티: tell the source which suit groups `target` waits on.
+    PeekWaits {
+        target: Seat,
+    },
+    /// 오팔: show everyone how many dora `target` holds.
+    RevealDoraCount {
+        target: Seat,
+    },
+    /// 비비: the free indicator swap is offered this turn; she may look at the slot.
+    OfferSwap,
+    /// 리뉴아: the ippatsu draw is chosen once the riichi discard stands.
+    OfferDesignation,
+    /// 셰이디(역전): turn `target`'s latest discard face down.
+    HideLatestDiscard {
+        target: Seat,
     },
     /// Move own river tile to the source's next draw and erase it from the river.
     LoadDraw(TileId),
@@ -323,6 +362,18 @@ pub enum Effect {
         seat: Seat,
     },
     DianaExchange(u8),
+    /// v2 디아나(왕년): swap the first `n` live tiles with rinshan tiles and shut her calls for
+    /// the round. No han and no stacks (the passive pays the han).
+    DianaSwap(u8),
+    /// v2 이드: send this many tiles from the back of the live wall to the dead wall.
+    MoveBackToDead(u8),
+    /// A use that changes nothing (v2 죠안/우이(기억) when the wanted tile is not there). It
+    /// still spends, so that `legal_actions` never depends on hidden wall contents.
+    NoEffect,
+    /// v2 비비(신성): immune to newly applied effects for this many of her own draws.
+    ImmunityFor {
+        draws: u8,
+    },
     InterceptCall,
     ProtectDiscards {
         draws: u8,

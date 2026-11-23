@@ -2,6 +2,7 @@ use crate::apostle::{SeatApostle, to_engine_seat};
 use crate::room::{hex, random_bytes};
 use engine::{
     action::{Action, ActionError},
+    dice::DiceRoll,
     event::Event,
     game::Game,
     rules::{AbilityConfig, GameLength, LocalYakumanSet, Rules},
@@ -21,22 +22,61 @@ pub(crate) struct Play {
     salt: [u8; 16],
 }
 
+/// One switch for all 11 local yakuman (plan 12 task 5).
+pub fn local_yakuman_set(on: bool) -> LocalYakumanSet {
+    if on {
+        return LocalYakumanSet::default();
+    }
+    LocalYakumanSet {
+        renhou: false,
+        sekijou_sannen: false,
+        daisharin: false,
+        daichikurin: false,
+        daisuurin: false,
+        benikujaku: false,
+        hyakumangoku: false,
+        kinmonkyou: false,
+        suurenkou: false,
+        kokuiisou: false,
+        daichisei: false,
+    }
+}
+
 impl Play {
     pub fn new(
         length: GameLength,
         seed: GameSeed,
         apostles: [SeatApostle; 4],
+        local_yakuman: bool,
+    ) -> Result<Self, ErrorCode> {
+        Self::new_with_dice(
+            length,
+            seed,
+            apostles,
+            local_yakuman,
+            DiceRoll::from_seed(&seed),
+        )
+    }
+
+    /// Same as `new` with an explicit first-dealer roll (tests pin the dealer).
+    pub fn new_with_dice(
+        length: GameLength,
+        seed: GameSeed,
+        apostles: [SeatApostle; 4],
+        local_yakuman: bool,
+        dice: DiceRoll,
     ) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
         let rules = Rules {
             length,
-            local_yakuman: LocalYakumanSet::default(),
+            local_yakuman: local_yakuman_set(local_yakuman),
             abilities: true,
             ability: AbilityConfig::default(),
+            ability_version: engine::rules::AbilityVersion::V2,
         };
         let engine_apostles = std::array::from_fn(|i| Some(to_engine_seat(&apostles[i])));
         Ok(Self {
-            game: Game::new_with_apostles(rules, seed, engine_apostles),
+            game: Game::new_with_dice(rules, seed, engine_apostles, dice),
             seed,
             salt,
             apostles,
@@ -187,6 +227,22 @@ mod tests {
                         .any(|(_, msg)| matches!(msg, ServerMsg::WallCommit { .. }))
                 );
                 assert_eq!(play.salt, [7; 16]);
+                // every seat gets the new hand's wall-break dice, and its view carries the break
+                let updates: Vec<_> = messages
+                    .iter()
+                    .filter_map(|(_, msg)| match msg {
+                        ServerMsg::Update { view, events, .. } => Some((view, events)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(updates.len(), 4);
+                for (view, events) in updates {
+                    let Some(Event::WallBreakRolled { break_at, .. }) = events.first() else {
+                        panic!("a later hand opens with the wall-break dice");
+                    };
+                    assert_eq!(*break_at, view.wall_break.seat);
+                    assert_eq!(view.wall_break, play.game.wall_break());
+                }
                 return;
             }
             play.game = candidate;
@@ -214,12 +270,26 @@ mod tests {
                 personality: protocol::Personality::Gloomy,
             },
         ];
-        let play = Play::new(GameLength::Tonpuu, GameSeed::from(99), apostles).unwrap();
+        let play = Play::new(GameLength::Tonpuu, GameSeed::from(99), apostles, true).unwrap();
         assert!(play.game.rules().abilities);
         assert_eq!(
             play.game.apostles()[0].as_ref().map(|a| a.apostle.as_str()),
             Some("슈팡")
         );
         assert_eq!(play.apostle_name(Seat(2)), "칸나");
+    }
+}
+
+#[cfg(test)]
+mod local_yakuman_tests {
+    use super::local_yakuman_set;
+
+    #[test]
+    fn switch_turns_all_eleven_off() {
+        let off = serde_json::to_value(local_yakuman_set(false)).unwrap();
+        let on = serde_json::to_value(local_yakuman_set(true)).unwrap();
+        assert_eq!(off.as_object().unwrap().len(), 11);
+        assert!(off.as_object().unwrap().values().all(|v| v == false));
+        assert!(on.as_object().unwrap().values().all(|v| v == true));
     }
 }

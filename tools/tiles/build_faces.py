@@ -13,6 +13,8 @@ CLIENT = Path(__file__).resolve().parents[2] / "client"
 IVORY = "#fff5df"
 INK = "#283932"
 RED = "#ae303a"
+# 中 and 發 (發 is missing from M PLUS Rounded 1c). NanumBarunGothic is SIL OFL 1.1.
+DRAGON_FONT = Path("C:/Windows/Fonts/NanumBarunGothicBold.otf")
 
 # Coordinates follow familiar riichi layouts, based on the FluffyStuff reference.
 PIN = (
@@ -73,7 +75,7 @@ def pin_style(number, index):
     if number in (2, 4, 8):
         return "ink", False
     if number == 1:
-        return "gold", True
+        return "gold", False  # plain gold: must not read like the red 中 seal
     if number == 3:
         return ("red" if index == 1 else "gold"), False
     if number == 5:
@@ -108,6 +110,30 @@ def stalk(draw, x, y, size, red=False):
                   (x-2, y-size*2//3)], fill=light, outline=edge, width=2)
 
 
+# Wind glyphs (plan 12 task 7): stretched taller like the reference, on lighter paper.
+WIND_STRETCH = 1.25
+WIND_LIGHTEN = 0.45
+
+
+def lighten(color, amount):
+    """Blend a #rrggbb color toward white."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (255 - c) * amount):02x}" for c in rgb)
+
+
+def tall_glyph(draw, text, center, size, path, color, stretch):
+    """Draw a glyph scaled vertically by `stretch`, centered at `center`."""
+    face = font(path, size)
+    left, top, right, bottom = face.getbbox(text)
+    w, h = right - left + 4, bottom - top + 4
+    layer = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(layer).text((2 - left, 2 - top), text, font=face, fill=255)
+    tall = layer.resize((w, round(h * stretch)), Image.LANCZOS)
+    x, y = center
+    box = (round(x - w / 2), round(y - tall.height / 2))
+    draw._image.paste(Image.new("RGB", tall.size, color), box, tall)
+
+
 def wind(draw, index, public_font):
     paper, motif, ink = (
         ("#dcedd0", "#94bf9f", "#284b3d"),
@@ -115,6 +141,7 @@ def wind(draw, index, public_font):
         ("#d3eafb", "#8abfdb", "#224e69"),
         ("#eddfbb", "#cbb47f", "#5d472e"),
     )[index]
+    paper, motif = lighten(paper, WIND_LIGHTEN), lighten(motif, WIND_LIGHTEN)
     draw.rounded_rectangle((9, 16, 118, 155), radius=27, fill=paper)
     if index == 0:
         for y in (49, 91, 125):
@@ -132,32 +159,85 @@ def wind(draw, index, public_font):
         draw.polygon([(12, 134), (36, 86), (53, 106), (78, 57),
                       (109, 101), (117, 136), (104, 146), (25, 146)], fill=motif)
         draw.line([(16, 135), (50, 118), (78, 126), (110, 110)], fill=paper, width=4)
-    glyph(draw, "東南西北"[index], (64, 85), 82, public_font, ink)
+    tall_glyph(draw, "東南西北"[index], (64, 86), 82, public_font, ink, WIND_STRETCH)
 
 
 def dragon(draw, kind):
     if kind == 31:
+        # 白 reads as the classic blank tile: a blue double frame (public test: the sugar cube
+        # alone was not recognised). A small sugar cube stays inside as the Trickcal touch.
+        frame = "#3f78b5"
+        draw.rounded_rectangle((16, 22, 111, 149), radius=10, outline=frame, width=6)
+        draw.rounded_rectangle((27, 33, 100, 138), radius=6, outline=frame, width=2)
         edge = "#7697a5"
-        draw.polygon([(19, 61), (64, 38), (109, 61), (64, 86)], "#ffffff", edge, width=3)
-        draw.polygon([(19, 61), (64, 86), (64, 133), (19, 108)], "#ebf7fa", edge, width=3)
-        draw.polygon([(64, 86), (109, 61), (109, 108), (64, 133)], "#bcdce5", edge, width=3)
-        for x, y in ((30, 78), (42, 88), (53, 102), (34, 102), (79, 99), (97, 80)):
-            draw.ellipse((x-2, y-2, x+2, y+2), fill=edge)
+        draw.polygon([(46, 74), (64, 64), (82, 74), (64, 84)], "#ffffff", edge, width=2)
+        draw.polygon([(46, 74), (64, 84), (64, 104), (46, 94)], "#ebf7fa", edge, width=2)
+        draw.polygon([(64, 84), (82, 74), (82, 94), (64, 104)], "#bcdce5", edge, width=2)
     elif kind == 32:
-        draw.ellipse((16, 35, 112, 132), fill="#dfedbe")
-        draw.arc((25, 105, 103, 146), 178, 359, "#8a6041", 5)
-        draw.line([(64, 129), (61, 103), (68, 73)], fill="#245c3d", width=6)
-        draw.polygon([(66, 88), (70, 61), (86, 47), (105, 43), (98, 68), (86, 82)],
-                     "#7ab65e", "#245c3d", width=3)
-        draw.polygon([(62, 103), (39, 96), (26, 82), (22, 65), (44, 69), (59, 79)],
-                     "#56914d", "#245c3d", width=3)
+        # Large green 發 is the hero; a small world-tree sprout crowns it.
+        glyph(draw, "發", (64, 100), 84, DRAGON_FONT, "#2f7a45")
+        draw.line([(64, 52), (64, 34)], fill="#245c3d", width=5)
+        draw.polygon([(63, 40), (48, 36), (40, 27), (44, 20), (56, 25)],
+                     "#7ab65e", "#245c3d", width=2)
+        draw.polygon([(65, 37), (74, 22), (89, 15), (92, 24), (80, 35)],
+                     "#56914d", "#245c3d", width=2)
     else:
-        draw.regular_polygon((64, 87, 49), 10, rotation=18, fill="#7d2932")
-        draw.ellipse((21, 42, 107, 128), fill=RED, outline="#ec876b", width=3)
-        draw.ellipse((30, 51, 98, 119), outline="#f9b68c", width=2)
-        draw.polygon([(64, 57), (70, 77), (86, 85), (70, 92), (64, 113),
-                      (58, 92), (42, 85), (58, 77)], fill="#ffdb9c")
-        draw.ellipse((59, 80, 69, 90), fill="#7d2932")
+        # Square red cult seal with a white 中: no round outline (1통 is round).
+        draw.rounded_rectangle((22, 46, 106, 130), radius=9, fill="#7d2932")
+        draw.rounded_rectangle((20, 42, 104, 126), radius=9, fill=RED,
+                               outline="#ec876b", width=3)
+        draw.rectangle((29, 51, 95, 117), outline="#f9b68c", width=2)
+        glyph(draw, "中", (62, 84), 58, DRAGON_FONT, "#fff1e2")
+
+
+def parrot_one_sou(draw):
+    """1삭: a Sparrot-motif parrot on a perch between two elif stalks (05_결정기록)."""
+    edge = "#23533c"
+    for x, red in ((28, False), (100, True)):
+        e, f = ("#853647", "#c85451") if red else (edge, "#51884a")
+        draw.rounded_rectangle((x-5, 34, x+5, 152), radius=4, fill=f, outline=e, width=2)
+        for y in (58, 84, 110, 136):
+            draw.line([(x-5, y), (x+5, y)], fill=e, width=2)
+        draw.polygon([(x, 36), (x-11, 24), (x-3, 30)] if x < 64 else [(x, 36), (x+11, 24), (x+3, 30)],
+                     fill="#b2cb6d", outline=e, width=1)
+    draw.rounded_rectangle((22, 126, 106, 134), radius=4, fill="#51884a", outline=edge, width=2)
+    # tail feathers
+    draw.polygon([(57, 114), (47, 156), (56, 154), (62, 118)], "#2f6fb4", "#1d3f66", width=2)
+    draw.polygon([(62, 116), (60, 160), (68, 158), (67, 117)], "#e98a35", "#8a4a1c", width=2)
+    draw.polygon([(66, 114), (72, 155), (80, 152), (70, 113)], "#cd5251", "#873341", width=2)
+    # body, wing, belly
+    draw.ellipse((43, 63, 87, 125), fill="#cd3f5d", outline="#873341", width=2)
+    draw.ellipse((61, 80, 91, 121), fill="#e98a35", outline="#8a4a1c", width=2)
+    draw.ellipse((66, 89, 92, 121), fill="#2f6fb4", outline="#1d3f66", width=2)
+    draw.ellipse((55, 71, 85, 107), fill="#cd3f5d")
+    draw.ellipse((49, 85, 69, 119), fill="#ffd8c4")
+    # head, cheek, happy eye, beak
+    draw.ellipse((41, 39, 85, 81), fill="#cd3f5d", outline="#873341", width=2)
+    draw.ellipse((47, 60, 58, 67), fill="#ffaab4")
+    draw.arc((53, 50, 63, 60), 200, 340, fill="#3a2a2a", width=2)
+    draw.polygon([(42, 56), (31, 62), (42, 68)], "#f7bf45", "#8a5a1c", width=1)
+    # white pirate tricorne with a red band
+    draw.polygon([(36, 46), (90, 46), (82, 29), (46, 29)], "#fbfaf2", "#8f97a0", width=2)
+    draw.polygon([(32, 49), (94, 49), (88, 43), (38, 43)], "#fbfaf2", "#8f97a0", width=2)
+    draw.rectangle((46, 39, 80, 42), fill=RED)
+    # feet on the perch
+    draw.rectangle((55, 122, 59, 128), fill="#f7bf45")
+    draw.rectangle((69, 122, 73, 128), fill="#f7bf45")
+
+
+# Corner numeral on suited tiles (plan 12 task 6): readable at the small 2D tile size.
+CORNER_CENTER = (19, 22)
+CORNER_SIZE = 30
+
+
+def corner_number(draw, number, public_font, color):
+    """Small Arabic 1-9 in the top-left corner, with an ivory halo so it reads over the art."""
+    face = font(public_font, CORNER_SIZE)
+    text = str(number)
+    left, top, right, bottom = face.getbbox(text)
+    x, y = CORNER_CENTER
+    draw.text((x - (left + right) / 2, y - (top + bottom) / 2), text, font=face, fill=color,
+              stroke_width=3, stroke_fill=IVORY)
 
 
 def paint(draw, cell, public_font, man_font):
@@ -178,19 +258,18 @@ def paint(draw, cell, public_font, man_font):
             coin(draw, 64 + 34*x, 85 + (33 if number in (7, 8, 9) else 42)*y, radius, tone, core)
     elif kind < 27:
         if number == 1:
-            stalk(draw, 45, 89, 32)
-            stalk(draw, 81, 87, 30)
-            stalk(draw, 62, 73, 36, red=True)
-            draw.rounded_rectangle((43, 105, 81, 119), radius=5, fill=RED, outline="#7d2932", width=3)
+            parrot_one_sou(draw)
         else:
             for index, (x, y) in enumerate(SOU[number-1]):
-                stalk(draw, 64 + (44 if number == 8 else 33)*x, 85 + 47*y,
+                stalk(draw, 64 + (44 if number == 8 else 33)*x, 85 + (38 if number == 7 else 47)*y,
                       14 if number == 8 else 21, red or sou_has_red(number, index))
-    elif kind < 31:
+    if kind < 27:
+        corner_number(draw, number, public_font, RED if red else INK)
+    if 27 <= kind < 31:
         wind(draw, kind-27, public_font)
-    elif kind < 34:
+    elif 31 <= kind < 34:
         dragon(draw, kind)
-    else:
+    elif kind >= 34:
         draw.rectangle((0, 0, 127, 171), fill="#1a6b4c")
         draw.rounded_rectangle((12, 14, 115, 157), radius=15, outline="#a9be77", width=2)
         stalk(draw, 64, 91, 42)

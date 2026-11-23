@@ -18,13 +18,13 @@ impl Ability for Shasha {
             return None;
         }
         Some(UseOption {
-            targets: vec![cond::leader(ctx.scores)],
+            targets: vec![cond::leader(ctx.scores, ctx.first_dealer)],
             choices: Vec::new(),
         })
     }
 
     fn on_use(&self, ctx: &AbilityCtx, target: Option<Seat>, _choice: Option<u8>) -> Vec<Effect> {
-        let leader = cond::leader(ctx.scores);
+        let leader = cond::leader(ctx.scores, ctx.first_dealer);
         if target == Some(leader) {
             vec![Effect::ReduceWinnerHan {
                 seat: leader,

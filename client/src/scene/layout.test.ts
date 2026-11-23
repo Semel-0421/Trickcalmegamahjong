@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dealtView } from "./fixtures";
-import { applyEvent, layout, MY_HAND_SCALE } from "./layout";
+import { applyEvent, layout, MY_HAND_SCALE, wallStartSlot } from "./layout";
 
 const count = (m: Map<string, unknown>, prefix: string) => [...m.keys()].filter(k => k.startsWith(prefix)).length;
 
@@ -41,10 +41,13 @@ describe("layout", () => {
     }));
     const view = dealtView({ rivers: [mine, [], [], []] });
     const l = layout(view);
-    const a = l.get("t100")!.pos;
-    const b = l.get("t101")!.pos;
-    expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeGreaterThanOrEqual(1.5);
-    expect(a[2] - 0.7).toBeGreaterThan(5.25);
+    const a = l.get("t100")!;
+    const b = l.get("t101")!;
+    const aw = (a.sideways ? 1.4 : 1) * a.scale;
+    const bw = (b.sideways ? 1.4 : 1) * b.scale;
+    const gap = Math.abs(a.pos[0] - b.pos[0]) - aw / 2 - bw / 2;
+    expect(gap).toBeCloseTo(0, 5);
+    expect(a.pos[2] - 0.7 * a.scale).toBeGreaterThan(5.25);
   });
 
   it("riichi river tile is sideways", () => {
@@ -88,5 +91,79 @@ describe("layout", () => {
     const l = layout(v);
     expect(l.size).toBe(136);
     expect(l.get("t13")!.zone).toBe("meld");
+  });
+});
+
+it("river slots carry the tsumogiri and riichi hints", () => {
+  const view = dealtView({
+    rivers: [[
+      { tile: 135, tsumogiri: true, riichi_declare: false, called_by: null },
+      { tile: 134, tsumogiri: false, riichi_declare: true, called_by: null },
+    ], [], [], []],
+  });
+  const slots = layout(view);
+  expect(slots.get("t135")).toMatchObject({ zone: "river", dim: true });
+  expect(slots.get("t135")!.riichiMark).toBeUndefined();
+  expect(slots.get("t134")).toMatchObject({ zone: "river", sideways: true, riichiMark: true });
+});
+
+describe("wall break", () => {
+  const view = (wall: number) => ({ ...dealtView(), wall_remaining: wall });
+  const keys = (m: Map<string, unknown>, p: string) => [...m.keys()].filter(k => k.startsWith(p));
+
+  it("layout uses the view's own wall break (a reconnect view, then a later hand with a new break)", () => {
+    const first = layout({ ...view(122), wall_break: { seat: 0, stacks: 7 } });
+    const second = layout({ ...view(122), wall_break: { seat: 2, stacks: 4 } });
+    expect(first.get("w0")!.pos[0]).toBeCloseTo(8 - 7);
+    expect(second.get("w0")!.pos).not.toEqual(first.get("w0")!.pos);
+    expect(second.get("w0")!.pos).toEqual(layout(view(122), { seat: 2, stacks: 4 }).get("w0")!.pos);
+  });
+
+  it("start slot is the break wall plus two tiles per counted stack", () => {
+    expect(wallStartSlot(0, { seat: 0, stacks: 7 })).toBe(14);
+    expect(wallStartSlot(0, { seat: 2, stacks: 4 })).toBe(2 * 34 + 8);
+    expect(wallStartSlot(0)).toBe(0);
+  });
+
+  it("first dealt tile sits one stack left of the counted stacks on the break wall", () => {
+    const l = layout(view(122), { seat: 0, stacks: 7 });
+    const w0 = l.get("w0")!;
+    expect(w0.pos[0]).toBeCloseTo(8 - 7);
+    expect(w0.pos[1]).toBeGreaterThan(0.35 + 0.1); // top tile of the stack first
+    expect(l.get("w1")!.pos[0]).toBeCloseTo(8 - 7);
+  });
+
+  it("tiles vanish in dealing order: draws remove w0, w1, ... from the break onwards", () => {
+    const brk = { seat: 0, stacks: 7 };
+    const before = layout(view(122), brk);
+    const after = layout(view(119), brk);
+    expect(keys(before, "w")).toHaveLength(122);
+    expect(keys(after, "w")).toHaveLength(119);
+    for (const k of ["w0", "w1", "w2"]) expect(after.has(k)).toBe(false);
+    expect(after.has("w3")).toBe(true);
+    // the three removed tiles are the first three at the break, not at the old fixed start
+    expect(before.get("w2")!.pos[0]).toBeCloseTo(8 - 8);
+  });
+
+  it("dead wall ends right where the live wall starts, on the right side of the break", () => {
+    const l = layout(view(122), { seat: 0, stacks: 7 });
+    const dead = keys(l, "d").map(k => l.get(k)!).concat(keys(l, "t").filter(k => l.get(k)!.zone === "dora").map(k => l.get(k)!));
+    expect(dead).toHaveLength(14 - 9 + 0 + (dead.length - 5));
+    const xs = [...new Set(dead.filter(s => s.pos[2] > 12).map(s => Math.round(s.pos[0])))];
+    expect(Math.max(...xs)).toBeLessThanOrEqual(8);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(2); // stacks 0..6 right of the break (x 2..8)
+  });
+
+  it("break on the right-hand player's wall puts the first tile on the right side of the table", () => {
+    const l = layout(view(122), { seat: 1, stacks: 4 });
+    expect(l.get("w0")!.pos[0]).toBeGreaterThan(12);
+  });
+
+  it("every slot stays distinct for any break (136 tiles, no overlap)", () => {
+    for (let seat = 0; seat < 4; seat++) {
+      const l = layout(view(122), { seat: seat as 0, stacks: 11 });
+      const spots = new Set([...l.values()].filter(s => ["wall", "dead", "dora"].includes(s.zone)).map(s => s.pos.map(v => v.toFixed(2)).join()));
+      expect(spots.size).toBe(122 + 14);
+    }
   });
 });

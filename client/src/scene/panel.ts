@@ -10,8 +10,14 @@ export type PanelInfo = {
   /** Seat wind labels (동 남 서 북) per absolute seat. */
   winds: [string, string, string, string];
   riichi: [boolean, boolean, boolean, boolean];
+  /** Absolute seat of the dealer (친). */
+  dealer: number;
   /** My absolute seat; its score is drawn at the bottom edge. */
   me: number;
+  /** Seats that must act now. Their wind badge glows. */
+  acting?: number[];
+  /** 0..1 pulse used while drawing the acting glow. */
+  glow?: number;
 };
 
 const SIZE = 512;
@@ -50,8 +56,36 @@ export function drawPanel(canvas: HTMLCanvasElement, info: PanelInfo): void {
     ctx.rotate(-(rel * Math.PI) / 2);
     ctx.translate(0, SIZE / 2 - 48);
     ctx.fillStyle = info.riichi[seat] ? "#ff8a80" : IVORY;
-    ctx.font = "700 34px system-ui, sans-serif";
-    ctx.fillText(`${info.winds[seat]} ${info.scores[seat].toLocaleString("ko-KR")}`, 0, 0);
+    ctx.font = "700 40px system-ui, sans-serif";
+    ctx.fillText(info.scores[seat].toLocaleString("ko-KR"), 0, 0);
+    ctx.restore();
+
+    const dealer = seat === info.dealer;
+    const acting = (info.acting ?? []).includes(seat);
+    const glow = acting ? (info.glow ?? 1) : 0;
+    ctx.save();
+    ctx.translate(SIZE / 2, SIZE / 2);
+    ctx.rotate(-(rel * Math.PI) / 2);
+    ctx.translate(SIZE / 2 - 78, SIZE / 2 - 78);
+    ctx.beginPath();
+    ctx.arc(0, 0, (dealer ? 36 : 30) + glow * 8, 0, Math.PI * 2);
+    if (glow > 0) {
+      ctx.shadowColor = "#fff1a8";
+      ctx.shadowBlur = 16 + 28 * glow;
+    }
+    ctx.fillStyle = acting ? "#fff6c8" : dealer ? GOLD : "#2c2416";
+    ctx.fill();
+    ctx.lineWidth = acting ? 6 : 3;
+    ctx.strokeStyle = acting ? "#fff8d8" : GOLD;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = acting || dealer ? "#231a05" : IVORY;
+    ctx.font = "700 30px system-ui, sans-serif";
+    ctx.fillText(info.winds[seat], 0, dealer ? -8 : 0);
+    if (dealer) {
+      ctx.font = "700 16px system-ui, sans-serif";
+      ctx.fillText("친", 0, 16);
+    }
     ctx.restore();
   }
 }

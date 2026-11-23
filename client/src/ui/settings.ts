@@ -1,11 +1,17 @@
 import type { Action } from "../protocol/Action";
 import type { PlayerView } from "../protocol/PlayerView";
 
-/** Quick play settings, kept per browser. All off by default. */
-export type QuickSettings = { autoWin: boolean; noCalls: boolean; autoDiscard: boolean; soundOff: boolean };
+/** Quick play settings, kept per browser. */
+export type QuickSettings = {
+  autoWin: boolean; noCalls: boolean; autoDiscard: boolean; autoSort: boolean; soundOff: boolean; oneTapDiscard: boolean;
+  /** Confirm a riichi with its tile, waits and a furiten warning before sending it. */
+  riichiConfirm: boolean;
+};
 
 const KEY = "trickcal.quickSettings";
-export const defaultSettings: QuickSettings = { autoWin: false, noCalls: false, autoDiscard: false, soundOff: false };
+export const defaultSettings: QuickSettings = {
+  autoWin: false, noCalls: false, autoDiscard: false, autoSort: true, soundOff: false, oneTapDiscard: false, riichiConfirm: true,
+};
 
 export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = safeStorage()): QuickSettings {
   try {
@@ -14,7 +20,8 @@ export function loadSettings(storage: Pick<Storage, "getItem"> | undefined = saf
     const parsed = JSON.parse(raw) as Partial<QuickSettings>;
     return {
       autoWin: parsed.autoWin === true, noCalls: parsed.noCalls === true, autoDiscard: parsed.autoDiscard === true,
-      soundOff: parsed.soundOff === true,
+      autoSort: parsed.autoSort !== false, soundOff: parsed.soundOff === true, oneTapDiscard: parsed.oneTapDiscard === true,
+      riichiConfirm: parsed.riichiConfirm !== false,
     };
   } catch {
     return { ...defaultSettings };
@@ -38,6 +45,7 @@ function safeStorage(): Storage | undefined {
 }
 
 /**
+ * Riichi: the drawn tile is thrown automatically unless tsumo, a kan or an ability is possible.
  * The action the quick settings take for the player, or null to wait for them.
  * - autoWin: tsumo/ron as soon as it is legal (no check of yaku or points).
  * - noCalls: pass on chi/pon/kan chances; never passes a ron.
@@ -53,6 +61,12 @@ export function autoActionFor(view: PlayerView, settings: QuickSettings): Action
     if (has("Ron")) return "Ron";
   }
   if (settings.noCalls && has("Pass") && !has("Ron") && !has("Tsumo")) return "Pass";
+  // After riichi the drawn tile goes out by itself; stop only for tsumo, a kan or an ability choice.
+  if (view.riichi[view.seat] && view.my_draw !== null && !has("Tsumo") && !view.prompt) {
+    const choice = legal.some(a => typeof a === "object" && ("Ankan" in a || "Kakan" in a || "UseAbility" in a));
+    const discard = legal.find(a => typeof a === "object" && "Discard" in a && a.Discard === view.my_draw);
+    if (!choice && discard) return discard;
+  }
   if (settings.autoDiscard && view.my_draw !== null && !has("Tsumo") && !has("Ron")) {
     const blocking = legal.some(a => typeof a === "object" && ("Riichi" in a || "Ankan" in a || "Kakan" in a));
     const discard = legal.find(a => typeof a === "object" && "Discard" in a && a.Discard === view.my_draw);

@@ -47,6 +47,7 @@ async fn create(rooms: &Rooms) -> (Peer, String) {
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "  host  ".into(),
             length: GameLength::Tonpuu,
             public: false,
@@ -180,6 +181,7 @@ async fn bad_nickname_rejected() {
             let mut p = Peer::new(&rooms);
             let msg = if create {
                 ClientMsg::CreateRoom {
+                    settings: None,
                     nickname: nickname.into(),
                     length: GameLength::Tonpuu,
                     public: false,
@@ -227,4 +229,87 @@ async fn idle_room_closed() {
         })
         .await;
     p.error(ErrorCode::RoomNotFound).await;
+}
+
+#[tokio::test]
+async fn room_settings_shown_and_validated() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let settings = protocol::RoomSettings {
+        base_s: 60,
+        bonus_s: 15,
+        local_yakuman: false,
+    };
+    let mut host = Peer::new(&rooms);
+    host.session
+        .send(ClientMsg::CreateRoom {
+            settings: Some(settings),
+            nickname: "host".into(),
+            length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
+        })
+        .await;
+    let (_, _, info) = host.joined().await;
+    assert_eq!(info.settings, Some(settings));
+
+    let mut bad = Peer::new(&rooms);
+    bad.session
+        .send(ClientMsg::CreateRoom {
+            settings: Some(protocol::RoomSettings {
+                base_s: 45,
+                bonus_s: 10,
+                local_yakuman: false,
+            }),
+            nickname: "bad".into(),
+            length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
+        })
+        .await;
+    bad.error(ErrorCode::BadMessage).await;
+}
+
+#[tokio::test]
+async fn host_updates_room_options_before_start() {
+    let rooms = Rooms::new(TimerConfig::default());
+    let (mut host, code) = create(&rooms).await;
+    let mut guest = Peer::new(&rooms);
+    guest
+        .session
+        .send(ClientMsg::JoinRoom {
+            code,
+            nickname: "guest".into(),
+        })
+        .await;
+    guest.joined().await;
+    let settings = protocol::RoomSettings {
+        base_s: 300,
+        bonus_s: 5,
+        local_yakuman: false,
+    };
+    guest
+        .session
+        .send(ClientMsg::UpdateRoom {
+            length: GameLength::Hanchan,
+            public: true,
+            settings,
+        })
+        .await;
+    guest.error(ErrorCode::NotHost).await;
+    host.session
+        .send(ClientMsg::UpdateRoom {
+            length: GameLength::Hanchan,
+            public: true,
+            settings,
+        })
+        .await;
+    loop {
+        if let ServerMsg::Room(info) = host.next().await
+            && info.settings == Some(settings)
+        {
+            assert_eq!(info.length, GameLength::Hanchan);
+            assert!(info.public);
+            break;
+        }
+    }
 }

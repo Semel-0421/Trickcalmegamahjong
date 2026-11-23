@@ -1,9 +1,9 @@
-use super::super::hooks::{Ability, AbilityCtx, Effect};
-use crate::hand::waits;
-use crate::yaku::Yaku;
+//! 리뉴아 — a riichi declaration stops opponents' calls for one go-around and makes ippatsu
+//! worth 4 han. Once the riichi discard stands she names the winning tile among the next four
+//! that becomes her ippatsu draw (the round asks: `Phase::Pick`, only winning tiles are offered).
 
-/// Her own next draw sits behind three other draws.
-const OWN_DRAW_INDEX: u8 = 3;
+use super::super::hooks::{Ability, AbilityCtx, Effect};
+use crate::yaku::Yaku;
 
 pub(super) static RINYUA: &dyn Ability = &Rinyua;
 
@@ -16,23 +16,11 @@ impl Ability for Rinyua {
 
     fn on_discard(&self, ctx: &AbilityCtx) -> Vec<Effect> {
         if ctx.declaring_riichi {
-            let mut effects = vec![
+            vec![
                 Effect::ForbidCallsUntilTurn,
                 Effect::ReplaceYakuHan(Yaku::Ippatsu, 4),
-            ];
-            // Designate the ippatsu draw: the first winning tile among the next four.
-            let wins = waits(&super::super::cond::counts_of(&ctx.hand), ctx.melds.len());
-            if let Some(&tile) = ctx
-                .wall_front
-                .iter()
-                .find(|tile| wins.contains(&tile.kind()))
-            {
-                effects.push(Effect::ReserveDraw {
-                    draw_index: OWN_DRAW_INDEX,
-                    tile,
-                });
-            }
-            effects
+                Effect::OfferDesignation,
+            ]
         } else {
             Vec::new()
         }

@@ -20,8 +20,25 @@ function privateAtlas(): Plugin {
   };
 }
 
+const tunnel = process.env.TUNNEL === "1";
+
 export default defineConfig({
-  plugins: [privateAtlas()],
+  plugins: tunnel ? [{
+    name: "block-private-atlas",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        let path: string;
+        try { path = decodeURIComponent((req.url ?? "").split("?")[0]); }
+        catch { res.statusCode = 400; res.end(); return; }
+        if (path.includes("assets-private") || path === "/tiles/private-atlas.png") {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        next();
+      });
+    },
+  }] : [privateAtlas()],
   test: { environment: "jsdom" },
-  server: { proxy: { "/ws": { target: "ws://127.0.0.1:8787", ws: true } } },
+  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com"], fs: { deny: ["**/assets-private/**"] } } : {}), proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
 });

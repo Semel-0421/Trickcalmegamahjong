@@ -3,6 +3,8 @@
 
 use super::meta::{self, Limit};
 use super::registry::configured_uses;
+use super::v2;
+use crate::rules::AbilityVersion;
 use crate::tile::{Seat, TileId, TileKind};
 use crate::yaku::Yaku;
 use serde::{Deserialize, Serialize};
@@ -64,7 +66,16 @@ pub struct AbilityState {
 impl AbilityState {
     /// Starting resources for an apostle. Unknown names get no numeric cap.
     pub fn from_apostle(name: Option<&str>) -> Self {
-        let uses_left = name.and_then(uses_of);
+        Self::for_version(name, AbilityVersion::V1)
+    }
+
+    /// Same, with the use limit of the ability set in force (pilot apostles differ in v2).
+    pub fn for_version(name: Option<&str>, version: AbilityVersion) -> Self {
+        let uses_left = match name {
+            Some(n) if version == AbilityVersion::V2 && v2::is_pilot(n) => v2::uses_of(n),
+            Some(n) => uses_of(n),
+            None => None,
+        };
         Self {
             uses_left,
             ..Self::default()
@@ -99,8 +110,8 @@ pub(crate) struct AbilityMods {
     pub pond: [u8; 4],
     /// 우로스: the stage just rose, so the free cycle is on offer until the next action.
     pub cycle_ready: [bool; 4],
-    /// Slot and owner of the silver dora indicator (실비아).
-    pub silver: Option<(usize, Seat)>,
+    /// Slot and owner of every silver dora indicator (실비아), one per use.
+    pub silver: Vec<(usize, Seat)>,
     /// (tiles offered, own draws left) for repeating wall choices.
     pub choice_every: [(u8, u8); 4],
     /// Score follow-up armed by `Effect::ArmScore`. The mark stays after the follow-up.
@@ -155,6 +166,24 @@ pub(crate) struct AbilityMods {
     pub protected_targets: [[bool; 4]; 4],
     pub rinyua_targets: [[bool; 4]; 4],
     pub honey: [u8; 4],
+    /// 셰이디: display order of each river at the time of the shuffle (tile ids).
+    pub river_order: [Option<Vec<TileId>>; 4],
+    /// 바롱: river tiles of this owner other seats see as another kind.
+    pub disguise: [Vec<(TileId, TileKind)>; 4],
+    /// 비비: the free indicator swap is on offer for this turn.
+    pub vivi_open: [bool; 4],
+    /// 리뉴아: choose the ippatsu draw once the riichi discard is accepted.
+    pub designate_open: [bool; 4],
+    /// 오팔: (user, target, dora count) shown to everyone.
+    pub dora_counts: Vec<(Seat, Seat, u8)>,
+    /// Facts only one seat may read (리스티, 비비).
+    pub notes: Vec<(Seat, PrivateNote)>,
+    /// v2: tile this seat fetched as its next draw (시온 loaded it, 벨라 traded for it).
+    pub fetched: [Option<TileId>; 4],
+    /// v2 시온: tiles erased from the river display. They still count for furiten (R5).
+    pub erased: [Vec<TileId>; 4],
+    /// v2 비비(신성): immunity ends once this many own draws are taken.
+    pub immune_until: [Option<u8>; 4],
 }
 
 /// A public effect every seat may see.
@@ -162,5 +191,57 @@ pub(crate) struct AbilityMods {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum VisibleEffect {
-    Sealed { seat: Seat, draws: u8 },
+    Sealed {
+        seat: Seat,
+        draws: u8,
+    },
+    /// 란, 스패럿 (B28): `owner` marked `target`.
+    Mark {
+        owner: Seat,
+        target: Seat,
+        kind: MarkKind,
+    },
+    /// 오팔 (B23): `target` held `count` dora when `owner` looked.
+    DoraCount {
+        owner: Seat,
+        target: Seat,
+        count: u8,
+    },
+}
+
+/// Which animal a public mark is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum MarkKind {
+    /// 란: wolf mark.
+    Wolf,
+    /// 스패럿: pirate brand.
+    Pirate,
+}
+
+/// Suit group of a waiting tile (리스티).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum WaitSuit {
+    Man,
+    Pin,
+    Sou,
+    Honor,
+}
+
+/// Information only the owning seat may see (B28 and the information abilities).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PrivateNote {
+    /// 비비: the dead-wall slot next to the shown dora indicator.
+    NextIndicator { tile: TileId },
+    /// 리스티: the suit groups `seat` waits on. Empty when that seat is not tenpai.
+    WaitSuits { seat: Seat, suits: Vec<WaitSuit> },
+    /// 아네트: the seat she named.
+    Prediction { seat: Seat },
+    /// 롤렛: her riichi is hidden but in force.
+    HiddenRiichi,
 }

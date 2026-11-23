@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, Vector3 } from "three";
-import { dealtView } from "./fixtures";
+import { BoxGeometry, Group, Texture, Vector3 } from "three";
+import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
-import { createTableScene, type RendererLike } from "./table3d";
+import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
 
 function fakeRenderer(): RendererLike & { renders: number; size: [number, number] } {
   return {
@@ -31,6 +31,31 @@ function modelTile(): BoxGeometry {
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe("table3d", () => {
+  it("restores the camera after the tier-four watchdog finishes without frames", async () => {
+    vi.useFakeTimers();
+    const canvas = document.createElement("canvas");
+    const sfx = { play: vi.fn() };
+    const scene = createTableScene(canvas, { renderer: fakeRenderer(), lowSpec: false, autoRun: false, sfx })!;
+    try {
+      scene.resize(800, 450);
+      const point = new Vector3(7, 0, 0);
+      const before = scene.project(point);
+      scene.tick(0);
+      const done = scene.animate({ kind: "win", event: winEvent(0), tier: 4, index: 0 });
+      await vi.advanceTimersByTimeAsync(250);
+      scene.tick(250);
+      expect(scene.project(point)).not.toEqual(before);
+      expect(sfx.play).toHaveBeenCalledExactlyOnceWith("win", 4);
+      await vi.advanceTimersByTimeAsync(5250);
+      await done;
+      expect(scene.project(point)).toEqual(before);
+      expect(canvas.style.filter).toBe("");
+    } finally {
+      scene.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("falls back to procedural tile when glb fails", async () => {
     const failing = createTableScene(document.createElement("canvas"), {
       renderer: fakeRenderer(), lowSpec: true, models: () => Promise.reject(new Error("404")),
@@ -45,6 +70,20 @@ describe("table3d", () => {
       expect(scene.meshCount()).toBe(136);
       scene.dispose();
     }
+  });
+
+  it("replaces the procedural faces with the painted atlas", async () => {
+    const painted = new Texture();
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer: fakeRenderer(), lowSpec: true, autoRun: false,
+      models: () => new Promise(() => undefined),
+      faces: async () => painted,
+    })!;
+    scene.snap(layout(dealtView()));
+    await flush();
+    expect(scene.faceAtlas()).toBe(painted);
+    expect(scene.meshCount()).toBe(136);
+    scene.dispose();
   });
 
   it("swaps in the Blender tile and table when they load", async () => {
@@ -93,8 +132,15 @@ describe("table3d", () => {
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
     expect(() => scene.setPanel({
       round: "동1국", wallRemaining: 69, honba: 0, sticks: 0, scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
-      winds: ["동", "남", "서", "북"], riichi: [false, false, false, false], me: 0,
+      winds: ["동", "남", "서", "북"], riichi: [false, false, false, false], dealer: 0, me: 0,
     })).not.toThrow();
+    scene.dispose();
+  });
+
+  it("labels the canvas for assistive tech", () => {
+    const canvas = document.createElement("canvas");
+    const scene = createTableScene(canvas, { renderer: fakeRenderer(), lowSpec: true })!;
+    expect(canvas.getAttribute("aria-label")).toBe("마작 탁");
     scene.dispose();
   });
 
@@ -103,6 +149,61 @@ describe("table3d", () => {
     const scene = createTableScene(document.createElement("canvas"), { renderer, lowSpec: true })!;
     expect(renderer.shadowMap.enabled).toBe(false);
     scene.setLowSpec(false);
+    expect(renderer.shadowMap.enabled).toBe(true);
+    scene.dispose();
+  });
+
+  it("low spec disables shadows and particles", async () => {
+    vi.useFakeTimers();
+    const lowRenderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
+    const highRenderer = { ...fakeRenderer(), shadowMap: { enabled: false } };
+    const sfx = { play: () => {} };
+    const low = createTableScene(document.createElement("canvas"), {
+      renderer: lowRenderer, lowSpec: true, autoRun: false, sfx,
+    })!;
+    const high = createTableScene(document.createElement("canvas"), {
+      renderer: highRenderer, lowSpec: false, autoRun: false, sfx,
+    })!;
+    try {
+      expect(lowRenderer.shadowMap.enabled).toBe(false);
+      const quiet = low.animate({ kind: "win", event: winEvent(0), tier: 3, index: 0 });
+      const loud = high.animate({ kind: "win", event: winEvent(0), tier: 3, index: 0 });
+      await Promise.resolve();
+      expect(low.particleCount()).toBe(0);
+      expect(highRenderer.shadowMap.enabled).toBe(true);
+      expect(high.particleCount()).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(5000);
+      await Promise.all([quiet, loud]);
+      expect(high.particleCount()).toBe(0);
+    } finally {
+      low.dispose();
+      high.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("enables low spec when the first 3s average more than 40ms", () => {
+    const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
+    let auto = 0;
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer, lowSpec: false, autoRun: false, watchPerf: true, onAutoLowSpec: () => { auto += 1; },
+    })!;
+    scene.tick(0);
+    for (let t = 50; t <= 3000; t += 50) scene.tick(t);
+    expect(auto).toBe(1);
+    expect(renderer.shadowMap.enabled).toBe(false);
+    scene.tick(4000);
+    expect(auto).toBe(1);
+    scene.dispose();
+  });
+
+  it("keeps shadows when the first 3s stay at 40ms or faster", () => {
+    const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer, lowSpec: false, autoRun: false, watchPerf: true,
+    })!;
+    scene.tick(0);
+    for (let t = 40; t <= 3040; t += 40) scene.tick(t);
     expect(renderer.shadowMap.enabled).toBe(true);
     scene.dispose();
   });
@@ -130,7 +231,7 @@ function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): 
 }
 
 const cases: [Parameters<typeof stepFor>[0], Event, number][] = [
-  ["deal", dealtEvent, STEP_MS.deal],
+  ["deal", dealtEvent, STEP_MS.deal + STEP_MS.wallBreak],
   ["draw", { DrewHidden: { seat: 1 } }, STEP_MS.draw],
   ["draw", { Drew: { seat: 0, tile: 50 } }, STEP_MS.drawMine],
   ["discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } }, STEP_MS.discard],
@@ -213,3 +314,113 @@ describe("animations", () => {
     scene.dispose();
   });
 });
+
+describe("call-target highlight setting", () => {
+  it("is a pale, soft yellow that keeps the face readable", () => {
+    const r = (CALL_HIGHLIGHT.outline >> 16) & 255, g = (CALL_HIGHLIGHT.outline >> 8) & 255, b = CALL_HIGHLIGHT.outline & 255;
+    expect(r).toBeGreaterThan(230);
+    expect(g).toBeGreaterThan(220);
+    expect(b).toBeLessThan(r);
+    expect(CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse).toBeLessThanOrEqual(0.35);
+  });
+});
+
+describe("riichi light burst", () => {
+  it.each([[false, 32], [true, 8]])("plays for 1 s after the stick lands (lowSpec=%s)", async (lowSpec, count) => {
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec, autoRun: false, sfx: { play: () => {} } })!;
+    const step = stepFor("riichiStick", { RiichiAccepted: { seat: 0 } });
+    if ("from" in step) scene.snap(step.from);
+    await runToEnd(scene, scene.animate(step));
+    expect(scene.burstCount()).toBe(count);
+    let t = 400;
+    while (scene.burstCount() && t < 3000) {
+      t += 16;
+      scene.tick(t);
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    }
+    expect(scene.burstCount()).toBe(0);
+    expect(t).toBeGreaterThan(900);
+    scene.dispose();
+  });
+});
+
+describe("wall break animation at the deal", () => {
+  const dealStep = () => stepFor("deal", dealtEvent);
+  const mk = (lowSpec: boolean) =>
+    createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec, autoRun: false, sfx: { play: vi.fn() } })!;
+  const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("slides the two stacks at the break apart for about 400 ms, then they settle back", async () => {
+    const scene = mk(false);
+    const step = dealStep();
+    const p = scene.animate(step);
+    const gap0 = dist(scene.meshPosition("d13")!, scene.meshPosition("w0")!);
+    scene.tick(0);
+    scene.tick(200); // half way: widest
+    const gapMid = dist(scene.meshPosition("d13")!, scene.meshPosition("w0")!);
+    expect(gapMid).toBeGreaterThan(gap0 + 0.5);
+    // the stack partners move with their stack
+    expect(dist(scene.meshPosition("d12")!, scene.meshPosition("d13")!)).toBeCloseTo(
+      dist({ x: layoutPos(step, "d12")[0], z: layoutPos(step, "d12")[2] }, { x: layoutPos(step, "d13")[0], z: layoutPos(step, "d13")[2] }), 5);
+    let done = false;
+    void p.then(() => { done = true; });
+    scene.tick(400);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    const gapEnd = dist(scene.meshPosition("d13")!, scene.meshPosition("w0")!);
+    expect(gapEnd).toBeCloseTo(gap0, 5); // back on the layout, the deal starts from it
+    expect(done).toBe(false); // the deal itself still has to play
+    await runToEnd(scene, p);
+    expect(done).toBe(true);
+    scene.dispose();
+  });
+
+  it("is skipped for reduced motion but still runs in low-spec (four meshes, cheap)", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const calm = mk(false);
+    const p1 = calm.animate(dealStep());
+    const g0 = dist(calm.meshPosition("d13")!, calm.meshPosition("w0")!);
+    calm.tick(0);
+    calm.tick(200);
+    expect(dist(calm.meshPosition("d13")!, calm.meshPosition("w0")!)).toBeCloseTo(g0, 5);
+    await runToEnd(calm, p1);
+    calm.dispose();
+    vi.unstubAllGlobals();
+    const low = mk(true);
+    const p2 = low.animate(dealStep());
+    const l0 = dist(low.meshPosition("d13")!, low.meshPosition("w0")!);
+    low.tick(0);
+    low.tick(200);
+    expect(dist(low.meshPosition("d13")!, low.meshPosition("w0")!)).toBeGreaterThan(l0 + 0.5);
+    await runToEnd(low, p2);
+    low.dispose();
+  });
+
+  it("a snap during the break abandons it and the watchdog ends it without frames", async () => {
+    vi.useFakeTimers();
+    try {
+      const scene = mk(false);
+      let done = false;
+      void scene.animate(dealStep()).then(() => { done = true; });
+      await vi.advanceTimersByTimeAsync(5000); // no frames drawn at all (background tab)
+      expect(done).toBe(true);
+      scene.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+    const scene = mk(false);
+    const newer = new Map([...layout(base())].slice(0, 7));
+    const p = scene.animate(dealStep());
+    scene.tick(0);
+    scene.tick(100);
+    scene.snap(newer);
+    await runToEnd(scene, p);
+    expect(scene.meshCount()).toBe(7);
+    scene.dispose();
+  });
+});
+
+function layoutPos(step: Step, key: string): [number, number, number] {
+  return ("from" in step ? step.from.get(key)!.pos : [0, 0, 0]) as [number, number, number];
+}

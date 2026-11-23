@@ -1,4 +1,4 @@
-# Agent roles — Trickcal Fantasy Mahjong (트릭컬 판타지 마작 대전)
+# Agent roles — Trickcal mega-mahjong (트릭컬 메가 마작)
 
 A non-commercial fan game: online web riichi mahjong set in the Trickcal Revive world.
 Several AI agents work here. The design source of truth is `docs/design/` (Korean) and `data/abilities.csv`.

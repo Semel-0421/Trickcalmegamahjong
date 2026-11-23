@@ -9,7 +9,7 @@ use crate::{
 use bot::{BotProfile, choose_with};
 use engine::action::Action;
 use engine::{rules::GameLength, seed::GameSeed, tile::Seat};
-use protocol::{ClientMsg, ErrorCode, RoomInfo, SeatInfo, SeatKind, ServerMsg};
+use protocol::{ClientMsg, ErrorCode, RoomInfo, RoomSettings, SeatInfo, SeatKind, ServerMsg};
 use rand::{
     SeedableRng, TryRng,
     rngs::{StdRng, SysRng},
@@ -116,7 +116,12 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 pub(crate) fn spawn_room(
     code: String,
-    (length, public, apostle): (GameLength, bool, Option<SeatApostle>),
+    (length, public, apostle, settings): (
+        GameLength,
+        bool,
+        Option<SeatApostle>,
+        Option<RoomSettings>,
+    ),
     host: String,
     out: Outbox,
     timer: TimerConfig,
@@ -137,6 +142,7 @@ pub(crate) fn spawn_room(
                 personality: None,
             }),
             started: false,
+            settings,
             public,
             locked: false,
         },
@@ -311,6 +317,7 @@ impl Room {
         let i = seat.0 as usize;
         self.players[i].as_mut().unwrap().out = None;
         self.info.seats[i].kind = SeatKind::Disconnected;
+        self.update_board();
         self.clocks.finish(seat, Instant::now());
         if !self
             .info
@@ -338,6 +345,7 @@ impl Room {
         }
         self.watch(seat, out);
         self.info.seats[i].kind = SeatKind::Human;
+        self.update_board();
         self.disconnected_deadline = None;
         self.broadcast(ServerMsg::Room(self.info.clone()));
         self.send(seat, catalog());
@@ -376,6 +384,28 @@ impl Room {
             ClientMsg::StartGame if seat != self.info.host => Err(ErrorCode::NotHost),
             ClientMsg::StartGame if self.info.started => Err(ErrorCode::AlreadyStarted),
             ClientMsg::StartGame => self.start(),
+            ClientMsg::UpdateRoom { .. } if seat != self.info.host => Err(ErrorCode::NotHost),
+            ClientMsg::UpdateRoom { .. } if self.info.started || self.info.locked => {
+                Err(ErrorCode::AlreadyStarted)
+            }
+            ClientMsg::UpdateRoom { settings, .. } if !settings.is_valid() => {
+                Err(ErrorCode::BadMessage)
+            }
+            ClientMsg::UpdateRoom {
+                length,
+                public,
+                settings,
+            } => {
+                self.info.length = length;
+                self.info.public = public;
+                self.info.settings = Some(settings);
+                self.timer.reserve_ms = u32::from(settings.base_s) * 1_000;
+                self.timer.turn_ms = u32::from(settings.bonus_s) * 1_000;
+                self.clocks = Clocks::new(self.timer);
+                self.update_board();
+                self.broadcast(ServerMsg::Room(self.info.clone()));
+                Ok(())
+            }
             ClientMsg::ChooseApostle { .. } if self.info.locked => Err(ErrorCode::Locked),
             ClientMsg::ChooseApostle {
                 apostle,
@@ -477,7 +507,21 @@ impl Room {
         let seed = GameSeed(random_bytes()?);
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
-        let play = Play::new(self.info.length, seed, choices.clone())?;
+        let local_yakuman = self.info.settings.is_none_or(|s| s.local_yakuman);
+        #[cfg(not(test))]
+        let play = Play::new(self.info.length, seed, choices.clone(), local_yakuman)?;
+        // Seeded test rooms keep the host as dealer so scripted tests stay stable.
+        #[cfg(test)]
+        let play = match self.seed {
+            Some(_) => Play::new_with_dice(
+                self.info.length,
+                seed,
+                choices.clone(),
+                local_yakuman,
+                engine::dice::DiceRoll::host_dealer(),
+            )?,
+            None => Play::new(self.info.length, seed, choices.clone(), local_yakuman)?,
+        };
         let opening = play.opening();
         self.play = Some(play);
         self.info.started = true;

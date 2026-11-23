@@ -1,4 +1,4 @@
-# 마스터 계획 — 트릭컬 판타지 마작 대전
+# 마스터 계획 — 트릭컬 메가 마작
 
 상태: 방향 확정 (2026-11-18). 마일스톤 진행 상황 동기화 (2026-11-19). 각 단계는 시작 전에 Claude가 세부 계획(`docs/plans/NN_이름.md`와 한국어 `.ko.md`)을 쓰고, 계획에 적힌 구현자(Codex 또는 Cursor)가 오르카 워크트리에서 구현합니다.
 
@@ -12,7 +12,8 @@
 | M4 | **완료** (2026-11-18, `.superpowers/sdd/05_m4-web-client/`) |
 | M5 | **완료** (2026-11-19, Codex, `.superpowers/sdd/06_m5-lobby/`) |
 | M6 | **완료** (2026-11-19, Cursor, master 머지 `9d3cd79`, `.superpowers/sdd/07_m6-ability-core/`) |
-| M7–M9 | 미착수 |
+| M7 | **진행 중** — Cursor ([11_m7-all-abilities](11_m7-all-abilities.ko.md)) |
+| M8–M9 | 미착수 |
 | ui-3d-table | **진행 중** — 작업 0–5 완료, **다음: 작업 6**(컷인·팝업·플레이스홀더 아트). 우선 진행(2026-11-19 정우) |
 
 ## 구조

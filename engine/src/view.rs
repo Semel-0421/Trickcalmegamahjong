@@ -1,8 +1,9 @@
 //! What one seat may see: its own tiles, everything public, never other hands, the wall or
 //! the ura indicators (those appear only inside a `Win` event).
 
-use crate::ability::VisibleEffect;
+use crate::ability::{PrivateNote, VisibleEffect};
 use crate::action::Action;
+use crate::dice::WallBreak;
 use crate::event::Event;
 use crate::game::Game;
 use crate::hand::Meld;
@@ -30,6 +31,8 @@ pub struct PlayerView {
     /// Round wind tile and dealer number 1..=4.
     pub round: (TileKind, u8),
     pub wall_remaining: usize,
+    /// Where this hand's wall is broken (the dealer's dice), so a reconnect can lay out the wall.
+    pub wall_break: WallBreak,
     pub legal_actions: Vec<Action>,
     /// Current SP per seat. All zero when abilities are off.
     #[serde(default)]
@@ -44,6 +47,49 @@ pub struct PlayerView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub wall_choice: Option<Vec<TileId>>,
+    /// Facts only this seat may read (B28). Empty for most seats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub private_notes: Option<Vec<PrivateNote>>,
+    /// The ability choice this seat has to make now, when the plain action bar cannot show it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub prompt: Option<AbilityPrompt>,
+}
+
+/// What kind of ability choice a seat faces. The matching actions are in `legal_actions`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum PromptKind {
+    /// Pick one of `tiles` as the next draw; the choice is the tile's index.
+    WallChoice,
+    /// 벨라: pick an opponent's river tile and a hand tile (`Action::RiverExchange`).
+    RiverExchange,
+    /// 비비: `tiles` are the shown indicator and the hidden slot; swap with choice 1 or play on.
+    ViviSwap,
+    /// 리뉴아: pick the ippatsu draw among `tiles` by index.
+    RinyuaDesignate,
+    /// 바롱: pick the tile kind (0..=33) the river tile `tiles[0]` shows to the others.
+    BaronDisguise,
+    /// 셰이디(역전): pick one of `tiles` (by index) as your own dora.
+    ShadyDora,
+    /// 셰이디(역전): pick the opponent whose latest discard is hidden.
+    ShadyHide,
+    /// 셰이디(역전): pick the opponent who is sealed for 3 draws.
+    ShadySeal,
+    /// 우로스: the free wall cycle is on offer (choice 0).
+    Cycle,
+    /// v2 리뉴아: declare riichi with the active ability (`Action::RiichiAbility`).
+    RiichiAbility,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AbilityPrompt {
+    pub kind: PromptKind,
+    /// Tiles the choice is about, in choice order. Empty when the actions say it all.
+    pub tiles: Vec<TileId>,
 }
 
 impl Game {
@@ -69,11 +115,14 @@ impl Game {
             honba: self.honba(),
             round: self.round_label(),
             wall_remaining: r.wall_remaining(),
+            wall_break: self.wall_break(),
             legal_actions: self.legal_actions(seat),
             sp: r.ability_sp(),
             uses_left: r.ability_uses(),
             effects: r.visible_effects(),
             wall_choice: r.wall_choice_for(seat),
+            private_notes: Some(r.private_notes_for(seat)).filter(|notes| !notes.is_empty()),
+            prompt: r.prompt_for(seat),
         }
     }
 
@@ -81,6 +130,21 @@ impl Game {
     /// become `DrewHidden`. Face-down discards stay hidden until a ron or a call reveals them.
     /// Wall swaps are omitted entirely.
     pub fn events_for(seat: Seat, events: &[Event]) -> Vec<Event> {
+        let disguised = |owner: Seat, tile: TileId| -> Option<TileId> {
+            if owner == seat {
+                return None;
+            }
+            events.iter().find_map(|e| match e {
+                Event::Disguised {
+                    seat: s,
+                    tile: t,
+                    kind,
+                } if *s == owner && *t == tile && !discard_revealed(events, owner, tile) => {
+                    Some(TileId::disguised_as(*kind))
+                }
+                _ => None,
+            })
+        };
         events
             .iter()
             .filter_map(|e| match e {
@@ -112,14 +176,41 @@ impl Game {
                     let hidden = *face_down == Some(true)
                         && *s != seat
                         && !discard_revealed(events, *s, *tile);
+                    let shown = if hidden {
+                        FACE_DOWN_TILE
+                    } else {
+                        disguised(*s, *tile).unwrap_or(*tile)
+                    };
                     Some(Event::Discarded {
                         seat: *s,
-                        tile: if hidden { FACE_DOWN_TILE } else { *tile },
+                        tile: shown,
                         tsumogiri: *tsumogiri,
                         riichi: *riichi,
                         face_down: if hidden { Some(true) } else { None },
                     })
                 }
+                Event::Disguised {
+                    seat: s,
+                    tile,
+                    kind,
+                } => Some(Event::Disguised {
+                    seat: *s,
+                    tile: disguised(*s, *tile).unwrap_or(*tile),
+                    kind: *kind,
+                }),
+                Event::RiverExchanged {
+                    seat: by,
+                    from,
+                    index,
+                    taken,
+                    placed,
+                } if *by != seat => Some(Event::RiverExchanged {
+                    seat: *by,
+                    from: *from,
+                    index: *index,
+                    taken: disguised(*from, *taken).unwrap_or(*taken),
+                    placed: *placed,
+                }),
                 Event::WallSwapped { .. } => None,
                 other => Some(other.clone()),
             })
@@ -169,6 +260,16 @@ mod tests {
             }
             _ => {}
         }
+    }
+
+    #[test]
+    fn every_view_carries_the_hands_wall_break() {
+        let g = Game::new(Rules::default(), 42.into());
+        for me in 0..4u8 {
+            assert_eq!(g.view(Seat(me)).wall_break, g.wall_break());
+        }
+        let json = serde_json::to_value(g.view(Seat(0))).unwrap();
+        assert_eq!(json["wall_break"]["stacks"], g.wall_break().stacks);
     }
 
     #[test]
@@ -249,6 +350,50 @@ mod tests {
             let river = &g.view(Seat(3)).rivers[seat.0 as usize];
             assert_eq!(river.last().expect("discarded").tsumogiri, tsumogiri);
             assert_eq!(river.last().expect("discarded").tile, tile);
+        }
+    }
+
+    #[test]
+    fn reconnect_gets_the_same_filtered_view_and_old_json_still_loads() {
+        use crate::ability::{Personality, SeatApostle};
+        use rand::{RngExt, SeedableRng};
+        let names = ["셰이디", "바롱", "리스티", "벨라"];
+        let apostles: [Option<SeatApostle>; 4] = std::array::from_fn(|i| {
+            Some(SeatApostle {
+                apostle: names[i].to_owned(),
+                personality: Personality::Pure,
+            })
+        });
+        let rules = Rules {
+            abilities: true,
+            ..Rules::default()
+        };
+        let mut g = Game::new_with_apostles(rules, 77.into(), apostles);
+        let mut rng = rand_chacha::ChaCha20Rng::seed_from_u64(5);
+        for _ in 0..400 {
+            if g.result().is_some() {
+                break;
+            }
+            let Some(seat) = (0..4u8).map(Seat).find(|s| !g.legal_actions(*s).is_empty()) else {
+                break;
+            };
+            let actions = g.legal_actions(seat);
+            let pick = actions[rng.random_range(0..actions.len())];
+            g.apply(seat, pick).expect("a legal action");
+            g.start_next_round();
+            for s in (0..4u8).map(Seat) {
+                let view = g.view(s);
+                assert_eq!(view, g.view(s), "a reconnect sees the same view");
+                let json = serde_json::to_value(&view).expect("serializes");
+                let back: PlayerView = serde_json::from_value(json.clone()).expect("round trip");
+                assert_eq!(back, view);
+                let mut old = json;
+                let object = old.as_object_mut().expect("an object");
+                object.remove("private_notes");
+                object.remove("prompt");
+                let loaded: PlayerView = serde_json::from_value(old).expect("old shape loads");
+                assert!(loaded.private_notes.is_none() && loaded.prompt.is_none());
+            }
         }
     }
 }

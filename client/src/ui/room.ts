@@ -1,17 +1,20 @@
-import { abilityCard, apostlePicker, personalityNames, portrait } from "./apostle";
+import { abilityCard, apostlePicker, personalityNames, portrait, portraitFile } from "./apostle";
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { RoomInfo } from "../protocol/RoomInfo";
 import type { Seat } from "../protocol/Seat";
 import { showToast } from "../toast";
+import { BASE_SECONDS, BONUS_SECONDS, DEFAULT_SETTINGS, settingsLabel } from "./lobby";
+import type { GameLength } from "../protocol/GameLength";
 
 export function seatName(room: RoomInfo | undefined, seat: Seat): string {
   const info = room?.seats[seat];
-  return info?.nickname ?? (info?.kind === "bot" ? "봇" : info?.kind === "empty" ? "빈자리" : `${seat + 1}번 좌석`);
+  if (info?.kind === "bot") return `봇 ${seat + 1}`;
+  return info?.nickname ?? (info?.kind === "empty" ? "빈자리" : `${seat + 1}번 좌석`);
 }
 
 export function roomScreen(
-  room: RoomInfo, seat: Seat | undefined, send: (msg: ClientMsg) => void, catalog: ApostleInfo[] = [],
+  room: RoomInfo, seat: Seat | undefined, send: (msg: ClientMsg) => void, catalog: ApostleInfo[] = [], back?: () => void,
 ): HTMLElement {
   const screen = document.createElement("section");
   screen.className = "panel room";
@@ -19,6 +22,7 @@ export function roomScreen(
     <h1>대국 준비</h1>
     <div class="room-code"><strong></strong><button type="button">코드 복사</button></div>
     <ol class="room-seats" aria-label="좌석"></ol>
+    <p class="room-settings"></p>
     <div class="room-start"></div>
     <div class="room-picker"></div>`;
   screen.querySelector("strong")!.textContent = room.code;
@@ -30,17 +34,47 @@ export function roomScreen(
       showToast("방 코드를 복사할 수 없습니다.");
     }
   });
+  screen.querySelector(".room-settings")!.textContent =
+    `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"}${
+      room.settings ? ` · ${settingsLabel(room.settings)}` : ""} · 빈자리는 시작할 때 봇이 채웁니다.`;
   const seats = screen.querySelector("ol")!;
   room.seats.forEach((info, index) => {
+    // Waiting room: four illustration slots left to right; "?" until an apostle is chosen (public test).
     const item = document.createElement("li");
-    item.textContent = seatName(room, index) + (index === room.host ? " · 방장" : "");
+    item.className = "room-seat";
+    if (info.kind === "empty") item.classList.add("is-empty");
+    if (index === seat) item.classList.add("is-me");
     const apostle = catalog.find(entry => entry.name === info.apostle);
+    const art = document.createElement("div");
+    art.className = "room-seat-art";
+    const file = apostle && portraitFile(apostle.name);
+    if (file) {
+      // No LD illustrations ship yet: show the first pose of the 4x4 pose sheet, enlarged.
+      const image = document.createElement("span");
+      image.className = "room-seat-pose";
+      image.setAttribute("role", "img");
+      image.setAttribute("aria-label", apostle.name);
+      image.style.backgroundImage = 'url("' + import.meta.env.BASE_URL + "apostles/poses/" + file + '.webp")';
+      art.append(image);
+    } else {
+      art.textContent = "?";
+      art.setAttribute("aria-label", "사도 미선택");
+    }
+    const name = document.createElement("p");
+    name.className = "room-seat-name";
+    name.textContent = seatName(room, index) + (index === room.host ? " · 방장" : "");
+    item.append(art, name);
     if (apostle) {
       const title = document.createElement("p");
       title.className = "seat-apostle";
       title.append(portrait(apostle), ` ${apostle.name}`);
       if (info.personality) title.append(` · ${personalityNames[info.personality]}`);
-      item.append(title, abilityCard(apostle));
+      const more = document.createElement("details");
+      more.className = "room-seat-ability";
+      const summary = document.createElement("summary");
+      summary.textContent = apostle.ability_name;
+      more.append(summary, abilityCard(apostle));
+      item.append(title, more);
     }
     seats.append(item);
   });
@@ -55,13 +89,30 @@ export function roomScreen(
     button.disabled = room.locked || missing || missingPersonality;
     start.append(button);
     if (missing || missingPersonality) {
+      const names = room.seats.flatMap((info, index) =>
+        info.kind === "human" && (missing ? !info.apostle : !info.personality) ? [seatName(room, index)] : []);
       const reason = document.createElement("p");
-      reason.textContent = missing ? "모든 참가자가 사도를 골라야 합니다." : "공명 사도의 성격을 골라 주세요.";
+      reason.dataset.startHint = "";
+      reason.textContent = missing
+        ? `모든 참가자가 사도를 골라야 합니다. ${names.join(", ")}`
+        : `공명 사도의 성격을 골라 주세요. ${names.join(", ")}`;
       start.append(reason);
     }
   } else if (!room.started) {
     start.textContent = "방장이 시작하기를 기다리는 중";
   }
+  if (back && !room.started) {
+    const exit = document.createElement("button");
+    exit.type = "button";
+    exit.dataset.leave = "";
+    exit.textContent = "방 나가기";
+    exit.addEventListener("click", () => {
+      if (seat === room.host && !window.confirm("로비로 돌아갈까요?")) return;
+      back();
+    });
+    screen.querySelector(".room-code")!.append(exit);
+  }
+  if (seat === room.host && !room.started && !room.locked) screen.append(...roomSettingsControls(room, send));
   const picker = screen.querySelector(".room-picker")!;
   if (room.locked) {
     picker.textContent = "탁이 찼습니다. 사도를 바꿀 수 없습니다.";
@@ -69,4 +120,60 @@ export function roomScreen(
     picker.append(apostlePicker(catalog, choice => send({ type: "choose_apostle", ...choice })));
   }
   return screen;
+}
+
+/** Host's "방 설정" button (bottom right) and its popup: length, timer, public, local yakuman. */
+function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): HTMLElement[] {
+  const current = room.settings ?? DEFAULT_SETTINGS;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "room-settings-button";
+  open.dataset.roomSettings = "";
+  open.setAttribute("aria-haspopup", "dialog");
+  open.textContent = "방 설정";
+  const dialog = document.createElement("dialog");
+  dialog.className = "room-settings-dialog panel";
+  dialog.setAttribute("aria-label", "방 설정");
+  const radios = (name: string, values: readonly (string | number)[], label: (v: string | number) => string, checked: string | number) =>
+    `<fieldset class="home-seg" aria-label="${name}"><legend>${name}</legend>${values.map(v =>
+      `<label><input type="radio" name="${name}" value="${v}"${v === checked ? " checked" : ""}> ${label(v)}</label>`).join("")}</fieldset>`;
+  dialog.innerHTML = `
+    <form method="dialog">
+      <h2>방 설정</h2>
+      ${radios("대국 길이", ["Hanchan", "Tonpuu"], v => (v === "Tonpuu" ? "동풍전" : "반장전"), room.length)}
+      ${radios("기본 시간", BASE_SECONDS, v => `${v}초`, current.base_s)}
+      ${radios("턴당 추가 시간", BONUS_SECONDS, v => `+${v}초`, current.bonus_s)}
+      <label class="home-check"><input type="checkbox" role="switch" name="public"${room.public ? " checked" : ""}> 공개 방</label>
+      <label class="home-check"><input type="checkbox" role="switch" name="local_yakuman"${current.local_yakuman ? " checked" : ""}> 로컬 역만 11종</label>
+      <p class="form-help">로컬 역만: 인화·석상삼년·대차륜 등 11종의 지역 역만을 인정할지 정합니다.</p>
+      <div class="apostle-dialog-actions">
+        <button type="submit" data-room-settings-ok>확인</button>
+        <button type="button" data-room-settings-close>닫기</button>
+      </div>
+    </form>`;
+  const value = (name: string) => dialog.querySelector<HTMLInputElement>(`[name="${name}"]:checked`)!.value;
+  const close = () => {
+    dialog.close?.();
+    dialog.removeAttribute("open");
+  };
+  open.addEventListener("click", () => {
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute("open", "");
+  });
+  dialog.querySelector("[data-room-settings-close]")!.addEventListener("click", close);
+  dialog.querySelector("form")!.addEventListener("submit", event => {
+    event.preventDefault();
+    send({
+      type: "update_room",
+      length: value("대국 길이") as GameLength,
+      public: dialog.querySelector<HTMLInputElement>("[name=public]")!.checked,
+      settings: {
+        base_s: Number(value("기본 시간")),
+        bonus_s: Number(value("턴당 추가 시간")),
+        local_yakuman: dialog.querySelector<HTMLInputElement>("[name=local_yakuman]")!.checked,
+      },
+    });
+    close();
+  });
+  return [open, dialog];
 }

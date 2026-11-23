@@ -63,6 +63,7 @@ async fn lobby(rooms: &Rooms, humans: usize) -> (Vec<Peer>, String) {
     let mut host = Peer::new(rooms);
     host.session
         .send(ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,
@@ -202,38 +203,42 @@ async fn illegal_action_only_errors_sender() {
     for p in &mut peers {
         views.push(p.update().await.0);
     }
+    let d = views.iter().position(|v| v.my_draw.is_some()).unwrap();
+    let o = (d + 1) % 4;
     for action in [
         Action::Discard(TileId(255)),
         Action::Ankan(TileKind(255)),
         Action::Chi([TileId(255), TileId(254)]),
     ] {
-        peers[0].session.send(ClientMsg::Act { action }).await;
-        peers[0].error(ErrorCode::IllegalAction).await;
-        for p in &mut peers[1..] {
-            assert!(p.rx.try_recv().is_err());
+        peers[d].session.send(ClientMsg::Act { action }).await;
+        peers[d].error(ErrorCode::IllegalAction).await;
+        for (k, p) in peers.iter_mut().enumerate() {
+            if k != d {
+                assert!(p.rx.try_recv().is_err());
+            }
         }
     }
-    peers[1]
+    peers[o]
         .session
         .send(ClientMsg::Act {
             action: Action::Pass,
         })
         .await;
-    peers[1].error(ErrorCode::NotYourTurn).await;
-    assert!(peers[0].rx.try_recv().is_err());
-    peers[0]
+    peers[o].error(ErrorCode::NotYourTurn).await;
+    assert!(peers[d].rx.try_recv().is_err());
+    peers[d]
         .session
         .send(ClientMsg::Act {
-            action: Action::Discard(views[0].my_draw.unwrap()),
+            action: Action::Discard(views[d].my_draw.unwrap()),
         })
         .await;
     for (i, p) in peers.iter_mut().enumerate() {
         let (view, events) = p.update().await;
-        assert_eq!(view.rivers[0].len(), 1);
+        assert_eq!(view.rivers[d].len(), 1);
         assert!(
             events
                 .iter()
-                .any(|e| matches!(e, Event::Discarded { seat: Seat(0), .. }))
+                .any(|e| matches!(e, Event::Discarded { seat, .. } if seat.0 as usize == d))
         );
         assert_eq!(view.seat, Seat(i as u8));
     }
@@ -294,15 +299,18 @@ async fn views_never_leak() {
             personality: Personality::Mad,
         })
     });
-    let mut game = Game::new_with_apostles(
+    let seed = GameSeed(seed.unwrap());
+    let mut game = Game::new_with_dice(
         Rules {
             length: GameLength::Tonpuu,
             local_yakuman: LocalYakumanSet::default(),
             abilities: true,
             ability: AbilityConfig::default(),
+            ability_version: engine::rules::AbilityVersion::V2,
         },
-        GameSeed(seed.unwrap()),
+        seed,
         apostles,
+        engine::dice::DiceRoll::from_seed(&seed),
     );
     let mut events = game.opening_events().to_vec();
     for (step, group) in snapshots.iter().enumerate() {
@@ -352,6 +360,7 @@ async fn other_rooms_unaffected_by_bad_message() {
     for _ in 0..2 {
         let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
         let msg = ClientMsg::CreateRoom {
+            settings: None,
             nickname: "host".into(),
             length: GameLength::Tonpuu,
             public: false,

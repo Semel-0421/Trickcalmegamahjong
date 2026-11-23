@@ -3,7 +3,7 @@ import type { Action } from "../protocol/Action";
 import { dealtView } from "../scene/fixtures";
 import { autoActionFor, defaultSettings, loadSettings, saveSettings } from "./settings";
 
-const on = { autoWin: true, noCalls: true, autoDiscard: true, soundOff: true };
+const on = { autoWin: true, noCalls: true, autoDiscard: true, autoSort: false, soundOff: true, oneTapDiscard: true, riichiConfirm: false };
 const view = (legal: Action[], draw: number | null = 13) => dealtView({ legal_actions: legal, my_draw: draw });
 
 describe("quick settings", () => {
@@ -42,5 +42,18 @@ describe("quick settings", () => {
     expect(loadSettings(storage)).toEqual(on);
     expect(loadSettings({ getItem: () => "{broken" })).toEqual(defaultSettings);
     expect(() => saveSettings(on, { setItem: () => { throw new Error("blocked"); } })).not.toThrow();
+  });
+});
+
+describe("riichi auto-tsumogiri", () => {
+  const riichiView = (legal: Action[], extra = {}) =>
+    dealtView({ legal_actions: legal, my_draw: 13, riichi: [true, false, false, false], ...extra });
+  it("throws the drawn tile after riichi even with autoDiscard off", () => {
+    expect(autoActionFor(riichiView([{ Discard: 13 }]), defaultSettings)).toEqual({ Discard: 13 });
+  });
+  it("stops for tsumo, kan or an ability choice", () => {
+    expect(autoActionFor(riichiView([{ Discard: 13 }, "Tsumo"]), defaultSettings)).toBeNull();
+    expect(autoActionFor(riichiView([{ Discard: 13 }, { Ankan: 3 } as unknown as Action]), defaultSettings)).toBeNull();
+    expect(autoActionFor(riichiView([{ Discard: 13 }], { prompt: { kind: "wall_choice", tiles: [1, 2] } }), defaultSettings)).toBeNull();
   });
 });

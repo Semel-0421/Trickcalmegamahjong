@@ -1,0 +1,106 @@
+{
+  "idle": {
+    "label": "대기",
+    "file": "clips/idle.webp",
+    "first": 1,
+    "last": 30,
+    "milliseconds": 1500,
+    "loop": true
+  },
+  "draw": {
+    "label": "쯔모",
+    "file": "clips/draw.webp",
+    "first": 31,
+    "last": 55,
+    "milliseconds": 1250,
+    "loop": false
+  },
+  "discard": {
+    "label": "타패",
+    "file": "clips/discard.webp",
+    "first": 56,
+    "last": 80,
+    "milliseconds": 1250,
+    "loop": false
+  },
+  "chi": {
+    "label": "치",
+    "file": "clips/chi.webp",
+    "first": 81,
+    "last": 105,
+    "milliseconds": 1250,
+    "loop": false
+  },
+  "pon": {
+    "label": "퐁",
+    "file": "clips/pon.webp",
+    "first": 106,
+    "last": 126,
+    "milliseconds": 1050,
+    "loop": false
+  },
+  "kan": {
+    "label": "깡",
+    "file": "clips/kan.webp",
+    "first": 127,
+    "last": 152,
+    "milliseconds": 1300,
+    "loop": false
+  },
+  "riichi": {
+    "label": "리치",
+    "file": "clips/riichi.webp",
+    "first": 153,
+    "last": 180,
+    "milliseconds": 1400,
+    "loop": false
+  },
+  "ron": {
+    "label": "론",
+    "file": "clips/ron.webp",
+    "first": 181,
+    "last": 210,
+    "milliseconds": 1500,
+    "loop": false
+  },
+  "tsumo_win": {
+    "label": "쯔모화료",
+    "file": "clips/tsumo_win.webp",
+    "first": 211,
+    "last": 244,
+    "milliseconds": 1700,
+    "loop": false
+  },
+  "victory": {
+    "label": "승리",
+    "file": "clips/victory.webp",
+    "first": 245,
+    "last": 275,
+    "milliseconds": 1550,
+    "loop": false
+  },
+  "exhaustive": {
+    "label": "유국",
+    "file": "clips/exhaustive.webp",
+    "first": 276,
+    "last": 303,
+    "milliseconds": 1400,
+    "loop": false
+  },
+  "loss": {
+    "label": "패배",
+    "file": "clips/loss.webp",
+    "first": 304,
+    "last": 337,
+    "milliseconds": 1700,
+    "loop": false
+  },
+  "ability": {
+    "label": "능력발동",
+    "file": "clips/ability.webp",
+    "first": 338,
+    "last": 371,
+    "milliseconds": 1700,
+    "loop": false
+  }
+}
