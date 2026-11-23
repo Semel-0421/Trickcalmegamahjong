@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import type { TileId } from "../protocol/TileId";
 import type { SceneSink, Step } from "./director";
 import { TABLE_CAMERA, type Slot } from "./layout";
-import { drawPanel, type PanelInfo } from "./panel";
+import { drawPanel, panelTextureSize, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
 import { tileKind } from "../tiles";
@@ -241,6 +241,8 @@ class Table3D implements TableScene, SceneSink {
     this.camera.position.set(...TABLE_CAMERA.position);
     this.camera.lookAt(...TABLE_CAMERA.lookAt);
     this.setLowSpec(lowSpec);
+    // dev server only: tools/phone-smoke reads wall tile rectangles from here
+    if (import.meta.env.DEV) (globalThis as { __scene3d?: unknown }).__scene3d = this;
     this.allowSettle = true;
     this.resize(this.width, this.height);
     if (autoRun) this.loop();
@@ -287,8 +289,26 @@ class Table3D implements TableScene, SceneSink {
 
   private paintPanel(glow: number): void {
     if (!this.panelInfo) return;
-    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow });
+    const { size } = panelTextureSize(this.panelScreenPx(), this.pixelRatio(), this.lowSpec);
+    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow, size });
     this.panelTexture.needsUpdate = true;
+  }
+
+  private pixelRatio(): number {
+    return this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1);
+  }
+
+  /** Longest projected edge of the score plate, in CSS px (sets the plate texture resolution). */
+  panelScreenPx(): number {
+    const half = 4.8;
+    const corners = [[-half, -half], [half, -half], [half, half], [-half, half]]
+      .map(([x, z]) => this.project(new Vector3(x, 0.1, z)));
+    let longest = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i], b = corners[(i + 1) % 4];
+      longest = Math.max(longest, Math.hypot(a.x - b.x, a.y - b.y));
+    }
+    return longest;
   }
 
   highlightKind(kind: number | null): void {
@@ -325,6 +345,7 @@ class Table3D implements TableScene, SceneSink {
     for (const mesh of this.meshes.values()) mesh.castShadow = !lowSpec;
     this.renderer.setPixelRatio?.(lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
     if (lowSpec) this.clearSparks();
+    this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
   }
 
   resize(width: number, height: number): void {
@@ -336,6 +357,7 @@ class Table3D implements TableScene, SceneSink {
     // keep the whole table in view on narrow canvases
     this.camera.fov = this.camera.aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide;
     this.camera.updateProjectionMatrix();
+    this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
   }
 
   // ---- layout ----------------------------------------------------------------------------

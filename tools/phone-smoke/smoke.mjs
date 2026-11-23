@@ -31,6 +31,8 @@ const ALL = [
 // Desktop sizes for the "zero overlap" check (P2.4); only run when named in --devices. Touch is on so the script can tap.
 const DESKTOP = [
   { name: "Desktop 1280x720", insets: { l: 0, r: 0, t: 0, b: 0 }, desktop: { width: 1280, height: 720 } },
+  { name: "Desktop 812x375", insets: { l: 0, r: 0, t: 0, b: 0 }, desktop: { width: 812, height: 375 } },
+  { name: "Desktop 667x375", insets: { l: 0, r: 0, t: 0, b: 0 }, desktop: { width: 667, height: 375 } },
   { name: "Desktop 1000x640", insets: { l: 0, r: 0, t: 0, b: 0 }, desktop: { width: 1000, height: 640 } },
 ];
 const wanted = opt("devices", "").split(",").map(s => s.trim()).filter(Boolean);
@@ -118,8 +120,23 @@ const PAGE_HELPERS = () => {
       const covers = s.display !== "none" && r.width >= innerWidth - 1 && r.height >= innerHeight - 1;
       return { shown: s.display !== "none", covers, text: g.textContent.trim().replace(/\s+/g, " ").slice(0, 40), appHidden: getComputedStyle(document.querySelector("#app")).display === "none", tiles: [...document.querySelectorAll(".own-hand .hand-tile")].filter(visible).length };
     },
+    /** P1: seat portraits are square and clear of the 3D wall tiles. */
+    portraits() {
+      const cards = [...document.querySelectorAll(".seat-card")].filter(visible).map(rect);
+      const canvas = document.querySelector(".table-canvas");
+      const cr = canvas ? canvas.getBoundingClientRect() : { x: 0, y: 0 };
+      const tiles = window.__scene3d?.tileRects?.() ?? [];
+      const wall = tiles.filter(t => t.zone === "wall" || t.zone === "dead").map(t => ({ x: cr.x + t.x, y: cr.y + t.y, w: t.width, h: t.height }));
+      const squares = cards.map(c => ({ w: c.w, h: c.h, ok: Math.abs(c.w - c.h) <= 1 }));
+      const wallHits = [];
+      for (const c of cards) for (const t of wall) {
+        const w = Math.min(c.x + c.w, t.x + t.w) - Math.max(c.x, t.x), h = Math.min(c.y + c.h, t.y + t.h) - Math.max(c.y, t.y);
+        if (w > 2 && h > 2) wallHits.push(Math.round(w * h));
+      }
+      return { n: cards.length, squares, wallTiles: wall.length, wallHits };
+    },
     table() {
-      const hand = [...document.querySelectorAll(".own-hand .hand-tile")].filter(visible).map(e => {
+      const hand =[...document.querySelectorAll(".own-hand .hand-tile")].filter(visible).map(e => {
         const r = rect(e);
         const hit = document.elementFromPoint(r.x + r.w / 2, r.y + r.h / 2);
         return { ...r, hit: !!hit && e.contains(hit), why: hit ? hit.tagName + "." + String(hit.className).slice(0, 30) : "none" };
@@ -196,7 +213,7 @@ async function ctl(page, rec, notes, id, screen, scope, menu = false) {
     const details = m ? document.querySelector(".stage-menu") : null;
     const was = details?.open;
     if (details) details.open = true;
-    const out = window.__smoke.controls(s);
+    const out = window.__smoke.controls(s).filter(c => !m || !c.t.endsWith("정보 보기"));
     if (details) details.open = was;
     return out;
   }, [scope, menu]);
@@ -354,6 +371,14 @@ async function tableChecks(page, dev, rec, notes, vp, sample) {
   if (t.resultUp) return t; // the result dialog legitimately covers the table
   if (!t.is3d) { notes.errors.push("table is not 3D (no .is3d); WebGL unavailable?"); }
   const i = dev.insets;
+  if (t.is3d && !t.dealing) {
+    const p = await page.evaluate(() => window.__smoke.portraits());
+    sample.portrait ??= { samples: 0, cards: 0, notSquare: [], wallHits: 0, wallTiles: 0, minSide: 1e9 };
+    const s = sample.portrait;
+    s.samples++; s.cards = Math.max(s.cards, p.n); s.wallTiles = Math.max(s.wallTiles, p.wallTiles);
+    for (const q of p.squares) { s.minSide = Math.min(s.minSide, q.w, q.h); if (!q.ok) s.notSquare.push(`${q.w.toFixed(1)}x${q.h.toFixed(1)}`); }
+    s.wallHits += p.wallHits.length;
+  }
   // hand tiles: size, inside viewport minus insets, topmost at centre
   if (t.hand.length) {
     const minW = Math.min(...t.hand.map(h => h.w)), minH = Math.min(...t.hand.map(h => h.h));
@@ -376,6 +401,7 @@ async function tableChecks(page, dev, rec, notes, vp, sample) {
     sample.ctlDone = true;
     // quick toggles, menu summary and its (opened) settings, everything else on the table screen
     await ctl(page, rec, notes, "B10", "table toggles/menu", ".table-screen", true);
+    await ctl(page, rec, notes, "B10", "seat portraits", ".seat-card");
     const synth = await page.evaluate(() => window.__smoke.synthBar());
     for (const set of synth ?? []) {
       const label = set.labels.join("/");
@@ -603,6 +629,12 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
     R("B6", ok && !sample.safeBad && !sample.hitBad ? "pass" : "fail",
       `min hand tile ${sample.handMin.w.toFixed(1)}x${sample.handMin.h.toFixed(1)}px (need 36x50), up to ${sample.handCount} tiles; ${sample.safeBad ? `${sample.safeBad} elements outside safe area L${dev.insets.l}/R${dev.insets.r}/B${dev.insets.b}` : `inside viewport minus insets L${dev.insets.l}/R${dev.insets.r}/B${dev.insets.b}`}; ${sample.hitBad ? `${sample.hitBad} tile centres covered by ${[...sample.hitWhy].join(",")}` : "every tile centre is topmost"}; ${taps} taps, ${blocked} blocked`);
   } else R("B6", "info", "no visible hand tiles measured");
+  if (sample.portrait) {
+    const s = sample.portrait;
+    const seatOverlaps = [...sample.overlaps].filter(o => /seat/.test(o));
+    const bad = s.notSquare.length > 0 || s.wallHits > 0 || seatOverlaps.length > 0 || s.cards < 4 || s.wallTiles === 0;
+    R("P1", bad ? "fail" : "pass", `portraits: ${s.cards} per sample over ${s.samples} samples, min side ${s.minSide.toFixed(1)}px, non-square ${s.notSquare.length}${s.notSquare.length ? ` (${[...new Set(s.notSquare)].join(",")})` : ""}, wall-tile overlaps ${s.wallHits} (${s.wallTiles} wall tiles seen), portrait overlaps with dora/hand/buttons/hint/bar ${seatOverlaps.length}${seatOverlaps.length ? ` (${seatOverlaps.join(",")})` : ""}`);
+  }
   R("B7", sample.overlaps.size ? "fail" : "pass", sample.overlaps.size ? `overlaps: ${[...sample.overlaps].join(", ")}` : `no overlap among seat cards/dora/hand/buttons/hint over ${sample.seen} samples`);
   if (sample.btnMin) {
     const ok = sample.btnMin.w >= 43.95 && sample.btnMin.h >= 43.95;
@@ -650,7 +682,13 @@ async function runDevice(dev) {
     const notes = { shots: [], errors: [], console: [] };
     const ctx = await browser.newContext({ ...desc });
     const page = await ctx.newPage();
-    const vp = { w: desc.viewport.width, h: desc.viewport.height, size: { ...desc.viewport } };
+    if (process.env.SMOKE_TRACE) {
+      for (const name of ["evaluate", "screenshot", "setViewportSize", "waitForSelector"]) {
+        const orig = page[name].bind(page);
+        page[name] = (...a) => { console.log(new Date().toISOString().slice(11, 19), name, String(a[0]).slice(0, 70).replace(/\s+/g, " ")); return orig(...a); };
+      }
+    }
+    const vp ={ w: desc.viewport.width, h: desc.viewport.height, size: { ...desc.viewport } };
     notes.viewport = `${vp.w}x${vp.h}@${desc.deviceScaleFactor}`;
     page.on("dialog", d => d.accept().catch(() => {}));
     page.on("console", m => { if (m.type() === "error") notes.console.push(m.text().slice(0, 200)); });
@@ -709,7 +747,7 @@ for (const dev of DEVICES) results.push(await runDevice(dev));
 writeFileSync(resolve(OUT, "results.json"), JSON.stringify({ base, date: new Date().toISOString(), results }, null, 2));
 
 // ---- markdown ----
-const ids = ["P1.1", "P1.2", "A1", "A2", "A3", "A4", "B5", "B6", "B7", "B8", "B9", "B10", "B11", "B12", "C16"];
+const ids = ["P1", "P1.1", "P1.2", "A1", "A2", "A3", "A4", "B5", "B6", "B7", "B8", "B9", "B10", "B11", "B12", "C16"];
 const icon = s => ({ pass: "PASS", fail: "FAIL", "n/a": "n/a", info: "info" }[s] ?? "-");
 let md = `# Phone smoke auto-report (plan 14 step 1)\n\n`;
 md += `Run: ${new Date().toISOString()}, base ${base}. Chromium devices run with CPU 4x throttle; WebKit has none.\n`;

@@ -1,13 +1,13 @@
 import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
-import { tileFace, tileLabel } from "../tiles";
+import { tileFace } from "../tiles";
+import type { ApostleInfo } from "../protocol/ApostleInfo";
 import { profilePortrait, showProfileAbility } from "./profile";
 import { seatName } from "./room";
 
 /** Matches `AbilityConfig::default().sp_max` in `engine/src/rules.rs`. The view does not carry the rules. */
 export const SP_MAX = 100;
 
-const points = new Intl.NumberFormat("ko-KR");
 const slots = ["bottom", "right", "top", "left"]; // relative seat 0..3, centered on each edge
 const rel = (seat: number, base: number) => (seat - base + 4) % 4;
 
@@ -29,65 +29,86 @@ export function hintText(view: PlayerView): string {
   return "다른 사람의 차례입니다";
 }
 
-/** 東南西北 for a seat's wind (0 = east). */
-export const WIND_GLYPHS = ["東", "南", "西", "北"] as const;
+/** How long the name/ability popover stays open without another touch. */
+export const POPOVER_MS = 3000;
+let popover: { node: HTMLElement; seat: string; timer: ReturnType<typeof setTimeout> } | null = null;
+let outsideListener = false;
 
-/** Large seat-wind glyph; the dealer gets its own color. */
-function seatWind(wind: number, dealer: boolean): HTMLElement {
-  const node = el("span", dealer ? "seat-wind is-dealer" : "seat-wind", WIND_GLYPHS[wind]);
-  node.setAttribute("aria-label", `${tileLabel(27 + wind)}${dealer ? " (친)" : ""}`);
-  return node;
+export function closeSeatPopover(): void {
+  if (!popover) return;
+  clearTimeout(popover.timer);
+  popover.node.remove();
+  popover = null;
+}
+
+function openSeatPopover(card: HTMLElement, name: string, apostle: ApostleInfo | undefined): void {
+  const open = popover;
+  if (open && open.seat === card.dataset.seat && open.node.isConnected) {
+    clearTimeout(open.timer);
+    open.timer = setTimeout(closeSeatPopover, POPOVER_MS);
+    return;
+  }
+  closeSeatPopover();
+  const node = el("div", "seat-popover");
+  node.setAttribute("role", "status");
+  node.append(el("strong", "seat-popover-name", name));
+  if (apostle) {
+    node.append(el("span", "seat-popover-apostle", apostle.name));
+    node.append(el("span", "seat-popover-ability", apostle.ability_name));
+    if (apostle.effect) node.append(el("span", "seat-popover-effect", apostle.effect));
+  }
+  document.body.append(node);
+  const anchor = card.getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+  const room = 6;
+  const left = Math.min(Math.max(room, anchor.left + anchor.width / 2 - box.width / 2), window.innerWidth - box.width - room);
+  const below = anchor.bottom + room + box.height <= window.innerHeight;
+  node.style.left = `${left}px`;
+  node.style.top = `${below ? anchor.bottom + room : Math.max(room, anchor.top - room - box.height)}px`;
+  popover = { node, seat: card.dataset.seat ?? "", timer: setTimeout(closeSeatPopover, POPOVER_MS) };
+  if (!outsideListener) {
+    outsideListener = true;
+    document.addEventListener("pointerdown", event => {
+      const target = event.target as Node | null;
+      if (!popover || (target && popover.node.contains(target))) return;
+      const owner = target instanceof Element ? target.closest<HTMLElement>(".seat-card") : null;
+      if (owner?.dataset.seat !== popover.seat) closeSeatPopover();
+    }, true);
+  }
+}
+
+/** Tap, hover or keyboard focus on a portrait briefly shows the player's name and apostle ability. */
+function bindSeatInfo(card: HTMLElement, name: string, apostle: ApostleInfo | undefined): void {
+  const open = () => openSeatPopover(card, name, apostle);
+  card.addEventListener("click", open);
+  card.addEventListener("focus", open);
+  card.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") open(); });
+  card.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") closeSeatPopover(); });
+  card.addEventListener("keydown", event => { if (event.key === "Escape") closeSeatPopover(); });
 }
 
 /**
- * Overlay for the 3D table: four compact seat cards (face first, one position class per seat),
+ * Overlay for the 3D table: four square apostle portraits (one position class per seat),
  * a top-left panel (dora, riichi sticks, honba) and a hint line.
  */
 export function hud3d(
   view: PlayerView, state: AppState, clock: (turnMs: number, reserveMs: number) => HTMLElement,
 ): HTMLElement[] {
-  const order = [0, 1, 2, 3].sort((a, b) => view.scores[b] - view.scores[a] || a - b);
   const out: HTMLElement[] = [];
   for (let seat = 0; seat < 4; seat++) {
     const card = el("section", `seat-card seat-pos-${slots[rel(seat, view.seat)]}`);
     card.dataset.slot = slots[rel(seat, view.seat)];
     card.dataset.seat = String(seat);
-    const dealer = seat === view.round[1] - 1;
     if (seat === view.seat) card.classList.add("me");
-    if (dealer) card.classList.add("dealer");
+    if (seat === view.round[1] - 1) card.classList.add("dealer");
     if (view.riichi[seat]) card.classList.add("riichi");
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
-    const head = el("div", "seat-card-head");
-    if (apostle) head.append(profilePortrait(apostle, state.profiles.motions[seat], true));
-    head.append(
-      seatWind(rel(seat, view.round[1] - 1), dealer),
-      el("span", "seat-name", seatName(state.room, seat) + (seat === view.seat ? " (나)" : "")),
-      ...(dealer ? [el("span", "seat-oya", "친")] : []),
-      el("span", "seat-rank", `${order.indexOf(seat) + 1}위`),
-    );
-    const score = el("div", "seat-score", points.format(view.scores[seat]));
-    if (view.riichi[seat]) {
-      const badge = el("span", "seat-riichi", "리치");
-      badge.setAttribute("aria-label", "리치 선언");
-      card.append(badge);
-    }
-    const sp = document.createElement("progress");
-    sp.className = seat === view.seat ? "sp-bar" : "sp-bar sp-thin";
-    sp.max = SP_MAX;
-    sp.value = view.sp[seat];
-    sp.setAttribute("aria-label", `SP ${view.sp[seat]}/${SP_MAX}`);
-    card.append(head, score, sp);
-    if (apostle) {
-      const line = el("div", "seat-ability", apostle.ability_name);
-      if (seat === view.seat) {
-        line.tabIndex = 0;
-        line.title = apostle.effect;
-      }
-      card.append(line);
-    }
-    if (seat === view.seat && view.uses_left[seat] !== null) {
-      card.append(el("div", "seat-uses", `남은 ${view.uses_left[seat]}회`));
-    }
+    card.append(apostle ? profilePortrait(apostle, state.profiles.motions[seat]) : el("span", "seat-empty"));
+    const name = seatName(state.room, seat) + (seat === view.seat ? " (나)" : "");
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", `${name} 정보 보기`);
+    bindSeatInfo(card, name, apostle);
     if (state.timer?.acting.includes(seat)) {
       card.classList.add("acting");
       // My countdown sits above the hand, not on the corner card.
