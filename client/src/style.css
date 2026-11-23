@@ -848,20 +848,23 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .round-presentation[data-tier="5"]::before { animation: none; opacity: .4; }
 }
 
-/* Phones and tablets: landscape only. The gate covers the app in portrait. */
+/* Phones and tablets: the table is landscape only. main.ts sets body[data-rotate-gate="on"]
+   when the table screen is up in portrait on a coarse pointer (see rotateGate.ts);
+   lobby, picker and room stay usable in portrait. */
 #rotate-gate { display: none; }
-@media (orientation: portrait) and (pointer: coarse) {
-  /* Also hides the first-visit notice dialog, which sits in the top layer. */
-  body > :not(#rotate-gate) { display: none !important; }
-  #rotate-gate {
+/* Also hides the first-visit notice dialog, which sits in the top layer.
+   The orientation query lets the browser drop the gate in the same frame as the rotation, before any script runs. */
+@media (orientation: portrait) {
+  body[data-rotate-gate="on"] > :not(#rotate-gate) { display: none !important; }
+  body[data-rotate-gate="on"] #rotate-gate {
     position: fixed; inset: 0; z-index: 1000;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: .75rem; padding: 1.5rem; text-align: center;
     background: var(--green, #245547); color: #fffcf4;
   }
-  .rotate-title { margin: 0; font-size: 1.35rem; font-weight: 700; }
-  .rotate-help { margin: 0; font-size: 1rem; opacity: .9; }
-  .rotate-phone {
+  body[data-rotate-gate="on"] .rotate-title { margin: 0; font-size: 1.35rem; font-weight: 700; }
+  body[data-rotate-gate="on"] .rotate-help { margin: 0; font-size: 1rem; opacity: .9; }
+  body[data-rotate-gate="on"] .rotate-phone {
     width: 56px; height: 92px; border: 4px solid #fffcf4; border-radius: 12px;
     animation: rotate-hint 2.4s ease-in-out infinite;
   }
@@ -914,7 +917,7 @@ main:has(> .lobby) { padding: 0; }
 .apostle-dialog .apostle-sheet { position: static; max-height: none; }
 .apostle-dialog-help { min-height: 1.2em; margin: .25rem 0 0; }
 .apostle-dialog-actions {
-  position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: .5rem;
+  position: sticky; bottom: 0; z-index: 4; display: flex; justify-content: flex-end; gap: .5rem;
   padding: .6rem 0; background: inherit; border-top: 1px solid #0001;
 }
 .apostle-dialog-actions button { min-height: 44px; min-width: 5.5rem; }
@@ -1216,4 +1219,43 @@ main:has(> .lobby) { padding: 0; }
 .table-screen.dealing .hand-clock {
   visibility: hidden;
   pointer-events: none;
+}
+
+/* Touch targets: every control is at least 44x44 CSS px. Hand tiles are sized by the hand row instead (36x50 minimum). */
+button:not(.hand-tile), summary, select, a[href], [role="button"],
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) {
+  min-height: 44px;
+  min-width: 44px;
+}
+label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+.table-abilities summary, .stage-menu summary { display: flex; align-items: center; }
+.stage-menu summary { justify-content: center; }
+.quick-settings .quick-toggle { min-height: 44px; }
+
+/* Small landscape phones: the hand row takes the width it needs for 14 tiles + the drawn tile at 36 px each. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .is3d .own-actions {
+    left: max(0px, min(14%, calc((100% - 540px) / 2)));
+    right: max(0px, min(14%, calc((100% - 540px) / 2)));
+    bottom: .4rem;
+  }
+  .is3d .action-bar { padding: .2rem; gap: .3rem; }
+  .is3d .action-bar button { min-height: 44px; padding: .25rem .8rem; }
+  .table-stage .own-status { margin-bottom: .25rem; }
+  .table-stage .seat-card[data-slot="top"] { top: 3.3rem; }
+  .table-stage .seat-card[data-slot="right"] { top: 6.1rem; }
+  .table-stage .seat-card[data-slot="left"] { top: 3.2rem; }
+}
+
+/* Short screens: the picker body scrolls on its own and 확인/닫기 sit below it, so no row hides under a sticky bar. */
+@media (max-height: 520px) {
+  .apostle-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+  .apostle-dialog .apostle-dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .apostle-dialog .apostle-dialog-help { flex: none; }
+  .apostle-dialog .apostle-dialog-actions { position: static; flex: none; }
 }
