@@ -6,6 +6,7 @@
 //! - <Tailscale IPv4>:8790, Bearer token: for the Android app. Never exposed through the tunnel.
 #![forbid(unsafe_code)]
 
+mod deploy;
 mod procs;
 
 use axum::{
@@ -94,7 +95,10 @@ fn constant_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 async fn status(State(app): State<App>) -> Json<serde_json::Value> {
-    Json(app.stack.status().await)
+    let mut s = app.stack.status().await;
+    let root = app.stack.root().to_path_buf();
+    s["commit"] = tokio::task::spawn_blocking(move || deploy::current_commit(&root)).await.ok().flatten().into();
+    Json(s)
 }
 async fn start(State(app): State<App>) -> Json<serde_json::Value> {
     app.stack.start().await;
@@ -143,9 +147,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = data_dir();
     std::fs::create_dir_all(dir.join("logs"))?;
     let token = load_or_create_token(&dir)?;
-    let root = std::env::var_os("TRICKCAL_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    // The live checkout follows GitHub; set it with TRICKCAL_ROOT or %LOCALAPPDATA%/trickcal-admin/live-root.
+    let live = std::env::var_os("TRICKCAL_ROOT").map(PathBuf::from).or_else(|| {
+        std::fs::read_to_string(dir.join("live-root")).ok().map(|s| PathBuf::from(s.trim()))
+    });
+    let root = live.clone().unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let ts = tailscale_ip();
     let app = App {
         stack: Arc::new(Stack::new(root, dir.join("logs"))),
@@ -153,6 +159,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         remote_url: Arc::new(ts.map(|ip| format!("http://{ip}:{PORT}"))),
     };
     tokio::spawn(app.stack.clone().watch());
+    if live.is_some() {
+        let branch = std::env::var("TRICKCAL_DEPLOY_BRANCH").unwrap_or_else(|_| "master".into());
+        println!("auto-deploy: {} follows origin/{branch}", app.stack.root().display());
+        let (stack, prep_root) = (app.stack.clone(), app.stack.root().to_path_buf());
+        tokio::spawn(async move {
+            if let Ok(Err(e)) = tokio::task::spawn_blocking(move || deploy::prepare(&prep_root)).await {
+                stack.log_event("deploy-error", e).await;
+            }
+            deploy::watch(stack, branch, std::time::Duration::from_secs(30)).await;
+        });
+    }
 
     let local = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], PORT))).await?;
     println!("local admin: http://127.0.0.1:{PORT}  (pairing page: /pair)");

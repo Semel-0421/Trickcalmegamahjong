@@ -34,6 +34,7 @@ data class Status(
     val cpuPercent: Double,
     val memUsedMb: Long,
     val memTotalMb: Long,
+    val commit: String? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): Status {
@@ -56,6 +57,7 @@ data class Status(
                 cpuPercent = pc.optDouble("cpu_percent", 0.0),
                 memUsedMb = pc.optLong("mem_used_mb"),
                 memTotalMb = pc.optLong("mem_total_mb"),
+                commit = o.optStringOrNull("commit"),
             )
         }
     }

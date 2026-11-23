@@ -21,13 +21,14 @@ class ApiParseTest {
             {"state":"running","url":"https://a-b.trycloudflare.com","uptime_s":12,"last_error":null,
              "processes":[{"name":"server","alive":true}],
              "game":{"connections":3,"rooms":1,"max_connections":32,"max_rooms":8,"uptime_s":10,"version":"0.1.0"},
-             "pc":{"cpu_percent":12.5,"mem_used_mb":1000,"mem_total_mb":16000}}
+             "pc":{"cpu_percent":12.5,"mem_used_mb":1000,"mem_total_mb":16000},"commit":"abc1234 fix"}
         """))
         assertEquals("running", s.state)
         assertEquals("https://a-b.trycloudflare.com", s.url)
         assertEquals(3, s.connections)
         assertEquals(32, s.maxConnections)
         assertEquals(listOf("server" to true), s.processes)
+        assertEquals("abc1234 fix", s.commit)
     }
 
     @Test

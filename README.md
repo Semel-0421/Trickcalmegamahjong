@@ -97,6 +97,24 @@ PC에서 서버를 켜고 Cloudflare Quick Tunnel로 테스터에게 공유합�
 
 트레이 앱은 관리 프로그램(`tools/admin-daemon`, AI를 쓰지 않는 일반 프로그램)을 자동으로 띄우고, 서버 켜기·끄기는 관리 프로그램이 맡습니다.
 
+### GitHub 자동 반영
+
+관리 프로그램은 **라이브 폴더**(GitHub `master`를 따라가는 별도 체크아웃)를 30초마다 확인합니다. `origin/master`에 새 커밋이 올라오면 자동으로 받아서 반영합니다.
+
+- 클라이언트 코드: 접속 중인 화면에 바로 반영됩니다(새로고침 불필요).
+- 게임 서버·엔진 코드: 서버만 재시작합니다. 링크는 그대로이고, **진행 중인 대국은 끊깁니다.**
+- 패키지 변경: `npm ci` 후 클라이언트를 재시작합니다.
+- 라이브 폴더에 손으로 고친 내용이 있거나, 새 코드에 터널 보안 설정이 빠져 있으면 반영을 멈추고 앱의 "최근 이벤트"에 이유를 표시합니다.
+
+라이브 폴더 설정(최초 1회):
+
+```powershell
+git worktree add --detach D:\Trickcalmegamahjong-live origin/master
+Set-Content "$env:LOCALAPPDATA	rickcal-admin\live-root" "D:\Trickcalmegamahjong-live"
+```
+
+설정한 뒤 트레이 앱을 종료했다가 다시 실행하면 적용됩니다. 첫 실행 때는 `npm ci`와 wasm 빌드 때문에 몇 분 걸립니다.
+
 ## 휴대폰 관리자 앱 (안드로이드)
 
 밖에서도 휴대폰으로 서버를 켜고 끄고, 상태·접속자 수·링크·로그를 볼 수 있습니다. 휴대폰과 PC는 Tailscale 비공개 망으로만 연결되어, 다른 사람은 관리 기능에 접근할 수 없습니다.

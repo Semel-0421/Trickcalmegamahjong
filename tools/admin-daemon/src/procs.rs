@@ -117,6 +117,63 @@ impl Stack {
         cmd.spawn()
     }
 
+    /// Starts one part of the stack by name ("server", "client" or "tunnel").
+    fn spawn_named(&self, name: &'static str) -> std::io::Result<Child> {
+        let root = self.root.clone();
+        match name {
+            "server" => {
+                let caps = [("TRICKCAL_MAX_CONNECTIONS", MAX_CONNECTIONS), ("TRICKCAL_MAX_ROOMS", MAX_ROOMS)];
+                self.spawn("server", "cargo", &["run", "-p", "server"], root, &caps)
+            }
+            "client" => {
+                let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+                self.spawn("client", npm, &["run", "dev", "--", "--strictPort"], root.join("client"), &[("TUNNEL", "1")])
+            }
+            _ => self
+                .spawn("tunnel", "cloudflared", &["tunnel", "--url", "http://localhost:5173"], root, &[])
+                .map_err(|e| std::io::Error::new(e.kind(), format!("cloudflared: {e} (winget install --id Cloudflare.cloudflared)"))),
+        }
+    }
+
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
+    pub async fn is_live(&self) -> bool {
+        matches!(self.inner.lock().await.state, State::Starting | State::Running)
+    }
+
+    pub async fn log_event(&self, kind: &str, detail: impl Into<String>) {
+        self.inner.lock().await.event(kind, detail);
+    }
+
+    /// Restarts one process in place (the tunnel and its URL stay up).
+    pub async fn restart_proc(&self, name: &'static str) {
+        let mut g = self.inner.lock().await;
+        if g.children.is_empty() {
+            return;
+        }
+        if let Some(i) = g.children.iter().position(|(n, _)| *n == name) {
+            let (_, child) = g.children.remove(i);
+            if let Some(pid) = child.id() {
+                kill_tree(pid);
+            }
+        }
+        if name == "server" {
+            let _ = free_ports(&[8787]);
+        }
+        match self.spawn_named(name) {
+            Ok(c) => {
+                g.children.push((name, c));
+                g.event("restarted", name);
+            }
+            Err(e) => {
+                g.last_error = Some(e.to_string());
+                g.event("error", e.to_string());
+            }
+        }
+    }
+
     pub async fn start(&self) {
         let mut g = self.inner.lock().await;
         if matches!(g.state, State::Starting | State::Running) {
@@ -138,19 +195,13 @@ impl Stack {
                 return;
             }
         }
-        let root = self.root.clone();
         let result = (|| -> std::io::Result<Vec<(&'static str, Child)>> {
-            let caps = [("TRICKCAL_MAX_CONNECTIONS", MAX_CONNECTIONS), ("TRICKCAL_MAX_ROOMS", MAX_ROOMS)];
-            let server = self.spawn("server", "cargo", &["run", "-p", "server"], root.clone(), &caps)?;
-            let mut v = vec![("server", server)];
-            let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
-            match self.spawn("client", npm, &["run", "dev", "--", "--strictPort"], root.join("client"), &[("TUNNEL", "1")]) {
-                Ok(c) => v.push(("client", c)),
-                Err(e) => return cleanup(v, e),
-            }
-            match self.spawn("tunnel", "cloudflared", &["tunnel", "--url", "http://localhost:5173"], root.clone(), &[]) {
-                Ok(c) => v.push(("tunnel", c)),
-                Err(e) => return cleanup(v, std::io::Error::new(e.kind(), format!("cloudflared: {e} (winget install --id Cloudflare.cloudflared)"))),
+            let mut v = Vec::new();
+            for name in PROCS {
+                match self.spawn_named(name) {
+                    Ok(c) => v.push((name, c)),
+                    Err(e) => return cleanup(v, e),
+                }
             }
             Ok(v)
         })();

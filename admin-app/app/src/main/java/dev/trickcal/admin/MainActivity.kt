@@ -119,6 +119,7 @@ private fun Dashboard(api: Api) {
             Text("서버 상태", style = MaterialTheme.typography.labelMedium)
             Text(label, color = color, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             s?.uptimeS?.let { Text("가동 시간 ${formatDuration(it)}") }
+            s?.commit?.let { Text("배포 버전: $it", fontSize = 12.sp) }
             s?.lastError?.let { Text("마지막 오류: $it", color = MaterialTheme.colorScheme.error) }
         } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
