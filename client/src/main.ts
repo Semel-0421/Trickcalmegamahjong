@@ -11,15 +11,19 @@ import { loadNickname, saveNickname } from "./nickname";
 import { loadApostleChoice } from "./apostleChoice";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
+import { watchRotateGate } from "./rotateGate";
+import { mountFullscreenToggle } from "./fullscreen";
 import "./style.css";
+// --- BGM (dev build only, docs/plans/12_bgm-riichi-remix.md) ---
+import { createBgm } from "./audio/bgm";
+const bgm = createBgm();
+// --- end BGM ---
 
 await init();
-// Landscape only on touch devices: ask the browser to lock when it allows it
-// (installed app or fullscreen). Elsewhere the portrait gate in index.html covers the app.
-addEventListener("pointerdown", () => {
-  const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-  orientation?.lock?.("landscape").catch(() => {});
-}, { once: true });
+// Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).
+mountFullscreenToggle(document);
+// The portrait gate covers the table screen only; lobby, picker and room work in portrait.
+const updateRotateGate = watchRotateGate();
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();
 let state: AppState = { ...initialState, nickname: loadNickname() ?? "", seat: saved?.seat, token: saved?.token };
@@ -70,6 +74,7 @@ const net = new Net(msg => {
         clearOffer();
       }
       feedStage({ view: msg.view, events: msg.events }, state, { reconnect, onPresentationDone });
+      bgm.update(msg.view, msg.events); // BGM (dev only)
     }
     if (state.error && (msg.type === "error" || state.error !== previous.error)) showToast(state.error);
     if (["board", "catalog", "joined", "room", "started", "update", "game_over"].includes(msg.type)
@@ -130,10 +135,12 @@ function back(): void {
   draw();
 }
 function draw(): void {
+  bgm.screen(state.screen); // BGM (dev only)
   const snapshot = state.view;
   const active = offer;
   const screen = state.game && state.handResult ? "table" : state.screen;
   const display: AppState = { ...state, screen, handResult: active?.result };
+  updateRotateGate(screen);
   render(display, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg),
     engine_version(), back, practice, active ? () => confirmRound(active) : undefined);
 }

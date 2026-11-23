@@ -1,0 +1,302 @@
+//! Admin daemon: a plain always-on program (no AI) that starts and stops the test
+//! server stack (Rust server, Vite in tunnel mode, cloudflared) and reports its state.
+//!
+//! Listeners:
+//! - 127.0.0.1:8790, no token: for the tray app and the pairing page.
+//! - <Tailscale IPv4>:8790, Bearer token: for the Android app. Never exposed through the tunnel.
+#![forbid(unsafe_code)]
+
+mod deploy;
+mod procs;
+
+use axum::{
+    Json, Router,
+    extract::{Query, Request, State},
+    http::{StatusCode, header},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Response},
+    routing::{get, post},
+};
+use procs::Stack;
+use std::{collections::HashMap, net::SocketAddr, path::PathBuf, sync::Arc};
+
+pub const PORT: u16 = 8790;
+
+#[derive(Clone)]
+struct App {
+    stack: Arc<Stack>,
+    token: Arc<String>,
+    remote_url: Arc<Option<String>>,
+}
+
+fn data_dir() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("trickcal-admin")
+}
+
+fn load_or_create_token(dir: &std::path::Path) -> std::io::Result<String> {
+    let path = dir.join("token");
+    if let Ok(token) = std::fs::read_to_string(&path) {
+        let token = token.trim().to_owned();
+        if token.len() >= 32 {
+            return Ok(token);
+        }
+    }
+    use rand::RngExt;
+    let mut rng = rand::rng();
+    let token: String = (0..40)
+        .map(|_| {
+            const A: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+            A[rng.random_range(0..A.len())] as char
+        })
+        .collect();
+    std::fs::write(&path, &token)?;
+    Ok(token)
+}
+
+/// The machine's Tailscale IPv4, from the `tailscale` CLI. None when Tailscale is not running.
+fn tailscale_ip() -> Option<std::net::Ipv4Addr> {
+    // PATH may not include Tailscale until the next sign-in, so also try its install path.
+    let out = ["tailscale", r"C:\Program Files\Tailscale\tailscale.exe"]
+        .iter()
+        .find_map(|exe| {
+            std::process::Command::new(exe)
+                .args(["ip", "-4"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+        })?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.lines().next()?.trim().parse().ok()
+}
+
+fn router(app: App, local: bool) -> Router {
+    let mut r = Router::new()
+        .route("/status", get(status))
+        .route("/start", post(start))
+        .route("/stop", post(stop))
+        .route("/restart", post(restart))
+        .route("/logs", get(logs))
+        .route("/events", get(events));
+    if local {
+        r = r.route("/pair", get(pair));
+    } else {
+        r = r.layer(middleware::from_fn_with_state(app.clone(), require_token));
+    }
+    r.with_state(app)
+}
+
+async fn require_token(State(app): State<App>, req: Request, next: Next) -> Response {
+    let ok = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .is_some_and(|t| constant_eq(t.as_bytes(), app.token.as_bytes()));
+    if ok {
+        next.run(req).await
+    } else {
+        StatusCode::UNAUTHORIZED.into_response()
+    }
+}
+
+fn constant_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+async fn status(State(app): State<App>) -> Json<serde_json::Value> {
+    let mut s = app.stack.status().await;
+    let root = app.stack.root().to_path_buf();
+    s["commit"] = tokio::task::spawn_blocking(move || deploy::current_commit(&root))
+        .await
+        .ok()
+        .flatten()
+        .into();
+    Json(s)
+}
+async fn start(State(app): State<App>) -> Json<serde_json::Value> {
+    app.stack.start().await;
+    Json(app.stack.status().await)
+}
+async fn stop(State(app): State<App>) -> Json<serde_json::Value> {
+    app.stack.stop("stopped by admin").await;
+    Json(app.stack.status().await)
+}
+async fn restart(State(app): State<App>) -> Json<serde_json::Value> {
+    app.stack.stop("restarting").await;
+    app.stack.start().await;
+    Json(app.stack.status().await)
+}
+async fn logs(State(app): State<App>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let proc = q.get("proc").map(String::as_str).unwrap_or("server");
+    let lines = q
+        .get("lines")
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(200usize)
+        .min(1000);
+    match app.stack.tail(proc, lines).await {
+        Some(text) => text.into_response(),
+        None => (
+            StatusCode::BAD_REQUEST,
+            "proc must be server, client or tunnel",
+        )
+            .into_response(),
+    }
+}
+async fn events(State(app): State<App>) -> Json<serde_json::Value> {
+    Json(app.stack.events().await)
+}
+
+/// Pairing page (localhost only): a QR with the remote address and token for the phone app.
+async fn pair(State(app): State<App>) -> Response {
+    let Some(url) = app.remote_url.as_ref() else {
+        return Html("<meta charset=utf-8><p>Tailscale이 실행 중이 아닙니다. Tailscale에 로그인한 뒤 관리 프로그램을 다시 시작하세요.</p>").into_response();
+    };
+    let payload = serde_json::json!({ "url": url, "token": app.token.as_str() }).to_string();
+    let svg = qrcode::QrCode::new(payload.as_bytes())
+        .map(|c| {
+            c.render::<qrcode::render::svg::Color>()
+                .min_dimensions(280, 280)
+                .build()
+        })
+        .unwrap_or_default();
+    Html(format!(
+        "<meta charset=utf-8><title>관리자 앱 연결</title><body style='font-family:sans-serif;text-align:center'>\
+         <h2>관리자 앱에서 이 QR을 스캔하세요</h2>{svg}<p>{url}</p>\
+         <p style='color:#a00'>이 화면을 다른 사람에게 보여 주지 마세요.</p></body>"
+    ))
+    .into_response()
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = data_dir();
+    std::fs::create_dir_all(dir.join("logs"))?;
+    let token = load_or_create_token(&dir)?;
+    // The live checkout follows GitHub; set it with TRICKCAL_ROOT or %LOCALAPPDATA%/trickcal-admin/live-root.
+    let live = std::env::var_os("TRICKCAL_ROOT")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::fs::read_to_string(dir.join("live-root"))
+                .ok()
+                .map(|s| PathBuf::from(s.trim()))
+        });
+    let root = live
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    let ts = tailscale_ip();
+    let app = App {
+        stack: Arc::new(Stack::new(root, dir.join("logs"))),
+        token: Arc::new(token),
+        remote_url: Arc::new(ts.map(|ip| format!("http://{ip}:{PORT}"))),
+    };
+    tokio::spawn(app.stack.clone().watch());
+    if live.is_some() {
+        let branch = std::env::var("TRICKCAL_DEPLOY_BRANCH").unwrap_or_else(|_| "master".into());
+        println!(
+            "auto-deploy: {} follows origin/{branch}",
+            app.stack.root().display()
+        );
+        let (stack, prep_root) = (app.stack.clone(), app.stack.root().to_path_buf());
+        tokio::spawn(async move {
+            if let Ok(Err(e)) =
+                tokio::task::spawn_blocking(move || deploy::prepare(&prep_root)).await
+            {
+                stack.log_event("deploy-error", e).await;
+            }
+            deploy::watch(stack, branch, std::time::Duration::from_secs(30)).await;
+        });
+    }
+
+    let local = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], PORT))).await?;
+    println!("local admin: http://127.0.0.1:{PORT}  (pairing page: /pair)");
+    let local_srv = axum::serve(local, router(app.clone(), true));
+    match ts {
+        Some(ip) => {
+            let remote = tokio::net::TcpListener::bind(SocketAddr::from((ip, PORT))).await?;
+            println!("remote admin (Tailscale only): http://{ip}:{PORT}");
+            let remote_srv = axum::serve(remote, router(app.clone(), false));
+            tokio::select! { r = local_srv => r?, r = remote_srv => r? }
+        }
+        None => {
+            println!("Tailscale not found: phone control is off until Tailscale runs");
+            local_srv.await?
+        }
+    }
+    app.stack.stop("daemon exit").await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tower::ServiceExt;
+
+    fn test_app() -> App {
+        let tmp = std::env::temp_dir().join("trickcal-admin-test");
+        App {
+            stack: Arc::new(Stack::new(tmp.clone(), tmp)),
+            token: Arc::new("t".repeat(40)),
+            remote_url: Arc::new(Some("http://100.64.0.1:8790".into())),
+        }
+    }
+
+    async fn call(r: Router, path: &str, auth: Option<&str>) -> StatusCode {
+        let mut req = axum::http::Request::get(path);
+        if let Some(a) = auth {
+            req = req.header(header::AUTHORIZATION, a);
+        }
+        r.oneshot(req.body(axum::body::Body::empty()).unwrap())
+            .await
+            .unwrap()
+            .status()
+    }
+
+    #[tokio::test]
+    async fn remote_requires_token() {
+        let app = test_app();
+        assert_eq!(
+            call(router(app.clone(), false), "/status", None).await,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            call(router(app.clone(), false), "/status", Some("Bearer wrong")).await,
+            StatusCode::UNAUTHORIZED
+        );
+        let good = format!("Bearer {}", app.token);
+        assert_eq!(
+            call(router(app, false), "/status", Some(&good)).await,
+            StatusCode::OK
+        );
+    }
+
+    #[tokio::test]
+    async fn pairing_page_is_local_only() {
+        let app = test_app();
+        assert_eq!(
+            call(router(app.clone(), true), "/pair", None).await,
+            StatusCode::OK
+        );
+        let good = format!("Bearer {}", app.token);
+        assert_eq!(
+            call(router(app, false), "/pair", Some(&good)).await,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn status_is_stopped_at_start() {
+        let s = test_app().stack.status().await;
+        assert_eq!(s["state"], "stopped");
+        assert!(s["url"].is_null());
+    }
+
+    #[test]
+    fn token_compare() {
+        assert!(constant_eq(b"abc", b"abc"));
+        assert!(!constant_eq(b"abc", b"abd"));
+        assert!(!constant_eq(b"abc", b"ab"));
+    }
+}

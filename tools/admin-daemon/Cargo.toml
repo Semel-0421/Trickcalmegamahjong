@@ -1,0 +1,17 @@
+[package]
+name = "admin-daemon"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = "0.8.9"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "process", "time", "fs", "io-util", "sync"] }
+serde_json = "1.0.154"
+rand = "0.10.4"
+sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

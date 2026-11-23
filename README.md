@@ -81,15 +81,58 @@ python tools/dev.py
 
 터미널에서 Ctrl+C를 누르면 두 서버가 함께 종료됩니다.
 
-## ??? ?? ??
+## 테스트 서버 열기 (비공개 베타)
 
-Windows?? `winget install --id Cloudflare.cloudflared`? cloudflared? ??? ? ??? ???? ?????.
+PC에서 서버를 켜고 Cloudflare Quick Tunnel로 테스터에게 공유합니다. 비용은 들지 않습니다.
+
+1. cloudflared를 설치합니다: `winget install --id Cloudflare.cloudflared`
+2. `tools/dev-tunnel-tray.cmd`를 더블클릭합니다. 창은 뜨지 않고, 작업표시줄 오른쪽 아래(^ 안)에 동그라미 아이콘이 생깁니다.
+3. 아이콘을 우클릭해 **서버 켜기**를 누르고, 초록색이 되면 **접속 링크 복사**로 링크를 테스터에게 보냅니다.
+
+- 아이콘 색: 회색 꺼짐 · 주황 시작 중 · 초록 실행 중 · 빨강 오류 · 검정 관리 프로그램 시작 중
+- 링크는 켤 때마다 바뀝니다. 공개된 곳에 올리지 말고 테스터에게만 보내세요.
+- PC가 켜져 있어야 접속할 수 있습니다.
+- 테스트 모드에서는 동시 접속 32명, 방 8개까지만 허용합니다.
+- 로그는 `%LOCALAPPDATA%\trickcal-admin\logs`에 쌓입니다.
+
+트레이 앱은 관리 프로그램(`tools/admin-daemon`, AI를 쓰지 않는 일반 프로그램)을 자동으로 띄우고, 서버 켜기·끄기는 관리 프로그램이 맡습니다.
+
+### GitHub 자동 반영
+
+관리 프로그램은 **라이브 폴더**(GitHub `master`를 따라가는 별도 체크아웃)를 30초마다 확인합니다. `origin/master`에 새 커밋이 올라오면 자동으로 받아서 반영합니다.
+
+- 클라이언트 코드: 접속 중인 화면에 바로 반영됩니다(새로고침 불필요).
+- 게임 서버·엔진 코드: 서버만 재시작합니다. 링크는 그대로이고, **진행 중인 대국은 끊깁니다.**
+- 패키지 변경: `npm ci` 후 클라이언트를 재시작합니다.
+- 라이브 폴더에 손으로 고친 내용이 있거나, 새 코드에 터널 보안 설정이 빠져 있으면 반영을 멈추고 앱의 "최근 이벤트"에 이유를 표시합니다.
+
+라이브 폴더 설정(최초 1회):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/dev-tunnel.ps1
+git worktree add --detach D:\Trickcalmegamahjong-live origin/master
+Set-Content "$env:LOCALAPPDATA\trickcal-admin\live-root" "D:\Trickcalmegamahjong-live"
 ```
 
-??? ??? ???? ?????? ???? ?????. PC? ?? ??? ?? ??? ??? ??? ????. ????? Ctrl+C? ????.
+설정한 뒤 트레이 앱을 종료했다가 다시 실행하면 적용됩니다. 첫 실행 때는 `npm ci`와 wasm 빌드 때문에 몇 분 걸립니다.
+
+## 휴대폰 관리자 앱 (안드로이드)
+
+밖에서도 휴대폰으로 서버를 켜고 끄고, 상태·접속자 수·링크·로그를 볼 수 있습니다. 휴대폰과 PC는 Tailscale 비공개 망으로만 연결되어, 다른 사람은 관리 기능에 접근할 수 없습니다.
+
+1. PC와 휴대폰에 Tailscale을 설치하고 같은 계정으로 로그인합니다(개인 무료 플랜).
+2. PC에서 트레이 앱을 **종료**했다가 다시 실행합니다(관리 프로그램이 Tailscale 주소를 잡도록).
+3. 휴대폰에 APK를 설치합니다. 빌드 방법은 아래를 보세요. 설치할 때 "출처를 알 수 없는 앱" 허용이 필요합니다.
+4. PC 트레이 아이콘 → **휴대폰 연결 (QR)** 을 누르면 브라우저에 QR이 뜹니다. 앱의 **설정 → QR 스캔**으로 스캔합니다.
+
+QR에는 접속 토큰이 들어 있으니 다른 사람에게 보여 주지 마세요. 토큰은 `%LOCALAPPDATA%\trickcal-admin\token`에 있고, 이 파일을 지우고 관리 프로그램을 다시 켜면 새 토큰이 만들어집니다(기존 휴대폰 연결은 끊김).
+
+APK 빌드 (JDK 17과 Android SDK 35 필요):
+
+```powershell
+cd admin-app; .\gradlew.bat assembleDebug
+```
+
+결과물: `admin-app/app/build/outputs/apk/debug/app-debug.apk`
 
 `tools/dev-tunnel-tray.cmd`? ? ? ???? ??? ???? ??, ??, ???, ?? ??, ?? ??? ??? ??? ? ????. ??? ??, ???? ?? ?, ???? ?? ????.
 
