@@ -12,15 +12,12 @@ import { loadApostleChoice } from "./apostleChoice";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
 import { watchRotateGate } from "./rotateGate";
+import { mountFullscreenToggle } from "./fullscreen";
 import "./style.css";
 
 await init();
-// Landscape only on touch devices: ask the browser to lock when it allows it
-// (installed app or fullscreen). Elsewhere the portrait gate in index.html covers the app.
-addEventListener("pointerdown", () => {
-  const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-  orientation?.lock?.("landscape").catch(() => {});
-}, { once: true });
+// Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).
+mountFullscreenToggle(document);
 // The portrait gate covers the table screen only; lobby, picker and room work in portrait.
 const updateRotateGate = watchRotateGate();
 const app = document.querySelector<HTMLDivElement>("#app")!;

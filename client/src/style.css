@@ -40,9 +40,9 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; }
-#app { min-height: 100dvh; display: flex; flex-direction: column; }
-main { flex: 1; min-width: 0; padding: 2rem 1rem; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+#app { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+main { min-width: 0; min-height: 0; overflow: hidden; padding: 2rem 1rem; }
 h1 { margin: 0 0 1.25rem; font-size: clamp(1.7rem, 4vw, 2.6rem); line-height: 1.2; }
 h2 { margin: 0; font-size: 1rem; }
 button, input { font: inherit; }
@@ -101,6 +101,9 @@ footer {
   background: var(--paper);
   font-size: .75rem;
   text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .room { width: min(100%, 36rem); margin: 4vh auto 0; }
 .panel {
@@ -1258,4 +1261,125 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
   .apostle-dialog .apostle-dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
   .apostle-dialog .apostle-dialog-help { flex: none; }
   .apostle-dialog .apostle-dialog-actions { position: static; flex: none; }
+}
+
+.fullscreen-toggle {
+  position: fixed;
+  z-index: 10;
+  top: max(.5rem, env(safe-area-inset-top));
+  right: max(.5rem, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: 50% !important;
+}
+.fullscreen-toggle svg { width: 1.2rem; height: 1.2rem; }
+
+/* One screen, no page scroll. Only lists that can truly grow scroll inside their own panel. */
+.scroll-region, .apostle-grid, .home-board, .board-list, .hand-result-content, .game-over-table, .room-seats {
+  overflow: auto; overscroll-behavior: contain; min-height: 0;
+}
+main { display: grid; grid-template-rows: minmax(0, 1fr); }
+main > * { min-height: 0; }
+footer { min-width: 0; }
+.lobby { height: 100%; min-height: 0; }
+.home-hero { overflow: hidden; }
+.home-apostle { height: 100%; max-height: 38rem; }
+.home-modes { min-height: 0; grid-template-rows: auto auto minmax(0, 1fr); }
+.home-board { max-height: none; }
+.home-card:not(.home-board) { min-height: 0; }
+
+/* Room: seats and status on the left, apostle picker on the right. */
+.room {
+  width: min(100%, 64rem); height: 100%; margin: 0 auto;
+  display: grid; grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr); column-gap: 1.25rem;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto; align-content: stretch;
+}
+.room > * { grid-column: 1; min-width: 0; margin-block: 0; }
+.room h1 { margin-bottom: .6rem; }
+.room-seats { margin: .5rem 0; }
+.room > .room-picker { grid-column: 2; grid-row: 1 / -1; display: flex; flex-direction: column; margin: 0; }
+.room-picker > .apostle-picker { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+.apostle-picker > * { flex: none; }
+.apostle-picker > .apostle-body { flex: 1; min-height: 0; align-items: stretch; }
+.apostle-picker .apostle-body > * { min-height: 0; }
+.apostle-grid { align-content: start; }
+.apostle-sheet { position: static; overflow: auto; display: flex; flex-direction: column; }
+.apostle-sheet .ability-card { overflow: auto; min-height: 0; }
+.apostle-sheet [data-select-apostle] { flex: none; }
+@media (max-width: 700px) {
+  .apostle-body { grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 11rem); }
+  .apostle-picker { padding-bottom: 0; }
+  .apostle-sheet { position: static; left: auto; right: auto; bottom: auto; max-height: none; border-radius: .7rem; }
+}
+@media (max-width: 1100px) { .room-picker .apostle-picker > label { margin-right: 2.6rem; } }
+@media (max-width: 760px) { .room { grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr); column-gap: .7rem; } }
+
+/* Hand result and game over. */
+.hand-result { max-height: calc(100dvh - 1.4rem); }
+.game-over { width: min(100%, 40rem); max-height: 100%; display: flex; flex-direction: column; }
+.game-over > * { flex: none; }
+.game-over > .game-over-table { flex: 0 1 auto; }
+.game-over h1 { margin-bottom: .6rem; }
+
+/* Table: the stage is as large as the screen allows, the quick settings sit below it. */
+.table-main { display: block; padding: .5rem; }
+.table-screen {
+  --below: 3.4rem;
+  position: relative; height: 100%; max-width: none; container-type: size;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; row-gap: .4rem;
+}
+.table-screen:not(.is3d) { display: block; overflow: auto; }
+.table-screen > .table-stage {
+  grid-row: 1; width: min(100cqw, calc((100cqh - var(--below)) * 16 / 9)); max-height: none; align-self: start;
+}
+.table-screen > .quick-settings { grid-row: 2; justify-self: start; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; }
+.table-screen > .table-abilities {
+  position: absolute; z-index: 2; right: 0; bottom: 0; width: auto; margin: 0; padding: .3rem .8rem;
+}
+.table-screen > .table-abilities[open] {
+  width: min(100%, 36rem); max-height: calc(100% - 1rem); overflow: auto; overscroll-behavior: contain;
+}
+.table-screen > .reconnect-ready { position: absolute; z-index: 2; left: 50%; bottom: 0; transform: translateX(-50%); }
+
+@media (max-height: 420px) {
+  html { font-size: 14px; }
+  main { padding: .5rem .8rem; }
+  .table-main { padding: .3rem .5rem; }
+  .table-screen { --below: 2.6rem; row-gap: .25rem; }
+  .table-screen > .table-abilities { padding: .1rem .6rem; }
+  .seat-card[data-slot="left"], .seat-card[data-slot="right"] { top: 2.9rem; transform: none; }
+  button:not(.hand-tile) { padding: .35rem .8rem; }
+  .room { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+  .room h1 { font-size: 1.2rem; margin-bottom: .3rem; }
+  .room-code strong { font-size: 1.3rem; }
+  .room-code { gap: .4rem; }
+  .room-settings { font-size: .8rem; margin: .2rem 0; }
+  .room-seats li { padding: .15rem .2rem; }
+  .room-start { margin-top: .4rem; }
+  .panel { padding: .6rem .8rem; }
+  .apostle-picker h2 { display: none; }
+  .apostle-picker > * { margin-bottom: .25rem; }
+  .apostle-picker label { display: flex; align-items: center; gap: .4rem; }
+  .apostle-count { font-size: .75rem; margin: 0; }
+  .apostle-picker input { padding: .2rem .5rem; }
+  .race-filters { gap: .2rem; }
+  .race-filters button, .apostle-grid button { padding: .15rem .55rem; font-size: .8rem; border-radius: .6rem; }
+  .apostle-grid button { padding: .2rem .35rem; }
+  .apostle-sheet { padding: .4rem; }
+  .apostle-sheet > * { margin-bottom: .25rem; }
+  .apostle-sheet .ability-card { padding: .3rem; font-size: .8rem; }
+  .game-over h1 { font-size: 1.3rem; margin-bottom: .3rem; }
+  .game-over th, .game-over td { padding: .2rem .23rem; }
+  .game-over p { margin: .25rem 0; }
+  .hand-result { gap: .3rem; padding: .5rem .8rem; }
+  .hand-result h2 { font-size: 1.1rem; margin-bottom: .1rem; }
+  .hand-result p { margin: .1rem 0; }
+  .result-tiles { margin-block: .1rem; gap: .1rem; }
+  .result-tiles .tile, .result-tiles .tile-face { width: 1.55rem; }
+  .yaku-lines { margin: .2rem 0; }
+  .result-scores { margin: .3rem 0 0; padding-top: .3rem; }
+  .result-scores li { line-height: 1.5; }
 }
