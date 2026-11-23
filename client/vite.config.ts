@@ -40,5 +40,5 @@ export default defineConfig({
     },
   }] : [privateAtlas()],
   test: { environment: "jsdom" },
-  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com"], fs: { deny: ["**/assets-private/**"] } } : {}), proxy: { "/ws": { target: "ws://127.0.0.1:8787", ws: true } } },
+  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com"], fs: { deny: ["**/assets-private/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: "ws://127.0.0.1:8787", ws: true } } },
 });

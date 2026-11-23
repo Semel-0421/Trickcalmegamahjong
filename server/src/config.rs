@@ -24,6 +24,9 @@ impl Default for TimerConfig {
 pub struct Config {
     pub bind: SocketAddr,
     pub timer: TimerConfig,
+    /// Caps used when the server is shared through a tunnel. None = unlimited.
+    pub max_connections: Option<usize>,
+    pub max_rooms: Option<usize>,
 }
 
 impl Default for Config {
@@ -31,6 +34,8 @@ impl Default for Config {
         Self {
             bind: SocketAddr::from(([127, 0, 0, 1], 8787)),
             timer: TimerConfig::default(),
+            max_connections: None,
+            max_rooms: None,
         }
     }
 }
@@ -49,7 +54,17 @@ impl Config {
             Err(std::env::VarError::NotPresent) => {}
             Err(error) => return Err(error.into()),
         }
+        config.max_connections = optional_env("TRICKCAL_MAX_CONNECTIONS")?;
+        config.max_rooms = optional_env("TRICKCAL_MAX_ROOMS")?;
         Ok(config)
+    }
+}
+
+fn optional_env(name: &str) -> Result<Option<usize>, Box<dyn std::error::Error>> {
+    match std::env::var(name) {
+        Ok(value) => Ok(Some(value.parse()?)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(error.into()),
     }
 }
 
