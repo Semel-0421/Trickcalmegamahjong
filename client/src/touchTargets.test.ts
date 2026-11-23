@@ -1,0 +1,32 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, test } from "vitest";
+
+const css = readFileSync(resolve(__dirname, "style.css"), "utf8");
+
+test("every control except hand tiles has a 44x44 CSS px minimum", () => {
+  const rule = css.slice(css.lastIndexOf("button:not(.hand-tile), summary, select"));
+  const body = rule.slice(rule.indexOf("{") + 1, rule.indexOf("}"));
+  expect(rule.split("{")[0]).toContain("summary");
+  expect(rule.split("{")[0]).toContain("select");
+  expect(rule.split("{")[0]).toContain('input:not([type="checkbox"])');
+  expect(body).toMatch(/min-height:\s*44px/);
+  expect(body).toMatch(/min-width:\s*44px/);
+  const label = css.slice(css.lastIndexOf('label:has(> input[type="checkbox"])'));
+  expect(label.slice(0, label.indexOf("}"))).toMatch(/min-height:\s*44px/);
+});
+
+test("quick toggles and table action buttons are at least 44px high", () => {
+  expect(css).toMatch(/\.quick-settings \.quick-toggle \{ min-height: 44px; \}/);
+  const small = css.slice(css.lastIndexOf("@media (max-height: 520px) and (orientation: landscape) {\n  .is3d .own-actions"));
+  expect(small).toMatch(/\.is3d \.action-bar button \{[^}]*min-height: 44px/);
+});
+
+test("hand tiles keep at least 36x50 and the hand row is wide enough for 14 of them", () => {
+  expect(css).toMatch(/\.is3d \.hand-tile > \.tile-face \{ width: max\(36px,[^;]*;\s*min-height: 50px;/);
+  // 14 tiles at 36px + 13 gaps of .12rem + the .42rem drawn-tile gap, plus slack: 540px.
+  const tiles = 14 * 36 + 13 * 0.12 * 16 + 0.42 * 16;
+  expect(tiles).toBeLessThanOrEqual(540);
+  const small = css.slice(css.lastIndexOf("@media (max-height: 520px) and (orientation: landscape) {\n  .is3d .own-actions"));
+  expect(small).toContain("calc((100% - 540px) / 2)");
+});
