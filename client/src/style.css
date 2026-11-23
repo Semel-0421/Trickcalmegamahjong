@@ -567,16 +567,15 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 /* Each portrait sits at the edge of its own seat: across at the top (right of the across wall, below the hint row),
    left and right at mid height on their side edges, me above my hand. */
 .table-stage .seat-card[data-slot="top"] { top: 3.4rem; left: 64%; right: auto; }
-.table-stage .seat-card[data-slot="left"] { left: .45rem; top: 5rem; }
+.table-stage .seat-card[data-slot="left"] { left: .45rem; top: .45rem; }
 .table-stage .seat-card[data-slot="right"] { right: .45rem; top: 3.4rem; }
-@media (max-height: 520px) { .table-stage .seat-card[data-slot="left"] { top: 3.4rem; } }
 .seat-empty { display: block; width: 100%; height: 100%; border-radius: .25rem; background: #31443e; }
 .is3d .action-bar { align-self: center; max-width: 100%; }
 .ability-meter { display: inline-flex; align-items: center; gap: .3rem; color: #fff9e7; font: 700 .8rem system-ui, sans-serif; white-space: nowrap; }
 .ability-meter .sp-bar { width: 3rem; height: .5rem; }
 .table-stage .hud-info {
   position: absolute;
-  inset: .45rem auto auto .45rem;
+  inset: .45rem auto auto calc(.45rem + var(--portrait) + .5rem);
   display: grid;
   gap: .2rem;
   padding: .25rem .45rem;
@@ -609,7 +608,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  .table-stage .hud-info { top: .3rem; left: .4rem; font-size: 11px; padding: .15rem .3rem; }
+  .table-stage .hud-info { top: .3rem; left: calc(.4rem + var(--portrait) + .4rem); font-size: 11px; padding: .15rem .3rem; }
   .hud-dora .tile, .hud-dora .tile-face { width: 1rem; }
   .table-stage .table-hint { font-size: 12px; inset: .3rem .4rem auto auto; }
 }
