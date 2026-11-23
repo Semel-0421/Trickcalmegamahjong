@@ -14,6 +14,10 @@ import type { Event } from "./protocol/Event";
 import { watchRotateGate } from "./rotateGate";
 import { mountFullscreenToggle } from "./fullscreen";
 import "./style.css";
+// --- BGM (dev build only, docs/plans/12_bgm-riichi-remix.md) ---
+import { createBgm } from "./audio/bgm";
+const bgm = createBgm();
+// --- end BGM ---
 
 await init();
 // Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).
@@ -70,6 +74,7 @@ const net = new Net(msg => {
         clearOffer();
       }
       feedStage({ view: msg.view, events: msg.events }, state, { reconnect, onPresentationDone });
+      bgm.update(msg.view, msg.events); // BGM (dev only)
     }
     if (state.error && (msg.type === "error" || state.error !== previous.error)) showToast(state.error);
     if (["board", "catalog", "joined", "room", "started", "update", "game_over"].includes(msg.type)
@@ -130,6 +135,7 @@ function back(): void {
   draw();
 }
 function draw(): void {
+  bgm.screen(state.screen); // BGM (dev only)
   const snapshot = state.view;
   const active = offer;
   const screen = state.game && state.handResult ? "table" : state.screen;
