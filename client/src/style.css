@@ -1263,18 +1263,21 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
   .apostle-dialog .apostle-dialog-actions { position: static; flex: none; }
 }
 
+/* The toggle lives in the footer strip at the bottom-right, so it never sits on a room, lobby or table control.
+   The footer reserves the room for it. 44 px keeps it a valid touch target. */
 .fullscreen-toggle {
   position: fixed;
   z-index: 10;
-  top: max(.5rem, env(safe-area-inset-top));
-  right: max(.5rem, env(safe-area-inset-right));
+  bottom: env(safe-area-inset-bottom, 0px);
+  right: max(.4rem, env(safe-area-inset-right));
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border-radius: 50% !important;
 }
+footer { min-height: 44px; padding-block: .5rem; padding-inline: 1rem calc(44px + 1rem); line-height: 1.7; }
 .fullscreen-toggle svg { width: 1.2rem; height: 1.2rem; }
 
 /* One screen, no page scroll. Only lists that can truly grow scroll inside their own panel. */
@@ -1457,4 +1460,46 @@ footer { min-width: 0; }
 html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
   animation-duration: .001ms !important; animation-iteration-count: 1 !important;
   transition-duration: .001ms !important; scroll-behavior: auto !important;
+
+/* Short landscape phones: the 3D table takes the whole main area (footer included in the layout) and the quick-play row sits under it. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-main:has(.table-screen.is3d) { min-height: 0; }
+  .table-screen.is3d { --below: 0px; }
+  .table-screen.is3d .table-stage { width: 100%; height: calc(100cqh - var(--quick-play-height)); max-height: none; }
+}
+
+/* Short landscape room: drop the settings sentence (the 방 설정 dialog has it), keep code and leave on one row, give the seats the freed height. */
+@media (max-height: 420px) and (orientation: landscape) {
+  .room { grid-template-columns: minmax(14rem, 15rem) minmax(0, 1fr); }
+  .room-settings { display: none; }
+  .room-code { flex-wrap: nowrap; }
+  .room-code strong { font-size: 1.1rem; }
+  .room-seats { min-height: 5rem; gap: .2rem; }
+  .room-seat { padding: .15rem; font-size: .7rem; }
+  .room-seat-art { aspect-ratio: auto; height: 2.6rem; font-size: 1.4rem; }
+  .apostle-body { grid-template-columns: minmax(0, 1fr) 7.5rem; }
+}
+
+/* Portrait (lobby, picker and room work in portrait): the room is one column that scrolls inside its own box, the apostle sheet sits above the footer. */
+@media (orientation: portrait) and (max-width: 700px) {
+  .room { display: block; overflow: auto; overscroll-behavior: contain; }
+  .room > .room-picker { margin-top: 1rem; display: block; }
+  .room-picker > .apostle-picker { display: block; padding-bottom: 11rem; }
+  .apostle-body { grid-template-columns: 1fr; }
+  .apostle-sheet {
+    position: fixed; left: .5rem; right: .5rem; bottom: calc(44px + env(safe-area-inset-bottom, 0px)); top: auto; z-index: 3;
+    max-height: 38vh; border-radius: .7rem;
+  }
+  .room-seats { overflow: visible; }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  .race-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; }
+  .race-filters button { flex: none; }
+}
+
+/* Short landscape table: the footer notice shrinks to one thin line.
+   The fullscreen toggle then takes the bottom-right corner and the abilities summary moves left of it. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-screen > .table-abilities { right: calc(44px + .6rem); }
+  #app:has(.table-screen.is3d) > footer { min-height: 0; padding-block: .1rem; line-height: 1.2; }
 }
