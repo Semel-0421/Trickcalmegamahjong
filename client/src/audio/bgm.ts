@@ -8,9 +8,6 @@ export type Screen = "lobby" | "room" | "table" | "gameover";
 export interface Manifest { title: string; base: string[]; riichi: string[] }
 export interface TrackInfo { id: string; loopStart: number; loopEnd: number }
 
-/** Round wind (TileKind 27 E, 28 S, 29 W, 30 N) → base track. One table, easy to swap. */
-export const WIND_TRACK: Record<number, string> = { 27: "furry_forest", 28: "candyfloss" };
-export const OTHER_WIND_TRACK = "candyfloss";
 export const FADE_SCENE = 1.5;
 export const FADE_RIICHI_RESTART = 0.3;
 
@@ -22,8 +19,12 @@ export class BgmDirector {
   mode: "none" | "title" | "base" | "riichi" = "none";
   constructor(private manifest: Manifest, private random: () => number = Math.random) {}
 
-  baseFor(view: PlayerView): string {
-    return WIND_TRACK[view.round[0]] ?? OTHER_WIND_TRACK;
+  /** Random game track per hand start; avoids repeating the previous one when there is a choice. */
+  baseFor(_view: PlayerView): string {
+    const list = this.manifest.base;
+    const pool = list.filter(t => t !== this.current);
+    const from = pool.length ? pool : list;
+    return from[Math.floor(this.random() * from.length) % from.length];
   }
 
   /** Screen changed or redrawn. */
@@ -39,7 +40,7 @@ export class BgmDirector {
     const dealt = events.some(e => typeof e === "object" && "Dealt" in e);
     if (dealt || this.mode === "none" || this.mode === "title") {
       const base = this.baseFor(view);
-      play = this.current === base && this.mode === "base" ? null : this.set("base", base, FADE_SCENE, false);
+      play = this.set("base", base, FADE_SCENE, false);
       // joined mid-hand after someone already declared riichi
       if (!dealt && view.riichi.some(Boolean)) play = this.riichi() ?? play;
     }
@@ -162,7 +163,7 @@ export function createBgm(dev: boolean = import.meta.env.DEV): Bgm {
       player.setVolume(volume);
       for (const f of queued.splice(0)) run(f);
     })
-    .catch(err => console.warn("[bgm] no dev BGM (run tools/audio/remix_bgm.py --all)", err));
+    .catch(err => console.warn("[bgm] no dev BGM (run tools/audio/install_bgm.py or remix_bgm.py --all)", err));
   return {
     screen: s => run(d => d.screen(s)),
     update: (v, e) => run(d => d.update(v, e)),

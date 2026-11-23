@@ -3,7 +3,7 @@ import { BgmDirector, clampVolume, createBgm, FADE_RIICHI_RESTART, FADE_SCENE } 
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 
-const manifest = { title: "title", base: ["furry_forest", "candyfloss"], riichi: ["r1", "r2", "r3", "r4"] };
+const manifest = { title: "title", base: ["game_a", "game_b"], riichi: ["r1", "r2", "r3", "r4"] };
 const view = (wind: number, riichi = [false, false, false, false]) =>
   ({ round: [wind, 1], riichi } as unknown as PlayerView);
 const dealt = { Dealt: {} } as unknown as Event;
@@ -16,13 +16,17 @@ describe("BgmDirector", () => {
     expect(d.screen("room")).toBeNull();
   });
 
-  it("picks the base track by round wind: east furry_forest, south candyfloss, west candyfloss", () => {
-    const d = new BgmDirector(manifest);
+  it("picks a random game track per hand start, never the same twice in a row", () => {
+    let r = 0;
+    const d = new BgmDirector(manifest, () => (r++ % 2) / 2);
     d.screen("lobby");
-    expect(d.update(view(27), [dealt])?.track).toBe("furry_forest");
-    expect(d.update(view(27), [dealt])).toBeNull(); // same wind: keeps looping, no restart
-    expect(d.update(view(28), [dealt])).toEqual({ track: "candyfloss", fade: FADE_SCENE, restart: false });
-    expect(d.update(view(29), [dealt])?.track ?? d.current).toBe("candyfloss");
+    const first = d.update(view(27), [dealt])!;
+    expect(manifest.base).toContain(first.track);
+    expect(first).toEqual({ track: first.track, fade: FADE_SCENE, restart: false });
+    for (let i = 0; i < 6; i++) {
+      const prev = d.current;
+      expect(d.update(view(27), [dealt])!.track).not.toBe(prev);
+    }
   });
 
   it("first riichi crossfades from base, a later riichi restarts with a different track", () => {
@@ -44,7 +48,9 @@ describe("BgmDirector", () => {
     const d = new BgmDirector(manifest);
     d.update(view(27), [dealt]);
     d.update(view(27), [riichi(0)]);
-    expect(d.update(view(27), [dealt])).toEqual({ track: "furry_forest", fade: FADE_SCENE, restart: false });
+    const next = d.update(view(27), [dealt])!;
+    expect(manifest.base).toContain(next.track);
+    expect(d.mode).toBe("base");
   });
 
   it("joining mid-hand after a riichi goes straight to a riichi track", () => {
