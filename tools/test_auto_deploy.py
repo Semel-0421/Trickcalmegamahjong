@@ -99,5 +99,35 @@ class AutoDeployTests(unittest.TestCase):
         self.assertEqual(supervisor.sha, old_sha)
 
 
+class PrivateClientDirTests(unittest.TestCase):
+    def test_resolves_to_main_checkout_client(self):
+        result = mock.Mock(stdout="D:/main/.git\n")
+        with mock.patch.object(deploy.subprocess, "run", return_value=result):
+            self.assertEqual(
+                deploy.private_client_dir(Path("D:/main/.autodeploy/slot-a")),
+                Path("D:/main/client"),
+            )
+
+    def test_falls_back_to_own_client_dir_without_git(self):
+        with mock.patch.object(deploy.subprocess, "run", side_effect=OSError):
+            self.assertEqual(
+                deploy.private_client_dir(Path("/repo")), Path("/repo") / "client"
+            )
+
+    def test_game_start_exports_private_dir_and_tunnel(self):
+        services = deploy.GameServices(Path("/slot"))
+        with (
+            mock.patch.dict(deploy.os.environ, {}, clear=False),
+            mock.patch.object(deploy, "private_client_dir", return_value=Path("/main/client")),
+            mock.patch.object(deploy.shutil, "which", return_value=None),
+        ):
+            with self.assertRaises(RuntimeError):
+                services.start()
+            self.assertEqual(deploy.os.environ["TUNNEL"], "1")
+            self.assertEqual(
+                deploy.os.environ["TRICKCAL_PRIVATE_CLIENT_DIR"], str(Path("/main/client"))
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

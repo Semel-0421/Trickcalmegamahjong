@@ -57,3 +57,7 @@ git rev-parse origin/main에서 보이는 SHA와 공개 주소의 deploy-version
 - 로컬 비공개 리소스(client/assets-private/)는 GitHub에 없고 별도 배포 폴더에도 복사되지 않습니다. Tunnel은 기존대로 해당 리소스 공개를 막습니다.
 - .autodeploy는 Git에서 제외됩니다. 해당 폴더는 자동 배포 전용이므로 임의로 파일을 수정하거나 삭제하지 마세요.
 - 공개 사이트의 deploy-version.json에는 배포된 커밋 SHA만 노출됩니다. GitHub 접근 자격 증명은 사이트에 제공하지 않습니다.
+
+## 알파 테스터 전체 에셋 (2026-11-24 결정)
+
+사용자 결정(비공개 알파 한정, 라이선스 위험은 사용자가 감수): 터널로 접속하는 알파 테스터에게도 리믹스 BGM과 비공개 타일 아틀라스를 포함한 전체 개발 버전을 제공합니다. 해당 파일은 gitignore 대상이라 배포 worktree에는 없으므로, 런처가 `TRICKCAL_PRIVATE_CLIENT_DIR`을 메인 체크아웃의 client 폴더로 설정합니다. `/assets-private/`, `/dev-assets/` 원본 경로는 계속 404로 막고 `/tiles/private-atlas.png`, `/dev-bgm/...` 두 경로로만 제공합니다. 운영 빌드(`npm run build`)에는 두 파일이 포함되지 않습니다.
