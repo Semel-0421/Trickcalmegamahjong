@@ -10,6 +10,7 @@ import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
 import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
+import { Vector3 } from "three";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
@@ -80,6 +81,9 @@ function seatArea(view: PlayerView, seat: number): HTMLElement {
   else area.append(river, hand);
   return area;
 }
+
+/** Repositions the across seat portrait after the 3D view resizes (set by the latest 3D render). */
+let placeAcross: (() => void) | null = null;
 
 function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement {
   const element = document.createElement("div");
@@ -492,6 +496,24 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       acting: state.timer?.acting ?? [],
     });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
+    // across seat: the free corner between the across river and the right river (CSS gives the fallback spot)
+    const across = wrap.querySelector<HTMLElement>('.seat-card[data-slot="top"]');
+    placeAcross = () => {
+      if (!across?.isConnected || gl.canvas.clientWidth <= 0) return;
+      const spot = gl.scene.project(new Vector3(7.7, 0.4, -7.7));
+      const size = across.offsetWidth || 44;
+      across.style.left = `${Math.max(4, Math.min(spot.x - size / 2, gl.canvas.clientWidth - size - 4))}px`;
+      let top = Math.max(4, spot.y - size / 2);
+      const hint = wrap.querySelector<HTMLElement>(".table-hint");
+      if (hint) {
+        const base = wrap.getBoundingClientRect(), h = hint.getBoundingClientRect();
+        const left = spot.x - size / 2;
+        // a wrapped (two-line) hint can reach down over the corner: stay below it
+        if (h.right - base.left > left && h.left - base.left < left + size) top = Math.max(top, h.bottom - base.top + 4);
+      }
+      across.style.top = `${top}px`;
+    };
+    placeAcross();
     wrap.onpointerdown = () => gl.sfx.resume();
     gl.canvas.onclick = event => {
       const rect = gl.canvas.getBoundingClientRect();
@@ -501,6 +523,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     if (typeof ResizeObserver !== "undefined") {
       gl.observer ??= new ResizeObserver(() => {
         if (gl.canvas.clientWidth > 0) gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
+        placeAcross?.();
       });
       gl.observer.disconnect();
       gl.observer.observe(wrap);
