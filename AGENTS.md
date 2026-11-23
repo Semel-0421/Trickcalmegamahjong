@@ -16,6 +16,33 @@ Several AI agents work here. The design source of truth is `docs/design/` (Korea
 3. Claude checks the report against the plan; gaps go back to the Builder. Claude merges a finished Builder branch into master only after the user's yes.
 4. A push happens only after the user's yes.
 
+### Plan header
+
+Every plan starts with this header:
+
+```markdown
+# <Plan title>
+- Builder: Codex | Cursor
+- Model / effort: <model>, <low|medium|high>
+- Branch: <orca worktree branch>
+- May touch: <folders/files>
+- Must not touch: <folders/files owned by other open plans>
+- Design refs: <docs/design/... sections>
+```
+
+### Reports
+
+`.superpowers/sdd/<plan>/task-N-report.md` is tracked in git and committed with its task, so remote sessions can read it. Only `.superpowers/sdd/**/scratch/` is ignored.
+
+### Helpers (subagents)
+
+- The Planner may call a Helper on its own judgment for a small, fully specified task (search, summary, mechanical edit, test run).
+- A Helper starts with no context: no conversation history, no memory, no project notes. The prompt carries only the task, the exact files or paths, and the skills or plugins that task needs.
+- Default: lowest effort and the cheapest model that can do the task (Haiku first, then Sonnet).
+- Exception: only a task that needs Opus-level reasoning over the wider context may run on Opus and receive the relevant memory or context, limited to what the task needs.
+- Only the main session merges Helper results.
+- The Helper returns a short result; the Planner checks it before use.
+
 ## Rules
 
 - **Everything delivered to the user is in Korean.** Code, identifiers, commits and agent-to-agent files are in English. Design docs under `docs/design/` stay in Korean.
