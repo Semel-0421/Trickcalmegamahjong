@@ -1,0 +1,436 @@
+//! Process control for the test server stack.
+use serde_json::{Value, json};
+use std::{
+    collections::VecDeque,
+    path::PathBuf,
+    process::Stdio,
+    sync::Arc,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tokio::{process::Child, sync::Mutex};
+
+/// Caps the game server applies while shared through the tunnel (plan 13).
+const MAX_CONNECTIONS: &str = "32";
+const MAX_ROOMS: &str = "8";
+const PROCS: [&str; 3] = ["server", "client", "tunnel"];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum State {
+    Stopped,
+    Starting,
+    Running,
+    Error,
+}
+impl State {
+    fn name(self) -> &'static str {
+        match self {
+            State::Stopped => "stopped",
+            State::Starting => "starting",
+            State::Running => "running",
+            State::Error => "error",
+        }
+    }
+}
+
+struct Inner {
+    state: State,
+    children: Vec<(&'static str, Child)>,
+    url: Option<String>,
+    started: Option<Instant>,
+    last_error: Option<String>,
+    events: VecDeque<Value>,
+}
+
+pub struct Stack {
+    root: PathBuf,
+    logs: PathBuf,
+    inner: Mutex<Inner>,
+    sys: std::sync::Mutex<Option<sysinfo::System>>,
+}
+
+fn now_s() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+impl Inner {
+    fn event(&mut self, kind: &str, detail: impl Into<String>) {
+        self.events.push_front(json!({ "at": now_s(), "kind": kind, "detail": detail.into() }));
+        self.events.truncate(50);
+    }
+}
+
+/// First `https://<name>.trycloudflare.com` in cloudflared output, ignoring its API host.
+pub fn find_tunnel_url(text: &str) -> Option<String> {
+    let mut rest = text;
+    while let Some(i) = rest.find("https://") {
+        let cand = &rest[i..];
+        let end = cand
+            .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | ':' | '/')))
+            .unwrap_or(cand.len());
+        let url = cand[..end].trim_end_matches('/');
+        if url.ends_with(".trycloudflare.com") && !url.starts_with("https://api.") {
+            return Some(url.to_owned());
+        }
+        rest = &cand[8..];
+    }
+    None
+}
+
+fn kill_tree(pid: u32) {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    #[cfg(not(windows))]
+    let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
+}
+
+impl Stack {
+    pub fn new(root: PathBuf, logs: PathBuf) -> Self {
+        Self {
+            root,
+            logs,
+            inner: Mutex::new(Inner {
+                state: State::Stopped,
+                children: Vec::new(),
+                url: None,
+                started: None,
+                last_error: None,
+                events: VecDeque::new(),
+            }),
+            sys: std::sync::Mutex::new(sysinfo::System::new().ok()),
+        }
+    }
+
+    fn spawn(&self, name: &'static str, program: &str, args: &[&str], dir: PathBuf, envs: &[(&str, &str)]) -> std::io::Result<Child> {
+        let out = std::fs::File::create(self.logs.join(format!("{name}.log")))?;
+        let err = out.try_clone()?;
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.args(args).current_dir(dir).stdin(Stdio::null()).stdout(out).stderr(err);
+        for (k, v) in envs {
+            cmd.env(k, v);
+        }
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        cmd.spawn()
+    }
+
+    /// Starts one part of the stack by name ("server", "client" or "tunnel").
+    fn spawn_named(&self, name: &'static str) -> std::io::Result<Child> {
+        let root = self.root.clone();
+        match name {
+            "server" => {
+                let caps = [("TRICKCAL_MAX_CONNECTIONS", MAX_CONNECTIONS), ("TRICKCAL_MAX_ROOMS", MAX_ROOMS)];
+                self.spawn("server", "cargo", &["run", "-p", "server"], root, &caps)
+            }
+            "client" => {
+                let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+                self.spawn("client", npm, &["run", "dev", "--", "--strictPort"], root.join("client"), &[("TUNNEL", "1")])
+            }
+            _ => self
+                .spawn("tunnel", "cloudflared", &["tunnel", "--url", "http://localhost:5173"], root, &[])
+                .map_err(|e| std::io::Error::new(e.kind(), format!("cloudflared: {e} (winget install --id Cloudflare.cloudflared)"))),
+        }
+    }
+
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
+    pub async fn is_live(&self) -> bool {
+        matches!(self.inner.lock().await.state, State::Starting | State::Running)
+    }
+
+    pub async fn log_event(&self, kind: &str, detail: impl Into<String>) {
+        self.inner.lock().await.event(kind, detail);
+    }
+
+    /// Restarts one process in place (the tunnel and its URL stay up).
+    pub async fn restart_proc(&self, name: &'static str) {
+        let mut g = self.inner.lock().await;
+        if g.children.is_empty() {
+            return;
+        }
+        if let Some(i) = g.children.iter().position(|(n, _)| *n == name) {
+            let (_, child) = g.children.remove(i);
+            if let Some(pid) = child.id() {
+                kill_tree(pid);
+            }
+        }
+        if name == "server" {
+            let _ = free_ports(&[8787]);
+        }
+        match self.spawn_named(name) {
+            Ok(c) => {
+                g.children.push((name, c));
+                g.event("restarted", name);
+            }
+            Err(e) => {
+                g.last_error = Some(e.to_string());
+                g.event("error", e.to_string());
+            }
+        }
+    }
+
+    pub async fn start(&self) {
+        let mut g = self.inner.lock().await;
+        if matches!(g.state, State::Starting | State::Running) {
+            return;
+        }
+        g.url = None;
+        g.last_error = None;
+        // Leftovers from an earlier run (tray crash, manual `npm run dev`) would hold the ports.
+        match free_ports(&[8787, 5173]) {
+            Ok(freed) => {
+                for f in freed {
+                    g.event("cleanup", f);
+                }
+            }
+            Err(e) => {
+                g.state = State::Error;
+                g.last_error = Some(e.clone());
+                g.event("error", e);
+                return;
+            }
+        }
+        let result = (|| -> std::io::Result<Vec<(&'static str, Child)>> {
+            let mut v = Vec::new();
+            for name in PROCS {
+                match self.spawn_named(name) {
+                    Ok(c) => v.push((name, c)),
+                    Err(e) => return cleanup(v, e),
+                }
+            }
+            Ok(v)
+        })();
+        match result {
+            Ok(children) => {
+                g.children = children;
+                g.state = State::Starting;
+                g.started = Some(Instant::now());
+                g.event("starting", "server, client, tunnel launched");
+            }
+            Err(e) => {
+                g.state = State::Error;
+                g.last_error = Some(e.to_string());
+                g.event("error", e.to_string());
+            }
+        }
+    }
+
+    pub async fn stop(&self, why: &str) {
+        let mut g = self.inner.lock().await;
+        let had = !g.children.is_empty();
+        for (_, child) in g.children.drain(..) {
+            if let Some(pid) = child.id() {
+                kill_tree(pid);
+            }
+        }
+        g.url = None;
+        g.started = None;
+        if g.state != State::Error || why != "crashed" {
+            g.state = State::Stopped;
+        }
+        if had {
+            g.event("stopped", why);
+        }
+    }
+
+    /// Background loop: notices crashes, picks up the tunnel URL, flips Starting -> Running.
+    pub async fn watch(self: Arc<Self>) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let mut crashed = None;
+            {
+                let mut g = self.inner.lock().await;
+                if g.children.is_empty() {
+                    continue;
+                }
+                for (name, child) in g.children.iter_mut() {
+                    if let Ok(Some(code)) = child.try_wait() {
+                        crashed = Some(format!("{name} exited ({code})"));
+                        break;
+                    }
+                }
+                if crashed.is_none() && g.url.is_none() {
+                    let log = std::fs::read_to_string(self.logs.join("tunnel.log")).unwrap_or_default();
+                    if let Some(url) = find_tunnel_url(&log) {
+                        g.event("url", url.clone());
+                        g.url = Some(url);
+                    }
+                }
+                if g.state == State::Starting && g.url.is_some() && server_stats().await.is_some() {
+                    g.state = State::Running;
+                    let url = g.url.clone().unwrap_or_default();
+                    g.event("running", url);
+                }
+            }
+            if let Some(why) = crashed {
+                self.stop("crashed").await;
+                let mut g = self.inner.lock().await;
+                g.state = State::Error;
+                g.last_error = Some(why.clone());
+                g.event("crashed", why);
+            }
+        }
+    }
+
+    pub async fn status(&self) -> Value {
+        let (state, url, uptime, last_error, procs) = {
+            let mut g = self.inner.lock().await;
+            let procs: Vec<Value> = PROCS
+                .iter()
+                .map(|p| {
+                    let alive = g.children.iter_mut().any(|(n, c)| n == p && matches!(c.try_wait(), Ok(None)));
+                    json!({ "name": p, "alive": alive })
+                })
+                .collect();
+            (g.state, g.url.clone(), g.started.map(|s| s.elapsed().as_secs()), g.last_error.clone(), procs)
+        };
+        let stats = if state == State::Running { server_stats().await } else { None };
+        let (cpu, mem_used, mem_total) = {
+            let mut guard = self.sys.lock().expect("sysinfo lock");
+            match guard.as_mut() {
+                Some(sys) => {
+                    sys.refresh_cpu_usage();
+                    sys.refresh_memory();
+                    (sys.global_cpu_usage(), sys.used_memory(), sys.total_memory())
+                }
+                None => (0.0, 0, 0),
+            }
+        };
+        json!({
+            "state": state.name(),
+            "url": url,
+            "uptime_s": uptime,
+            "last_error": last_error,
+            "processes": procs,
+            "game": stats,
+            "pc": { "cpu_percent": cpu, "mem_used_mb": mem_used / 1_048_576, "mem_total_mb": mem_total / 1_048_576 },
+        })
+    }
+
+    pub async fn events(&self) -> Value {
+        Value::Array(self.inner.lock().await.events.iter().cloned().collect())
+    }
+
+    pub async fn tail(&self, proc: &str, lines: usize) -> Option<String> {
+        if !PROCS.contains(&proc) {
+            return None;
+        }
+        let text = tokio::fs::read_to_string(self.logs.join(format!("{proc}.log"))).await.unwrap_or_default();
+        let all: Vec<&str> = text.lines().collect();
+        Some(all[all.len().saturating_sub(lines)..].join("\n"))
+    }
+}
+
+/// PIDs listening on `port`, from `netstat -ano` output.
+pub fn listening_pids(netstat: &str, port: u16) -> Vec<u32> {
+    let suffix = format!(":{port}");
+    let mut pids: Vec<u32> = netstat
+        .lines()
+        .filter_map(|l| {
+            let cols: Vec<&str> = l.split_whitespace().collect();
+            (cols.len() >= 5 && cols[0] == "TCP" && cols[1].ends_with(&suffix) && cols[3] == "LISTENING")
+                .then(|| cols[4].parse().ok())
+                .flatten()
+        })
+        .collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
+/// Our own stack's programs. Anything else on our ports is left alone and reported.
+fn is_ours(image: &str) -> bool {
+    matches!(image.to_ascii_lowercase().as_str(), "node.exe" | "server.exe" | "node" | "server")
+}
+
+/// Kills leftover game server / Vite processes holding `ports`. Returns what it freed,
+/// or an error naming a foreign program it will not touch.
+fn free_ports(ports: &[u16]) -> Result<Vec<String>, String> {
+    if !cfg!(windows) {
+        return Ok(Vec::new());
+    }
+    let out = std::process::Command::new("netstat").args(["-ano", "-p", "TCP"]).output().map_err(|e| e.to_string())?;
+    let netstat = String::from_utf8_lossy(&out.stdout);
+    let mut freed = Vec::new();
+    for &port in ports {
+        for pid in listening_pids(&netstat, port) {
+            let list = std::process::Command::new("tasklist")
+                .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+                .output()
+                .map_err(|e| e.to_string())?;
+            let line = String::from_utf8_lossy(&list.stdout);
+            let image = line.split(',').next().unwrap_or("").trim_matches(|c| c == '"' || c == '\r' || c == '\n').to_owned();
+            if !is_ours(&image) {
+                return Err(format!("port {port} is used by another program ({image}, PID {pid}); close it and start again"));
+            }
+            kill_tree(pid);
+            freed.push(format!("stopped leftover {image} (PID {pid}) on port {port}"));
+        }
+    }
+    if !freed.is_empty() {
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Ok(freed)
+}
+
+fn cleanup(v:Vec<(&'static str, Child)>, e: std::io::Error) -> std::io::Result<Vec<(&'static str, Child)>> {
+    for (_, c) in v {
+        if let Some(pid) = c.id() {
+            kill_tree(pid);
+        }
+    }
+    Err(e)
+}
+
+/// GET http://127.0.0.1:8787/admin/stats with a tiny HTTP/1.0 client.
+async fn server_stats() -> Option<Value> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let fut = async {
+        let mut s = tokio::net::TcpStream::connect("127.0.0.1:8787").await.ok()?;
+        s.write_all(b"GET /admin/stats HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n").await.ok()?;
+        let mut buf = Vec::new();
+        s.read_to_end(&mut buf).await.ok()?;
+        let text = String::from_utf8_lossy(&buf);
+        let body = text.split_once("\r\n\r\n")?.1;
+        serde_json::from_str(body).ok()
+    };
+    tokio::time::timeout(Duration::from_secs(2), fut).await.ok().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{find_tunnel_url, is_ours, listening_pids};
+
+    #[test]
+    fn parses_netstat_listeners() {
+        let n = "  Proto  Local Address          Foreign Address        State           PID\n\
+                 \x20 TCP    127.0.0.1:8787         0.0.0.0:0              LISTENING       24724\n\
+                 \x20 TCP    [::1]:5173             [::]:0                 LISTENING       21172\n\
+                 \x20 TCP    127.0.0.1:51730        127.0.0.1:8787         ESTABLISHED     999\n\
+                 \x20 TCP    0.0.0.0:15173          0.0.0.0:0              LISTENING       5\n";
+        assert_eq!(listening_pids(n, 8787), vec![24724]);
+        assert_eq!(listening_pids(n, 5173), vec![21172]);
+        assert!(listening_pids(n, 9999).is_empty());
+    }
+
+    #[test]
+    fn only_our_programs_are_killed() {
+        assert!(is_ours("node.exe"));
+        assert!(is_ours("server.exe"));
+        assert!(!is_ours("chrome.exe"));
+    }
+
+    #[test]
+    fn finds_quick_tunnel_url_not_api_host() {
+        let log = "INF Requesting new quick Tunnel on trycloudflare.com...\n\
+                   ERR retry https://api.trycloudflare.com/tunnel\n\
+                   INF |  https://calm-river-1234.trycloudflare.com  |\n";
+        assert_eq!(find_tunnel_url(log).as_deref(), Some("https://calm-river-1234.trycloudflare.com"));
+        assert_eq!(find_tunnel_url("nothing here"), None);
+    }
+}
