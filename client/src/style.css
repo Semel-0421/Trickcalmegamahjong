@@ -1383,3 +1383,78 @@ footer { min-width: 0; }
   .result-scores { margin: .3rem 0 0; padding-top: .3rem; }
   .result-scores li { line-height: 1.5; }
 }
+
+/* ---- options (설정) ---- */
+.options-gear {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  min-width: 44px; min-height: 44px; padding: .25rem .8rem;
+  border: 1px solid #245547; border-radius: 999px; background: #fffdf5; color: #245547;
+  font: inherit; font-size: .9rem; cursor: pointer;
+}
+.options-gear.is-compact { width: 44px; padding: 0; border-radius: 50%; }
+.options-gear-icon { font-size: 1.35rem; line-height: 1; }
+.options-gear:focus-visible, .options-dialog button:focus-visible, .opt-range:focus-visible { outline: 3px solid #ffd677; outline-offset: 2px; }
+.home-options { margin-left: auto; margin-right: 3rem; }
+.room-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.table-stage > .options-gear.is-compact {
+  position: absolute; z-index: 6; top: .35rem; right: .35rem;
+  background: #0d1f1bd9; color: #fff9e7; border-color: #fff9e766;
+}
+.table-stage .table-hint { right: 3.6rem; }
+/* Tall screens: the gear takes the stage's top-right corner, so the top profile card moves below it. */
+@media (min-height: 521px) {
+  .table-stage .seat-card[data-slot="top"] { top: 3.2rem; }
+  .table-stage .seat-card[data-slot="right"] { top: 9.6rem; }
+}
+@media (max-height: 520px) { .table-stage .table-hint { right: 3.6rem; } }
+
+.options-dialog {
+  width: min(44rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); padding: 0; margin: auto;
+  border: 1px solid #173c32; border-radius: .85rem; background: #fffdf5; color: #1d2b26;
+  box-shadow: 0 .75rem 2.5rem #000a; overflow: hidden;
+}
+.options-dialog[open] { display: flex; flex-direction: column; }
+.options-dialog::backdrop { background: #0d1f1bb3; }
+.options-frame { display: flex; flex-direction: column; min-height: 0; max-height: calc(100dvh - 1rem); }
+.options-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .75rem .5rem 1rem; background: #245547; color: #fff9e7; }
+.options-head h2 { margin: 0; font-size: 1.15rem; }
+.options-close, .opt-action {
+  min-width: 44px; min-height: 44px; padding: .25rem .9rem; border: 1px solid #245547; border-radius: 999px;
+  background: #fffdf5; color: #245547; font: inherit; cursor: pointer;
+}
+.options-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem 1.25rem; padding: .75rem 1rem 1rem; overflow-y: auto; overscroll-behavior: contain; }
+.opt-section { display: grid; gap: .4rem; align-content: start; min-width: 0; }
+.opt-section h3 { margin: 0; font-size: .95rem; color: #245547; border-bottom: 1px solid #24554733; padding-bottom: .2rem; }
+.opt-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .15rem .6rem; }
+.opt-slider .opt-name { grid-column: 1 / -1; font-weight: 700; }
+.opt-slider .opt-range { grid-column: 1; width: 100%; height: 44px; margin: 0; accent-color: #245547; }
+.opt-slider .opt-value { grid-column: 2; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.opt-slider .opt-mute { grid-column: 1 / -1; }
+.opt-slider.is-muted .opt-range { opacity: .45; }
+.opt-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 44px;
+  padding: .3rem .7rem; border: 1px solid #24554766; border-radius: .6rem; background: #fff; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.opt-switch[aria-checked="true"] { background: #e3f1ea; border-color: #245547; }
+.opt-text { display: grid; gap: .05rem; min-width: 0; }
+.opt-name { font-size: .95rem; }
+.opt-help { color: #4a5b54; font-size: .78rem; line-height: 1.3; }
+.opt-help:empty { display: none; }
+.opt-state { flex: none; min-width: 3.2rem; padding: .15rem .5rem; border-radius: 999px; background: #c9d2ce; color: #1d2b26; font-size: .8rem; font-weight: 700; text-align: center; }
+.opt-switch[aria-checked="true"] .opt-state { background: #245547; color: #fff9e7; }
+.opt-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.opt-confirm[hidden], .opt-action[hidden] { display: none; }
+.opt-confirm p { flex: 1 1 100%; margin: 0; }
+.opt-danger { background: #a3262f; border-color: #a3262f; color: #fff; }
+.opt-status { margin: 0; min-height: 1.2em; font-size: .85rem; color: #245547; }
+@media (max-height: 520px) {
+  .options-head { padding-block: .2rem; }
+  .options-body { padding: .5rem .75rem .75rem; gap: .5rem 1rem; }
+  .opt-help { font-size: .72rem; }
+}
+/* 움직임 줄이기 on: stop CSS motion even when the device asks for it. The 3D scene follows the device setting. */
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
+  animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important; scroll-behavior: auto !important;
+}

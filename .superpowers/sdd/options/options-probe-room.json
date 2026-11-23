@@ -1,0 +1,194 @@
+[
+  {
+    "view": "desktop-1280x720",
+    "id": "lobby-gear",
+    "ok": true,
+    "text": "gear 86x44"
+  },
+  {
+    "view": "desktop-1280x720",
+    "id": "dialog-controls",
+    "ok": true,
+    "text": "14 controls"
+  },
+  {
+    "view": "desktop-1280x720",
+    "id": "dialog-fits",
+    "ok": true,
+    "text": "dialog 704x704 in 1280x720"
+  },
+  {
+    "view": "desktop-1280x720",
+    "id": "persist",
+    "ok": true,
+    "text": "sfxVolume saved 40"
+  },
+  {
+    "view": "desktop-1280x720",
+    "id": "focus-return",
+    "ok": true,
+    "text": "focus back on gear"
+  },
+  {
+    "view": "desktop-1280x720",
+    "id": "lobby-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  },
+  {
+    "view": "desktop-1280x720",
+    "id": "room-gear",
+    "ok": true,
+    "text": "gear 86x44"
+  },
+  {
+    "view": "desktop-1280x720",
+    "id": "room-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  },
+  {
+    "view": "phone-812x375",
+    "id": "lobby-gear",
+    "ok": true,
+    "text": "gear 78x44"
+  },
+  {
+    "view": "phone-812x375",
+    "id": "dialog-controls",
+    "ok": true,
+    "text": "14 controls"
+  },
+  {
+    "view": "phone-812x375",
+    "id": "dialog-fits",
+    "ok": true,
+    "text": "dialog 704x359 in 812x375"
+  },
+  {
+    "view": "phone-812x375",
+    "id": "persist",
+    "ok": true,
+    "text": "sfxVolume saved 40"
+  },
+  {
+    "view": "phone-812x375",
+    "id": "focus-return",
+    "ok": true,
+    "text": "focus back on gear"
+  },
+  {
+    "view": "phone-812x375",
+    "id": "lobby-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  },
+  {
+    "view": "phone-812x375",
+    "id": "room-gear",
+    "ok": true,
+    "text": "gear 78x44"
+  },
+  {
+    "view": "phone-812x375",
+    "id": "room-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  },
+  {
+    "view": "iphone-se-landscape",
+    "id": "lobby-gear",
+    "ok": true,
+    "text": "gear 78x44"
+  },
+  {
+    "view": "iphone-se-landscape",
+    "id": "dialog-controls",
+    "ok": true,
+    "text": "14 controls"
+  },
+  {
+    "view": "iphone-se-landscape",
+    "id": "dialog-fits",
+    "ok": true,
+    "text": "dialog 530x304 in 568x320"
+  },
+  {
+    "view": "iphone-se-landscape",
+    "id": "persist",
+    "ok": true,
+    "text": "sfxVolume saved 40"
+  },
+  {
+    "view": "iphone-se-landscape",
+    "id": "focus-return",
+    "ok": true,
+    "text": "focus back on gear"
+  },
+  {
+    "view": "iphone-se-landscape",
+    "id": "lobby-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  },
+  {
+    "view": "iphone-se-landscape",
+    "id": "room-gear",
+    "ok": true,
+    "text": "gear 78x44"
+  },
+  {
+    "view": "iphone-se-landscape",
+    "id": "room-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  },
+  {
+    "view": "pixel-7-landscape",
+    "id": "lobby-gear",
+    "ok": true,
+    "text": "gear 78x44"
+  },
+  {
+    "view": "pixel-7-landscape",
+    "id": "dialog-controls",
+    "ok": true,
+    "text": "14 controls"
+  },
+  {
+    "view": "pixel-7-landscape",
+    "id": "dialog-fits",
+    "ok": true,
+    "text": "dialog 704x344 in 863x360"
+  },
+  {
+    "view": "pixel-7-landscape",
+    "id": "persist",
+    "ok": true,
+    "text": "sfxVolume saved 40"
+  },
+  {
+    "view": "pixel-7-landscape",
+    "id": "focus-return",
+    "ok": true,
+    "text": "focus back on gear"
+  },
+  {
+    "view": "pixel-7-landscape",
+    "id": "lobby-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  },
+  {
+    "view": "pixel-7-landscape",
+    "id": "room-gear",
+    "ok": true,
+    "text": "gear 78x44"
+  },
+  {
+    "view": "pixel-7-landscape",
+    "id": "room-gear-overlap",
+    "ok": true,
+    "text": "clear"
+  }
+]

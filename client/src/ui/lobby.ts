@@ -5,6 +5,7 @@ import type { ClientMsg } from "../protocol/ClientMsg";
 import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
+import { optionsButton } from "./options";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
 import { apostleLine, linesFor, nextLine } from "../lines";
 
@@ -43,6 +44,7 @@ export function lobby(
         <p id="nickname-help" class="form-help home-help"></p>
       </div>
       <h1 class="home-title">트릭컬 메가 마작</h1>
+      <div class="home-options"></div>
     </header>
     <div class="home-hero" role="button" tabindex="0" aria-label="캐릭터를 눌러 대사 바꾸기" data-hero>
       <img class="home-apostle" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="352" height="352">
@@ -99,6 +101,7 @@ export function lobby(
     avatar.replaceChildren(image);
   };
   setAvatar(chosen?.apostle ?? lastApostle);
+  screen.querySelector(".home-options")!.append(optionsButton());
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
