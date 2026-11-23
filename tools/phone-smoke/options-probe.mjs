@@ -12,6 +12,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const VIEWS = [
   { name: "desktop-1280x720", ctx: { viewport: { width: 1280, height: 720 }, hasTouch: true } },
   { name: "phone-812x375", ctx: { viewport: { width: 812, height: 375 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
+  { name: "phone-667x375", ctx: { viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
   { name: "iphone-se-landscape", ctx: { ...devices["iPhone SE landscape"] } },
   { name: "pixel-7-landscape", ctx: { ...devices["Pixel 7 landscape"] } },
 ];
@@ -29,7 +30,8 @@ const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b
 const phase = argv.includes("--phase") ? argv[argv.indexOf("--phase") + 1] : "table";
 const results = [];
 const browser = await chromium.launch();
-for (const v of VIEWS) {
+const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1] : "";
+for (const v of VIEWS.filter(x => !only || x.name === only)) {
   let ctx = await browser.newContext(v.ctx);
   let page = await ctx.newPage();
   const note = (id, ok, text) => { results.push({ view: v.name, id, ok, text }); console.log(v.name, id, ok ? "pass" : "FAIL", text); };

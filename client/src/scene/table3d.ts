@@ -15,6 +15,7 @@ import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
 import { DICE_REST_Y, DiceRig, restingQuaternion, topFaceValue } from "./dice3d";
 import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 import { PRESENTATION_MS, type WinTier } from "./winTier";
+import { reducedMotionOn } from "../ui/settings"; // options window: 움직임 줄이기 (default: device setting)
 
 /**
  * Call-target highlight: one setting for the pale yellow outline and soft light on the newest
@@ -529,7 +530,7 @@ class Table3D implements TableScene, SceneSink {
     alive: () => boolean,
   ): Promise<void> {
     // Four meshes move: cheap enough for low-spec too. Only reduced motion skips it.
-    if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (reducedMotionOn()) return;
     const near = ["d12", "d13"].map(k => this.meshes.get(k));
     const far = ["w0", "w1"].map(k => this.meshes.get(k));
     const a = from.get("d13"), b = from.get("w0");
@@ -621,7 +622,7 @@ class Table3D implements TableScene, SceneSink {
 
   private async animateWin(tier: WinTier): Promise<void> {
     this.sfx.play("win", tier);
-    if (tier < 2 || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (tier < 2 || reducedMotionOn()) return;
     const epoch = this.epoch;
     const duration = PRESENTATION_MS[tier];
     const slowMs = tier >= 3 ? 500 : 0;
@@ -756,7 +757,7 @@ class Table3D implements TableScene, SceneSink {
     if (!rolls.length || this.disposed) return;
     const epoch = this.diceEpoch;
     const alive = () => !this.disposed && epoch === this.diceEpoch;
-    const calm = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const calm = reducedMotionOn();
     const rig = (this.diceRig ??= new DiceRig(this.canvas.ownerDocument));
     const run = (ms: number, apply: (k: number) => void, ease: Ease = t => t) => {
       const guard = setTimeout(() => this.diceTweens.finishAll(), ms * 2 + 500);

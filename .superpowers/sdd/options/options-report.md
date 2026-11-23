@@ -13,4 +13,18 @@ Sections: 소리 (BGM and SFX volume 0-100 + mute), 플레이 (6 quick toggles w
 - tools/phone-smoke/options-probe.mjs (new; iPhone SE, Pixel 7 landscape, 812x375, 1280x720): all checks pass. Gear >= 44x44 on lobby, room and table; all dialog controls >= 44x44; dialog fits the viewport; no overlap with seat cards, dora panel, hand, action bar, hint, quick bar or the fullscreen toggle; dialog survives table re-renders; focus returns.
 - Official smoke (SE, Pixel 7, 1280x720): B10 (table toggles) passes everywhere. Remaining fails, not compared with a baseline run: SE room picker row hit by `.room-settings` (A4/P1.1), SE B6/B7/B9 hand tiles covered, C16 fps under CPU throttle. The lowSpec button left the bar, so C16 prints null for it.
 
+## Update: baseline comparison (iPhone SE, official smoke, landscape + portrait)
+Baseline = origin/master cace9e3 (own worktree), branch = options-window. Reports in `base/` and `smoke/`.
+
+| Item | master | branch |
+|---|---|---|
+| A4 | FAIL (room picker row covered by SECTION.panel room, 31,127) | FAIL, identical |
+| B6 / B7 / B9 | FAIL | FAIL, identical |
+| B10 | PASS | PASS |
+| C16 | PASS | FAIL (fps, informational) |
+
+A4/B6/B7/B9 fail on master here too, so they are master baseline, not regressions. The first branch run was worse on A4 because the room gear sat in a new header row; it now sits in the room-code row, same layout as master.
+움직임 줄이기 now reaches the 3D scene: table3d.ts reads `reducedMotionOn()` from settings.ts instead of matchMedia.
+Gear vs `.fullscreen-toggle`: zero overlap at 667x375, 812x375, 1280x720 on lobby, room and table (options-probe). `check:no-scroll` fails identically on master at 812x375 and 667x375 (lobby main-clipped, setup timeouts); fullscreen-toggle fixes belong to the other branch.
+
 Screenshots: options-dialog-desktop-1280x720.png, options-dialog-phone-812x375.png, options-dialog-table-desktop-1280x720.png, options-dialog-table-phone-812x375.png, plus table-*.png and room-*.png.
