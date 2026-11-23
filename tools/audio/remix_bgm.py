@@ -432,6 +432,100 @@ def remix(src: Path, out: Path, preset_name: str, args, role: str = "") -> dict:
     return info
 
 
+# Mastering-only batch (2026-11-23): the user's own finished tracks. file name -> (id, role).
+MASTER_FILES = {
+    "Loby_Shibuya Tile Lounge.wav": ("title", "title"),
+    "Gamemain_Forest Tile Swing.wav": ("furry_forest", "base"),
+    "Gamemain_Candyfloss Parlour Swing.wav": ("candyfloss", "base"),
+    "Riichi_Brave Tile Frontier.wav": ("riichi_brave_tile_frontier", "riichi"),
+    "Riichi_Paradox Standoff.wav": ("riichi_paradox_standoff", "riichi"),
+    "Riichi_Riichi Ignition.wav": ("riichi_ignition", "riichi"),
+    "Riichi_Table Roar.wav": ("riichi_table_roar", "riichi"),
+}
+
+
+def master(src: Path, out: Path, preset_name: str, args) -> dict:
+    """Mastering only: loop search + loudness + Ogg. No tempo/pitch/EQ/stems/generation/rhythm."""
+    import numpy as np
+    import pyloudnorm as pyln
+    import soundfile as sf
+
+    ffmpeg = find_ffmpeg()
+    OUT_CACHE.mkdir(parents=True, exist_ok=True)
+    wav = OUT_CACHE / f"{out.stem}_master_src.wav"
+    decode_tempo(ffmpeg, src, 1.0, 0.0, wav)
+    x0, _ = sf.read(wav, dtype="float32", always_2d=True)
+    n = len(x0)
+    beats, bpm, phase = beat_grid(x0)
+    downs = beats[phase::4]
+    h = int(0.5 * SR)
+
+    def seam_cost(st: float, en: float) -> float:
+        si, ei = int(st * SR), int(en * SR)
+        if ei - h < 0 or si + h > n or ei > n:
+            return 1e9
+        a, b = x0[ei - h : ei].mean(axis=1), x0[si : si + h].mean(axis=1)
+        lvl = abs(20 * np.log10(max(np.max(np.abs(a)), 1e-9) / max(np.max(np.abs(b)), 1e-9)))
+        fa, fb = np.abs(np.fft.rfft(a)), np.abs(np.fft.rfft(b))
+        spec = 1 - float(fa @ fb / (np.linalg.norm(fa) * np.linalg.norm(fb) + 1e-9))
+        return lvl + 10 * spec
+
+    total = n / SR
+    starts = [d for d in downs if d >= args.loop_min][:6] or [0.0]
+    if args.loop_min <= 0 and 0.0 not in starts:
+        starts = [0.0] + starts
+    # ends: bar lines in the last half of the track (widened from 30%), preferring ones near the end
+    ends = [d for d in downs if d >= total * 0.5]
+    min_loop = min(30.0, total * 0.5)
+    cands = [(seam_cost(st, en) + 0.15 * (total - en), float(st), float(en))
+             for st in starts for en in ends if en - st >= min_loop]
+    whole = (seam_cost(0.0, total) - 1.0, 0.0, total)  # the whole file wins ties: longest possible loop
+    cands.sort()
+    if whole[0] < 3.0:
+        cands.insert(0, whole)
+    else:
+        cands.append(whole)
+    meter = pyln.Meter(SR)
+    best = None
+    for _, loop_start, loop_end in cands[:12]:
+        s, e = int(loop_start * SR), min(int(round(loop_end * SR)), n)
+        x = x0[:e].copy()
+        fade = int(args.xfade_ms / 1000 * SR)
+        if s >= fade:
+            f = np.linspace(0, 1, fade, dtype="float32")[:, None]
+            x[e - fade : e] = x[e - fade : e] * (1 - f) + x[s - fade : s] * f
+        a, b = x[e - h : e], x[s : s + h]
+        jump = abs(20 * np.log10(max(np.max(np.abs(a)), 1e-9) / max(np.max(np.abs(b)), 1e-9)))
+        if best is None or jump < best[0]:
+            best = (jump, loop_start, loop_end, s, e, x)
+        if jump < 3.0:
+            break
+    _, loop_start, loop_end, s, e, x = best
+    x = pyln.normalize.loudness(x, meter.integrated_loudness(x), args.lufs).astype("float32")
+    tp = true_peak_db(x)
+    if tp > -1.0:
+        x *= 10 ** ((-1.0 - tp) / 20)
+    lufs = float(meter.integrated_loudness(x))
+    tp = true_peak_db(x)
+    a, b = x[e - h : e], x[s : s + h]
+    seam_jump_db = abs(20 * np.log10(max(np.max(np.abs(a)), 1e-9) / max(np.max(np.abs(b)), 1e-9)))
+    sample_jump = float(np.max(np.abs(x[e - 1] - x[s])))
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUT_CACHE / f"{out.stem}_final.wav"
+    sf.write(tmp, x, SR, subtype="FLOAT")
+    run([ffmpeg, "-v", "error", "-y", "-i", str(tmp), "-c:a", "libvorbis", "-q:a", str(args.ogg_q), str(out)])
+    info = {
+        "id": out.stem, "source": src.name, "preset": preset_name, "tempo": 1.0, "bpm": round(bpm, 2),
+        "loopStart": round(loop_start, 4), "loopEnd": round(loop_end, 4), "lufs": round(lufs, 2),
+        "truePeakDb": round(tp, 2), "seamPeakJumpDb": round(float(seam_jump_db), 2),
+        "seamSampleJump": round(sample_jump, 4), "origMix": 0, "prompt": None, "features": {},
+        "masterOnly": True, "fileSeconds": round(total, 3),
+    }
+    out.with_suffix(".json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+    return info
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--src", type=Path, help="source audio (flac)")
@@ -458,8 +552,27 @@ def main() -> None:
     ap.add_argument("--xfade-ms", type=float, default=30.0)
     ap.add_argument("--lufs", type=float, default=-16.0)
     ap.add_argument("--ogg-q", type=int, default=8, help="Ogg Vorbis quality 0-10 (8 = about 256 kbps)")
+    ap.add_argument("--master-only", action="store_true",
+                    help="finished tracks: only loop search + loudness + Ogg (no tempo/EQ/stems/generation/rhythm)")
+    ap.add_argument("--src-dir", type=Path, help="with --master-only: folder holding the files of MASTER_FILES; writes all + manifest.json")
     args = ap.parse_args()
 
+    if args.master_only:
+        if args.src_dir:
+            manifest = {"title": None, "base": [], "riichi": []}
+            for fname, (tid, role) in MASTER_FILES.items():
+                if role == "title":
+                    manifest["title"] = tid
+                else:
+                    manifest[role].append(tid)
+                info = master(args.src_dir / fname, BGM_DIR / f"{tid}.ogg", "riichi" if role == "riichi" else "base", args)
+                print(json.dumps(info), flush=True)
+            (BGM_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            return
+        if not args.src or not args.out:
+            ap.error("--master-only needs --src-dir, or --src and --out")
+        print(json.dumps(master(args.src, args.out, args.preset, args)))
+        return
     if args.all:
         manifest = {"title": None, "base": [], "riichi": []}
         only = set(args.only.split(",")) if args.only else None

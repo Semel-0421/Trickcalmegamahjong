@@ -67,3 +67,22 @@ User verdict on revision 4 (MusicGen stereo large): all 7 rejected. Reasons: sme
 - All 7: stereo 44.1 kHz, LUFS -16.0, true peak -5.7 to -8.2 dBTP, seam jumps 0.12-1.53 dB.
 - Revision 4 set backed up in tools/audio/out/bgm_backup_v4_stereo_gen (git-ignored).
 - Not verified: listening.
+
+## Revision 6 (2026-11-23): user's own finished tracks, mastering only
+The user finished 7 BGM tracks (WAV). They replace the revision 5 set in `client/dev-assets/bgm/`; no tempo, pitch, EQ, stems, generation or rhythm layer.
+- Script: `tools/audio/remix_bgm.py --master-only --src-dir <folder>` (new `master()` and `MASTER_FILES` filename-to-id table; without the flag behaviour is unchanged). Loop search reuses bar-line candidates and seam cost, with the end window widened from the last 30% to the last 50% and a small bonus for ends near the track end; the whole file is preferred if it loops cleanly (seam cost < 3). Then -16 LUFS, true peak <= -1 dBTP, Ogg q8, `<id>.json`, `manifest.json`.
+- Previous set backed up in tools/audio/out/bgm_backup_v5_orig_arr (git-ignored). Old riichi files (jwopaemteo, time_paradox, brave_new_world, alpha_omega) removed from dev-assets after the backup.
+- No change needed in `client/src/audio/bgm.ts`: ids title, furry_forest, candyfloss are kept; riichi ids come only from manifest.json.
+
+| id | source | file s | loop s | LUFS | true peak dBTP | seam jump dB |
+|---|---|---|---|---|---|---|
+| title | Loby_Shibuya Tile Lounge | 118.9 | 9.24-109.06 | -16.0 | -3.87 | 0.58 |
+| furry_forest | Gamemain_Forest Tile Swing | 242.7 | 8.71-237.01 | -16.0 | -3.65 | 1.34 |
+| candyfloss | Gamemain_Candyfloss Parlour Swing | 260.0 | 7.62-251.89 | -16.0 | -2.94 | 1.38 |
+| riichi_brave_tile_frontier | Riichi_Brave Tile Frontier | 206.4 | 9.26-204.03 | -16.0 | -3.85 | 0.11 |
+| riichi_paradox_standoff | Riichi_Paradox Standoff | 182.9 | 0.00-173.80 | -16.0 | -4.14 | 0.67 |
+| riichi_ignition | Riichi_Riichi Ignition | 105.3 | 4.32-101.77 | -16.0 | -4.24 | 0.20 |
+| riichi_table_roar | Riichi_Table Roar | 205.0 | 10.38-194.54 | -16.0 | -3.66 | 0.40 |
+
+All stereo 44.1 kHz; every seam jump < 3 dB on the first pick (no fallback needed).
+Checks: manifest lists exactly 7 ids, each with .ogg and .json; `npx vitest run` 17 files / 127 tests pass; `npx tsc --noEmit` ok; `npx vite build` ok, dist has no .ogg/.wav and no `dev-bgm` / `dev-assets` string in dist/assets/*.js. Not verified: listening.
