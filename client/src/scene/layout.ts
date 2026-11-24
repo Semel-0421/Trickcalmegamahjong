@@ -252,6 +252,7 @@ export function applyEvent(view: PlayerView, event: Event): PlayerView {
     v.wall_break = { seat: break_at, stacks: rolls[1][0] + rolls[1][1] };
   } else if ("Dealt" in event) {
     const { dealer, hands, dora_indicator } = event.Dealt;
+    v.dealer = dealer;
     const mine = hands[view.seat];
     const hasDraw = view.seat === dealer;
     v.my_hand = hasDraw ? mine.slice(0, -1) : mine.slice();

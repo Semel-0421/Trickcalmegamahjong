@@ -39,6 +39,7 @@ impl Pool {
 pub fn empty_view(seat: u8) -> PlayerView {
     PlayerView {
         seat: Seat(seat),
+        dealer: Seat(0),
         my_hand: vec![],
         my_draw: None,
         others_hand_sizes: [13; 4],

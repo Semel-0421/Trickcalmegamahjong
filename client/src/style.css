@@ -1005,15 +1005,15 @@ main:has(> .lobby) { padding: 0; }
   .home-title { display: none; }
   .home-speech { display: block; top: 0; left: 0; max-width: 100%; padding: .3rem .5rem; font-size: .72rem; line-height: 1.25; z-index: 1; }
   .home-speech::after { left: 1.2rem; }
-  .home-top { margin-bottom: 1rem; }
+  .home-top { margin-bottom: .35rem; }
   .home-name { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; }
   .home-name label { margin: 0; }
   .home-apostle-button { margin: 0 0 0 auto; min-height: 32px; }
   .home-profile { border-radius: 1.4rem; }
-  .home-modes { gap: .4rem; margin-top: 0; }
-  .home-card { padding: .25rem .75rem; gap: .25rem; }
-  .home-card h2 { font-size: 1.05rem; }
-  .home-practice h2 { font-size: 1.125rem; }
+  .home-modes { gap: .25rem; margin-top: 0; }
+  .home-card { padding: .2rem .6rem; gap: .2rem; }
+  .home-card h2 { font-size: 1rem; }
+  .home-practice h2 { font-size: 1.05rem; }
   .home-card p:not(.form-help) { display: none; }
   .home-practice { grid-template-columns: 1fr auto; align-items: center; }
   .home-practice .form-help { grid-column: 1 / -1; }
@@ -1023,8 +1023,8 @@ main:has(> .lobby) { padding: 0; }
   .home-create .home-check + .home-check { grid-column: 1 / -1; grid-row: auto; }
 }
 /* Public test: rank and score overlapped on short landscape phones. Give each its own space. */
-/* Public test: the phone home screen was cut off and could not scroll. Let it scroll everywhere. */
-@media (max-width: 760px), (max-height: 480px) {
+/* Public test: the phone home screen was cut off and could not scroll. Let portrait phones scroll. */
+@media (max-width: 560px) and (min-height: 481px) {
   .lobby { height: auto; min-height: calc(100dvh - var(--home-footer-height)); overflow: visible; }
 }
 /* Portrait phones: one column, small hero, full-width cards. */
@@ -1312,6 +1312,27 @@ footer { min-width: 0; }
 }
 .table-screen > .table-abilities[open] {
   width: min(100%, 36rem); max-height: calc(100% - 1rem); overflow: auto; overscroll-behavior: contain;
+}
+.table-abilities .panel-close {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.5rem;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 0.5rem;
+  z-index: 3;
+}
+.table-abilities[open] .panel-close {
+  display: flex;
 }
 .table-screen > .reconnect-ready { position: absolute; z-index: 2; left: 50%; bottom: 0; transform: translateX(-50%); }
 

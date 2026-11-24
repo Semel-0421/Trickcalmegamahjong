@@ -380,7 +380,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   for (let seat = 0; seat < 4; seat++) {
     const row = document.createElement("li");
     row.dataset.seat = String(seat);
-    const wind = tileLabel(27 + relative(seat, view.round[1] - 1));
+    const wind = tileLabel(27 + relative(seat, view.dealer));
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) {
@@ -489,9 +489,9 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       honba: view.honba,
       sticks: view.deposits / 1_000_000,
       scores: view.scores,
-      winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.round[1] - 1))) as [string, string, string, string],
+      winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.dealer))) as [string, string, string, string],
       riichi: view.riichi,
-      dealer: view.round[1] - 1,
+      dealer: view.dealer,
       me: view.seat,
       acting: state.timer?.acting ?? [],
     });
@@ -570,6 +570,29 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     const summary = document.createElement("summary");
     summary.textContent = "참가 사도와 능력";
     details.append(summary);
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "panel-close";
+    closeBtn.setAttribute("aria-label", "닫기");
+    closeBtn.textContent = "✕";
+    closeBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      details.open = false;
+    });
+    details.append(closeBtn);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && details.open) {
+        details.open = false;
+      }
+    };
+    const onPointer = (e: MouseEvent) => {
+      if (details.open && !details.contains(e.target as Node)) {
+        details.open = false;
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
     for (const [seat, info] of state.room.seats.entries()) {
       const apostle = state.catalog.find(entry => entry.name === info.apostle);
       if (!apostle) continue;
