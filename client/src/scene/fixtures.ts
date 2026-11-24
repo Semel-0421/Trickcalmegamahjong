@@ -11,6 +11,7 @@ export const dealtEvent: Event = {
 export function dealtView(over: Partial<PlayerView> = {}): PlayerView {
   return {
     seat: 0,
+    dealer: 0,
     my_hand: ids(0, 13),
     my_draw: 13,
     others_hand_sizes: [14, 13, 13, 13],

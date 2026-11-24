@@ -78,7 +78,13 @@ async function pickApostle(page) {
 
 async function runSize(browser, w, h, fsPass) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 900, isMobile: false });
-  await context.addInitScript(s => { try { localStorage.setItem("trickcal.quickSettings", s); } catch {} }, SETTINGS);
+  await context.addInitScript(s => {
+    try {
+      localStorage.setItem("trickcal.quickSettings", s);
+      localStorage.setItem("trickcal.notice.v1", "1");
+      localStorage.setItem("trickcal.nickname", "점검봇");
+    } catch {}
+  }, SETTINGS);
   const page = await context.newPage();
   page.on("dialog", d => d.accept());
   const goto = async () => {
@@ -86,6 +92,11 @@ async function runSize(browser, w, h, fsPass) {
     await page.waitForSelector(".lobby", { timeout: 20000 });
     const notice = page.locator("dialog.notice-modal[open] button").first();
     if (await notice.count()) await notice.click();
+    const nick = page.locator("dialog.nickname-modal[open] input").first();
+    if (await nick.count()) {
+      await nick.fill("점검봇");
+      await page.locator("dialog.nickname-modal[open] button").first().click();
+    }
     if (fsPass) {
       await page.locator(".fullscreen-toggle").click({ timeout: 3000 }).catch(() => {});
     }

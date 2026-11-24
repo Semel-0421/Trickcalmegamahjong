@@ -146,7 +146,7 @@ export function doraCount(view: PlayerView, winKind: number): number {
 
 /** Yaku preview for each wait, by ron and by tsumo. */
 export function waitYaku(view: PlayerView, waitKinds: number[], preview: PreviewFn): WaitYaku[] {
-  const dealer = view.round[1] - 1;
+  const dealer = view.dealer;
   const seatWind = 27 + (view.seat - dealer + 4) % 4;
   const melds = JSON.stringify(view.melds[view.seat]);
   const riichi = view.riichi[view.seat];

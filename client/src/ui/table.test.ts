@@ -9,7 +9,7 @@ import { feedStage, loadLowSpec, resetStage, saveLowSpec, tableScreen } from "./
 
 function setup(actions: Action[] = [], pending = false) {
   const view: PlayerView = {
-    seat: 2, my_hand: [8, 4, 0], my_draw: 12, others_hand_sizes: [13, 13, 4, 13],
+    seat: 2, dealer: 0, my_hand: [8, 4, 0], my_draw: 12, others_hand_sizes: [13, 13, 4, 13],
     melds: [[], [], [], []], riichi: [false, true, false, false],
     rivers: [[], [
       { tile: 44, tsumogiri: true, riichi_declare: false, called_by: null },
@@ -106,7 +106,7 @@ test("chi_choice_when_multiple", () => {
 test("hud_shows_sp_and_uses", () => {
   const send = vi.fn(() => true);
   const base: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
@@ -121,7 +121,7 @@ test("hud_shows_sp_and_uses", () => {
 test("ability_choice_is_named_and_survives_rerender", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []],
     rivers: [[{ tile: 80, tsumogiri: false, riichi_declare: false, called_by: null }], [], [], []],
     riichi: [false, false, false, false],
@@ -156,7 +156,7 @@ test("ability_choice_is_named_and_survives_rerender", () => {
 test("ability_button_explains_why_it_is_disabled", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
@@ -197,7 +197,7 @@ test("quick_bar_has_no_sound_toggle_and_has_a_gear", () => {
 test("ability_button_with_target_picker", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [30_000_000, 25_000_000, 20_000_000, 25_000_000],
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
@@ -221,7 +221,7 @@ test("ability_button_with_target_picker", () => {
 test("ability event shows one cut-in and highlights only the actor for at most three seconds", async () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
@@ -266,7 +266,7 @@ test("ability event shows one cut-in and highlights only the actor for at most t
 test("hidden_river_tile_rendered_as_back", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []],
     rivers: [[{ tile: 255, tsumogiri: true, riichi_declare: false, called_by: null, face_down: true }], [], [], []],
     riichi: [false, false, false, false],
@@ -403,5 +403,82 @@ test("hand, hint and buttons stay hidden while the dice and deal play, and come 
     resetStage();
     mount.remove();
     vi.useRealTimers();
+  }
+});
+
+test("table_shows_correct_dealer_and_winds_when_dealer_is_not_seat_zero", () => {
+  const { view } = setup();
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Tonpuu" as const, host: 0, started: true, public: false, locked: false, settings: null,
+      seats: [
+        { nickname: "P0", kind: "human", apostle: "죠안", personality: "pure" },
+        { nickname: "P1", kind: "bot", apostle: "버터", personality: "pure" },
+        { nickname: "P2", kind: "bot", apostle: "코미", personality: "pure" },
+        { nickname: "P3", kind: "bot", apostle: "에르핀", personality: "pure" },
+      ],
+    },
+  } satisfies typeof initialState;
+  // Seat 2 is dealer (East).
+  const customView: PlayerView = {
+    ...view,
+    dealer: 2,
+    round: [27, 1], // East 1
+  };
+  const screen = tableScreen(customView, state, vi.fn(() => true));
+  const scoreRows = screen.querySelectorAll<HTMLLIElement>(".table-scores li");
+  expect(scoreRows[2].textContent).toContain("동");
+  expect(scoreRows[3].textContent).toContain("남");
+  expect(scoreRows[0].textContent).toContain("서");
+  expect(scoreRows[1].textContent).toContain("북");
+});
+
+test("table_abilities_panel_can_be_closed_four_ways", () => {
+  const { view } = setup();
+  const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false, settings: null,
+      seats: [seat, seat, seat, seat],
+    },
+    catalog: [{
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "내 강의 패 1장을 기록에서 지움", kind: "후리텐",
+    }],
+  } satisfies typeof initialState;
+
+  const screen = tableScreen(view, state, vi.fn(() => true));
+  document.body.append(screen);
+  try {
+    const panel = screen.querySelector<HTMLDetailsElement>(".table-abilities")!;
+    const summary = panel.querySelector<HTMLElement>("summary")!;
+    const closeBtn = panel.querySelector<HTMLButtonElement>(".panel-close")!;
+    expect(panel).not.toBeNull();
+    expect(closeBtn).not.toBeNull();
+
+    // 1. Open then re-click summary closes it.
+    panel.open = true;
+    expect(panel.open).toBe(true);
+    summary.click();
+    expect(panel.open).toBe(false);
+
+    // 2. Open then click close button closes it.
+    panel.open = true;
+    closeBtn.click();
+    expect(panel.open).toBe(false);
+
+    // 3. Open then press Escape closes it.
+    panel.open = true;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(panel.open).toBe(false);
+
+    // 4. Open then click outside closes it.
+    panel.open = true;
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(panel.open).toBe(false);
+  } finally {
+    screen.remove();
   }
 });

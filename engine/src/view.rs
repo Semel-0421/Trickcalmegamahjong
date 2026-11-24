@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PlayerView {
     pub seat: Seat,
+    /// Absolute seat of the current dealer (친).
+    pub dealer: Seat,
     /// Own concealed tiles, without the tile just drawn.
     pub my_hand: Vec<TileId>,
     /// Own tile just drawn (while it is this seat's turn to discard).
@@ -103,6 +105,7 @@ impl Game {
         let seats = [Seat(0), Seat(1), Seat(2), Seat(3)];
         PlayerView {
             seat,
+            dealer: self.dealer(),
             my_hand,
             my_draw: drawn,
             others_hand_sizes: seats.map(|s| r.hand(s).len() as u8),

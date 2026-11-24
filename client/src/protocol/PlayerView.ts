@@ -12,6 +12,10 @@ import type { WallBreak } from "./WallBreak";
 
 export type PlayerView = { seat: Seat, 
 /**
+ * Absolute seat of the current dealer (친).
+ */
+dealer: Seat, 
+/**
  * Own concealed tiles, without the tile just drawn.
  */
 my_hand: Array<TileId>, 

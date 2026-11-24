@@ -100,7 +100,7 @@ export function hud3d(
     card.dataset.slot = slots[rel(seat, view.seat)];
     card.dataset.seat = String(seat);
     if (seat === view.seat) card.classList.add("me");
-    if (seat === view.round[1] - 1) card.classList.add("dealer");
+    if (seat === view.dealer) card.classList.add("dealer");
     if (view.riichi[seat]) card.classList.add("riichi");
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     card.append(apostle ? profilePortrait(apostle, state.profiles.motions[seat]) : el("span", "seat-empty"));
