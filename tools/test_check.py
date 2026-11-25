@@ -32,3 +32,11 @@ class CheckTests(unittest.TestCase):
             steps,
         )
         self.assertEqual(steps[-1][2], root / "client")
+        self.assertIn(
+            (
+                "python tools/check_epid_assets.py",
+                [check.sys.executable, str(root / "tools" / "check_epid_assets.py")],
+                root,
+            ),
+            steps,
+        )
