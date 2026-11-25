@@ -14,6 +14,7 @@ import type { Event } from "./protocol/Event";
 import { watchRotateGate } from "./rotateGate";
 import { mountFullscreenToggle } from "./fullscreen";
 import "./style.css";
+import "./tile-readability.css";
 // --- BGM (dev build only, docs/plans/12_bgm-riichi-remix.md) ---
 import { createBgm } from "./audio/bgm";
 const bgm = createBgm();

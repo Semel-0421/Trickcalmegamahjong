@@ -1,0 +1,2 @@
+/* Keep the small dora indicators legible on the compact table HUD. */
+.hud-dora .tile, .hud-dora .tile-face { width: 1.5rem; }
