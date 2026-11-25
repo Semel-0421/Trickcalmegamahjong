@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, Texture, Vector3 } from "three";
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture, Vector3 } from "three";
 import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
 import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
@@ -98,6 +98,24 @@ describe("table3d", () => {
     expect(scene.meshCount()).toBe(136);
     const p = scene.project(new Vector3(...layout(dealtView()).get("t3")!.pos));
     expect(scene.pick(p.x, p.y)).toBe(3);
+    scene.dispose();
+  });
+
+  it("brightens the felt while keeping other table materials unchanged", async () => {
+    const table = new Group();
+    const felt = new MeshStandardMaterial({ color: "#204a3d" });
+    felt.name = "table_felt";
+    const wood = new MeshStandardMaterial({ color: "#553311" });
+    wood.name = "table_wood";
+    table.add(new Mesh(new BoxGeometry(1, 1, 1), felt), new Mesh(new BoxGeometry(1, 1, 1), wood));
+    const feltBefore = felt.color.clone();
+    const woodBefore = wood.color.clone();
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer: fakeRenderer(), lowSpec: true, autoRun: false, models: async () => ({ table }),
+    })!;
+    await flush();
+    expect(felt.color.g).toBeGreaterThan(feltBefore.g);
+    expect(wood.color.equals(woodBefore)).toBe(true);
     scene.dispose();
   });
 

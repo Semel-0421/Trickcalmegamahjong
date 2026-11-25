@@ -223,7 +223,7 @@ class Table3D implements TableScene, SceneSink {
     this.scene.add(this.light);
     this.felt = new Mesh(
       new PlaneGeometry(90, 90),
-      new MeshStandardMaterial({ color: "#143d35", roughness: 0.95 }),
+      new MeshStandardMaterial({ color: "#194a3f", roughness: 0.95 }),
     );
     this.felt.rotation.x = -Math.PI / 2;
     this.felt.receiveShadow = true;
@@ -269,7 +269,16 @@ class Table3D implements TableScene, SceneSink {
       this.scene.remove(this.felt);
       this.tableModel = models.table;
       models.table.traverse(o => {
-        if ((o as Mesh).isMesh) (o as Mesh).receiveShadow = true;
+        if (!(o as Mesh).isMesh) return;
+        const mesh = o as Mesh;
+        mesh.receiveShadow = true;
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const material of materials) {
+          if (material instanceof MeshStandardMaterial &&
+              (material.name === "table_felt" || material.name === "table_felt_dark")) {
+            material.color.multiplyScalar(1.35);
+          }
+        }
       });
       this.scene.add(models.table);
     }
