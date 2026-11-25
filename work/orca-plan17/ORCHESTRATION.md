@@ -1,42 +1,38 @@
 # Plan 17 — Orca schedule (Cursor orchestrates)
 
-**Updated:** 2026-11-26 01:57 KST  
-**Coordinator:** Cursor (temporary). **Builder queue:** Codex (quota-aware).
+**Updated:** 2026-11-26 02:30 KST  
+**Coordinator:** Cursor (this chat). **Builder queue:** Codex serial after reset.
 
-## Codex usage limit (observed)
+## Codex usage limit
 
-| Source | Event (UTC) | Reset (message) |
-|--------|-------------|-----------------|
-| `rollout-...01a213a3...` (epid-p17-bgm) | 2026-11-25 16:57 UTC | **Try again at 3:51 AM** (local, KST assumed) |
-| `rollout-...01a2125d...` (PR review bot) | 2026-11-25 11:00 UTC | Try again at 10:50 PM (prior window) |
+| Source | Reset |
+|--------|--------|
+| User confirmed | **2026-11-26 03:52 KST** |
 
-**Planner rule:** With limit hit at ~01:57 KST on 2026-11-26, treat **~03:51 KST** as the next Codex window for *this* account unless a new error quotes a different time. Do **not** run 4 Codex agents in parallel until one task completes after reset.
-
-**Claude Code (reference only):** weekly reset documented as 2026-11-28 09:59 UTC (~18:59 KST) in `docs/handoff/2026-11-24-codex.md` — separate from Codex.
+Do **not** run 4 Codex agents in parallel. One active Codex session at a time.
 
 ## Work split
 
-| # | Task | Agent now | Worktree / branch | When |
-|---|------|-----------|-------------------|------|
-| 1 | Hungeul public atlas | Codex (paused) | `epid-p17-tiles` | After ~03:51 KST, **first** in queue |
-| 2 | Ripped-icon checks | **Cursor** | `epid-p17-cursor-assets` or coordinator WT | **Now** (no Codex) |
-| 3 | Fan poses / profiles | Codex (paused) | `epid-p17-profiles` | After task 1 done |
-| 4 | Remix BGM public | Codex (paused) | `epid-p17-bgm` | After task 2–3 or parallel to 3 if quota OK |
-| 5 | check.py integration | Cursor after merges | `handoff-private-tile-sync` | When tasks 1–4 landed |
+| # | Task | Agent | Branch / worktree | Status |
+|---|------|-------|-------------------|--------|
+| 0 | Archive full reply | User | `asset-work/epid-reply/` | Pending (user) |
+| 1 | Hungeul public atlas | Codex | `epid-p17-tiles` | **Queued 03:52 KST** |
+| 2 | Ripped-icon checks | Cursor | merged → `handoff-private-tile-sync` `89affe5` | **DONE** |
+| 3 | Fan poses / profiles | Codex | `epid-p17-profiles` | After task 1 |
+| 4 | Remix BGM public | Codex | `epid-p17-bgm` | After task 3 (or after 1 if quota OK and paths disjoint — prefer after 3) |
+| 5 | Docs + final gate | Cursor | `handoff-private-tile-sync` | After 1+3+4; `15_ui-tooling` epid line already updated |
 
-## Codex queue (serial after reset)
+## Codex queue (serial after 03:52)
 
-1. `worker-1-tiles.spec.md`
-2. `worker-2-assets.spec.md` (skip if Cursor finished task 2 — mark DONE in report)
+1. `worker-1-tiles.spec.md` / `prompt-codex-t1-tiles.md`
+2. ~~`worker-2-assets.spec.md`~~ — **skip**
 3. `worker-3-profiles.spec.md`
 4. `worker-4-bgm.spec.md`
 
-## Cursor orchestrator duties
+## Wake mechanisms
 
-- Track branch heads and `.superpowers/sdd/17_epid-response-compliance/task-*-report.md`.
-- Merge order: tiles → assets → profiles → bgm into `epid-response-compliance` or `handoff-private-tile-sync` (user approves).
-- Message Codex workers via Orca only after reset; one active Codex session at a time.
-- Update this file when a new `usage_limit` message gives a different reset time.
+1. **This Cursor chat:** monitored sleep until 03:52 → follow `prompt-cursor-wake-0352.md`.
+2. **Orca automation** `plan17-codex-t1-0352`: cron `52 3 * * *` `Asia/Seoul`, Codex on `epid-p17-tiles`, precheck only 2026-11-26 and until `.codex-t1-started` exists. Remove or disable after first success.
 
 ## Spec paths
 

@@ -16,7 +16,7 @@
 | impeccable 감지 훅 | UI 파일 수정 뒤 자동 경고(예: 빈 img src) | 오탐이 있음. 끄고 켤 수 있음 |
 | **ui-ux-pro-max** | 가이드라인 119개·팔레트·글꼴 조합 데이터 검색, 기준표가 명확 | 일반 웹·앱 기준이라 게임 특유의 연출에는 맞지 않는 권고가 섞임 |
 | ui-ux-pro-max `design-system` / `ui-styling` | 색·간격·글자 토큰 정리 | 기존 CSS가 크면 이관 비용 큼 |
-| ui-ux-pro-max `brand` / `banner-design` | 홍보 이미지, 게시물 배너 | 원작 그림을 쓰면 안 됨(에피드 답변 전) |
+| ui-ux-pro-max `brand` / `banner-design` | 홍보 이미지, 게시물 배너 | 원작 잘라낸 얼굴 금지·재해석만 ([08_에피드_회신_요약](../design/08_에피드_회신_요약.md), 플랜 17) |
 | **Mobbin류 화면 검색 MCP** (`search_screens`, `search_flows`) | 실제 앱 화면 사례 검색(로비, 설정, 결과창) | 게임 화면 사례가 적음. 저작권상 참고만 |
 | **UI 패턴 검색 MCP** (`search_ui_patterns`, `filter_by_app`) | 앱별 패턴·컴포넌트 비교 | 위와 같음 |
 | **Figma MCP** | 시안 작성, 디자인 토큰, 코드↔디자인 연결 | Figma 파일이 없음. 지금 흐름(코드 우선)과 이중 작업이 됨 |
