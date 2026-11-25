@@ -54,8 +54,8 @@ Every plan starts with this header:
 - Token efficiency: the cheapest model and lowest effort that do the task well. Pick the Builder and model by task difficulty.
 - Builders work in their own Orca worktree branch and never commit to master directly. Parallel plans must not edit the same files; a plan names the folders it may touch.
 
-## Shared UI tooling (Claude Code, Codex, ChatGPT)
+## Shared UI tooling (Claude Code, Codex, Cursor, ChatGPT)
 - Plan: `docs/plans/15_ui-tooling.ko.md` (which tool at which stage). Every UI task brief carries numeric pass criteria.
 - Agent-agnostic checks (any agent runs them): `node tools/phone-smoke/smoke.mjs <baseUrl>` (5 devices, 44 px targets, hand tile size, overlaps, rotate gate), `cd client && npm run check:no-scroll`, `python tools/check.py`.
-- Skills shared with Codex through `~/.codex/skills` links: impeccable, ui-ux-pro-max (+ design-system, ui-styling, design, brand, banner-design), superpowers brainstorming / writing-plans / test-driven-development / verification-before-completion / systematic-debugging. The links point into the Claude plugin cache; re-link after a plugin version update.
+- Skills shared with Codex through `~/.codex/skills` links and with **Cursor** through `.cursor/skills/` (same targets + `orca-cli`, `orchestration`, superpowers plan/SDD skills): impeccable, ui-ux-pro-max (+ design-system, ui-styling, design, brand, banner-design), brainstorming / writing-plans / test-driven-development / verification-before-completion / systematic-debugging / executing-plans / subagent-driven-development / using-git-worktrees / finishing-a-development-branch / code-review pair / using-superpowers. Links point into the Claude plugin cache (and `~/.claude/skills` for Orca); re-link after a plugin version update (`powershell tools/sync-cursor-skills.ps1` for Cursor). Repo-native index: `.cursor/skills/trickcal-agent-workflow/SKILL.md`, rules: `.cursor/rules/trickcal-agents.mdc`.
 - Claude.ai connectors (Figma, screen-reference search) are not shared; ChatGPT uses its own connectors for those.

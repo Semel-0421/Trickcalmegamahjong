@@ -20,3 +20,7 @@ client/dev-assets/
 tools/audio/out/
 tools/audio/models/
 tools/audio/.venv/
+
+# .cursor/skills: local junctions to Claude plugin cache (see tools/sync-cursor-skills.ps1)
+.cursor/skills/*
+!.cursor/skills/trickcal-agent-workflow/
