@@ -257,10 +257,10 @@ def parrot_one_sou(draw):
     edge = "#23533c"
     for x, red in ((28, False), (100, True)):
         e, f = ("#853647", "#c85451") if red else (edge, "#51884a")
-        draw.rounded_rectangle((x-5, 34, x+5, 152), radius=4, fill=f, outline=e, width=2)
+        draw.rounded_rectangle((x-5, 40, x+5, 152), radius=4, fill=f, outline=e, width=2)
         for y in (58, 84, 110, 136):
             draw.line([(x-5, y), (x+5, y)], fill=e, width=2)
-        draw.polygon([(x, 36), (x-11, 24), (x-3, 30)] if x < 64 else [(x, 36), (x+11, 24), (x+3, 30)],
+        draw.polygon([(x, 45), (x-8, 39), (x-3, 42)] if x < 64 else [(x, 45), (x+8, 39), (x+3, 42)],
                      fill="#b2cb6d", outline=e, width=1)
     draw.rounded_rectangle((22, 126, 106, 134), radius=4, fill="#51884a", outline=edge, width=2)
     # tail feathers
@@ -308,18 +308,27 @@ def paint(draw, cell, public_font, man_font):
     number = kind % 9 + 1
     if kind < 9:
         if man_font == public_font:
-            glyph(draw, "一二三四五六七八九"[number-1], (64, 54), 87, man_font, RED if red else INK)
+            glyph(draw, "一二三四五六七八九"[number-1], (64, 54), 64 if number in (1, 2, 3, 4, 5, 6, 9) else 87, man_font, RED if red else INK)
             glyph(draw, "萬", (64, 121), 63, public_font, RED)
         else:
             glyph(draw, str(number), (64, 54), 87, man_font, RED if red else INK, stroke=1)
             glyph(draw, "만", (64, 121), 63, man_font, RED, stroke=1)
     elif kind < 18:
-        radius = (43, 24, 18, 20, 18, 19, 15, 15, 14)[number-1]
+        radius = (43, 24, 18, 20, 18, 17, 14, 13, 14)[number-1]
         for index, (x, y) in enumerate(PIN[number-1]):
             tone, core = ("red", False) if red else pin_style(number, index)
-            coin(draw, 64 + 34*x, 85 + (33 if number in (7, 8, 9) else 42)*y, radius, tone, core)
+            cx = 64 + 34*x
+            pitch = 22 if number in (3, 4, 5) else 32 if number == 8 else 33 if number in (7, 9) else 42
+            cy = 85 + pitch*y
+            if number in (6, 8) and y == PIN[number-1][0][1]:
+                cx = 69 + 17*x
+            if number == 7 and index < 3:
+                # The upper diagonal starts beside the corner index.
+                cx, cy = 50 + index*26, 21 + index*15
+            coin(draw, cx, cy, radius, tone, core)
     elif kind < 27:
         if number == 1:
+            # Keep the parrot centered and pull the tall perch tips inside the index margin.
             parrot_one_sou(draw)
         elif number == 7:
             # One red sprout crowns two green rows; retain the world-tree leaf silhouette.
@@ -331,15 +340,11 @@ def paint(draw, cell, public_font, man_font):
             eight_sou(draw)
         else:
             for index, (x, y) in enumerate(SOU[number-1]):
-                stalk(draw, 64 + 33*x, 85 + (38 if number == 7 else 47)*y,
-                      21, red or sou_has_red(number, index), bold=True)
-    if kind < 27 and (kind >= 9 or man_font == public_font):
-        # Reserve a clear band for the index; retain all pips and sprouts below it.
-        scale = getattr(draw, "scale", 1)
-        image = draw._image
-        artwork = image.copy().resize((128 * scale, 134 * scale), Image.Resampling.LANCZOS)
-        image.paste(IVORY, (0, 0, 128 * scale, 172 * scale))
-        image.paste(artwork, (0, 38 * scale))
+                cx = 64 + 33*x
+                pitch = 26 if number in (4, 5, 6) else 34 if number == 9 else 47
+                if number == 9 and y == -1:
+                    cx = 73 + 26*x
+                stalk(draw, cx, 85 + pitch*y, 21, red or sou_has_red(number, index), bold=True)
     if kind < 27:
         corner_number(draw, number, public_font, RED if red else INK)
     if 27 <= kind < 31:

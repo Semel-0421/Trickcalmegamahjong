@@ -134,3 +134,18 @@ class AtlasPolishTest(unittest.TestCase):
                 paint(ImageDraw.Draw(face), cell, font, font)
             region = face.crop((4, 6, 34, 37))
             self.assertIsNone(ImageChops.difference(region, Image.new('RGB', region.size, IVORY)).getbbox(), cell)
+
+    def test_main_art_stays_vertically_centered(self):
+        from unittest.mock import patch
+        from PIL import ImageDraw, ImageChops
+        from build_faces import IVORY, paint
+        font = CornerNumberTest.FONT
+        if not font.is_file():
+            self.skipTest("public font not installed")
+        blank = Image.new("RGB", CELL_SIZE, IVORY)
+        for cell in range(27):
+            face = blank.copy()
+            with patch("build_faces.corner_number"):
+                paint(ImageDraw.Draw(face), cell, font, font)
+            _, top, _, bottom = ImageChops.difference(face, blank).getbbox()
+            self.assertLessEqual(abs((top + bottom) / 2 - CELL_SIZE[1] / 2), 9, cell)
