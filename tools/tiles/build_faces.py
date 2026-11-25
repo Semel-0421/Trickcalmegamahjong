@@ -133,14 +133,17 @@ def sou_has_red(number, index):
     return False
 
 
-def stalk(draw, x, y, size, red=False):
+def stalk(draw, x, y, size, red=False, bold=False):
     edge, leaf, light = ("#853647", "#c85451", "#ffa481") if red else (
         "#23533c", "#51884a", "#b2cb6d")
-    draw.line([(x-2, y+size), (x, y-size//2)], fill=edge, width=max(3, size//4))
-    draw.polygon([(x, y+3), (x-size//2, y-2), (x-size//2, y-size//2),
-                  (x-2, y-size//3)], fill=leaf, outline=edge, width=2)
-    draw.polygon([(x, y+1), (x+size//2, y-size//3), (x+size//3, y-size),
-                  (x-2, y-size*2//3)], fill=light, outline=edge, width=2)
+    leaf_width = round(size * .6) if bold else size//2
+    outline = 3 if bold else 2
+    draw.line([(x-2, y+size), (x, y-size//2)], fill=edge,
+              width=7 if bold else max(3, size//4))
+    draw.polygon([(x, y+3), (x-leaf_width, y-2), (x-leaf_width, y-size//2),
+                  (x-2, y-size//3)], fill=leaf, outline=edge, width=outline)
+    draw.polygon([(x, y+1), (x+leaf_width, y-size//3), (x+size//3, y-size),
+                  (x-2, y-size*2//3)], fill=light, outline=edge, width=outline)
 
 
 def eight_sou(draw):
@@ -311,6 +314,12 @@ def paint(draw, cell, public_font, man_font):
     elif kind < 27:
         if number == 1:
             parrot_one_sou(draw)
+        elif number == 7:
+            # One red sprout crowns two green rows; retain the world-tree leaf silhouette.
+            stalk(draw, 64, 35, 22, red=True, bold=True)
+            for y in (83, 133):
+                for x in (31, 64, 97):
+                    stalk(draw, x, y, 22, bold=True)
         elif number == 8:
             eight_sou(draw)
         else:

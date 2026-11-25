@@ -22,7 +22,7 @@ Branch: `handoff-private-tile-sync`, based on `0f2496a`. No merge or push. The p
 - `cd client; npx vitest run src/tiles.test.ts src/scene/tileMesh.test.ts --pool=threads --maxWorkers=2`: 2 files, 14 tests passed.
 - `cd client; npm run build`: passed, including TypeScript checking. Existing private-atlas build-path and bundle-size warnings remain.
 - Compared all 28 non-man face cells byte-for-byte between generated public and private atlases; identical. The ten man faces (including red five) remain different, preserving Hungeul.
-- Downloaded the private atlas from the running localhost server and the current Cloudflare URL: both match local SHA-256 `a19179687f2a398981341c517f3d20ce2dcb1ffaa439ea30545b4653e5182cb6` (588,489 bytes). Public atlas: 624,923 bytes.
+- Downloaded the private atlas from the running localhost server and the current Cloudflare URL: both match local SHA-256 `6f6e360f4df398424a57f1b9059421d325c87e1c3cc776a3525fb8b34a520911` (590,592 bytes). Public atlas: 627,015 bytes.
 - Reloaded an existing bot game at 812-by-375. Its hand contained both six-sou and eight-sou: the new diagonal eight-sou, corner labels, Hungeul man faces and red 中 rendered together. Existing 3D discards also rendered. No browser console errors were captured after reload.
 - No physical phone test. Existing V2 description and mobile clipping problems remain outside this tile request; see the handoff.
 
@@ -41,3 +41,7 @@ Replaced the separated chevrons with the requested facing M/W arrangement. Regen
 ## Reference-checked correction (supersedes the preceding M/W sketch)
 
 The user requested an actual mahjong-tile search. Inspected https://jan39.com/img_pai/s8.png and consulted https://www.winmahjong.com/mahjong-tiles/ (bamboo section). The previous all-diagonal M/W was a simplified sketch. Updated to the reference structure: two vertical outer stalks and two diagonal inner stalks per row, vertically mirrored. Only eight-sou cell 25 changed; 12 Python tests passed again; local and tunnel bytes match the current SHA above. No game logic or dimensions changed.
+
+## Final seven-sou sprout refinement
+
+User requested finishing by reinforcing seven-sou with the world-tree sprouts used by the other sou tiles. Kept one red sprout over two rows of three green sprouts, broadened the paired leaves, thickened their outlines and stems, and spaced rows at logical y=35/83/133. Only cell 24 changed relative to the reference-checked eight-sou commit. All 12 Python tests passed again; public/private non-man cells match and local/tunnel bytes match the new SHA above. Eight-sou, font, corner labels, dragons and 2x resolution are unchanged. No merge or push. Preview: `outputs/seven-sou-sprout-final.png`. This closes the requested tile-art scope; unrelated V2 descriptions and layout issues remain in the handoff.
