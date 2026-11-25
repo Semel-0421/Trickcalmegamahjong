@@ -63,3 +63,7 @@ User explicitly requested applying the seven-sou treatment to eight-sou as well.
 ## Centered tile artwork follow-up
 
 Removed the full-width top band after user feedback that the motifs looked too low. Kept the corner index and adjusted the affected glyphs, coin and stalk placements individually. Confirmed all 27 public suited faces clear the corner rectangle and the artwork midpoint remains within nine logical pixels of the vertical center. Tile checks: 14 passed. Reviewed all 38 public faces at 36 CSS pixels. Local Vite HTTP responses for both atlas variants matched the regenerated files byte for byte. No new browser game was played in this pass.
+
+## Photo-based riichi layout revision
+
+Compared the three suits against Nazki rhetorica's Japanese Mahjong Tiles 1 photograph (https://commons.wikimedia.org/wiki/File:Japanese_Mahjong_Tiles_1.jpg). Aligned the columns across all rows of six/eight pin and nine sou, separated the top pair of six pin, and placed the seven-pin diagonal over its square. Normal and red fives share coordinates. Public man numerals use one size. Reviewed the private 36px suit sheet, passed all 14 tile tests with the public font installed, and verified both localhost atlas responses against the generated files.

@@ -19,23 +19,24 @@ RED = "#ae303a"
 # 中 and 發 (發 is missing from M PLUS Rounded 1c). NanumBarunGothic is SIL OFL 1.1.
 DRAGON_FONT = Path("C:/Windows/Fonts/NanumBarunGothicBold.otf")
 
-# Coordinates follow familiar riichi layouts, based on the FluffyStuff reference.
+# Logical centers taken from the row and column arrangements of Japanese riichi tiles.
+# Six pin has a separate upper pair. Seven pin has a diagonal above a square.
 PIN = (
-    [(0, 0)], [(0, -1), (0, 1)], [(-1, -1), (0, 0), (1, 1)],
-    [(x, y) for y in (-1, 1) for x in (-1, 1)],
-    [(x, y) for y in (-1, 1) for x in (-1, 1)] + [(0, 0)],
-    [(x, y) for y in (-1, 0, 1) for x in (-1, 1)],
-    [(-1, -2), (0, -1.5), (1, -1)] + [(x, y) for y in (0.25, 1.4) for x in (-1, 1)],
-    [(x, y) for y in (-1.5, -0.5, 0.5, 1.5) for x in (-1, 1)],
-    [(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1)],
+    [(64, 85)], [(64, 53), (64, 117)], [(38, 54), (64, 85), (90, 116)],
+    [(x, y) for y in (55, 115) for x in (41, 87)],
+    [(x, y) for y in (54, 116) for x in (41, 87)] + [(64, 85)],
+    [(x, y) for y in (48, 94, 127) for x in (44, 84)],
+    [(38, 50), (64, 65), (90, 80)] + [(x, y) for y in (100, 129) for x in (47, 81)],
+    [(x, y) for y in (40, 70, 100, 130) for x in (47, 81)],
+    [(x, y) for y in (50, 85, 120) for x in (33, 64, 95)],
 )
 SOU = (
-    [], [(0, -1), (0, 1)], [(0, -1), (-1, 1), (1, 1)],
-    PIN[3], PIN[4],
-    [(x, y) for y in (-1, 1) for x in (-1, 0, 1)],
-    [(0, -1.5)] + [(x, y) for y in (-0.3, 0.9) for x in (-1, 0, 1)],
-    [],  # 8 uses the dedicated mirrored chevrons in eight_sou().
-    PIN[8],
+    [], [(64, 51), (64, 119)], [(64, 51), (38, 119), (90, 119)],
+    [(x, y) for y in (53, 117) for x in (44, 84)],
+    [(x, y) for y in (53, 117) for x in (40, 88)] + [(64, 85)],
+    [(x, y) for y in (55, 115) for x in (36, 64, 92)],
+    [], [],  # Seven and eight have dedicated sprout arrangements.
+    [(x, y) for y in (51, 85, 119) for x in (41, 64, 87)],
 )
 
 
@@ -308,24 +309,16 @@ def paint(draw, cell, public_font, man_font):
     number = kind % 9 + 1
     if kind < 9:
         if man_font == public_font:
-            glyph(draw, "一二三四五六七八九"[number-1], (64, 54), 64 if number in (1, 2, 3, 4, 5, 6, 9) else 87, man_font, RED if red else INK)
+            glyph(draw, "一二三四五六七八九"[number-1], (64, 54), 68, man_font, RED if red else INK)
             glyph(draw, "萬", (64, 121), 63, public_font, RED)
         else:
             glyph(draw, str(number), (64, 54), 87, man_font, RED if red else INK, stroke=1)
             glyph(draw, "만", (64, 121), 63, man_font, RED, stroke=1)
     elif kind < 18:
-        radius = (43, 24, 18, 20, 18, 17, 14, 13, 14)[number-1]
+        radius = (43, 24, 16, 19, 16, 15, 13, 13, 12)[number-1]
         for index, (x, y) in enumerate(PIN[number-1]):
             tone, core = ("red", False) if red else pin_style(number, index)
-            cx = 64 + 34*x
-            pitch = 22 if number in (3, 4, 5) else 32 if number == 8 else 33 if number in (7, 9) else 42
-            cy = 85 + pitch*y
-            if number in (6, 8) and y == PIN[number-1][0][1]:
-                cx = 69 + 17*x
-            if number == 7 and index < 3:
-                # The upper diagonal starts beside the corner index.
-                cx, cy = 50 + index*26, 21 + index*15
-            coin(draw, cx, cy, radius, tone, core)
+            coin(draw, x, y, radius, tone, core)
     elif kind < 27:
         if number == 1:
             # Keep the parrot centered and pull the tall perch tips inside the index margin.
@@ -340,11 +333,8 @@ def paint(draw, cell, public_font, man_font):
             eight_sou(draw)
         else:
             for index, (x, y) in enumerate(SOU[number-1]):
-                cx = 64 + 33*x
-                pitch = 26 if number in (4, 5, 6) else 34 if number == 9 else 47
-                if number == 9 and y == -1:
-                    cx = 73 + 26*x
-                stalk(draw, cx, 85 + pitch*y, 21, red or sou_has_red(number, index), bold=True)
+                size = 16 if number == 9 else 18 if number == 6 else 21
+                stalk(draw, x, y, size, red or sou_has_red(number, index), bold=True)
     if kind < 27:
         corner_number(draw, number, public_font, RED if red else INK)
     if 27 <= kind < 31:
