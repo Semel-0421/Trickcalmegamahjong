@@ -227,6 +227,21 @@ export function ownActions(
       if (control instanceof HTMLButtonElement && action) {
         control.type = "button";
         control.disabled = pending;
+        let touchStart: { id: number; y: number } | null = null;
+        control.addEventListener("touchstart", event => {
+          const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+          touchStart = touch ? { id: touch.identifier, y: touch.clientY } : null;
+        }, { passive: true });
+        control.addEventListener("touchcancel", () => { touchStart = null; });
+        control.addEventListener("touchend", event => {
+          const touch = Array.from(event.changedTouches).find(t => t.identifier === touchStart?.id);
+          const movedUp = touchStart && touch && touchStart.y - touch.clientY >= 32;
+          touchStart = null;
+          if (movedUp && chosen === id && !pending && hand.contains(control)) {
+            event.preventDefault();
+            control.click();
+          }
+        });
         control.addEventListener("click", () => {
           if (!hand.contains(control) || pending) return;
           if (!settings?.oneTapDiscard && chosen !== id) {
@@ -271,6 +286,17 @@ export function ownActions(
       }));
       if (picker === "ability") onPreview(null, abilityChoiceTiles(view, uses));
       return;
+    }
+
+    if (chosen !== null && riichiInfo) {
+      const info = riichiInfo(chosen);
+      if (info.waits.length) {
+        const preview = document.createElement("span");
+        preview.className = "discard-preview";
+        preview.setAttribute("role", "status");
+        preview.textContent = `버리면 대기: ${info.waits.map(tileLabel).join(" · ")}${info.furiten ? " · 후리텐" : ""}`;
+        bar.append(preview);
+      }
     }
 
     const needsPick = uses.length > 1 || uses.some(action =>
