@@ -74,12 +74,12 @@ class ScaledDraw:
         self.draw.arc(self.coordinates(xy), start, end, fill, round(width * self.scale))
 
 
-def glyph(draw, text, center, size, path, color):
+def glyph(draw, text, center, size, path, color, stroke=0):
     face = font(path, size)
     left, top, right, bottom = face.getbbox(text)
     x, y = center
     draw.text((x - (left + right) / 2, y - (top + bottom) / 2),
-              text, font=face, fill=color)
+              text, font=face, fill=color, stroke_width=stroke, stroke_fill=color)
 
 
 TONES = {
@@ -311,8 +311,8 @@ def paint(draw, cell, public_font, man_font):
             glyph(draw, "一二三四五六七八九"[number-1], (64, 54), 87, man_font, RED if red else INK)
             glyph(draw, "萬", (64, 121), 63, public_font, RED)
         else:
-            glyph(draw, str(number), (64, 54), 87, man_font, RED if red else INK)
-            glyph(draw, "만", (64, 121), 63, man_font, RED)
+            glyph(draw, str(number), (64, 54), 87, man_font, RED if red else INK, stroke=1)
+            glyph(draw, "만", (64, 121), 63, man_font, RED, stroke=1)
     elif kind < 18:
         radius = (43, 24, 18, 20, 18, 19, 15, 15, 14)[number-1]
         for index, (x, y) in enumerate(PIN[number-1]):
@@ -332,7 +332,14 @@ def paint(draw, cell, public_font, man_font):
         else:
             for index, (x, y) in enumerate(SOU[number-1]):
                 stalk(draw, 64 + 33*x, 85 + (38 if number == 7 else 47)*y,
-                      21, red or sou_has_red(number, index))
+                      21, red or sou_has_red(number, index), bold=True)
+    if kind < 27 and (kind >= 9 or man_font == public_font):
+        # Reserve a clear band for the index; retain all pips and sprouts below it.
+        scale = getattr(draw, "scale", 1)
+        image = draw._image
+        artwork = image.copy().resize((128 * scale, 134 * scale), Image.Resampling.LANCZOS)
+        image.paste(IVORY, (0, 0, 128 * scale, 172 * scale))
+        image.paste(artwork, (0, 38 * scale))
     if kind < 27:
         corner_number(draw, number, public_font, RED if red else INK)
     if 27 <= kind < 31:

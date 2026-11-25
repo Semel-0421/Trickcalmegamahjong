@@ -49,3 +49,13 @@ User requested finishing by reinforcing seven-sou with the world-tree sprouts us
 ## Eight-sou world-tree styling follow-up (latest)
 
 User explicitly requested applying the seven-sou treatment to eight-sou as well. Kept the searched upright-outer/diagonal-inner mirrored placement, but replaced plain banded stalks with paired world-tree leaves and the exact green palette, thick stem and outline style used on seven-sou. A local coordinate basis aligns the sprouts along each vertical or diagonal stalk; the lower row mirrors the upper. Only cell 25 changed relative to 67f069c. Regenerated public/private atlases, reran all 12 Python tests (pass), verified all other cells unchanged and matched local/tunnel private bytes to the updated SHA above. Dimensions, corner numerals and Hungeul man faces are unchanged. Latest preview: `outputs/eight-sou-sprout-final.png`. No merge or push.
+
+## Atlas polish — 2026-11-25
+
+- Reserved a clear top band for suited corner numerals while preserving pip and sprout counts; applied to public character tiles and both pin/sou atlases. Kept the established seven/eight-sou layouts and thickened the other sou sprouts for closer visual weight.
+- Added a one-pixel optical stroke to the private Hungeul man glyphs. Regenerated both atlases locally; the private font and atlas remain ignored and are not committed.
+- Enlarged HUD dora tiles to 1.5rem in a separate stylesheet, preserving the unrelated existing modifications to style.css.
+- Verification: tile generator unittest 13 passed; client tile and HUD tests 18 passed; client build passed (existing large bundle warning and development-only private atlas warning). A failed-before/fixed-after clearance test covers the public suited faces.
+- Existing local Vite server returned bytes identical to the regenerated private atlas. Chromium bot games at 812x375 and 667x375: hand size and HUD overlap checks passed, with no console errors; screenshots and details in work/atlas-smoke-2026-11-25/. Brief 1-second throttled FPS sample failed (13.8/11.8 fps); no full match, real device, or full five-device run was performed.
+- Standard phone smoke initially could not resolve playwright from tools; a temporary copy under client was used for two selected viewports only. check:no-scroll was stopped after an existing setup selector timeout. python tools/check.py passed formatting and clippy, then cargo test stopped because the running server.exe was locked (Windows error 5); do not claim full gate passed.
+- Deploy: the running Vite checkout serves these local changes; automatic production deployment monitors origin/main, so a feature branch push alone does not update main. No merge was requested. Existing uncommitted client/src/style.css was not staged.

@@ -119,3 +119,18 @@ class TileReadabilityTest(CornerNumberTest):
         for width in (32, 48):
             with self.subTest(width=width):
                 self.assertGreaterEqual(green_ink(25, width), green_ink(23, width) * .9)
+
+class AtlasPolishTest(unittest.TestCase):
+    def test_suited_art_respects_corner_number_clearance(self):
+        from unittest.mock import patch
+        from PIL import ImageDraw, ImageChops
+        from build_faces import IVORY, paint
+        font = CornerNumberTest.FONT
+        if not font.is_file():
+            self.skipTest('public font not installed')
+        for cell in range(27):
+            face = Image.new('RGB', CELL_SIZE, IVORY)
+            with patch('build_faces.corner_number'):
+                paint(ImageDraw.Draw(face), cell, font, font)
+            region = face.crop((4, 6, 34, 37))
+            self.assertIsNone(ImageChops.difference(region, Image.new('RGB', region.size, IVORY)).getbbox(), cell)
