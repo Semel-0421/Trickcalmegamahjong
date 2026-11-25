@@ -1,0 +1,35 @@
+# Private tile atlas synchronization and eight-sou readability
+
+## Scope and ownership
+
+User requests on 2026-11-25: correct the shared handoff first; apply existing corner numerals and dragon faces to the Hungeul atlas; then improve eight-sou differentiation from six-sou and increase face resolution.
+
+Branch: `handoff-private-tile-sync`, based on `0f2496a`. No merge or push. The pre-existing 35-line CSS token change in `client/src/style.css` is excluded. The user explicitly authorized the private asset update; the old handoff's blanket asset restriction does not apply to this request.
+
+## Findings and changes
+
+- The served private atlas was stale. The public version already had corner numerals and updated dragon art, but the private version did not. The existing canonical generator builds both; the separate sample-folder generator is an older copy and was not used.
+- Updated the shared handoff with actual runtime paths, observed behavior, remaining V1/V2 description mismatch, layout failures, verification commands and limits. Retracted the unsupported claim that the dealer patch added 100-seed server integration tests.
+- Preserved the Hungeul numerals and Korean `만`, while regenerating corner numerals on all 30 suited faces, including red fives. All three dragon faces match the public atlas, including its recognizable white-dragon frame, green 發 and red 中.
+- Eight-sou now has eight thick jointed diagonal stalks in two mirrored chevron rows. Six-sou retains its upright 3-by-2 leaf motif. Eight-sou remains entirely green for the existing green-yaku convention.
+- Kept the 128-by-172 logical drawing coordinates. Rasterize paths and font outlines at 4x, then downsample to 2x output (256-by-344 per face, 2048-by-1720 atlas). This is native redraw plus antialiasing, not enlargement of the old bitmap. Cell order, UV fractions and CSS aspect ratio are unchanged.
+- Public atlas is tracked; the Hungeul font and private atlas remain ignored. No game logic, ability data, CSS, protocol or renderer changes.
+
+## Verification
+
+- RED: new output-size test failed (old 1024-by-860 versus required 2048-by-1720). At 32px/48px, eight-sou retained 44/108 green pixels below the corner, versus six-sou's 72/151; the minimum 90% visibility check failed at both widths.
+- GREEN: `TRICKCAL_PUBLIC_FONT=C:/Users/Administrator/AppData/Local/Temp/MPLUSRounded1c-ExtraBold.ttf python -m unittest discover -s tools/tiles -p 'test_*.py' -v`: 12 passed, none skipped. Public cell count/uniqueness, plain-gold one-pin, corner numerals, wind readability, double resolution and eight-sou small-size visibility are covered. This is a visibility regression proxy, not a human legibility score.
+- `cd client; npx vitest run src/tiles.test.ts src/scene/tileMesh.test.ts --pool=threads --maxWorkers=2`: 2 files, 14 tests passed.
+- `cd client; npm run build`: passed, including TypeScript checking. Existing private-atlas build-path and bundle-size warnings remain.
+- Compared all 28 non-man face cells byte-for-byte between generated public and private atlases; identical. The ten man faces (including red five) remain different, preserving Hungeul.
+- Downloaded the private atlas from the running localhost server and the current Cloudflare URL: both match local SHA-256 `058fd6e41cc9c9217db1f6b2eb3adb4cfef608ccc16ea842a3e3984c75f83cae` (593,049 bytes). Public atlas: 629,490 bytes.
+- Reloaded an existing bot game at 812-by-375. Its hand contained both six-sou and eight-sou: the new diagonal eight-sou, corner labels, Hungeul man faces and red 中 rendered together. Existing 3D discards also rendered. No browser console errors were captured after reload.
+- No physical phone test. Existing V2 description and mobile clipping problems remain outside this tile request; see the handoff.
+
+## Reproduction and rollback
+
+Generate using `python tools/tiles/build_faces.py <MPLUSRounded1c-ExtraBold.ttf>`. The current font is under the Windows temporary directory; locate it again if that file has been removed. Private Hungeul is read from `client/assets-private/fonts/Hungeul_OTF/Hungeul.otf`.
+
+Original PNG backups and before/after hashes are under ignored `asset-work/tile-legibility-2026-11-25/`. Restore only the desired original atlas from there to roll back local art. Already-open games need a reload to replace cached image/GPU textures; no Rust server restart is required.
+
+Review outputs: `C:/Users/Administrator/Documents/Codex/2026-11-25/dks/outputs/tile-legibility-before-after.png`, `hungeul-tile-atlas-updated.png`, `tile-asset-verification.json`. The private PNG must be regenerated on other PCs rather than expected from Git.

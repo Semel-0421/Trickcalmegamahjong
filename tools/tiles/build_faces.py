@@ -7,6 +7,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 CELL_SIZE = (128, 172)
+OUTPUT_SCALE = 2
+RENDER_SCALE = 4
+OUTPUT_CELL_SIZE = tuple(side * OUTPUT_SCALE for side in CELL_SIZE)
 COLS = 8
 FACE_COUNT = 38
 CLIENT = Path(__file__).resolve().parents[2] / "client"
@@ -31,7 +34,7 @@ SOU = (
     PIN[3], PIN[4],
     [(x, y) for y in (-1, 1) for x in (-1, 0, 1)],
     [(0, -1.5)] + [(x, y) for y in (-0.3, 0.9) for x in (-1, 0, 1)],
-    [(x, y) for y in (-1.05, 1.05) for x in (-1, -0.33, 0.33, 1)],
+    [],  # 8 uses the dedicated mirrored chevrons in eight_sou().
     PIN[8],
 )
 
@@ -39,6 +42,36 @@ SOU = (
 @cache
 def font(path, size):
     return ImageFont.truetype(path, size)
+
+
+class ScaledDraw:
+    """Keep the design coordinates while rasterizing shapes and fonts at native high resolution."""
+
+    def __init__(self, image, scale):
+        self._image = image
+        self.scale = scale
+        self.draw = ImageDraw.Draw(image)
+
+    def coordinates(self, values):
+        return tuple(self.coordinates(v) if isinstance(v, (tuple, list)) else v * self.scale
+                     for v in values)
+
+    def __getattr__(self, name):
+        operation = getattr(self.draw, name)
+
+        def scaled(xy, *args, **kwargs):
+            for key in ("width", "radius", "stroke_width"):
+                if key in kwargs:
+                    kwargs[key] = round(kwargs[key] * self.scale)
+            if "font" in kwargs:
+                face = kwargs["font"]
+                kwargs["font"] = font(face.path, round(face.size * self.scale))
+            return operation(self.coordinates(xy), *args, **kwargs)
+
+        return scaled
+
+    def arc(self, xy, start, end, fill=None, width=1):
+        self.draw.arc(self.coordinates(xy), start, end, fill, round(width * self.scale))
 
 
 def glyph(draw, text, center, size, path, color):
@@ -110,6 +143,22 @@ def stalk(draw, x, y, size, red=False):
                   (x-2, y-size*2//3)], fill=light, outline=edge, width=2)
 
 
+def eight_sou(draw):
+    """Eight thick, jointed stalks in mirrored chevrons, distinct from six's upright 3-by-2 grid."""
+    for row, y in enumerate((60, 123)):
+        for center in (38, 90):
+            for side in (-1, 1):
+                near, far = center + side * 7, center + side * 19
+                start, end = ((near, y-22), (far, y+22)) if row == 0 else (
+                    (far, y-22), (near, y+22))
+                draw.line((start, end), fill="#174b32", width=9)
+                draw.line((start, end), fill="#4c853f", width=5)
+                for t in (.3, .7):
+                    xj = start[0] + (end[0] - start[0]) * t
+                    yj = start[1] + (end[1] - start[1]) * t
+                    draw.line(((xj-4, yj), (xj+4, yj)), fill="#174b32", width=2)
+
+
 # Wind glyphs (plan 12 task 7): stretched taller like the reference, on lighter paper.
 WIND_STRETCH = 1.25
 WIND_LIGHTEN = 0.45
@@ -123,13 +172,14 @@ def lighten(color, amount):
 
 def tall_glyph(draw, text, center, size, path, color, stretch):
     """Draw a glyph scaled vertically by `stretch`, centered at `center`."""
-    face = font(path, size)
+    scale = getattr(draw, "scale", 1)
+    face = font(path, size * scale)
     left, top, right, bottom = face.getbbox(text)
     w, h = right - left + 4, bottom - top + 4
     layer = Image.new("L", (w, h), 0)
     ImageDraw.Draw(layer).text((2 - left, 2 - top), text, font=face, fill=255)
     tall = layer.resize((w, round(h * stretch)), Image.LANCZOS)
-    x, y = center
+    x, y = (coordinate * scale for coordinate in center)
     box = (round(x - w / 2), round(y - tall.height / 2))
     draw._image.paste(Image.new("RGB", tall.size, color), box, tall)
 
@@ -259,10 +309,12 @@ def paint(draw, cell, public_font, man_font):
     elif kind < 27:
         if number == 1:
             parrot_one_sou(draw)
+        elif number == 8:
+            eight_sou(draw)
         else:
             for index, (x, y) in enumerate(SOU[number-1]):
-                stalk(draw, 64 + (44 if number == 8 else 33)*x, 85 + (38 if number == 7 else 47)*y,
-                      14 if number == 8 else 21, red or sou_has_red(number, index))
+                stalk(draw, 64 + 33*x, 85 + (38 if number == 7 else 47)*y,
+                      21, red or sou_has_red(number, index))
     if kind < 27:
         corner_number(draw, number, public_font, RED if red else INK)
     if 27 <= kind < 31:
@@ -278,11 +330,12 @@ def paint(draw, cell, public_font, man_font):
 
 
 def build(path, public_font, man_font):
-    width, height = CELL_SIZE
+    width, height = OUTPUT_CELL_SIZE
     atlas = Image.new("RGBA", (COLS * width, 5 * height))
     for index in range(FACE_COUNT):
-        face = Image.new("RGB", CELL_SIZE, IVORY)
-        paint(ImageDraw.Draw(face), index, public_font, man_font)
+        face = Image.new("RGB", tuple(side * RENDER_SCALE for side in CELL_SIZE), IVORY)
+        paint(ScaledDraw(face, RENDER_SCALE), index, public_font, man_font)
+        face = face.resize(OUTPUT_CELL_SIZE, Image.Resampling.LANCZOS)
         atlas.paste(face, (index % COLS * width, index // COLS * height))
     path.parent.mkdir(parents=True, exist_ok=True)
     atlas.save(path, optimize=True)
