@@ -147,21 +147,28 @@ def stalk(draw, x, y, size, red=False, bold=False):
 
 
 def eight_sou(draw):
-    """Conventional eight-sou: upright outer stalks and mirrored inner diagonals."""
-    for points in (
-        ((22, 38), (22, 82), (64, 38), (106, 82), (106, 38)),
-        ((22, 148), (22, 104), (64, 148), (106, 104), (106, 148)),
-    ):
-        for start, end in zip(points, points[1:]):
-            # Small joints separate the four stalks without breaking the M/W silhouette.
-            dx, dy = end[0] - start[0], end[1] - start[1]
-            a = (start[0] + dx * .04, start[1] + dy * .04)
-            b = (end[0] - dx * .04, end[1] - dy * .04)
-            draw.line((a, b), fill="#174b32", width=9)
-            draw.line((a, b), fill="#4c853f", width=5)
-            for t in (.3, .7):
-                xj, yj = start[0] + dx * t, start[1] + dy * t
-                draw.line(((xj-4, yj), (xj+4, yj)), fill="#174b32", width=2)
+    """World-tree sprouts follow the conventional upright-outer, diagonal-inner arrangement."""
+    for root_y, tip_y in ((82, 38), (104, 148)):
+        for root_x, tip_x in ((22, 22), (22, 64), (106, 64), (106, 106)):
+            sprout_segment(draw, (root_x, root_y), (tip_x, tip_y))
+
+
+def sprout_segment(draw, root, tip):
+    """The same thick stem and two-tone paired leaves as seven-sou, along a tile segment."""
+    dx, dy = tip[0] - root[0], tip[1] - root[1]
+    length = (dx * dx + dy * dy) ** .5
+    # Orient paired leaves relative to each stalk, including mirrored lower stalks.
+    nx, ny = dy / length, -dx / length
+
+    def point(t, side=0):
+        return (root[0] + dx * t + nx * side, root[1] + dy * t + ny * side)
+
+    edge = "#23533c"
+    draw.line((point(.04), point(.82)), fill=edge, width=7)
+    draw.polygon((point(.46), point(.56, -10), point(.82, -10), point(.72, -2)),
+                 fill="#51884a", outline=edge, width=3)
+    draw.polygon((point(.5), point(.67, 10), point(.96, 7), point(.86, -2)),
+                 fill="#b2cb6d", outline=edge, width=3)
 
 
 # Wind glyphs (plan 12 task 7): stretched taller like the reference, on lighter paper.
