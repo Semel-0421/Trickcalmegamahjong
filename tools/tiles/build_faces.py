@@ -144,10 +144,10 @@ def stalk(draw, x, y, size, red=False):
 
 
 def eight_sou(draw):
-    """Four stalks form an M above four mirrored stalks forming W, facing each other."""
+    """Conventional eight-sou: upright outer stalks and mirrored inner diagonals."""
     for points in (
-        ((18, 82), (41, 38), (64, 82), (87, 38), (110, 82)),
-        ((18, 104), (41, 148), (64, 104), (87, 148), (110, 104)),
+        ((22, 38), (22, 82), (64, 38), (106, 82), (106, 38)),
+        ((22, 148), (22, 104), (64, 148), (106, 104), (106, 148)),
     ):
         for start, end in zip(points, points[1:]):
             # Small joints separate the four stalks without breaking the M/W silhouette.

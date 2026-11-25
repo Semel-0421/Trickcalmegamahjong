@@ -11,7 +11,7 @@ Branch: `handoff-private-tile-sync`, based on `0f2496a`. No merge or push. The p
 - The served private atlas was stale. The public version already had corner numerals and updated dragon art, but the private version did not. The existing canonical generator builds both; the separate sample-folder generator is an older copy and was not used.
 - Updated the shared handoff with actual runtime paths, observed behavior, remaining V1/V2 description mismatch, layout failures, verification commands and limits. Retracted the unsupported claim that the dealer patch added 100-seed server integration tests.
 - Preserved the Hungeul numerals and Korean `만`, while regenerating corner numerals on all 30 suited faces, including red fives. All three dragon faces match the public atlas, including its recognizable white-dragon frame, green 發 and red 中.
-- Eight-sou follows the user's final correction: four jointed stalks form an upper M and four form a lower W, facing each other, rather than two separated chevrons per row. Six-sou retains its upright 3-by-2 leaf motif. Eight-sou remains entirely green for the existing green-yaku convention.
+- Eight-sou follows the searched reference: each row has two upright outer stalks and two diagonal inner stalks; the lower row mirrors the upper one. Six-sou retains its upright 3-by-2 leaf motif. Eight-sou remains entirely green for the existing green-yaku convention.
 - Kept the 128-by-172 logical drawing coordinates. Rasterize paths and font outlines at 4x, then downsample to 2x output (256-by-344 per face, 2048-by-1720 atlas). This is native redraw plus antialiasing, not enlargement of the old bitmap. Cell order, UV fractions and CSS aspect ratio are unchanged.
 - Public atlas is tracked; the Hungeul font and private atlas remain ignored. No game logic, ability data, CSS, protocol or renderer changes.
 
@@ -22,7 +22,7 @@ Branch: `handoff-private-tile-sync`, based on `0f2496a`. No merge or push. The p
 - `cd client; npx vitest run src/tiles.test.ts src/scene/tileMesh.test.ts --pool=threads --maxWorkers=2`: 2 files, 14 tests passed.
 - `cd client; npm run build`: passed, including TypeScript checking. Existing private-atlas build-path and bundle-size warnings remain.
 - Compared all 28 non-man face cells byte-for-byte between generated public and private atlases; identical. The ten man faces (including red five) remain different, preserving Hungeul.
-- Downloaded the private atlas from the running localhost server and the current Cloudflare URL: both match local SHA-256 `9f9adf8bd3362ef2ad028406caf86a3582bfb0cef426fd4704eec2690ab3f875` (590,236 bytes). Public atlas: 626,661 bytes.
+- Downloaded the private atlas from the running localhost server and the current Cloudflare URL: both match local SHA-256 `a19179687f2a398981341c517f3d20ce2dcb1ffaa439ea30545b4653e5182cb6` (588,489 bytes). Public atlas: 624,923 bytes.
 - Reloaded an existing bot game at 812-by-375. Its hand contained both six-sou and eight-sou: the new diagonal eight-sou, corner labels, Hungeul man faces and red 中 rendered together. Existing 3D discards also rendered. No browser console errors were captured after reload.
 - No physical phone test. Existing V2 description and mobile clipping problems remain outside this tile request; see the handoff.
 
@@ -37,3 +37,7 @@ Review outputs: `C:/Users/Administrator/Documents/Codex/2026-11-25/dks/outputs/e
 ## Final M/W correction (2026-11-25)
 
 Replaced the separated chevrons with the requested facing M/W arrangement. Regenerated both atlases, reran all 12 Python tile tests (pass), and compared against the preceding public atlas: only cell 25 (eight-sou) changed. Localhost and Cloudflare downloads match the new private SHA above. The earlier 14 client tests and build apply to the preceding resolution change; this follow-up changes only eight-sou art at the same dimensions. No merge or push. Preview: `outputs/eight-sou-m-facing.png`.
+
+## Reference-checked correction (supersedes the preceding M/W sketch)
+
+The user requested an actual mahjong-tile search. Inspected https://jan39.com/img_pai/s8.png and consulted https://www.winmahjong.com/mahjong-tiles/ (bamboo section). The previous all-diagonal M/W was a simplified sketch. Updated to the reference structure: two vertical outer stalks and two diagonal inner stalks per row, vertically mirrored. Only eight-sou cell 25 changed; 12 Python tests passed again; local and tunnel bytes match the current SHA above. No game logic or dimensions changed.
