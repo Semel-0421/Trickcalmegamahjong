@@ -144,19 +144,21 @@ def stalk(draw, x, y, size, red=False):
 
 
 def eight_sou(draw):
-    """Eight thick, jointed stalks in mirrored chevrons, distinct from six's upright 3-by-2 grid."""
-    for row, y in enumerate((60, 123)):
-        for center in (38, 90):
-            for side in (-1, 1):
-                near, far = center + side * 7, center + side * 19
-                start, end = ((near, y-22), (far, y+22)) if row == 0 else (
-                    (far, y-22), (near, y+22))
-                draw.line((start, end), fill="#174b32", width=9)
-                draw.line((start, end), fill="#4c853f", width=5)
-                for t in (.3, .7):
-                    xj = start[0] + (end[0] - start[0]) * t
-                    yj = start[1] + (end[1] - start[1]) * t
-                    draw.line(((xj-4, yj), (xj+4, yj)), fill="#174b32", width=2)
+    """Four stalks form an M above four mirrored stalks forming W, facing each other."""
+    for points in (
+        ((18, 82), (41, 38), (64, 82), (87, 38), (110, 82)),
+        ((18, 104), (41, 148), (64, 104), (87, 148), (110, 104)),
+    ):
+        for start, end in zip(points, points[1:]):
+            # Small joints separate the four stalks without breaking the M/W silhouette.
+            dx, dy = end[0] - start[0], end[1] - start[1]
+            a = (start[0] + dx * .04, start[1] + dy * .04)
+            b = (end[0] - dx * .04, end[1] - dy * .04)
+            draw.line((a, b), fill="#174b32", width=9)
+            draw.line((a, b), fill="#4c853f", width=5)
+            for t in (.3, .7):
+                xj, yj = start[0] + dx * t, start[1] + dy * t
+                draw.line(((xj-4, yj), (xj+4, yj)), fill="#174b32", width=2)
 
 
 # Wind glyphs (plan 12 task 7): stretched taller like the reference, on lighter paper.
