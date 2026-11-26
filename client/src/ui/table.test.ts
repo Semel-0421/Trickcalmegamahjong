@@ -47,7 +47,7 @@ test("riichi_tile_sideways", () => {
 test("called_tile_marked", () => {
   const called = setup().screen.querySelector(".river [data-tile='52']");
   expect(called?.classList.contains("called-away")).toBe(true);
-  expect(called?.getAttribute("title")).toContain("오른쪽");
+  expect(called?.getAttribute("title")).toContain("하가");
 });
 
 test("discard_click_sends_once", () => {
@@ -88,7 +88,7 @@ test("riichi_mode_only_legal_tiles", () => {
 
 test("response_buttons_from_legal_actions", () => {
   const { action } = setup(["Ron", { Pon: [0, 4] }, { Chi: [4, 8] }, "Daiminkan", "Pass"]);
-  for (const [key, label] of [["Ron", "론"], ["Pon", "퐁"], ["Chi", "치"], ["Kan", "깡"], ["Pass", "통과"]]) {
+  for (const [key, label] of [["Ron", "론"], ["Pon", "퐁"], ["Chi", "치"], ["Kan", "깡"], ["Pass", "취소"]]) {
     expect(action(key).textContent).toContain(label);
   }
   expect(action("Tsumo")).toBeNull();
@@ -327,12 +327,20 @@ test("quick_toggle_auto_discards_the_drawn_tile_once", async () => {
   }
 });
 
-test("gameplay toggles are visible outside the settings disclosure", () => {
+test("gameplay toggles live in a collapsible sidebar", () => {
+  sessionStorage.removeItem("trickcal.sidebar.open");
   const { screen } = setup();
+  const toggle = screen.querySelector<HTMLButtonElement>("[data-sidebar-toggle]")!;
   const controls = screen.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(controls.hidden).toBe(true);
   expect([...controls.querySelectorAll("button")].map(button => button.textContent))
-    .toEqual(["쯔모기리", "후로없음", "자동화료", "자동정리"]);
+    .toEqual(["자동 패 정리", "자동 화료", "후로 없음", "쯔모 버림"]);
   expect(controls.closest("details")).toBeNull();
+  toggle.click();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(controls.hidden).toBe(false);
+  sessionStorage.removeItem("trickcal.sidebar.open");
 });
 
 test("auto sort keeps the hand ordered by default and can retain tiles in place", () => {
@@ -434,7 +442,7 @@ test("table_shows_correct_dealer_and_winds_when_dealer_is_not_seat_zero", () => 
   expect(scoreRows[1].textContent).toContain("북");
 });
 
-test("table_abilities_panel_can_be_closed_four_ways", () => {
+test("apostle ability codex lives in the menu", () => {
   const { view } = setup();
   const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
   const state = {
@@ -450,35 +458,9 @@ test("table_abilities_panel_can_be_closed_four_ways", () => {
   } satisfies typeof initialState;
 
   const screen = tableScreen(view, state, vi.fn(() => true));
-  document.body.append(screen);
-  try {
-    const panel = screen.querySelector<HTMLDetailsElement>(".table-abilities")!;
-    const summary = panel.querySelector<HTMLElement>("summary")!;
-    const closeBtn = panel.querySelector<HTMLButtonElement>(".panel-close")!;
-    expect(panel).not.toBeNull();
-    expect(closeBtn).not.toBeNull();
-
-    // 1. Open then re-click summary closes it.
-    panel.open = true;
-    expect(panel.open).toBe(true);
-    summary.click();
-    expect(panel.open).toBe(false);
-
-    // 2. Open then click close button closes it.
-    panel.open = true;
-    closeBtn.click();
-    expect(panel.open).toBe(false);
-
-    // 3. Open then press Escape closes it.
-    panel.open = true;
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    expect(panel.open).toBe(false);
-
-    // 4. Open then click outside closes it.
-    panel.open = true;
-    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-    expect(panel.open).toBe(false);
-  } finally {
-    screen.remove();
-  }
+  expect(screen.querySelector(".table-abilities")).toBeNull();
+  expect(screen.textContent).not.toContain("참가 사도와 능력");
+  const codex = screen.querySelector(".stage-menu .ability-codex");
+  expect(codex?.querySelector("summary")?.textContent).toBe("사도 능력 도감");
+  expect(codex?.textContent).toContain("기습 플래시 팡");
 });

@@ -150,12 +150,23 @@ export function layout(view: PlayerView, wallBreak: WallBreak | undefined = view
     let cursor = MELD_X0;
     for (const meld of view.melds[seat]) {
       const called = meldCalled(meld);
-      for (const id of meldTiles(meld)) {
-        const sideways = called === id;
-        const w = (sideways ? 1.4 : 1) * MELD_SCALE;
-        out.set(`t${id}`, slot(me, seat, "meld", id, cursor - w / 2, FLAT_Y, MELD_Z, true, { sideways, scale: MELD_SCALE }));
-        cursor -= w;
+      const body = Object.values(meld)[0] as { from?: Seat };
+      // Owner's view, left to right: 상가, then 대면 in the middle, 하가 on the right.
+      // The cursor walks right to left, so the rightmost tile is drawn first.
+      const ltr = meldTiles(meld).filter(id => id !== called);
+      if (called !== null && body.from !== undefined) {
+        const source = (body.from - seat + 4) % 4;
+        ltr.splice(source === 3 ? 0 : source === 2 ? 1 : ltr.length, 0, called);
       }
+      const closed = "Ankan" in meld;
+      ltr.reverse().forEach((id, index) => {
+        const sideways = called === id;
+        const scale = MELD_SCALE * (sideways ? 1.18 : 1);
+        const w = (sideways ? 1.4 : 1) * scale;
+        const faceUp = !(closed && (index === 0 || index === ltr.length - 1));
+        out.set(`t${id}`, slot(me, seat, "meld", id, cursor - w / 2, FLAT_Y + (sideways ? 0.04 : 0), MELD_Z, faceUp, { sideways, scale }));
+        cursor -= w;
+      });
       cursor -= MELD_GAP;
     }
 

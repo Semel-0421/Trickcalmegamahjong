@@ -1,4 +1,4 @@
-import { abilityCard, personalityNames } from "./apostle";
+import { abilityCard } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
@@ -284,10 +284,10 @@ subscribeSettings((change, key) => {
 
 type QuickLabel = [keyof QuickSettings, string, string];
 const playLabels: QuickLabel[] = [
-  ["autoDiscard", "쯔모기리", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
-  ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
-  ["autoWin", "자동화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
-  ["autoSort", "자동정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+  ["autoSort", "자동 패 정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+  ["autoWin", "자동 화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
+  ["noCalls", "후로 없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
+  ["autoDiscard", "쯔모 버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
 ];
 const optionLabels: QuickLabel[] = [
   ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
@@ -318,6 +318,18 @@ function quickBar(
     bar.append(button);
   }
   return bar;
+}
+
+const SIDEBAR_KEY = "trickcal.sidebar.open";
+
+function sidebarOpen(): boolean {
+  try { return sessionStorage.getItem(SIDEBAR_KEY) === "1"; }
+  catch { return false; }
+}
+
+function setSidebarOpen(open: boolean): void {
+  try { sessionStorage.setItem(SIDEBAR_KEY, open ? "1" : "0"); }
+  catch { /* private mode: the in-memory click still updates this screen */ }
 }
 
 let ownHandOrder: { hand: string; tiles: TileId[] } | undefined;
@@ -430,7 +442,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   if (prompt) {
     dropPlainAbility();
     actions.append(prompt);
-    // A hand refresh (e.g. the 자동정리 toggle) redraws the bar; keep the plain button out while the panel is up.
+    // A hand refresh (e.g. the 자동 패 정리 toggle) redraws the bar; keep the plain button out while the panel is up.
     const refresh = actions.refresh;
     actions.refresh = () => {
       refresh();
@@ -497,21 +509,45 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
     // across seat: the free corner between the across river and the right river (CSS gives the fallback spot)
-    const across = wrap.querySelector<HTMLElement>('.seat-card[data-slot="top"]');
+    // Portraits sit on the wall, outside the rivers. The far seat keeps to the right half so the dora strip stays clear.
+    const seats = {
+      top: wrap.querySelector<HTMLElement>('.seat-card[data-slot="top"]'),
+      left: wrap.querySelector<HTMLElement>('.seat-card[data-slot="left"]'),
+      right: wrap.querySelector<HTMLElement>('.seat-card[data-slot="right"]'),
+      bottom: wrap.querySelector<HTMLElement>('.seat-card[data-slot="bottom"]'),
+    };
+    if (seats.bottom) wrap.append(seats.bottom);
+    const onWall = (card: HTMLElement | null, at: Vector3, nudge?: (box: { left: number; top: number; size: number }) => void) => {
+      if (!card?.isConnected || gl.canvas.clientWidth <= 0) return;
+      const spot = gl.scene.project(at);
+      const size = card.offsetWidth || 44;
+      const box = { left: spot.x - size / 2, top: spot.y - size / 2, size };
+      nudge?.(box);
+      const w = gl.canvas.clientWidth, h = gl.canvas.clientHeight;
+      card.style.left = `${Math.max(2, Math.min(box.left, w - size - 2))}px`;
+      card.style.top = `${Math.max(2, Math.min(box.top, h - size - 2))}px`;
+      card.style.right = "auto";
+      card.style.translate = "none";
+    };
     placeAcross = () => {
-      if (!across?.isConnected || gl.canvas.clientWidth <= 0) return;
-      const spot = gl.scene.project(new Vector3(7.7, 0.4, -7.7));
-      const size = across.offsetWidth || 44;
-      across.style.left = `${Math.max(4, Math.min(spot.x - size / 2, gl.canvas.clientWidth - size - 4))}px`;
-      let top = Math.max(4, spot.y - size / 2);
-      const hint = wrap.querySelector<HTMLElement>(".table-hint");
-      if (hint) {
+      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; });
+      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; });
+      onWall(seats.top, new Vector3(7, 0.5, -13), box => {
+        box.top -= box.size / 2;
+        const hint = wrap.querySelector<HTMLElement>(".table-hint");
+        if (!hint) return;
         const base = wrap.getBoundingClientRect(), h = hint.getBoundingClientRect();
-        const left = spot.x - size / 2;
-        // a wrapped (two-line) hint can reach down over the corner: stay below it
-        if (h.right - base.left > left && h.left - base.left < left + size) top = Math.max(top, h.bottom - base.top + 4);
-      }
-      across.style.top = `${top}px`;
+        if (h.right - base.left > box.left && h.left - base.left < box.left + box.size) {
+          box.top = Math.max(box.top, h.bottom - base.top + 4);
+        }
+      });
+      onWall(seats.bottom, new Vector3(8, 0.5, 13), box => {
+        const hand = wrap.querySelector(".own-hand");
+        if (!hand) return;
+        const base = wrap.getBoundingClientRect();
+        const top = hand.getBoundingClientRect().top - base.top;
+        box.top = Math.min(box.top, top - box.size - 4);
+      });
     };
     placeAcross();
     wrap.onpointerdown = () => gl.sfx.resume();
@@ -549,6 +585,27 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   };
   const playBar = quickBar(settings, playLabels, "대국 자동 설정");
   playBar.classList.add("quick-play");
+  const sidebar = document.createElement("aside");
+  sidebar.className = "quick-sidebar";
+  const sidebarToggle = document.createElement("button");
+  sidebarToggle.type = "button";
+  sidebarToggle.dataset.sidebarToggle = "";
+  sidebarToggle.setAttribute("aria-controls", "quick-sidebar-controls");
+  playBar.id = "quick-sidebar-controls";
+  const syncSidebar = () => {
+    const open = sidebarOpen();
+    playBar.hidden = !open;
+    sidebarToggle.setAttribute("aria-expanded", String(open));
+    sidebarToggle.setAttribute("aria-label", open ? "자동 설정 닫기" : "자동 설정 열기");
+    sidebarToggle.textContent = open ? "◀" : "▸";
+  };
+  sidebarToggle.addEventListener("click", () => {
+    setSidebarOpen(!sidebarOpen());
+    syncSidebar();
+  });
+  sidebar.append(sidebarToggle, playBar);
+  syncSidebar();
+  (screen.querySelector(".table-stage") ?? screen).append(sidebar);
   const settingsRow = document.createElement("div");
   settingsRow.className = "table-settings";
   const bar = quickBar(settings, optionLabels, "표시 및 입력 설정");
@@ -556,52 +613,22 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   menu.className = "stage-menu";
   const summary = document.createElement("summary");
   summary.textContent = "메뉴";
+  if (state.catalog.length) {
+    const codex = document.createElement("details");
+    codex.className = "ability-codex";
+    const codexSummary = document.createElement("summary");
+    codexSummary.textContent = "사도 능력 도감";
+    codex.append(codexSummary);
+    for (const apostle of state.catalog) codex.append(abilityCard(apostle));
+    bar.append(codex);
+  }
   menu.append(summary, bar);
-  settingsRow.append(playBar, menu);
+  settingsRow.append(menu);
   if (!gl) settingsRow.append(optionsButton({ compact: true }));
   screen.append(settingsRow);
   autoPlay();
   const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));
   if (debug === "draw" || /^win[1-5]$/.test(debug)) screen.append(debugPresentation(debug, view, state));
-  if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
-    const details = document.createElement("details");
-    details.className = "table-abilities panel";
-    const summary = document.createElement("summary");
-    summary.textContent = "참가 사도와 능력";
-    details.append(summary);
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "panel-close";
-    closeBtn.setAttribute("aria-label", "닫기");
-    closeBtn.textContent = "✕";
-    closeBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      details.open = false;
-    });
-    details.append(closeBtn);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && details.open) {
-        details.open = false;
-      }
-    };
-    const onPointer = (e: MouseEvent) => {
-      if (details.open && !details.contains(e.target as Node)) {
-        details.open = false;
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onPointer);
-    for (const [seat, info] of state.room.seats.entries()) {
-      const apostle = state.catalog.find(entry => entry.name === info.apostle);
-      if (!apostle) continue;
-      const title = document.createElement("p");
-      const personality = info.personality ? personalityNames[info.personality] : "";
-      title.textContent = `${seatName(state.room, seat)} · ${apostle.name} · ${personality}`;
-      details.append(title, abilityCard(apostle));
-    }
-    screen.append(details);
-  }
   return screen;
 }
