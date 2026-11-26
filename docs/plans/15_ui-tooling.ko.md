@@ -28,7 +28,7 @@
 | superpowers `test-driven-development` / `verification-before-completion` | 구현 서브에이전트가 테스트 먼저, 완료 전 검증 | 화면 미감은 테스트로 못 잡음 |
 | `code-review` / `simplify` / feature-dev `code-reviewer` | 병합 전 버그·중복 검토 | 화면 디자인은 안 봄 |
 | **tools/phone-smoke** (자체) | 기기 5종 숫자 측정: 버튼 44px, 손패 크기, 겹침, 세로 안내, fps | 이 PC는 소프트웨어 렌더링이라 fps는 참고용. 안전 영역은 가정값 |
-| `npm run check:no-scroll` (자체) | 화면 잘림·스크롤 검사 | 현재 기존 실패 14건 있음 |
+| `npm run check:no-scroll` (자체) | 화면 잘림·스크롤 검사 | 무페이싱 봇 기준 스탠딩은 [release-validation.ko.md](../../.superpowers/sdd/integration-nov26/release-validation.ko.md). 예전 14건 기록은 쓰지 않는다 |
 | Playwright / 앱 내 브라우저 | 캡처, 프레임 단위 연출 확인 | 사람 눈 판단은 별도로 필요 |
 
 ## 2. 단계별 활용 계획
@@ -56,5 +56,5 @@
 ## 4. 바로 적용할 순서 (다음 작업)
 1. 단계 0: `impeccable init` + `document`로 PRODUCT.md·DESIGN.md 작성 (Haiku/Sonnet 서브에이전트, 1회).
 2. M8 A2 능력 카드 화면 + "참가 사도와 능력" 닫기 버그: 단계 3(방향, `shape`) → 5 → 6 → 7.
-3. `check:no-scroll` 기존 실패 14건: 단계 1 기준선 확인 → 5 → 6.
+3. `check:no-scroll` 스탠딩은 무페이싱 봇(`TRICKCAL_BOT_MS=0`)으로 확인했다. 남은 화면 작업은 휴대폰 HUD·성능(Codex)이다.
 4. 다음 큰 정리 시점에 `critique` 재점수(지난 22/40 대비).
