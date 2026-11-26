@@ -1,14 +1,15 @@
 import {
-  clampPercent, liveOptions, liveQuick, lowSpecOn, reducedMotionOn, resetAllSettings, setLowSpecOption,
+  BOT_SPEED_LABELS, clampPercent, liveOptions, liveQuick, lowSpecOn, reducedMotionOn, resetAllSettings, setLowSpecOption,
   subscribeSettings, updateOptions, updateQuick, type OptionSettings, type QuickSettings,
 } from "./settings";
+import type { BotSpeed } from "../protocol/BotSpeed";
 
 /**
  * In-game options window (설정): sound, play toggles, screen, reset.
  * It lives on <body> like the other popups, because the table DOM is rebuilt on every server update.
  */
 
-const FOCUSABLE = "button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex='-1'])";
+const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex='-1'])";
 
 const playToggles: Array<[keyof QuickSettings, string, string]> = [
   ["autoDiscard", "쯔모기리", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다."],
@@ -139,6 +140,15 @@ export function openOptions(opener: Element | null = document.activeElement): HT
 
   const play = section("플레이", ...playToggles.map(([key, name, help]) =>
     track(switchRow(name, help, () => liveQuick()[key], on => updateQuick({ [key]: on })))));
+  const pace = document.createElement("label");
+  pace.className = "opt-row";
+  const speed = document.createElement("select");
+  speed.setAttribute("aria-label", "봇 속도");
+  for (const [value, label] of Object.entries(BOT_SPEED_LABELS)) speed.add(new Option(label, value));
+  speed.addEventListener("change", () => updateOptions({ botSpeed: speed.value as BotSpeed }));
+  syncs.push(() => { speed.value = opt().botSpeed ?? "normal"; });
+  pace.append("새 대국의 봇 속도", speed);
+  play.append(pace);
 
   const screen = section("화면",
     track(switchRow("저사양 모드", "그림자와 파티클을 끕니다. 처음 3초가 느리면 자동으로 켜집니다.",

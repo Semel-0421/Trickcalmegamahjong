@@ -1,4 +1,8 @@
+use protocol::BotSpeed;
 use std::net::SocketAddr;
+
+const NORMAL_BOT_MS: u32 = 800;
+const NORMAL_JITTER_MS: u32 = 150;
 
 #[derive(Clone, Copy, Debug)]
 pub struct TimerConfig {
@@ -7,6 +11,7 @@ pub struct TimerConfig {
     pub result_ms: u32,
     /// Pause before each bot action so the client can animate it. 0 = instant (tests).
     pub bot_ms: u32,
+    pub bot_jitter_ms: u32,
     /// Animation gap at the start of each turn that does not consume time. 0 in tests.
     pub gap_ms: u32,
 }
@@ -18,8 +23,21 @@ impl Default for TimerConfig {
             reserve_ms: 20_000,
             result_ms: 30_000,
             bot_ms: 0,
+            bot_jitter_ms: 0,
             gap_ms: 0,
         }
+    }
+}
+
+impl TimerConfig {
+    pub fn bot_delay_bounds(&self, speed: Option<BotSpeed>) -> (u32, u32) {
+        let (base, jitter) = match speed {
+            Some(BotSpeed::Normal) => (NORMAL_BOT_MS, NORMAL_JITTER_MS),
+            Some(BotSpeed::Fast) => (300, 0),
+            Some(BotSpeed::Instant) => (0, 0),
+            None => (self.bot_ms, self.bot_jitter_ms),
+        };
+        (base.saturating_sub(jitter), base.saturating_add(jitter))
     }
 }
 
@@ -38,6 +56,8 @@ impl Default for Config {
             bind: SocketAddr::from(([127, 0, 0, 1], 8787)),
             timer: TimerConfig {
                 gap_ms: 1_500,
+                bot_ms: NORMAL_BOT_MS,
+                bot_jitter_ms: NORMAL_JITTER_MS,
                 ..TimerConfig::default()
             },
             max_connections: None,
@@ -49,12 +69,11 @@ impl Default for Config {
 impl Config {
     pub fn from_env() -> Result<Self, Box<dyn std::error::Error>> {
         let mut config = Self::default();
-        // bots pause between moves so the client can animate them; TRICKCAL_BOT_MS=0 turns it off
-        config.timer.bot_ms = match std::env::var("TRICKCAL_BOT_MS") {
-            Ok(ms) => ms.parse()?,
-            Err(std::env::VarError::NotPresent) => 1_800,
-            Err(error) => return Err(error.into()),
-        };
+        // An explicit server default is fixed, including 0 for unpaced browser checks.
+        if let Some(ms) = optional_env("TRICKCAL_BOT_MS")? {
+            config.timer.bot_ms = ms;
+            config.timer.bot_jitter_ms = 0;
+        }
         match std::env::var("TRICKCAL_BIND") {
             Ok(bind) => config.bind = bind.parse()?,
             Err(std::env::VarError::NotPresent) => {}
@@ -66,7 +85,11 @@ impl Config {
     }
 }
 
-fn optional_env(name: &str) -> Result<Option<usize>, Box<dyn std::error::Error>> {
+fn optional_env<T>(name: &str) -> Result<Option<T>, Box<dyn std::error::Error>>
+where
+    T: std::str::FromStr,
+    T::Err: std::error::Error + 'static,
+{
     match std::env::var(name) {
         Ok(value) => Ok(Some(value.parse()?)),
         Err(std::env::VarError::NotPresent) => Ok(None),
@@ -87,8 +110,13 @@ mod tests {
     }
 
     #[test]
-    fn bots_are_instant_by_default_in_tests_and_paced_from_env() {
-        assert_eq!(TimerConfig::default().bot_ms, 0);
+    fn bot_speed_bounds_and_legacy_default() {
+        let timer = Config::default().timer;
+        assert_eq!(timer.bot_delay_bounds(None), (650, 950));
+        assert_eq!(timer.bot_delay_bounds(Some(BotSpeed::Normal)), (650, 950));
+        assert_eq!(timer.bot_delay_bounds(Some(BotSpeed::Fast)), (300, 300));
+        assert_eq!(timer.bot_delay_bounds(Some(BotSpeed::Instant)), (0, 0));
+        assert_eq!(TimerConfig::default().bot_delay_bounds(None), (0, 0));
     }
 
     #[test]

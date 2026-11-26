@@ -1,4 +1,5 @@
 import type { Action } from "../protocol/Action";
+import type { BotSpeed } from "../protocol/BotSpeed";
 import type { PlayerView } from "../protocol/PlayerView";
 
 /** Quick play settings, kept per browser. */
@@ -41,11 +42,18 @@ export function saveSettings(settings: QuickSettings, storage: Pick<Storage, "se
 /** Sound and screen options. Volumes are 0-100. `reducedMotion` null follows the device setting. */
 export type OptionSettings = {
   bgmVolume: number; bgmMuted: boolean; sfxVolume: number; sfxMuted: boolean; reducedMotion: boolean | null;
+  botSpeed: BotSpeed | null;
 };
+export const BOT_SPEED_LABELS = { normal: "보통", fast: "빠름", instant: "즉시" } satisfies Record<BotSpeed, string>;
+
+function isBotSpeed(value: unknown): value is BotSpeed {
+  return typeof value === "string" && Object.hasOwn(BOT_SPEED_LABELS, value);
+}
 export const OPTIONS_KEY = "trickcal.options";
 export const LOW_SPEC_KEY = "trickcal.lowSpec";
 export const defaultOptions: OptionSettings = {
   bgmVolume: 100, bgmMuted: false, sfxVolume: 100, sfxMuted: false, reducedMotion: null,
+  botSpeed: null,
 };
 
 /** 0-100 integer; anything that is not a finite number falls back to `fallback`. */
@@ -74,6 +82,7 @@ export function loadOptions(storage: Pick<Storage, "getItem"> | undefined = safe
       sfxVolume: clampPercent(parsed.sfxVolume),
       sfxMuted: typeof parsed.sfxMuted === "boolean" ? parsed.sfxMuted : legacy,
       reducedMotion: typeof parsed.reducedMotion === "boolean" ? parsed.reducedMotion : null,
+      botSpeed: isBotSpeed(parsed.botSpeed) ? parsed.botSpeed : null,
     };
   } catch {
     return { ...defaultOptions, sfxMuted: legacy };
