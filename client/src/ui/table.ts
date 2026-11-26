@@ -542,8 +542,11 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     };
     if (typeof ResizeObserver !== "undefined") {
       gl.observer ??= new ResizeObserver(() => {
-        if (gl.canvas.clientWidth > 0) gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
-        placeAcross?.();
+        requestAnimationFrame(() => {
+          if (stage !== gl || !gl.canvas.clientWidth) return;
+          gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
+          placeAcross?.();
+        });
       });
       gl.observer.disconnect();
       gl.observer.observe(wrap);

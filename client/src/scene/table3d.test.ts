@@ -31,7 +31,7 @@ function modelTile(): BoxGeometry {
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe("table3d", () => {
-  it("skips drawing a hidden table and resumes as soon as it is visible", () => {
+  it("lets the HUD paint before resuming a hidden table", () => {
     const canvas = document.createElement("canvas");
     const renderer = fakeRenderer();
     const width = vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(0);
@@ -42,6 +42,8 @@ describe("table3d", () => {
       expect(renderer.renders).toBe(0);
       width.mockReturnValue(568);
       scene.tick(16);
+      expect(renderer.renders).toBe(0);
+      scene.tick(32);
       expect(renderer.renders).toBe(1);
     } finally {
       scene.dispose();
@@ -231,7 +233,7 @@ describe("table3d", () => {
     scene.tick(3000);
     expect(auto).toBe(0);
     width.mockReturnValue(568);
-    for (let t = 3050; t <= 6050; t += 50) scene.tick(t);
+    for (let t = 3050; t <= 6100; t += 50) scene.tick(t);
     expect(auto).toBe(1);
     expect(renderer.shadowMap.enabled).toBe(false);
     scene.tick(7000);

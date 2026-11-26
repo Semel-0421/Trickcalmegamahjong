@@ -184,6 +184,7 @@ class Table3D implements TableScene, SceneSink {
   private width: number;
   private height: number;
   private frame = 0;
+  private wasHidden = false;
   private disposed = false;
   private sparks: Points<BufferGeometry, PointsMaterial> | null = null;
   private burst: Points<BufferGeometry, PointsMaterial> | null = null;
@@ -948,7 +949,15 @@ class Table3D implements TableScene, SceneSink {
   tick(nowMs: number): void {
     this.tweens.update(nowMs);
     this.diceTweens.update(nowMs);
-    if (!this.canvas.isConnected || this.canvas.clientWidth === 0) return;
+    if (!this.canvas.isConnected || this.canvas.clientWidth === 0) {
+      this.wasHidden = true;
+      return;
+    }
+    // Let the hand and HUD paint before resuming WebGL after the rotate gate.
+    if (this.wasHidden) {
+      this.wasHidden = false;
+      return;
+    }
     this.sampleFrame(nowMs);
     const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
