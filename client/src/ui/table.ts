@@ -608,7 +608,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     const details = document.createElement("details");
     details.className = "table-abilities panel";
     const summary = document.createElement("summary");
-    summary.textContent = "참가 사도와 능력";
+    summary.textContent = "능력";
+    summary.setAttribute("aria-label", "참가 사도와 능력");
     details.append(summary);
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";

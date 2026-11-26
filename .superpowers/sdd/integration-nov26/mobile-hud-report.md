@@ -1,0 +1,9 @@
+# Mobile HUD follow-up
+
+- Owner: Codex, branch `Semel-0421/nov26-codex-large-work`, base `fc337c9`. Read `nov26-cursor-validation/.superpowers/sdd/integration-nov26/release-validation.ko.md` and used the existing phone-smoke criteria.
+- Short landscape puts the action bar, self portrait and clock above the hand in independent columns. The abilities summary sits under the gear, clear of the open quick menu. The reconnect-ready control no longer covers the hand. The scene skips painting and performance sampling while the rotation gate hides the canvas, and the probe records browser orientation events as well as the Playwright round trip.
+- Local pre-fix reproduction (`hud-before`): iPhone SE seat overlap 1,254px² and blocked Pass/Cancel; Galaxy S9+ Pass covered by a summary. After the HUD layout changes, each of five emulated profiles passed P1, B6, B7 and B10 in a real local bot match. The minimum hand tile was 36.3×50px and the minimum action target was 44×44px.
+- In that run all five landscape-start round trips passed B5. Portrait-start recovery passed for iPhone SE and iPhone 14, and measured 643ms on Pixel 7, 507ms on Galaxy S9+ and 503ms on iPad Mini. Those three did recover with their hands visible and a sized canvas. This sample preceded the change to skip hidden scoreboard painting and frame sampling.
+- The targeted HUD probe reuses the repository's phone-smoke measurement functions and starts a fresh host room for each orientation. This avoids Quick Start joining an unrelated test room. Raw reports and screenshots are under `D:/trickcal-cargo-target/nov26-codex-large-work/hud-before`, `hud-rooms-final` and `hud-rotation-final`. Keep screenshots and generated outputs outside git.
+- C16 remained below 30fps in the short emulated sample. Device safe areas were approximated by the existing harness. Physical-device verification remains open.
+- Focused client suites passed 78 tests across `table3d`, `rotateGate`, `hud3d` and `table`.

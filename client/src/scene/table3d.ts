@@ -946,13 +946,14 @@ class Table3D implements TableScene, SceneSink {
   }
 
   tick(nowMs: number): void {
-    this.sampleFrame(nowMs);
     this.tweens.update(nowMs);
     this.diceTweens.update(nowMs);
+    if (!this.canvas.isConnected || this.canvas.clientWidth === 0) return;
+    this.sampleFrame(nowMs);
     const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
     if (this.latestDiscard !== null) this.applyLatest(pulse);
-    if (this.canvas.isConnected) this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
   }
 
   /** Average frame time over the first 3s. Gaps of 250ms or more are tab sleeps, not load. */

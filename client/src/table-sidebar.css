@@ -133,9 +133,8 @@
   }
 }
 
-/* 568x320: the one-row bar hits the self portrait. Park a 2x2 bar beside the dora panel. */
+/* 568x320: park the expanded sidebar beside the dora in two rows. */
 @media (max-height: 340px) and (orientation: landscape) {
-  .table-stage .own-status { margin-top: 18px; margin-bottom: 4px; }
   .quick-sidebar {
     top: 4px;
     left: 136px;

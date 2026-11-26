@@ -479,16 +479,22 @@ async function synthResult(page, dir, tag, rec, notes) {
   }
 }
 
-/** Rotates back to landscape; ms = harness-observed time until the gate is gone, frameMs = in-page resize event to first frame without gate. */
+/** Measures browser recovery from its orientation update separately from Playwright's viewport round trip. */
 async function rotateBack(page, size) {
   await page.evaluate(() => {
     window.__rot = { ms: null };
-    addEventListener("resize", () => {
+    const landscape = matchMedia("(orientation: landscape)");
+    const events = new AbortController();
+    const start = () => {
+      if (!landscape.matches) return;
+      events.abort();
       const t0 = performance.now();
       const g = document.querySelector("#rotate-gate");
       const tick = () => { if (getComputedStyle(g).display === "none") window.__rot.ms = performance.now() - t0; else requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
-    }, { once: true });
+    };
+    landscape.addEventListener("change", start, { signal: events.signal });
+    addEventListener("resize", start, { signal: events.signal });
   });
   const t0 = Date.now();
   await page.setViewportSize(size);
@@ -497,6 +503,8 @@ async function rotateBack(page, size) {
     if (await gateHidden(page)) { ms = Date.now() - t0; break; }
     await sleep(15);
   }
+  // The gate's computed style can change before the next animation frame.
+  await page.waitForFunction(() => window.__rot?.ms != null, null, { timeout: 500 }).catch(() => {});
   const frameMs = await page.evaluate(() => window.__rot?.ms ?? null);
   return { ms: ms < 0 ? 99999 : ms, frameMs };
 }
