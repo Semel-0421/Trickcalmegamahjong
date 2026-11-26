@@ -58,6 +58,26 @@ class EpidAssetTests(unittest.TestCase):
             errors = audit(root)
             self.assertTrue(any("asset-work" in error for error in errors))
 
+    def test_public_font_file_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _tree(root, {"란": "ran"})
+            font = root / "client" / "public" / "fonts" / "Hungeul.otf"
+            font.parent.mkdir()
+            font.write_bytes(b"font")
+            errors = audit(root)
+            self.assertTrue(any("Hungeul.otf" in error for error in errors))
+
+    def test_public_flac_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _tree(root, {"란": "ran"})
+            track = root / "client" / "public" / "audio" / "Candyfloss.flac"
+            track.parent.mkdir()
+            track.write_bytes(b"flac")
+            errors = audit(root)
+            self.assertTrue(any("Candyfloss.flac" in error for error in errors))
+
     def test_repo_public_tree_is_clean(self):
         self.assertEqual(audit(REPO), [])
 
