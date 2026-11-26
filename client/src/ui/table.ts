@@ -320,6 +320,18 @@ function quickBar(
   return bar;
 }
 
+const SIDEBAR_KEY = "trickcal.sidebar.open";
+
+function sidebarOpen(): boolean {
+  try { return sessionStorage.getItem(SIDEBAR_KEY) === "1"; }
+  catch { return false; }
+}
+
+function setSidebarOpen(open: boolean): void {
+  try { sessionStorage.setItem(SIDEBAR_KEY, open ? "1" : "0"); }
+  catch { /* private mode: the in-memory click still updates this screen */ }
+}
+
 let ownHandOrder: { hand: string; tiles: TileId[] } | undefined;
 
 /** Engine wait finder; tests that stub the wasm module without it get no hints. */
@@ -549,6 +561,34 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   };
   const playBar = quickBar(settings, playLabels, "대국 자동 설정");
   playBar.classList.add("quick-play");
+  const sidebar = document.createElement("aside");
+  sidebar.className = "quick-sidebar";
+  const sidebarToggle = document.createElement("button");
+  sidebarToggle.type = "button";
+  sidebarToggle.dataset.sidebarToggle = "";
+  sidebarToggle.setAttribute("aria-controls", "quick-sidebar-controls");
+  playBar.id = "quick-sidebar-controls";
+  const syncSidebar = () => {
+    const open = sidebarOpen();
+    playBar.hidden = !open;
+    sidebarToggle.setAttribute("aria-expanded", String(open));
+    sidebarToggle.setAttribute("aria-label", open ? "자동 설정 닫기" : "자동 설정 열기");
+    sidebarToggle.textContent = open ? "◀" : "▶";
+  };
+  sidebarToggle.addEventListener("click", () => {
+    setSidebarOpen(!sidebarOpen());
+    syncSidebar();
+  });
+  sidebar.addEventListener("keydown", event => {
+    if (event.key === "Escape" && sidebarOpen()) {
+      setSidebarOpen(false);
+      syncSidebar();
+      sidebarToggle.focus();
+    }
+  });
+  sidebar.append(sidebarToggle, playBar);
+  syncSidebar();
+  (screen.querySelector(".table-stage") ?? screen).append(sidebar);
   const settingsRow = document.createElement("div");
   settingsRow.className = "table-settings";
   const bar = quickBar(settings, optionLabels, "표시 및 입력 설정");
@@ -557,7 +597,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   const summary = document.createElement("summary");
   summary.textContent = "메뉴";
   menu.append(summary, bar);
-  settingsRow.append(playBar, menu);
+  settingsRow.append(menu);
   if (!gl) settingsRow.append(optionsButton({ compact: true }));
   screen.append(settingsRow);
   autoPlay();

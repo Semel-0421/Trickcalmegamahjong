@@ -1,0 +1,130 @@
+/* Full nicknames stay one line. bcd0129 keeps dora at the top-left and left/right seats at mid-edge. */
+.table-stage .seat-card .seat-nickname {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 2px);
+  left: 50%;
+  width: max-content;
+  min-width: max-content;
+  max-width: none;
+  padding: .08rem .28rem;
+  overflow: visible;
+  border-radius: .25rem;
+  background: #0d1f1bed;
+  color: #fff9e7;
+  font: 700 .7rem/1.2 system-ui, sans-serif;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.table-stage .seat-card .clock { top: auto; bottom: calc(100% + 2px); }
+.table-stage .own-status { margin-bottom: 20px; }
+/* Self name sits beside the portrait, in the gap above the hand. */
+.table-stage .seat-card[data-slot="bottom"] .seat-nickname {
+  top: 50%;
+  left: calc(100% + 4px);
+  transform: translateY(-50%);
+  text-align: left;
+}
+/* Left name sits above the mid-edge portrait so it misses the hand and the self portrait. */
+.table-stage .seat-card[data-slot="left"] .seat-nickname {
+  top: auto;
+  bottom: calc(100% + 2px);
+  left: 0;
+  transform: none;
+  text-align: left;
+}
+/* Right name sits under the portrait, flush to the right edge. */
+.table-stage .seat-card[data-slot="right"] .seat-nickname {
+  top: calc(100% + 2px);
+  left: auto;
+  right: 0;
+  transform: none;
+  text-align: right;
+}
+.table-stage .seat-card[data-slot="top"] .seat-nickname {
+  left: 0;
+  transform: none;
+  text-align: left;
+}
+
+.quick-sidebar {
+  position: absolute;
+  z-index: 6;
+  left: max(0px, env(safe-area-inset-left, 0px));
+  top: calc(54% + var(--portrait) / 2 + .4rem);
+  display: flex;
+  align-items: flex-start;
+  max-width: calc(100% - .3rem);
+  pointer-events: none;
+}
+.quick-sidebar > button,
+.quick-sidebar .quick-play { pointer-events: auto; }
+.quick-sidebar > button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 0 .6rem .6rem 0;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.quick-sidebar .quick-play:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: .2rem;
+  margin-left: .25rem;
+  padding: .25rem;
+  border-radius: .5rem;
+  background: #0d1f1bf2;
+}
+.quick-sidebar .quick-play[hidden] { display: none; }
+.quick-sidebar .quick-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 .55rem;
+  font-size: .8rem;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-screen.is3d { --quick-play-height: 0px; }
+  .table-screen.is3d .quick-sidebar .quick-play { min-height: 0; }
+  /* One row under the top-left dora panel and above the mid-edge left portrait. */
+  .quick-sidebar {
+    top: 71px;
+    bottom: auto;
+    max-width: 52vw;
+    transform: none;
+    align-items: flex-start;
+  }
+  .quick-sidebar .quick-play:not([hidden]) {
+    position: static;
+    grid-template-columns: repeat(4, max-content);
+    gap: 2px;
+    margin: 0 0 0 2px;
+    padding: 0;
+  }
+  .quick-sidebar .quick-toggle {
+    height: 44px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+}
+
+/* 568x320: the one-row bar hits the self portrait. Park a 2x2 bar beside the dora panel. */
+@media (max-height: 340px) and (orientation: landscape) {
+  .table-stage .own-status { margin-top: 18px; margin-bottom: 4px; }
+  .quick-sidebar {
+    top: 4px;
+    left: 136px;
+    max-width: none;
+    align-items: flex-start;
+  }
+  .quick-sidebar .quick-play:not([hidden]) {
+    grid-template-columns: repeat(2, max-content);
+    gap: 2px;
+    margin: 0 0 0 2px;
+  }
+}

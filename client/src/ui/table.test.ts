@@ -327,12 +327,25 @@ test("quick_toggle_auto_discards_the_drawn_tile_once", async () => {
   }
 });
 
-test("gameplay toggles are visible outside the settings disclosure", () => {
+test("gameplay toggles live in a collapsible sidebar", () => {
+  sessionStorage.removeItem("trickcal.sidebar.open");
   const { screen } = setup();
+  const toggle = screen.querySelector<HTMLButtonElement>('[data-sidebar-toggle]')!;
   const controls = screen.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(controls.hidden).toBe(true);
   expect([...controls.querySelectorAll("button")].map(button => button.textContent))
     .toEqual(["쯔모기리", "후로없음", "자동화료", "자동정리"]);
   expect(controls.closest("details")).toBeNull();
+  toggle.click();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(controls.hidden).toBe(false);
+  const updated = setup().screen;
+  expect(updated.querySelector('[data-sidebar-toggle]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(updated.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')?.hidden).toBe(false);
+  toggle.click();
+  expect(controls.hidden).toBe(true);
+  sessionStorage.removeItem("trickcal.sidebar.open");
 });
 
 test("auto sort keeps the hand ordered by default and can retain tiles in place", () => {

@@ -113,7 +113,12 @@ export function hud3d(
     if (view.riichi[seat]) card.classList.add("riichi");
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     card.append(apostle ? profilePortrait(apostle, state.profiles.motions[seat]) : el("span", "seat-empty"));
-    const name = seatName(state.room, seat) + (seat === view.seat ? " (나)" : "");
+    const nickname = seatName(state.room, seat);
+    const label = el("span", "seat-nickname", nickname);
+    label.setAttribute("aria-hidden", "true");
+    label.title = nickname;
+    card.append(label);
+    const name = nickname + (seat === view.seat ? " (나)" : "");
     card.tabIndex = 0;
     card.setAttribute("role", "button");
     card.setAttribute("aria-label", `${name} 정보 보기`);
