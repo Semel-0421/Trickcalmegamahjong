@@ -8,6 +8,16 @@ from build_faces import CELL_SIZE, COLS, FACE_COUNT, OUTPUT_CELL_SIZE
 
 
 class AtlasTest(unittest.TestCase):
+    def test_public_build_requires_hungeul_font(self):
+        from unittest.mock import patch
+        from build_faces import main
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch('build_faces.CLIENT', root), patch('sys.argv', ['build_faces.py', 'unused.ttf']):
+                with self.assertRaises(SystemExit):
+                    main()
+            self.assertFalse((root / 'public/tiles/atlas.png').exists())
+
     def test_public_atlas_has_38_cells_and_two_unused_slots(self):
         path = Path(__file__).resolve().parents[2] / "client/public/tiles/atlas.png"
         with Image.open(path) as atlas:

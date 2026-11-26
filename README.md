@@ -81,6 +81,10 @@ python tools/dev.py
 
 터미널에서 Ctrl+C를 누르면 두 서버가 함께 종료됩니다.
 
+## 공개 배포 패면 (Public release tiles)
+
+공개 빌드는 `client/public/tiles/atlas.png`의 헌글 래스터 패면을 사용합니다(에피드 회신 요약: `docs/design/08_에피드_회신_요약.md`). 폰트 파일은 저장소·배포 번들에 포함하지 않습니다. 재생성은 로컬 폰트가 있는 PC에서 `python tools/tiles/build_faces.py <MPLUSRounded1c-ExtraBold.ttf> --hungeul-font <로컬 Hungeul.otf 경로>`로 실행합니다. `TUNNEL=1`도 공개 래스터를 사용하며 비공개 아틀라스·폰트 경로는 차단합니다.
+
 ## 테스트 서버 열기 (비공개 베타)
 
 PC에서 서버를 켜고 Cloudflare Quick Tunnel로 테스터에게 공유합니다. 비용은 들지 않습니다.
