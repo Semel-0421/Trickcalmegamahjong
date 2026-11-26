@@ -14,3 +14,9 @@
 - The scene now lets the HUD paint one frame before restarting WebGL. The resize observer defers renderer resize and profile projection to the next animation frame and guards against applying a resize to a disposed stage.
 - The subsequent portrait-start probe passed on iPhone SE (0ms in-page, 53ms Playwright round trip) and Galaxy S9+ (5ms in-page, 1,313ms round trip). Both restored 14 hand tiles and a nonzero canvas width. Reference: `D:/trickcal-cargo-target/nov26-codex-large-work/hud-cold-deferred/auto-report.md`.
 - Final targeted real-match run with a 12-character Korean nickname and shanten preview passed P1, B6, B7, B9 and B10 on iPhone SE and Galaxy S9+. Minimum hand tile 36.3×50px, minimum action target 44×44px, zero blocked taps. Both orientations passed B5 on both profiles: in-page frame times 1–4ms. The slowest Playwright round trip in that run was 788ms. The separate 2-second C16 samples missed 30fps on both (21.8fps WebKit, 11.8fps Chromium with 4× CPU throttling). Reference: `D:/trickcal-cargo-target/nov26-codex-large-work/hud-final-two/auto-report.md`.
+
+## Final verification at 5ef52bb
+
+- `python tools/check.py` exited 0 with the worktree's external D: target. Rust workspace, WebSocket match completion, protocol drift, Wasm, client typecheck, 320 client tests in 34 files, and the production build passed. Raw log: `D:/trickcal-cargo-target/nov26-codex-large-work/check-final-2.log`.
+- `npm run check:no-scroll` with `SIZE=667x375`, `FS=1` and unpaced local bots passed all six screens through standings. Every screen measured `scrollH=375 innerH=375`. Raw log: `D:/trickcal-cargo-target/nov26-codex-large-work/no-scroll-667-fs.log`.
+- Scope commits: HUD `4ca29dd` and `5ef52bb`, Cargo-target tooling `9e99fff`, bot pacing `a14ac37` and `cd710dc`, shanten `fd764fe`. All are local. The two temporary listeners used for browser verification were stopped. The existing untracked `.serena/` was left in the worktree.
