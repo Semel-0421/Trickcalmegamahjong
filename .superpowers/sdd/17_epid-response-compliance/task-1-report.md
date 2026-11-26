@@ -57,3 +57,7 @@ python tools/check.py
 - Font files and generated build output remain outside the commit.
 - Planner should review this Task 1 commit/report before integration. Full email archival (Task 0), other Plan 17 tasks and public release authorization remain outside this worker's scope.
 
+## Follow-up verification
+
+- On 2026-11-26, reran the tile generator unittest with `TRICKCAL_PUBLIC_FONT` set to the installed public font: all 15 passed, none skipped.
+- Removed an extra trailing blank line that made `git diff --check bcd0129 04cc17a` report whitespace despite the original report saying it passed.
