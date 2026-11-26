@@ -206,7 +206,7 @@ describe("re-render survival", () => {
 
   it("a quick toggle changed in the dialog is seen by the next render", () => {
     openOptions(null);
-    const row = [...dialog()!.querySelectorAll<HTMLButtonElement>(".opt-switch")].find(b => b.textContent!.startsWith("자동화료"))!;
+    const row = [...dialog()!.querySelectorAll<HTMLButtonElement>(".opt-switch")].find(b => b.textContent!.startsWith("자동 화료"))!;
     row.click();
     expect(row.getAttribute("aria-checked")).toBe("true");
     expect(JSON.parse(localStorage.getItem("trickcal.quickSettings")!).autoWin).toBe(true);

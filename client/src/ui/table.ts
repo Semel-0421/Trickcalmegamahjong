@@ -10,7 +10,6 @@ import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
 import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
-import { Vector3 } from "three";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
@@ -83,7 +82,6 @@ function seatArea(view: PlayerView, seat: number): HTMLElement {
 }
 
 /** Repositions the across seat portrait after the 3D view resizes (set by the latest 3D render). */
-let placeAcross: (() => void) | null = null;
 
 function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement {
   const element = document.createElement("div");
@@ -284,10 +282,10 @@ subscribeSettings((change, key) => {
 
 type QuickLabel = [keyof QuickSettings, string, string];
 const playLabels: QuickLabel[] = [
-  ["autoDiscard", "쯔모기리", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
-  ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
-  ["autoWin", "자동화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
-  ["autoSort", "자동정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+  ["autoSort", "자동 패 정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+  ["autoWin", "자동 화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
+  ["noCalls", "후로 없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
+  ["autoDiscard", "쯔모 버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
 ];
 const optionLabels: QuickLabel[] = [
   ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
@@ -450,7 +448,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   if (prompt) {
     dropPlainAbility();
     actions.append(prompt);
-    // A hand refresh (e.g. the 자동정리 toggle) redraws the bar; keep the plain button out while the panel is up.
+    // A hand refresh (e.g. the 자동 패 정리 toggle) redraws the bar; keep the plain button out while the panel is up.
     const refresh = actions.refresh;
     actions.refresh = () => {
       refresh();
@@ -516,24 +514,6 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       acting: state.timer?.acting ?? [],
     });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
-    // across seat: the free corner between the across river and the right river (CSS gives the fallback spot)
-    const across = wrap.querySelector<HTMLElement>('.seat-card[data-slot="top"]');
-    placeAcross = () => {
-      if (!across?.isConnected || gl.canvas.clientWidth <= 0) return;
-      const spot = gl.scene.project(new Vector3(7.7, 0.4, -7.7));
-      const size = across.offsetWidth || 44;
-      across.style.left = `${Math.max(4, Math.min(spot.x - size / 2, gl.canvas.clientWidth - size - 4))}px`;
-      let top = Math.max(4, spot.y - size / 2);
-      const hint = wrap.querySelector<HTMLElement>(".table-hint");
-      if (hint) {
-        const base = wrap.getBoundingClientRect(), h = hint.getBoundingClientRect();
-        const left = spot.x - size / 2;
-        // a wrapped (two-line) hint can reach down over the corner: stay below it
-        if (h.right - base.left > left && h.left - base.left < left + size) top = Math.max(top, h.bottom - base.top + 4);
-      }
-      across.style.top = `${top}px`;
-    };
-    placeAcross();
     wrap.onpointerdown = () => gl.sfx.resume();
     gl.canvas.onclick = event => {
       const rect = gl.canvas.getBoundingClientRect();
@@ -545,7 +525,6 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
         requestAnimationFrame(() => {
           if (stage !== gl || !gl.canvas.clientWidth) return;
           gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
-          placeAcross?.();
         });
       });
       gl.observer.disconnect();
@@ -584,7 +563,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     playBar.hidden = !open;
     sidebarToggle.setAttribute("aria-expanded", String(open));
     sidebarToggle.setAttribute("aria-label", open ? "자동 설정 닫기" : "자동 설정 열기");
-    sidebarToggle.textContent = open ? "◀" : "▶";
+    sidebarToggle.textContent = open ? "◀" : "▸";
   };
   sidebarToggle.addEventListener("click", () => {
     setSidebarOpen(!sidebarOpen());

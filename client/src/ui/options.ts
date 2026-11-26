@@ -12,10 +12,10 @@ import type { BotSpeed } from "../protocol/BotSpeed";
 const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex='-1'])";
 
 const playToggles: Array<[keyof QuickSettings, string, string]> = [
-  ["autoDiscard", "쯔모기리", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다."],
-  ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다."],
-  ["autoWin", "자동화료", "화료가 가능하면 확인 없이 론이나 쯔모를 합니다."],
-  ["autoSort", "자동정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다."],
+  ["autoSort", "자동 패 정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다."],
+  ["autoWin", "자동 화료", "화료가 가능하면 확인 없이 론이나 쯔모를 합니다."],
+  ["noCalls", "후로 없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다."],
+  ["autoDiscard", "쯔모 버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다."],
   ["oneTapDiscard", "한 번 눌러 버리기", "손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다."],
   ["riichiConfirm", "리치 확인", "리치할 패를 고르면 대기패와 후리텐 위험을 보여 주고 한 번 더 확인합니다."],
 ];

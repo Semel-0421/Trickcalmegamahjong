@@ -569,21 +569,19 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .seat-popover-name { font-size: .95rem; }
 .seat-popover-apostle, .seat-popover-ability { color: #ffd677; font-weight: 700; }
 .seat-popover-effect { font-size: .78rem; opacity: .9; }
-/* Top opponent sits right-of-center; left/right at mid-edge; me stays in own-status above the hand. */
+/* Keep opponents off the projected discard rows. */
 .table-stage .seat-card[data-slot="top"] {
   top: max(.4rem, env(safe-area-inset-top, 0px));
-  left: 72%;
-  right: auto;
-  translate: -50% 0;
+  left: 70%;
 }
 .table-stage .seat-card[data-slot="left"] {
   left: max(.4rem, env(safe-area-inset-left, 0px));
-  top: 48%;
+  top: 27%;
   translate: 0 -50%;
 }
 .table-stage .seat-card[data-slot="right"] {
   right: max(.4rem, env(safe-area-inset-right, 0px));
-  top: 48%;
+  top: 27%;
   translate: 0 -50%;
 }
 .seat-empty { display: block; width: 100%; height: 100%; border-radius: .25rem; background: #31443e; }
@@ -653,7 +651,6 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .hud-match-meta { font-size: 10px; }
   .hud-dora .tile, .hud-dora .tile-face { width: clamp(1.2rem, 3.8vh, 1.55rem); }
   .table-stage .table-hint { font-size: 12px; inset: .3rem .4rem auto auto; }
-  .table-stage .seat-card[data-slot="top"] { top: max(.25rem, env(safe-area-inset-top, 0px)); left: 70%; }
   .table-screen.is3d { --portrait: clamp(44px, 9vh, 3.6rem); }
 }
 @media (orientation: landscape) {
@@ -1450,8 +1447,7 @@ footer { min-width: 0; }
 }
 /* Tall screens: the gear takes the stage's top-right corner, so the top profile card moves below it. */
 @media (min-height: 521px) {
-  .table-stage .seat-card[data-slot="top"] { top: 3.2rem; }
-  .table-stage .seat-card[data-slot="right"] { top: 9.6rem; }
+  .table-stage .seat-card[data-slot="right"] { top: 27%; }
 }
 
 .options-dialog {

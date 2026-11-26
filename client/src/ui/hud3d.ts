@@ -24,7 +24,7 @@ export function hintText(view: PlayerView): string {
   if (legal.some(a => typeof a === "object" && ("Discard" in a || "Riichi" in a))) {
     return legal.includes("Tsumo") ? "쯔모 가능 — 쯔모하거나 버릴 패를 누르세요" : "내 차례 — 버릴 패를 누르세요";
   }
-  if (legal.includes("Ron")) return "론 가능 — 론하거나 통과하세요";
+  if (legal.includes("Ron")) return "론 가능 — 론하거나 취소하세요";
   if (legal.length > 0) return "울 수 있습니다 — 아래 버튼을 고르세요";
   return "다른 사람의 차례입니다";
 }

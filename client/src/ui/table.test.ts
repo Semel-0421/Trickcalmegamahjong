@@ -129,7 +129,7 @@ test("riichi_mode_only_legal_tiles", () => {
 
 test("response_buttons_from_legal_actions", () => {
   const { action } = setup(["Ron", { Pon: [0, 4] }, { Chi: [4, 8] }, "Daiminkan", "Pass"]);
-  for (const [key, label] of [["Ron", "론"], ["Pon", "퐁"], ["Chi", "치"], ["Kan", "깡"], ["Pass", "통과"]]) {
+  for (const [key, label] of [["Ron", "론"], ["Pon", "퐁"], ["Chi", "치"], ["Kan", "깡"], ["Pass", "취소"]]) {
     expect(action(key).textContent).toContain(label);
   }
   expect(action("Tsumo")).toBeNull();
@@ -376,7 +376,7 @@ test("gameplay toggles live in a collapsible sidebar", () => {
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(controls.hidden).toBe(true);
   expect([...controls.querySelectorAll("button")].map(button => button.textContent))
-    .toEqual(["쯔모기리", "후로없음", "자동화료", "자동정리"]);
+    .toEqual(["자동 패 정리", "자동 화료", "후로 없음", "쯔모 버림"]);
   expect(controls.closest("details")).toBeNull();
   toggle.click();
   expect(toggle.getAttribute("aria-expanded")).toBe("true");

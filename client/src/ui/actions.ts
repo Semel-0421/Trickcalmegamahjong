@@ -54,7 +54,7 @@ export function abilityBlockReason(view: PlayerView, ability: AbilityPrompt | un
 
 function actionLabel(action: Action): string {
   if (typeof action === "string") {
-    return { Tsumo: "쯔모", Ron: "론", Pass: "통과", Daiminkan: "대명깡" }[action];
+    return { Tsumo: "쯔모", Ron: "론", Pass: "취소", Daiminkan: "대명깡" }[action];
   }
   if ("UseAbility" in action) {
     const { target, choice } = action.UseAbility;
@@ -337,7 +337,7 @@ export function ownActions(
         else { picker = key; render(); }
       }));
     }
-    if (legal.includes("Pass")) bar.append(button("Pass", "통과", () => submit("Pass")));
+    if (legal.includes("Pass")) bar.append(button("Pass", "취소", () => submit("Pass")));
   };
   render();
   return Object.assign(section, { refresh: render });

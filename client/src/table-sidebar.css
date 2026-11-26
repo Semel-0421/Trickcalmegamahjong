@@ -43,107 +43,73 @@
   transform: none;
   text-align: right;
 }
-.table-stage .seat-card[data-slot="top"] .seat-nickname {
-  left: 0;
-  transform: none;
-  text-align: left;
-}
-/* Short landscape: a name under the top portrait falls into the centre score,
-   and a name under the right portrait covers the wall-count glyphs. */
-@media (max-height: 520px) and (orientation: landscape) {
-  .table-stage .seat-card[data-slot="top"] .seat-nickname {
-    top: 50%;
-    left: calc(100% + 4px);
-    right: auto;
-    bottom: auto;
-    transform: translateY(-50%);
-    text-align: left;
-  }
-  .table-stage .seat-card[data-slot="right"] .seat-nickname {
-    top: auto;
-    bottom: calc(100% + 2px);
-    left: auto;
-    right: 0;
-    transform: none;
-    text-align: right;
-  }
-}
 
 .quick-sidebar {
   position: absolute;
   z-index: 6;
-  left: max(0px, env(safe-area-inset-left, 0px));
-  top: calc(54% + var(--portrait) / 2 + .4rem);
+  top: 41%;
+  left: max(.4rem, env(safe-area-inset-left, 0px));
   display: flex;
-  align-items: flex-start;
-  max-width: calc(100% - .3rem);
-  pointer-events: none;
+  align-items: center;
+  flex-direction: row-reverse;
+  color: #fff;
 }
-.quick-sidebar > button,
-.quick-sidebar .quick-play { pointer-events: auto; }
+.quick-sidebar > button, .quick-sidebar .quick-play:not([hidden]) {
+  border: 1px solid #355979;
+  border-radius: .4rem;
+  background: #102941f5;
+  color: #fff;
+}
 .quick-sidebar > button {
-  width: 44px;
-  height: 44px;
   min-width: 44px;
   min-height: 44px;
-  padding: 0;
-  border-radius: 0 .6rem .6rem 0;
-  font-size: 1.1rem;
-  line-height: 1;
+  padding: .25rem;
+  white-space: pre-line;
+  font: 700 clamp(12px, 2.6vh, 16px)/1.35 system-ui;
 }
 .quick-sidebar .quick-play:not([hidden]) {
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  gap: .2rem;
-  margin-left: .25rem;
-  padding: .25rem;
-  border-radius: .5rem;
-  background: #0d1f1bf2;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 .25rem;
 }
 .quick-sidebar .quick-play[hidden] { display: none; }
 .quick-sidebar .quick-toggle {
-  min-width: 44px;
   min-height: 44px;
-  padding: 0 .55rem;
-  font-size: .8rem;
+  padding: 0 .25rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  text-align: left;
 }
-
+.quick-sidebar .quick-toggle::before { content: "□ "; }
+.quick-sidebar .quick-toggle[aria-pressed="true"] { background: transparent; color: #ccf679; }
+.quick-sidebar .quick-toggle[aria-pressed="true"]::before { content: "☑ "; }
 @media (max-height: 520px) and (orientation: landscape) {
   .table-screen.is3d { --quick-play-height: 0px; }
   .table-screen.is3d .quick-sidebar .quick-play { min-height: 0; }
-  /* One row under the top-left dora panel and above the mid-edge left portrait. */
-  .quick-sidebar {
-    top: 71px;
-    bottom: auto;
-    max-width: 52vw;
-    transform: none;
-    align-items: flex-start;
-  }
-  .quick-sidebar .quick-play:not([hidden]) {
-    position: static;
-    grid-template-columns: repeat(4, max-content);
-    gap: 2px;
-    margin: 0 0 0 2px;
-    padding: 0;
-  }
-  .quick-sidebar .quick-toggle {
-    height: 44px;
-    padding: 0 4px;
-    font-size: 12px;
-  }
+  .quick-sidebar { top: clamp(84px, 39vh, calc(100% - 184px)); }
 }
 
-/* 568x320: park the expanded sidebar beside the dora in two rows. */
-@media (max-height: 340px) and (orientation: landscape) {
+@media (orientation: landscape) and (max-height: 520px) {
+  .table-stage .seat-card[data-slot="left"] { top: 73px; translate: none; }
+  .table-stage .seat-card[data-slot="left"] .seat-nickname {
+    top: 50%; bottom: auto; left: calc(100% + 3px); transform: translateY(-50%);
+  }
+  .table-stage .own-status .seat-card { margin-left: 19vw; }
+  .table-stage .table-hint { right: 34%; max-width: 32%; }
   .quick-sidebar {
-    top: 4px;
-    left: 136px;
-    max-width: none;
-    align-items: flex-start;
+    top: auto;
+    bottom: 42%;
+    left: 18%;
+    flex-direction: row;
+    align-items: flex-end;
   }
   .quick-sidebar .quick-play:not([hidden]) {
-    grid-template-columns: repeat(2, max-content);
-    gap: 2px;
-    margin: 0 0 0 2px;
+    max-height: calc(100dvh - 194px);
+    overflow-y: auto;
+    flex-wrap: nowrap;
   }
+  .quick-sidebar .quick-toggle { flex-shrink: 0; }
 }
