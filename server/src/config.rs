@@ -56,8 +56,6 @@ impl Default for Config {
             bind: SocketAddr::from(([127, 0, 0, 1], 8787)),
             timer: TimerConfig {
                 gap_ms: 1_500,
-                bot_ms: NORMAL_BOT_MS,
-                bot_jitter_ms: NORMAL_JITTER_MS,
                 ..TimerConfig::default()
             },
             max_connections: None,
@@ -70,10 +68,10 @@ impl Config {
     pub fn from_env() -> Result<Self, Box<dyn std::error::Error>> {
         let mut config = Self::default();
         // An explicit server default is fixed, including 0 for unpaced browser checks.
-        if let Some(ms) = optional_env("TRICKCAL_BOT_MS")? {
-            config.timer.bot_ms = ms;
-            config.timer.bot_jitter_ms = 0;
-        }
+        let (bot_ms, bot_jitter_ms) = optional_env("TRICKCAL_BOT_MS")?
+            .map_or((NORMAL_BOT_MS, NORMAL_JITTER_MS), |ms| (ms, 0));
+        config.timer.bot_ms = bot_ms;
+        config.timer.bot_jitter_ms = bot_jitter_ms;
         match std::env::var("TRICKCAL_BIND") {
             Ok(bind) => config.bind = bind.parse()?,
             Err(std::env::VarError::NotPresent) => {}
@@ -111,12 +109,16 @@ mod tests {
 
     #[test]
     fn bot_speed_bounds_and_legacy_default() {
-        let timer = Config::default().timer;
+        let timer = TimerConfig {
+            bot_ms: NORMAL_BOT_MS,
+            bot_jitter_ms: NORMAL_JITTER_MS,
+            ..TimerConfig::default()
+        };
         assert_eq!(timer.bot_delay_bounds(None), (650, 950));
         assert_eq!(timer.bot_delay_bounds(Some(BotSpeed::Normal)), (650, 950));
         assert_eq!(timer.bot_delay_bounds(Some(BotSpeed::Fast)), (300, 300));
         assert_eq!(timer.bot_delay_bounds(Some(BotSpeed::Instant)), (0, 0));
-        assert_eq!(TimerConfig::default().bot_delay_bounds(None), (0, 0));
+        assert_eq!(Config::default().timer.bot_delay_bounds(None), (0, 0));
     }
 
     #[test]
