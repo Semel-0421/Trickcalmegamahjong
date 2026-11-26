@@ -102,6 +102,23 @@ for (const [width, height] of viewports) {
     const mid = report.stage.top + report.stage.height * 0.5;
     if (Math.abs(right.rect.top + right.rect.height / 2 - mid) > report.stage.height * 0.18) problems.push("right seat not mid-edge");
   }
+  // The centre score and the right-wall remainder are drawn on the canvas, so DOM overlap checks miss them.
+  if (report.stage) {
+    const centre = {
+      left: report.stage.left + report.stage.width * 0.42,
+      right: report.stage.left + report.stage.width * 0.70,
+      top: report.stage.top + report.stage.height * 0.28,
+      bottom: report.stage.top + report.stage.height * 0.62,
+    };
+    for (const nick of report.nicknames) {
+      if (nick.slot === "bottom") continue;
+      if (overlaps(nick.rect, centre)) problems.push(`${nick.slot} nickname covers centre score`);
+    }
+  }
+  const rightNick = report.nicknames.find(nick => nick.slot === "right");
+  if (right && rightNick && rightNick.rect.top + 1 >= right.rect.top + right.rect.height * 0.45) {
+    problems.push("right nickname covers wall count");
+  }
   for (const target of report.targets) {
     if (target.rect.width < 43.5 || target.rect.height < 43.5) problems.push(`${target.text} ${Math.round(target.rect.width)}x${Math.round(target.rect.height)}`);
     if (target.rect.left < -1 || target.rect.right > width + 1 || target.rect.bottom > height + 1) problems.push(`${target.text} outside`);
@@ -138,7 +155,7 @@ for (const [width, height] of viewports) {
   await page.keyboard.press("Escape");
   if (problems.length) failures.push(`${width}x${height}: ${problems.join("; ")}`);
   else console.log(`${width}x${height} ok`);
-  console.log(JSON.stringify({ width, height, problems, nicknames: report.nicknames, targets: report.targets.map(t => t.rect), dora: report.dora, seats: report.seats }));
+  console.log(JSON.stringify({ width, height, problems, stage: report.stage, nicknames: report.nicknames, dora: report.dora }));
   await page.close();
 }
 
