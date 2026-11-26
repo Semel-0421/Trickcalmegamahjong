@@ -1,2 +1,4 @@
-/* Keep the small dora indicators legible on the compact table HUD. */
-.hud-dora .tile, .hud-dora .tile-face { width: 1.5rem; }
+/* Dora HUD faces: keep legible without competing with the hand (see .hud-dora in style.css). */
+.hud-dora .tile, .hud-dora .tile-face {
+  width: clamp(1.35rem, 4.2vh, 1.85rem);
+}

@@ -85,10 +85,25 @@ test("info_panel_shows_dora_riichi_and_honba", () => {
   const view = dealtView({ dora_indicators: [100, 104], deposits: 2_000_000, honba: 3 });
   const nodes = hud3d(view, initialState, clock);
   const panel = nodes.find(n => n.classList.contains("hud-info"))!;
-  expect(panel.querySelectorAll(".tile-face")).toHaveLength(2);
+  expect(panel.querySelector(".hud-match-meta")!.textContent).toMatch(/4인/);
+  const faces = [...panel.querySelectorAll(".hud-dora .tile-face")];
+  expect(faces).toHaveLength(5);
+  expect(faces.filter(n => n.classList.contains("tile-back"))).toHaveLength(3);
+  expect(faces.filter(n => !n.classList.contains("tile-back"))).toHaveLength(2);
   expect(panel.querySelector(".hud-riichi-count")!.textContent).toBe("리치봉 × 2");
   expect(panel.querySelector(".hud-honba-count")!.textContent).toBe("연장봉 × 3");
   expect(nodes.some(n => n.classList.contains("dora-card"))).toBe(false);
+});
+
+test("match_meta_uses_room_length_label", () => {
+  const tonpuu = {
+    ...roomState,
+    room: { ...roomState.room!, length: "Tonpuu" as const },
+  };
+  const panel = hud3d(dealtView(), tonpuu, clock).find(n => n.classList.contains("hud-info"))!;
+  expect(panel.querySelector(".hud-match-meta")!.textContent).toBe("4인 · 동풍전");
+  const hanchan = hud3d(dealtView(), roomState, clock).find(n => n.classList.contains("hud-info"))!;
+  expect(hanchan.querySelector(".hud-match-meta")!.textContent).toBe("4인 · 반장전");
 });
 
 test("hint_follows_legal_actions", () => {

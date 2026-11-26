@@ -87,9 +87,18 @@ function bindSeatInfo(card: HTMLElement, name: string, apostle: ApostleInfo | un
   card.addEventListener("keydown", event => { if (event.key === "Escape") closeSeatPopover(); });
 }
 
+/** Face-up indicators plus face-down kan slots, matching common riichi HUD (max 5). */
+export const DORA_SLOT_COUNT = 5;
+
+/** Short match line for the top-left dora panel (Mahjong Soul-style). */
+export function matchMetaText(state: AppState): string {
+  const length = state.room?.length === "Tonpuu" ? "동풍전" : "반장전";
+  return `4인 · ${length}`;
+}
+
 /**
- * Overlay for the 3D table: four square apostle portraits (one position class per seat),
- * a top-left panel (dora, riichi sticks, honba) and a hint line.
+ * Overlay for the 3D table: four square apostle portraits (edge midpoints / top offset),
+ * a top-left panel (match meta, dora slots, riichi/honba) and a hint line.
  */
 export function hud3d(
   view: PlayerView, state: AppState, clock: (turnMs: number, reserveMs: number) => HTMLElement,
@@ -118,8 +127,12 @@ export function hud3d(
     out.push(card);
   }
   const panel = el("section", "hud-info");
+  panel.append(el("p", "hud-match-meta", matchMetaText(state)));
   const doraRow = el("div", "hud-dora");
-  doraRow.append(el("span", "hud-label", "도라"), ...view.dora_indicators.map(id => tileFace(id)));
+  doraRow.setAttribute("aria-label", "도라 표시패");
+  const shown = view.dora_indicators.map(id => tileFace(id));
+  const backs = Array.from({ length: Math.max(0, DORA_SLOT_COUNT - shown.length) }, () => tileFace(0, { back: true }));
+  doraRow.append(...shown, ...backs);
   const counts = el("div", "hud-counts");
   counts.append(
     el("span", "hud-riichi-count", `리치봉 × ${view.deposits / 1_000_000}`),
