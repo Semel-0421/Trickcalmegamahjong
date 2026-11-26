@@ -475,7 +475,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   justify-content: flex-start;
   gap: .12rem;
   overflow-x: auto;
-  padding: .15rem 0 .25rem;
+  padding: 8px 0 .25rem;
   margin-inline: auto;
 }
 .is3d .hand-tile { flex: 0 0 auto; display: flex; justify-content: center; }
@@ -488,7 +488,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .hand-clock progress { display: none; }
 .hand-clock .turn { font: 700 1.85rem/1 system-ui, sans-serif; color: #fff; }
 .hand-clock .reserve { margin-left: .15rem; font: 700 .85rem/1 system-ui, sans-serif; color: #ffd677; }
-.is3d .hand-tile.is-chosen { transform: translateY(-.75rem); filter: drop-shadow(0 0 .45rem #ffd677); }
+.is3d .hand-tile.is-chosen { transform: translateY(-8px); filter: drop-shadow(0 0 .45rem #ffd677); }
 .kind-match { outline: 2px solid #ffd677; box-shadow: 0 0 .45rem #ffd677; border-radius: .12rem; }
 @media (max-height: 480px) {
   .table-center.hud { width: min(10.5rem, 34%); font-size: .62rem; padding: .25rem; }
@@ -1262,7 +1262,8 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
     right: max(0px, min(14%, calc((100% - 540px) / 2)));
     bottom: .4rem;
     display: grid;
-    grid-template-columns: minmax(8rem, 1fr) minmax(0, max-content) minmax(3.5rem, 1fr);
+    /* Leave room beside the self portrait for a 12-character nickname. */
+    grid-template-columns: minmax(13rem, 1fr) minmax(0, max-content) minmax(3.5rem, 1fr);
     align-items: end;
   }
   .table-stage .own-status { display: contents; }

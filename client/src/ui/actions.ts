@@ -119,7 +119,7 @@ export function ownActions(
   /** Tiles whose discard leaves the hand tenpai; marked with a small dot (riichi support). */
   tenpaiMarks: ReadonlySet<number> = new Set(),
   /** Riichi preview for a tile: waits after discarding it and the furiten risk. */
-  riichiInfo?: (tile: number) => { waits: number[]; furiten: boolean },
+  riichiInfo?: (tile: number) => { waits: number[]; furiten: boolean; shanten?: number },
 ) {
   const section = document.createElement("section");
   section.className = "own-actions";
@@ -290,11 +290,15 @@ export function ownActions(
 
     if (chosen !== null && riichiInfo) {
       const info = riichiInfo(chosen);
-      if (info.waits.length) {
+      if (info.shanten !== undefined || info.waits.length) {
         const preview = document.createElement("span");
         preview.className = "discard-preview";
         preview.setAttribute("role", "status");
-        preview.textContent = `버리면 대기: ${info.waits.map(tileLabel).join(" · ")}${info.furiten ? " · 후리텐" : ""}`;
+        const detail: string[] = [];
+        if (info.shanten !== undefined) detail.push(`${info.shanten}샹텐`);
+        if (info.waits.length) detail.push(`대기: ${info.waits.map(tileLabel).join(" · ")}`);
+        if (info.furiten) detail.push("후리텐");
+        preview.textContent = `버리면 ${detail.join(" · ")}`;
         bar.append(preview);
       }
     }

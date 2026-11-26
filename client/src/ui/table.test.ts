@@ -71,6 +71,17 @@ test("selected discard shows resulting waits and furiten warning", () => {
   expect(actions.querySelector(".discard-preview")?.textContent).toContain("후리텐");
 });
 
+test("switching the selected discard updates shanten without submitting", () => {
+  const { view, send } = setup([{ Discard: 12 }, { Discard: 8 }]);
+  const actions = ownActions(view, false, send, [], undefined, undefined, undefined,
+    undefined, undefined, tile => ({ waits: [], furiten: false, shanten: tile === 12 ? 2 : 3 }));
+  actions.querySelector<HTMLButtonElement>('[data-tile="12"]')!.click();
+  expect(actions.querySelector(".discard-preview")?.textContent).toBe("버리면 2샹텐");
+  actions.querySelector<HTMLButtonElement>('[data-tile="8"]')!.click();
+  expect(actions.querySelector(".discard-preview")?.textContent).toBe("버리면 3샹텐");
+  expect(send).not.toHaveBeenCalled();
+});
+
 test("upward swipe confirms only a selected tile", () => {
   const { send, tile } = setup([{ Discard: 12 }, { Discard: 0 }]);
   const swipe = (button: HTMLElement, start: number, end: number) => {

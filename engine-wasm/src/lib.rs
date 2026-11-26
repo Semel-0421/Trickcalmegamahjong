@@ -24,6 +24,24 @@ pub fn hand_waits(tiles: &[u8], meld_count: usize) -> Vec<u8> {
         .collect()
 }
 
+/// Shanten of the concealed tiles after a discard. Invalid hand sizes or tile ids return None.
+#[wasm_bindgen]
+pub fn hand_shanten(tiles: &[u8], meld_count: usize) -> Option<i8> {
+    if meld_count > 4 || tiles.len() + 3 * meld_count != 13 {
+        return None;
+    }
+    let mut seen = [false; engine::tile::DISGUISE_BASE as usize];
+    let mut counts = [0; 34];
+    for &tile in tiles {
+        let used = seen.get_mut(tile as usize)?;
+        if std::mem::replace(used, true) {
+            return None;
+        }
+        counts[(tile / 4) as usize] += 1;
+    }
+    Some(engine::shanten::shanten(&counts, meld_count))
+}
+
 /// Best yaku reading if `win_kind` completes the hand (tile ids + open melds as JSON, the
 /// protocol `Meld` shape). Returns JSON `{"yaku":[["Tanyao",1],...],"han":n}`, or `null` when
 /// no reading has a yaku. Dora are not counted. Winds are tile kinds (27..30).
@@ -103,6 +121,19 @@ mod tests {
             .collect();
         assert_eq!(crate::hand_waits(&ids, 0), vec![13]);
         assert!(crate::hand_waits(&ids[..12], 0).is_empty());
+    }
+
+    #[test]
+    fn shanten_matches_post_discard_shapes_and_rejects_invalid_hands() {
+        let tenpai = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 52];
+        let scattered = [0, 12, 24, 40, 52, 64, 80, 92, 104, 108, 112, 116, 120];
+        assert_eq!(crate::hand_shanten(&tenpai, 0), Some(0));
+        assert_eq!(crate::hand_shanten(&scattered, 0), Some(6));
+        assert_eq!(crate::hand_shanten(&tenpai[3..], 1), Some(0));
+        assert_eq!(crate::hand_shanten(&tenpai[..12], 0), None);
+        assert_eq!(crate::hand_shanten(&tenpai, usize::MAX), None);
+        assert_eq!(crate::hand_shanten(&[0; 13], 0), None);
+        assert_eq!(crate::hand_shanten(&[u8::MAX], 4), None);
     }
 
     #[test]
