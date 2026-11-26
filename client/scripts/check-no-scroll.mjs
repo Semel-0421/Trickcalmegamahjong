@@ -1,5 +1,7 @@
 // Loads every screen at every size, with and without the fullscreen toggle clicked,
 // and asserts that the page itself never scrolls. Needs `npm run dev` and the game server.
+// Use a private game server with TRICKCAL_BOT_MS=0 for this check; the default paced bots
+// can take longer than the per-match deadline. Set BASE_URL to that server's Vite client.
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -142,7 +144,10 @@ async function runSize(browser, w, h, fsPass) {
       await page.waitForTimeout(500);
     }
     for (const [screen, ok] of Object.entries(want)) {
-      if (!ok) { failures++; console.log(`FAIL ${screen}${fsPass ? "+fs" : ""} ${w}x${h} scrollH=? innerH=? not reached`); }
+      if (!ok) {
+        failures++;
+        console.log(`FAIL ${screen}${fsPass ? "+fs" : ""} ${w}x${h} scrollH=? innerH=? not reached within ${WAIT_MS * 2 / 1000}s; verify the local server uses TRICKCAL_BOT_MS=0`);
+      }
     }
   } finally {
     await context.close();

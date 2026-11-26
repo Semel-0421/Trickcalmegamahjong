@@ -1,9 +1,13 @@
 // Phone smoke test (plan 14 step 1). Starts nothing: pass the base URL of a running client.
 //   node smoke.mjs http://127.0.0.1:5199 [--out DIR] [--devices "iPhone SE,Pixel 7"] [--play-s 90] [--fps-s 10]
 // Writes screenshots, results.json and auto-report.md into DIR.
-import { chromium, webkit, devices } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
+
+// Playwright is installed by the client package, whose lockfile owns the version.
+const requireFromClient = createRequire(new URL("../../client/package.json", import.meta.url));
+const { chromium, webkit, devices } = requireFromClient("playwright");
 
 const argv = process.argv.slice(2);
 const base = argv.find(a => /^https?:/.test(a));
