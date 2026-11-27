@@ -1,16 +1,26 @@
-// Background music, developer build only (docs/plans/12_bgm-riichi-remix.md, Task 3).
-// The tracks are copyrighted remixes kept in git-ignored client/dev-assets/bgm/ and served by a
-// dev-only Vite middleware; in a production build every export here is a no-op and nothing is fetched.
+// Fan remix/original BGM (docs/plans/17_epid-response-compliance.md Task 4).
+// Production loads `/audio/bgm/` (committed or published masters). Dev may fall back to
+// git-ignored `/dev-bgm/` via Vite middleware. Original Warak OST files are never shipped.
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import { currentOptions, liveOptions, subscribeSettings } from "../ui/settings";
 
 export type Screen = "lobby" | "room" | "table" | "gameover";
-export interface Manifest { title: string; base: string[]; riichi: string[] }
+export interface Manifest {
+  title: string;
+  base: string[];
+  riichi: string[];
+  credits?: { ko?: string; en?: string };
+}
 export interface TrackInfo { id: string; loopStart: number; loopEnd: number }
 
 export const FADE_SCENE = 1.5;
 export const FADE_RIICHI_RESTART = 0.3;
+export const PUBLIC_BGM_BASE = "/audio/bgm/";
+export const DEV_BGM_BASE = "/dev-bgm/";
+/** Default Korean credit line shown in options (Epid Q5 remix-only). */
+export const BGM_CREDIT_KO =
+  "배경음악은 비공식 팬 편곡·창작입니다. 원작 BGM이 아닙니다. (트릭컬 리바이브 OST / Warak는 영감만)";
 
 export interface Play { track: string; fade: number; restart: boolean }
 
@@ -76,7 +86,10 @@ export function masterGainFor(percent: number, muted: boolean): number {
   return muted ? 0 : clampVolume(percent / 100);
 }
 
-const BASE_URL = "/dev-bgm/";
+export function creditLine(manifest: Manifest | null | undefined): string {
+  const fromManifest = manifest?.credits?.ko?.trim();
+  return fromManifest || BGM_CREDIT_KO;
+}
 
 /** Web Audio player: track gain → master gain → destination. */
 class Player {
@@ -86,7 +99,7 @@ class Player {
   private playing: { id: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private warned = new Set<string>();
 
-  constructor() {
+  constructor(private baseUrl: string) {
     this.master.connect(this.ctx.destination);
     const resume = () => { if (this.ctx.state === "suspended") void this.ctx.resume(); };
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, resume, { capture: true });
@@ -100,8 +113,8 @@ class Player {
       p = (async () => {
         try {
           const [audio, info] = await Promise.all([
-            fetch(`${BASE_URL}${id}.ogg`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }),
-            fetch(`${BASE_URL}${id}.json`).then(r => r.json() as Promise<TrackInfo>),
+            fetch(`${this.baseUrl}${id}.ogg`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }),
+            fetch(`${this.baseUrl}${id}.json`).then(r => r.json() as Promise<TrackInfo>),
           ]);
           return { buf: await this.ctx.decodeAudioData(audio), info };
         } catch (err) {
@@ -148,10 +161,25 @@ export interface Bgm {
 
 const noop: Bgm = { screen() {}, update() {}, setMasterVolume() {} };
 
-/** Dev build: real player once the manifest loads. Production: no-op, no fetch. */
-export function createBgm(dev: boolean = import.meta.env.DEV): Bgm {
-  // `import.meta.env.DEV` is a build-time constant, so the bundler drops the player from production.
-  if (!import.meta.env.DEV || !dev || typeof AudioContext === "undefined") return noop;
+async function fetchManifest(base: string): Promise<Manifest> {
+  const r = await fetch(`${base}manifest.json`);
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json() as Promise<Manifest>;
+}
+
+/** Load public remix manifest; in DEV, fall back to git-ignored `/dev-bgm/`. */
+export async function resolveBgmBase(dev: boolean = import.meta.env.DEV): Promise<{ base: string; manifest: Manifest }> {
+  try {
+    return { base: PUBLIC_BGM_BASE, manifest: await fetchManifest(PUBLIC_BGM_BASE) };
+  } catch (publicErr) {
+    if (!dev) throw publicErr;
+    return { base: DEV_BGM_BASE, manifest: await fetchManifest(DEV_BGM_BASE) };
+  }
+}
+
+/** Real player once a remix manifest loads. Missing files → warn and stay silent. */
+export function createBgm(enabled: boolean = true): Bgm {
+  if (!enabled || typeof AudioContext === "undefined") return noop;
   let director: BgmDirector | null = null;
   let player: Player | null = null;
   const wanted = () => { const o = liveOptions(); return masterGainFor(o.bgmVolume, o.bgmMuted); };
@@ -168,15 +196,17 @@ export function createBgm(dev: boolean = import.meta.env.DEV): Bgm {
     const p = f(director);
     if (p) void player.play(p);
   };
-  fetch(`${BASE_URL}manifest.json`)
-    .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<Manifest>; })
-    .then(m => {
-      director = new BgmDirector(m);
-      player = new Player();
+  void resolveBgmBase(import.meta.env.DEV)
+    .then(({ base, manifest }) => {
+      director = new BgmDirector(manifest);
+      player = new Player(base);
       player.setVolume(volume);
       for (const f of queued.splice(0)) run(f);
     })
-    .catch(err => console.warn("[bgm] no dev BGM (run tools/audio/install_bgm.py or remix_bgm.py --all)", err));
+    .catch(err => console.warn(
+      "[bgm] no remix BGM (publish client/public/audio/bgm or run tools/audio/install_bgm.py for /dev-bgm)",
+      err,
+    ));
   return {
     screen: s => run(d => d.screen(s)),
     update: (v, e) => run(d => d.update(v, e)),

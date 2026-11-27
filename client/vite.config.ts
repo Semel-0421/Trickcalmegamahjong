@@ -26,7 +26,10 @@ function privateAtlas(): Plugin {
   };
 }
 
-/** Remixed BGM (docs/plans/12_bgm-riichi-remix.md) stays out of git and out of the production bundle (dev server only). */
+/**
+ * Private/dev remix masters (git-ignored) for local iteration.
+ * Production and tunnels use committed `client/public/audio/bgm/` instead.
+ */
 function devBgm(): Plugin {
   const dir = resolve(privateRoot, "dev-assets/bgm");
   const types: Record<string, string> = { ogg: "audio/ogg", json: "application/json" };
@@ -50,8 +53,8 @@ function devBgm(): Plugin {
 const tunnel = process.env.TUNNEL === "1";
 
 /**
- * Tunnel testers use the public Hungeul raster (plan 17 task 1). Remixed BGM remains available
- * through /dev-bgm/; raw folders, fonts, secrets and .git stay blocked.
+ * Tunnel testers use the public Hungeul raster (plan 17 task 1) and public remix BGM
+ * under `/audio/bgm/`. Raw private folders, fonts, secrets and .git stay blocked.
  */
 function blockRawPrivatePaths(): Plugin {
   return {

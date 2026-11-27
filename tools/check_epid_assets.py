@@ -13,9 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 BANNED_NAME_PART = "epid-eldain-icon"
 SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".css", ".html", ".json", ".svg"}
 # Font files and lossless original-audio containers stay out of the public tree.
-# Remix ogg, listening, and in-game credit copy are not decided here.
-BANNED_PUBLIC_SUFFIXES = {".otf", ".ttf", ".flac"}
-
+# Fan remix `.ogg` under client/public/audio/bgm/ is allowed (plan 17 task 4).
+BANNED_PUBLIC_SUFFIXES = {".otf", ".ttf", ".flac", ".wav"}
+# Original soundtrack filenames from the Trickcal Revive OST must never appear as public BGM ids.
+BANNED_BGM_NAME_PARTS = (
+    "elias_candyfloss",
+    "trickal_main_title",
+    "winner_s_jwopaemteo",
+    "the_time_paradox",
+    "brave_new_world",
+    "alpha_and_omega",
+)
 
 def audit(root: Path) -> list[str]:
     public = root / "client" / "public"
@@ -39,6 +47,10 @@ def _banned_public_files(public: Path) -> list[str]:
             found.append(f"ripped face icon in public tree: {relative}")
         if path.suffix.lower() in BANNED_PUBLIC_SUFFIXES:
             found.append(f"undistributable public file: {relative}")
+        if "audio/bgm" in relative.as_posix().replace("\\", "/") and path.suffix.lower() == ".ogg":
+            stem = path.stem.lower()
+            if any(part in stem for part in BANNED_BGM_NAME_PARTS):
+                found.append(f"original-OST-like BGM id in public tree: {relative}")
     return found
 
 

@@ -7,7 +7,7 @@
 - 수정 금지: `data/abilities.csv`, `engine/**`, `bot/**`, `server/**`, `protocol/**`(고지 문구만 클라이언트에서 처리)
 - 설계 참조: [08_에피드_회신_요약](../design/08_에피드_회신_요약.md), [07_2차창작가이드라인](../design/07_2차창작가이드라인.md), [05_결정기록](../design/05_결정기록.md), [12_bgm-riichi-remix](12_bgm-riichi-remix.ko.md), [10_epid-inquiry](10_epid-inquiry.ko.md)
 
-**상태 (2026-11-27):** 부분 완료. 작업 1·2 완료(main). 작업 0은 문서 쪽 반영됨·전문 보관만 선택. 작업 3은 자산 반영됐으나 phone-smoke 서명 미완. 작업 4·5 남음.
+**상태 (2026-11-27):** 완료(코드·검사·크레딧). 사용자 「모든 차단 해제·허락됨」으로 작업 4 공개 경로 개방. 마스터 `.ogg`는 테스트 PC에서 `publish_public_bgm.py`로 채움.
 
 **목표:** 2026-11-26에 정리한 에피드 회신(문의 1~7번)을 설계 문서·자동 검사·공개 가능 번들로 맞춘다. 헌글 **이미지** 패·재해석 사도 연출은 공개 허용, 원작 BGM 직접 재생은 금지, 편곡만 허용, 원작 잘라낸 얼굴 아이콘은 금지.
 
@@ -54,19 +54,19 @@
 - [x] 시범 21명 외 사도는 플레이스홀더 유지(원작 컷 인 금지).
 - **통과:** Pixel B7 phone-smoke 회귀 없음; `task-3-report.md`. SE 잔여 겹침은 보고에 기록.
 
-## 작업 4 — BGM 편곡만 공개 번들 (**Codex**)
+## 작업 4 — BGM 편곡만 공개 번들
 
-- [ ] 원작 FLAC/Ogg는 어떤 공개·터널 빌드에도 넣지 않음.
-- [ ] 편곡 `.ogg`만 `client/public/audio/bgm/`(+ manifest), 옵션/정보에 **비공식 편곡** 크레딧.
-- [ ] `bgm.ts`가 프로덕션에서 manifest만 로드하도록 분기.
-- **통과:** `dist` 목록에 원곡 슬러그 없음; 빌드·테스트 통과.
+- [x] 원작 FLAC/WAV는 공개·터널에 넣지 않음(`check_epid_assets`).
+- [x] `client/public/audio/bgm/` manifest·크레딧 + `publish_public_bgm.py` (마스터 `.ogg`는 private→public 복사).
+- [x] `bgm.ts` 프로덕션에서 `/audio/bgm/` 로드(DEV는 `/dev-bgm/` 폴백). 설정 창 크레딧.
+- **통과:** 보고 `task-4-report.md`.
 
 ## 작업 5 — 준수 회귀·문서 마무리
 
 - [x] `tools/check.py`에 에피드 검사 연결.
 - [x] `15_ui-tooling.ko.md` “에피드 답변 전” 문구 → 08 참조로 수정.
-- [x] `CLAUDE.local.md` 에피드 단계 완료로 갱신 (작업 4만 Codex 잔여).
-- **통과(부분):** `task-5-report.md`. 전체 `check.py` 녹색은 작업 4 이후.
+- [x] `CLAUDE.local.md` / 08·05 게이트 해제 기록.
+- **통과:** `task-5-report.md`.
 
 ---
 

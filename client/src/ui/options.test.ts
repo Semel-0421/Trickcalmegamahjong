@@ -166,6 +166,12 @@ describe("dialog", () => {
     expect(document.querySelectorAll("dialog.options-dialog")).toHaveLength(1);
   });
 
+  it("shows the fan remix BGM credit line", () => {
+    openOptions(null);
+    const credit = dialog()!.querySelector<HTMLElement>("[data-bgm-credit]");
+    expect(credit?.textContent).toMatch(/비공식 팬 편곡/);
+  });
+
   it("reset asks first, then restores the defaults", () => {
     updateOptions({ bgmVolume: 10, sfxMuted: true });
     updateQuick({ autoWin: true });
