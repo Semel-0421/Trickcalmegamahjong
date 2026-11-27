@@ -5,6 +5,7 @@ import type { PlayerView } from "../protocol/PlayerView";
 import { initialState, reduce } from "../state";
 import { dealtEvent } from "../scene/fixtures";
 import { closeOptions } from "./options";
+import { ownActions } from "./actions";
 import { feedStage, loadLowSpec, resetStage, saveLowSpec, tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
@@ -57,6 +58,46 @@ test("discard_click_sends_once", () => {
   expect(tile(12)!.classList.contains("is-chosen")).toBe(true);
   tile(12)!.click();
   tile(0)?.click();
+  expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
+});
+
+test("selected discard shows resulting waits and furiten warning", () => {
+  const { view } = setup([{ Discard: 12 }]);
+  const actions = ownActions(view, false, () => true, [], undefined, undefined, undefined,
+    undefined, undefined, () => ({ waits: [5, 12], furiten: true }));
+  actions.querySelector<HTMLButtonElement>('[data-tile="12"]')!.click();
+  expect(actions.querySelector(".discard-preview")?.textContent).toContain("6만");
+  expect(actions.querySelector(".discard-preview")?.textContent).toContain("4통");
+  expect(actions.querySelector(".discard-preview")?.textContent).toContain("후리텐");
+});
+
+test("switching the selected discard updates shanten without submitting", () => {
+  const { view, send } = setup([{ Discard: 12 }, { Discard: 8 }]);
+  const actions = ownActions(view, false, send, [], undefined, undefined, undefined,
+    undefined, undefined, tile => ({ waits: [], furiten: false, shanten: tile === 12 ? 2 : 3 }));
+  actions.querySelector<HTMLButtonElement>('[data-tile="12"]')!.click();
+  expect(actions.querySelector(".discard-preview")?.textContent).toBe("버리면 2샹텐");
+  actions.querySelector<HTMLButtonElement>('[data-tile="8"]')!.click();
+  expect(actions.querySelector(".discard-preview")?.textContent).toBe("버리면 3샹텐");
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("upward swipe confirms only a selected tile", () => {
+  const { send, tile } = setup([{ Discard: 12 }, { Discard: 0 }]);
+  const swipe = (button: HTMLElement, start: number, end: number) => {
+    const down = new Event("touchstart", { bubbles: true });
+    Object.defineProperty(down, "touches", { value: [{ identifier: 1, clientY: start }] });
+    const up = new Event("touchend", { bubbles: true, cancelable: true });
+    Object.defineProperty(up, "changedTouches", { value: [{ identifier: 1, clientY: end }] });
+    button.dispatchEvent(down);
+    button.dispatchEvent(up);
+  };
+  swipe(tile(12)!, 100, 50);
+  expect(send).not.toHaveBeenCalled();
+  tile(12)!.click();
+  swipe(tile(12)!, 100, 85);
+  expect(send).not.toHaveBeenCalled();
+  swipe(tile(12)!, 100, 50);
   expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
 });
 
@@ -330,7 +371,7 @@ test("quick_toggle_auto_discards_the_drawn_tile_once", async () => {
 test("gameplay toggles live in a collapsible sidebar", () => {
   sessionStorage.removeItem("trickcal.sidebar.open");
   const { screen } = setup();
-  const toggle = screen.querySelector<HTMLButtonElement>("[data-sidebar-toggle]")!;
+  const toggle = screen.querySelector<HTMLButtonElement>('[data-sidebar-toggle]')!;
   const controls = screen.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(controls.hidden).toBe(true);
@@ -340,6 +381,11 @@ test("gameplay toggles live in a collapsible sidebar", () => {
   toggle.click();
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(controls.hidden).toBe(false);
+  const updated = setup().screen;
+  expect(updated.querySelector('[data-sidebar-toggle]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(updated.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')?.hidden).toBe(false);
+  toggle.click();
+  expect(controls.hidden).toBe(true);
   sessionStorage.removeItem("trickcal.sidebar.open");
 });
 

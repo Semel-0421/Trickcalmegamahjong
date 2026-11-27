@@ -1,3 +1,50 @@
+/* Full nicknames stay one line. bcd0129 keeps dora at the top-left and left/right seats at mid-edge. */
+.table-stage .seat-card .seat-nickname {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 2px);
+  left: 50%;
+  width: max-content;
+  min-width: max-content;
+  max-width: none;
+  padding: .08rem .28rem;
+  overflow: visible;
+  border-radius: .25rem;
+  background: #0d1f1bed;
+  color: #fff9e7;
+  font: 700 .7rem/1.2 system-ui, sans-serif;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.table-stage .seat-card .clock { top: auto; bottom: calc(100% + 2px); }
+.table-stage .own-status { margin-bottom: 20px; }
+/* Self name sits beside the portrait, in the gap above the hand. */
+.table-stage .seat-card[data-slot="bottom"] .seat-nickname {
+  top: 50%;
+  left: calc(100% + 4px);
+  transform: translateY(-50%);
+  text-align: left;
+}
+/* Left name sits above the mid-edge portrait so it misses the hand and the self portrait. */
+.table-stage .seat-card[data-slot="left"] .seat-nickname {
+  top: auto;
+  bottom: calc(100% + 2px);
+  left: 0;
+  transform: none;
+  text-align: left;
+}
+/* Right name sits under the portrait, flush to the right edge. */
+.table-stage .seat-card[data-slot="right"] .seat-nickname {
+  top: calc(100% + 2px);
+  left: auto;
+  right: 0;
+  transform: none;
+  text-align: right;
+}
+
+/* dee0b90: keep the option slide at 44px on the left edge, clear of rivers. */
 .quick-sidebar {
   position: absolute;
   z-index: 6;
@@ -46,6 +93,9 @@
 @media (orientation: landscape) and (max-height: 520px) {
   .table-screen.is3d { --quick-play-height: 0px; }
   .table-screen.is3d .quick-sidebar .quick-play { min-height: 0; }
+  .table-stage .seat-card[data-slot="left"] .seat-nickname {
+    top: 50%; bottom: auto; left: calc(100% + 3px); transform: translateY(-50%);
+  }
   .quick-sidebar {
     top: 50%;
     bottom: auto;
@@ -57,6 +107,7 @@
   .quick-sidebar .quick-play:not([hidden]) {
     max-height: calc(100dvh - 194px);
     overflow-y: auto;
+    flex-wrap: nowrap;
   }
   .quick-sidebar .quick-toggle { flex-shrink: 0; }
 }

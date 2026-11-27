@@ -1,4 +1,4 @@
-"""Render the public atlas and, if installed, the local Hungeul atlas (Pillow)."""
+"""Render public Hungeul tile rasters without distributing the local font (Pillow)."""
 
 import argparse
 from functools import cache
@@ -364,12 +364,14 @@ def build(path, public_font, man_font):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("public_font", type=Path, help="M PLUS Rounded 1c ExtraBold TTF")
+    parser.add_argument("--hungeul-font", type=Path,
+                        default=CLIENT / "assets-private/fonts/Hungeul_OTF/Hungeul.otf")
     args = parser.parse_args()
     public_font = args.public_font
-    private_font = CLIENT / "assets-private/fonts/Hungeul_OTF/Hungeul.otf"
-    build(CLIENT / "public/tiles/atlas.png", public_font, public_font)
-    if private_font.is_file():
-        build(CLIENT / "assets-private/tiles/atlas.png", public_font, private_font)
+    if not args.hungeul_font.is_file():
+        parser.error("Hungeul font required locally; use --hungeul-font (never distribute the font)")
+    build(CLIENT / "public/tiles/atlas.png", public_font, args.hungeul_font)
+    build(CLIENT / "assets-private/tiles/atlas.png", public_font, args.hungeul_font)
 
 
 if __name__ == "__main__":

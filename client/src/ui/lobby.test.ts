@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import apostleLines from "../apostle-lines.json";
 import { lobby } from "./lobby";
 import { roomScreen } from "./room";
+import { updateOptions } from "./settings";
 import type { RoomInfo } from "../protocol/RoomInfo";
 
 afterEach(() => document.body.replaceChildren());
@@ -36,6 +37,15 @@ test("create_sends_create_room", () => {
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
   // Rooms start with defaults; options change in the waiting room (방 설정).
   expect(send).toHaveBeenCalledWith({ type: "create_room", nickname: "손님", length: "Hanchan", public: true, apostle: null, settings: { base_s: 30, bonus_s: 10, local_yakuman: true } });
+  updateOptions({ botSpeed: "fast" });
+  try {
+    screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({
+      settings: { base_s: 30, bonus_s: 10, local_yakuman: true, bot_speed: "fast" },
+    }));
+  } finally {
+    updateOptions({ botSpeed: null });
+  }
 });
 
 test("join_sends_join_room", () => {
@@ -125,10 +135,11 @@ test("host_changes_room_options_in_the_waiting_room", () => {
   expect(dialog.open).toBe(true);
   dialog.querySelector<HTMLInputElement>('[name="기본 시간"][value="300"]')!.click();
   dialog.querySelector<HTMLInputElement>('[name="대국 길이"][value="Tonpuu"]')!.click();
+  dialog.querySelector<HTMLInputElement>('[name="봇 속도"][value="fast"]')!.click();
   dialog.querySelector<HTMLInputElement>("[name=local_yakuman]")!.click();
   dialog.querySelector<HTMLButtonElement>("[data-room-settings-ok]")!.click();
   expect(send).toHaveBeenCalledWith({
-    type: "update_room", length: "Tonpuu", public: true, settings: { base_s: 300, bonus_s: 5, local_yakuman: true },
+    type: "update_room", length: "Tonpuu", public: true, settings: { base_s: 300, bonus_s: 5, local_yakuman: true, bot_speed: "fast" },
   });
   expect(roomScreen(room, 1, vi.fn()).querySelector("[data-room-settings]")).toBeNull();
   host.remove();

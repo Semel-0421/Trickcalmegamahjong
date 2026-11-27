@@ -27,7 +27,7 @@ describe("persistence", () => {
   it("round trips and survives bad or blocked storage", () => {
     const store: Record<string, string> = {};
     const storage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } };
-    const options = { bgmVolume: 30, bgmMuted: true, sfxVolume: 60, sfxMuted: false, reducedMotion: true };
+    const options = { bgmVolume: 30, bgmMuted: true, sfxVolume: 60, sfxMuted: false, reducedMotion: true, botSpeed: "fast" as const };
     saveOptions(options, storage);
     expect(loadOptions(storage)).toEqual(options);
     expect(loadOptions({ getItem: () => "{broken" })).toEqual(defaultOptions);
@@ -54,6 +54,11 @@ describe("persistence", () => {
     bgm.dispatchEvent(new Event("input"));
     expect(JSON.parse(localStorage.getItem(OPTIONS_KEY)!).bgmVolume).toBe(40);
     expect(currentOptions().bgmVolume).toBe(40);
+    const speed = control("select[aria-label='봇 속도']") as HTMLSelectElement;
+    expect(speed.value).toBe("normal");
+    speed.value = "instant";
+    speed.dispatchEvent(new Event("change"));
+    expect(currentOptions().botSpeed).toBe("instant");
   });
 });
 

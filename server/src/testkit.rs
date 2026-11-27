@@ -315,9 +315,36 @@ async fn bots_wait_bot_ms_between_actions() {
         bot_ms: 500,
         ..TimerConfig::default()
     };
+    assert_bot_delay(timer, None, 500).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn bots_use_the_hosts_room_speed() {
+    assert_bot_delay(TimerConfig::default(), Some(protocol::BotSpeed::Fast), 300).await;
+    assert_bot_delay(
+        TimerConfig::default(),
+        Some(protocol::BotSpeed::Normal),
+        650,
+    )
+    .await;
+}
+
+async fn assert_bot_delay(timer: TimerConfig, speed: Option<protocol::BotSpeed>, minimum: u64) {
     let rooms = Rooms::with_seed(timer, GameSeed::from(1));
     let (mut peers, _) = lobby(&rooms, 1).await;
     let host = &mut peers[0];
+    if speed.is_some() {
+        host.session
+            .send(ClientMsg::UpdateRoom {
+                length: GameLength::Tonpuu,
+                public: false,
+                settings: protocol::RoomSettings {
+                    bot_speed: speed,
+                    ..Default::default()
+                },
+            })
+            .await;
+    }
     host.session.send(ClientMsg::StartGame).await;
     let draw = host.update().await.0.my_draw.unwrap();
     let start = tokio::time::Instant::now();
@@ -348,12 +375,12 @@ async fn bots_wait_bot_ms_between_actions() {
     }
     assert_eq!(bot_actions.len(), 2, "two bot actions expected");
     assert!(
-        bot_actions[0] >= Duration::from_millis(500),
+        bot_actions[0] >= Duration::from_millis(minimum),
         "first bot acted after {:?}",
         bot_actions[0]
     );
     assert!(
-        bot_actions[1] - bot_actions[0] >= Duration::from_millis(500),
+        bot_actions[1] - bot_actions[0] >= Duration::from_millis(minimum),
         "second bot acted only {:?} after the first",
         bot_actions[1] - bot_actions[0]
     );

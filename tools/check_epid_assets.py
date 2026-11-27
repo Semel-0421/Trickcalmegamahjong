@@ -12,6 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BANNED_NAME_PART = "epid-eldain-icon"
 SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".css", ".html", ".json", ".svg"}
+# Font files and lossless original-audio containers stay out of the public tree.
+# Remix ogg, listening, and in-game credit copy are not decided here.
+BANNED_PUBLIC_SUFFIXES = {".otf", ".ttf", ".flac"}
 
 
 def audit(root: Path) -> list[str]:
@@ -29,8 +32,13 @@ def _banned_public_files(public: Path) -> list[str]:
         return [f"missing public dir: {public}"]
     found: list[str] = []
     for path in public.rglob("*"):
-        if path.is_file() and BANNED_NAME_PART in path.name.lower():
-            found.append(f"ripped face icon in public tree: {path.relative_to(public.parent.parent)}")
+        if not path.is_file():
+            continue
+        relative = path.relative_to(public.parent.parent)
+        if BANNED_NAME_PART in path.name.lower():
+            found.append(f"ripped face icon in public tree: {relative}")
+        if path.suffix.lower() in BANNED_PUBLIC_SUFFIXES:
+            found.append(f"undistributable public file: {relative}")
     return found
 
 

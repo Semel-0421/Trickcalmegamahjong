@@ -6,6 +6,7 @@ import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import { optionsButton } from "./options";
+import { BOT_SPEED_LABELS, liveOptions } from "./settings";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
 import { apostleLine, linesFor, nextLine } from "../lines";
 
@@ -21,7 +22,8 @@ export function timerLabel(settings: Pick<RoomSettings, "base_s" | "bonus_s">): 
 
 /** Room info line for the chosen options. */
 export function settingsLabel(settings: RoomSettings): string {
-  return `${timerLabel(settings)} · 로컬 역만 ${settings.local_yakuman ? "켬" : "끔"}`;
+  const pace = settings.bot_speed ? ` · 봇 ${BOT_SPEED_LABELS[settings.bot_speed]}` : "";
+  return `${timerLabel(settings)} · 로컬 역만 ${settings.local_yakuman ? "켬" : "끔"}${pace}`;
 }
 
 export function lobby(
@@ -151,7 +153,10 @@ export function lobby(
   showChosen();
   // Rooms start with the defaults; the host changes them in the waiting room (방 설정).
   const selectedLength = (): GameLength => "Hanchan";
-  const settings = (): RoomSettings => ({ ...DEFAULT_SETTINGS });
+  const settings = (): RoomSettings => {
+    const speed = liveOptions().botSpeed;
+    return speed ? { ...DEFAULT_SETTINGS, bot_speed: speed } : { ...DEFAULT_SETTINGS };
+  };
   nickname.value = name;
   const closePublic = () => {
     publicDialog.close?.();

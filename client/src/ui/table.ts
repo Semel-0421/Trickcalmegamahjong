@@ -343,6 +343,14 @@ const engineWaits: WaitsFn = (tiles, meldCount) => {
   }
 };
 
+function engineShanten(tiles: TileId[], meldCount: number): number | undefined {
+  try {
+    return wasm.hand_shanten(Uint8Array.from(tiles), meldCount);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Engine yaku preview; null when the wasm module is stubbed or the reading has no yaku. */
 const enginePreview: PreviewFn = (tiles, melds, win, seatWind, roundWind, riichi, tsumo) => {
   try {
@@ -435,7 +443,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   const actions = ownActions(view, state.pending, send, gl ? [] : ownMelds, preview, mine && {
     name: mine.ability_name, effect: mine.effect, trigger: mine.trigger,
   }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort), tenpaiDiscards(view, engineWaits),
-  tile => riichiCheck(view, tile, engineWaits));
+  tile => riichiCheck(view, tile, engineWaits, engineShanten));
   // --- M7 ability prompt (Task 6): the choice panel replaces the plain ability buttons ---
   const prompt = abilityPrompt(view, state.pending, send);
   const dropPlainAbility = () => actions.querySelectorAll('[data-action="UseAbility"]').forEach(node => node.remove());
@@ -558,8 +566,11 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     };
     if (typeof ResizeObserver !== "undefined") {
       gl.observer ??= new ResizeObserver(() => {
-        if (gl.canvas.clientWidth > 0) gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
-        placeAcross?.();
+        requestAnimationFrame(() => {
+          if (stage !== gl || !gl.canvas.clientWidth) return;
+          gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
+          placeAcross?.();
+        });
       });
       gl.observer.disconnect();
       gl.observer.observe(wrap);
@@ -602,6 +613,13 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   sidebarToggle.addEventListener("click", () => {
     setSidebarOpen(!sidebarOpen());
     syncSidebar();
+  });
+  sidebar.addEventListener("keydown", event => {
+    if (event.key === "Escape" && sidebarOpen()) {
+      setSidebarOpen(false);
+      syncSidebar();
+      sidebarToggle.focus();
+    }
   });
   sidebar.append(sidebarToggle, playBar);
   syncSidebar();

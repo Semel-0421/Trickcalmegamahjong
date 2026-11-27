@@ -12,6 +12,7 @@ pub mod round;
 pub mod rules;
 pub mod seed;
 pub mod settle;
+pub mod shanten;
 pub mod tile;
 pub mod view;
 pub mod wall;

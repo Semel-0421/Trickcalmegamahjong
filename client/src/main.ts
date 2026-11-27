@@ -17,6 +17,9 @@ import "./style.css";
 import "./table-sidebar.css";
 import "./tile-readability.css";
 import "./table-layout-fix.css";
+import "./table-sidebar.css";
+import "./discard-preview.css";
+import "./palette-brighter.css";
 // --- BGM (dev build only, docs/plans/12_bgm-riichi-remix.md) ---
 import { createBgm } from "./audio/bgm";
 const bgm = createBgm();

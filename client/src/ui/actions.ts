@@ -119,7 +119,7 @@ export function ownActions(
   /** Tiles whose discard leaves the hand tenpai; marked with a small dot (riichi support). */
   tenpaiMarks: ReadonlySet<number> = new Set(),
   /** Riichi preview for a tile: waits after discarding it and the furiten risk. */
-  riichiInfo?: (tile: number) => { waits: number[]; furiten: boolean },
+  riichiInfo?: (tile: number) => { waits: number[]; furiten: boolean; shanten?: number },
 ) {
   const section = document.createElement("section");
   section.className = "own-actions";
@@ -227,6 +227,21 @@ export function ownActions(
       if (control instanceof HTMLButtonElement && action) {
         control.type = "button";
         control.disabled = pending;
+        let touchStart: { id: number; y: number } | null = null;
+        control.addEventListener("touchstart", event => {
+          const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+          touchStart = touch ? { id: touch.identifier, y: touch.clientY } : null;
+        }, { passive: true });
+        control.addEventListener("touchcancel", () => { touchStart = null; });
+        control.addEventListener("touchend", event => {
+          const touch = Array.from(event.changedTouches).find(t => t.identifier === touchStart?.id);
+          const movedUp = touchStart && touch && touchStart.y - touch.clientY >= 32;
+          touchStart = null;
+          if (movedUp && chosen === id && !pending && hand.contains(control)) {
+            event.preventDefault();
+            control.click();
+          }
+        });
         control.addEventListener("click", () => {
           if (!hand.contains(control) || pending) return;
           if (!settings?.oneTapDiscard && chosen !== id) {
@@ -271,6 +286,21 @@ export function ownActions(
       }));
       if (picker === "ability") onPreview(null, abilityChoiceTiles(view, uses));
       return;
+    }
+
+    if (chosen !== null && riichiInfo) {
+      const info = riichiInfo(chosen);
+      if (info.shanten !== undefined || info.waits.length) {
+        const preview = document.createElement("span");
+        preview.className = "discard-preview";
+        preview.setAttribute("role", "status");
+        const detail: string[] = [];
+        if (info.shanten !== undefined) detail.push(`${info.shanten}샹텐`);
+        if (info.waits.length) detail.push(`대기: ${info.waits.map(tileLabel).join(" · ")}`);
+        if (info.furiten) detail.push("후리텐");
+        preview.textContent = `버리면 ${detail.join(" · ")}`;
+        bar.append(preview);
+      }
     }
 
     const needsPick = uses.length > 1 || uses.some(action =>

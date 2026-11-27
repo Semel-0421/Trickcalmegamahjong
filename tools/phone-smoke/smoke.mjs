@@ -1,9 +1,13 @@
 // Phone smoke test (plan 14 step 1). Starts nothing: pass the base URL of a running client.
 //   node smoke.mjs http://127.0.0.1:5199 [--out DIR] [--devices "iPhone SE,Pixel 7"] [--play-s 90] [--fps-s 10]
 // Writes screenshots, results.json and auto-report.md into DIR.
-import { chromium, webkit, devices } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
+
+// Playwright is installed by the client package, whose lockfile owns the version.
+const requireFromClient = createRequire(new URL("../../client/package.json", import.meta.url));
+const { chromium, webkit, devices } = requireFromClient("playwright");
 
 const argv = process.argv.slice(2);
 const base = argv.find(a => /^https?:/.test(a));
@@ -475,16 +479,22 @@ async function synthResult(page, dir, tag, rec, notes) {
   }
 }
 
-/** Rotates back to landscape; ms = harness-observed time until the gate is gone, frameMs = in-page resize event to first frame without gate. */
+/** Measures browser recovery from its orientation update separately from Playwright's viewport round trip. */
 async function rotateBack(page, size) {
   await page.evaluate(() => {
     window.__rot = { ms: null };
-    addEventListener("resize", () => {
+    const landscape = matchMedia("(orientation: landscape)");
+    const events = new AbortController();
+    const start = () => {
+      if (!landscape.matches) return;
+      events.abort();
       const t0 = performance.now();
       const g = document.querySelector("#rotate-gate");
       const tick = () => { if (getComputedStyle(g).display === "none") window.__rot.ms = performance.now() - t0; else requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
-    }, { once: true });
+    };
+    landscape.addEventListener("change", start, { signal: events.signal });
+    addEventListener("resize", start, { signal: events.signal });
   });
   const t0 = Date.now();
   await page.setViewportSize(size);
@@ -493,6 +503,8 @@ async function rotateBack(page, size) {
     if (await gateHidden(page)) { ms = Date.now() - t0; break; }
     await sleep(15);
   }
+  // The gate's computed style can change before the next animation frame.
+  await page.waitForFunction(() => window.__rot?.ms != null, null, { timeout: 500 }).catch(() => {});
   const frameMs = await page.evaluate(() => window.__rot?.ms ?? null);
   return { ms: ms < 0 ? 99999 : ms, frameMs };
 }

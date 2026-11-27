@@ -22,7 +22,7 @@ const roomState = {
   }],
 } satisfies typeof initialState;
 
-test("seat_cards_are_portraits_in_corners_without_text", () => {
+test("seat_cards_show_nicknames_under_portraits", () => {
   const view: PlayerView = dealtView({ scores: [24_000_000, 27_500_000, 25_000_000, 23_500_000], riichi: [false, true, false, false] });
   const cards = hud3d(view, roomState, clock).filter(n => n.classList.contains("seat-card"));
   expect(cards.map(c => c.dataset.slot)).toEqual(["bottom", "right", "top", "left"]);
@@ -31,9 +31,7 @@ test("seat_cards_are_portraits_in_corners_without_text", () => {
   expect(cards[0].classList.contains("dealer")).toBe(true);
   for (const card of cards) {
     expect(card.querySelectorAll(".apostle-portrait")).toHaveLength(1);
-    // no name, score, rank, wind, SP bar, ability name or uses-left text on the card
-    const text = card.textContent ?? "";
-    expect(text).not.toMatch(/Pname|레테|기습|위|24,|27,|25,|23,|SP|회|東|南|西|北|친|리치/);
+    expect(card.querySelector(".seat-nickname")?.textContent).toBe("Pname");
     expect(card.querySelector("progress, .seat-score, .seat-name, .seat-rank, .seat-ability, .seat-uses, .seat-wind")).toBeNull();
   }
   expect(cards.map(c => [...c.classList].find(k => k.startsWith("seat-pos-")))).toEqual(

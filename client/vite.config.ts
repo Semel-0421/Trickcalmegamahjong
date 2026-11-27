@@ -10,7 +10,7 @@ const clientRoot = dirname(fileURLToPath(import.meta.url));
  */
 const privateRoot = resolve(process.env.TRICKCAL_PRIVATE_CLIENT_DIR || clientRoot);
 
-/** The Hungeul atlas stays out of git and out of the production bundle (dev server only). */
+/** Local iteration override; public builds and tunnels use the committed Hungeul raster. */
 function privateAtlas(): Plugin {
   const file = resolve(privateRoot, "assets-private/tiles/atlas.png");
   return {
@@ -50,9 +50,8 @@ function devBgm(): Plugin {
 const tunnel = process.env.TUNNEL === "1";
 
 /**
- * Tunnel mode (alpha testers): private alpha, user decision 2026-11-24. Testers get the full dev version,
- * including the private tile atlas and the remixed BGM. Only the two middleware routes
- * (/tiles/private-atlas.png and /dev-bgm/...) expose files; the raw folders, secrets and .git stay blocked.
+ * Tunnel testers use the public Hungeul raster (plan 17 task 1). Remixed BGM remains available
+ * through /dev-bgm/; raw folders, fonts, secrets and .git stay blocked.
  */
 function blockRawPrivatePaths(): Plugin {
   return {
@@ -62,7 +61,7 @@ function blockRawPrivatePaths(): Plugin {
         let path: string;
         try { path = decodeURIComponent((req.url ?? "").split("?")[0]).replace(/\\/g, "/"); }
         catch { res.statusCode = 400; res.end(); return; }
-        if (/assets-private|dev-assets|(^|\/)\.env|\.(pem|key)$|(^|\/)\.git(\/|$)/i.test(path)) {
+        if (/private-atlas|assets-private|dev-assets|\.(otf|ttf|woff2?)$|(^|\/)\.env|\.(pem|key)$|(^|\/)\.git(\/|$)/i.test(path)) {
           res.statusCode = 404;
           res.end();
           return;
@@ -74,7 +73,7 @@ function blockRawPrivatePaths(): Plugin {
 }
 
 export default defineConfig({
-  plugins: tunnel ? [blockRawPrivatePaths(), privateAtlas(), devBgm()] : [privateAtlas(), devBgm()],
+  plugins: tunnel ? [blockRawPrivatePaths(), devBgm()] : [privateAtlas(), devBgm()],
   test: { environment: "jsdom" },
   server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
 });

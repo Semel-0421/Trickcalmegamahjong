@@ -510,7 +510,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   justify-content: flex-start;
   gap: .12rem;
   overflow-x: auto;
-  padding: .15rem 0 .25rem;
+  padding: 8px 0 .25rem;
   margin-inline: auto;
 }
 .is3d .hand-tile { flex: 0 0 auto; display: flex; justify-content: center; }
@@ -523,7 +523,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .hand-clock progress { display: none; }
 .hand-clock .turn { font: 700 1.85rem/1 system-ui, sans-serif; color: #fff; }
 .hand-clock .reserve { margin-left: .15rem; font: 700 .85rem/1 system-ui, sans-serif; color: #ffd677; }
-.is3d .hand-tile.is-chosen { transform: translateY(-.75rem); filter: drop-shadow(0 0 .45rem #ffd677); }
+.is3d .hand-tile.is-chosen { transform: translateY(-8px); filter: drop-shadow(0 0 .45rem #ffd677); }
 .kind-match { outline: 2px solid #ffd677; box-shadow: 0 0 .45rem #ffd677; border-radius: .12rem; }
 @media (max-height: 480px) {
   .table-center.hud { width: min(10.5rem, 34%); font-size: .62rem; padding: .25rem; }
@@ -604,21 +604,19 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .seat-popover-name { font-size: .95rem; }
 .seat-popover-apostle, .seat-popover-ability { color: #ffd677; font-weight: 700; }
 .seat-popover-effect { font-size: .78rem; opacity: .9; }
-/* Top opponent sits right-of-center; left/right at mid-edge; me stays in own-status above the hand. */
+/* Keep opponents off the projected discard rows. */
 .table-stage .seat-card[data-slot="top"] {
   top: max(.4rem, env(safe-area-inset-top, 0px));
-  left: 72%;
-  right: auto;
-  translate: -50% 0;
+  left: 70%;
 }
 .table-stage .seat-card[data-slot="left"] {
   left: max(.4rem, env(safe-area-inset-left, 0px));
-  top: 48%;
+  top: 27%;
   translate: 0 -50%;
 }
 .table-stage .seat-card[data-slot="right"] {
   right: max(.4rem, env(safe-area-inset-right, 0px));
-  top: 48%;
+  top: 27%;
   translate: 0 -50%;
 }
 .seat-empty { display: block; width: 100%; height: 100%; border-radius: .25rem; background: #31443e; }
@@ -688,7 +686,6 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .hud-match-meta { font-size: 10px; }
   .hud-dora .tile, .hud-dora .tile-face { width: clamp(1.2rem, 3.8vh, 1.55rem); }
   .table-stage .table-hint { font-size: 12px; inset: .3rem .4rem auto auto; }
-  .table-stage .seat-card[data-slot="top"] { top: max(.25rem, env(safe-area-inset-top, 0px)); left: 70%; }
   .table-screen.is3d { --portrait: clamp(44px, 9vh, 3.6rem); }
 }
 @media (orientation: landscape) {
@@ -1299,10 +1296,17 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
     left: max(0px, min(14%, calc((100% - 540px) / 2)));
     right: max(0px, min(14%, calc((100% - 540px) / 2)));
     bottom: .4rem;
+    display: grid;
+    /* Leave room beside the self portrait for a 12-character nickname. */
+    grid-template-columns: minmax(13rem, 1fr) minmax(0, max-content) minmax(3.5rem, 1fr);
+    align-items: end;
   }
-  .is3d .action-bar { padding: .2rem; gap: .3rem; }
-  .is3d .action-bar button { min-height: 44px; padding: .25rem .8rem; }
-  .table-stage .own-status { margin-bottom: .25rem; }
+  .table-stage .own-status { display: contents; }
+  .table-stage .own-status .seat-card { grid-area: 1 / 1; justify-self: start; }
+  .is3d .hand-clock { grid-area: 1 / 3; }
+  .is3d .hand-row { grid-area: 2 / 1 / 3 / -1; }
+  .is3d .action-bar { grid-area: 1 / 2; padding: .2rem; gap: .3rem; }
+  .is3d .action-bar button { min-height: 44px; min-width: 44px; padding: .25rem .65rem; }
 }
 
 /* Short screens: the picker body scrolls on its own and 확인/닫기 sit below it, so no row hides under a sticky bar. */
@@ -1477,10 +1481,12 @@ footer { min-width: 0; }
   background: #0d1f1bd9; color: var(--paper); border-color: var(--paper)66;
 }
 .table-stage .table-hint { right: 3.6rem; }
+@media (max-height: 520px) {
+  .table-stage .table-hint { right: 7.25rem; }
+}
 /* Tall screens: the gear takes the stage's top-right corner, so the top profile card moves below it. */
 @media (min-height: 521px) {
-  .table-stage .seat-card[data-slot="top"] { top: 3.2rem; }
-  .table-stage .seat-card[data-slot="right"] { top: 9.6rem; }
+  .table-stage .seat-card[data-slot="right"] { top: 27%; }
 }
 
 .options-dialog {
@@ -1570,9 +1576,12 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .race-filters button { flex: none; }
 }
 
-/* Short landscape table: the footer notice shrinks to one thin line.
-   The fullscreen toggle then takes the bottom-right corner and the abilities summary moves left of it. */
+/* Keep the abilities control above the hand on short landscape tables. */
 @media (max-height: 520px) and (orientation: landscape) {
-  .table-screen > .table-abilities { right: calc(44px + .6rem); }
+  .table-screen.is3d > .table-abilities { top: calc(44px + .7rem); right: .35rem; bottom: auto; }
+  .table-screen.is3d > .table-abilities:not([open]) { padding: 0; }
+  .table-screen.is3d > .table-abilities:not([open]) summary { justify-content: center; }
+  .table-screen.is3d > .table-abilities[open] { z-index: 7; max-height: calc(100% - 44px - 1rem); }
+  .table-screen.is3d > .reconnect-ready { top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #app:has(.table-screen.is3d) > footer { min-height: 0; padding-block: .1rem; line-height: 1.2; }
 }

@@ -1,7 +1,7 @@
 //! Shanten number and tile efficiency (ukeire).
 
-use engine::hand::Counts;
-use engine::tile::TileKind;
+use crate::hand::Counts;
+use crate::tile::TileKind;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -256,7 +256,7 @@ pub fn ukeire(counts: &Counts, meld_count: usize, visible: &Counts) -> Vec<(Tile
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::hand::{counts_from_notation as n, waits};
+    use crate::hand::{counts_from_notation as n, waits};
     use proptest::prelude::*;
 
     #[test]

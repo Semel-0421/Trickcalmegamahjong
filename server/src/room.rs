@@ -94,7 +94,7 @@ struct Room {
     play: Option<Play>,
     wall_history: Vec<ServerMsg>,
     result_deadline: Option<Instant>,
-    /// When the next paced bot action is due (only used when `timer.bot_ms > 0`).
+    /// When the next paced bot action is due.
     bot_deadline: Option<Instant>,
     ready: [bool; 4],
     tx: mpsc::WeakSender<Command>,
@@ -623,11 +623,12 @@ impl Room {
         self.apply(seat, action)
     }
 
-    /// Run the bots. With `bot_ms == 0` they all play out at once; otherwise one bot acts per
-    /// `bot_ms`, so the client sees (and can animate) each move instead of a burst.
+    /// Run instant bots in a burst or let the client animate each paced move.
     fn drive_bots(&mut self) -> Result<(), ErrorCode> {
         self.play.as_ref().ok_or(ErrorCode::NotStarted)?;
-        if self.timer.bot_ms == 0 {
+        let speed = self.info.settings.and_then(|settings| settings.bot_speed);
+        let (min, max) = self.timer.bot_delay_bounds(speed);
+        if max == 0 {
             while let Some(seat) = self.next_bot() {
                 self.bot_action(seat)?;
             }
@@ -636,8 +637,8 @@ impl Room {
         if self.next_bot().is_none() {
             self.bot_deadline = None;
         } else if self.bot_deadline.is_none() {
-            self.bot_deadline =
-                Some(Instant::now() + Duration::from_millis(self.timer.bot_ms.into()));
+            let delay = rand::random_range(min..=max);
+            self.bot_deadline = Some(Instant::now() + Duration::from_millis(delay.into()));
         }
         Ok(())
     }

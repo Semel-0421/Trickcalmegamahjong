@@ -6,6 +6,8 @@ import type { Seat } from "../protocol/Seat";
 import { showToast } from "../toast";
 import { optionsButton } from "./options";
 import { BASE_SECONDS, BONUS_SECONDS, DEFAULT_SETTINGS, settingsLabel } from "./lobby";
+import { BOT_SPEED_LABELS } from "./settings";
+import type { BotSpeed } from "../protocol/BotSpeed";
 import type { GameLength } from "../protocol/GameLength";
 
 export function seatName(room: RoomInfo | undefined, seat: Seat): string {
@@ -145,6 +147,7 @@ function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): H
       ${radios("대국 길이", ["Hanchan", "Tonpuu"], v => (v === "Tonpuu" ? "동풍전" : "반장전"), room.length)}
       ${radios("기본 시간", BASE_SECONDS, v => `${v}초`, current.base_s)}
       ${radios("턴당 추가 시간", BONUS_SECONDS, v => `+${v}초`, current.bonus_s)}
+      ${radios("봇 속도", Object.keys(BOT_SPEED_LABELS), v => BOT_SPEED_LABELS[v as BotSpeed], current.bot_speed ?? "normal")}
       <label class="home-check"><input type="checkbox" role="switch" name="public"${room.public ? " checked" : ""}> 공개 방</label>
       <label class="home-check"><input type="checkbox" role="switch" name="local_yakuman"${current.local_yakuman ? " checked" : ""}> 로컬 역만 11종</label>
       <p class="form-help">로컬 역만: 인화·석상삼년·대차륜 등 11종의 지역 역만을 인정할지 정합니다.</p>
@@ -165,6 +168,7 @@ function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): H
   dialog.querySelector("[data-room-settings-close]")!.addEventListener("click", close);
   dialog.querySelector("form")!.addEventListener("submit", event => {
     event.preventDefault();
+    const speed = value("봇 속도") as BotSpeed;
     send({
       type: "update_room",
       length: value("대국 길이") as GameLength,
@@ -173,6 +177,7 @@ function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): H
         base_s: Number(value("기본 시간")),
         bonus_s: Number(value("턴당 추가 시간")),
         local_yakuman: dialog.querySelector<HTMLInputElement>("[name=local_yakuman]")!.checked,
+        ...(speed !== "normal" || current.bot_speed ? { bot_speed: speed } : {}),
       },
     });
     close();

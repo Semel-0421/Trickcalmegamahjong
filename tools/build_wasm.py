@@ -1,4 +1,5 @@
 """Build engine-wasm and generate JS bindings into client/src/wasm/."""
+import os
 import re
 import subprocess
 import sys
@@ -23,10 +24,11 @@ def main() -> int:
     if out.split()[-1:] != [want]:
         print(hint)
         return 1
+    target_dir = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
     steps = [
         ["cargo", "build", "-p", "engine-wasm", "--target", "wasm32-unknown-unknown", "--release"],
         ["wasm-bindgen", "--target", "web", "--out-dir", str(ROOT / "client" / "src" / "wasm"),
-         str(ROOT / "target" / "wasm32-unknown-unknown" / "release" / "engine_wasm.wasm")],
+         str(target_dir / "wasm32-unknown-unknown" / "release" / "engine_wasm.wasm")],
     ]
     for cmd in steps:
         code = subprocess.run(cmd, cwd=ROOT).returncode
