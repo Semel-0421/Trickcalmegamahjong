@@ -61,9 +61,11 @@ export function abilityCard(apostle: ApostleInfo): HTMLElement {
     card.append(" ", badge);
   }
   const details = document.createElement("dl");
-  for (const [label, value] of [
-    ["발동 시점", apostle.trigger], ["게임당 제한", limitLabel(apostle.limit)], ["효과", apostle.effect], ["유형", apostle.kind],
-  ]) {
+  const pilot = apostle.kind === "패시브 / 액티브" && /^패시브: (.+) \/ 액티브: (.+)$/.exec(apostle.effect);
+  const rows = pilot
+    ? [["패시브", pilot[1]], ["액티브", pilot[2]], ["발동 시점", apostle.trigger], ["게임당 제한", limitLabel(apostle.limit)]]
+    : [["발동 시점", apostle.trigger], ["게임당 제한", limitLabel(apostle.limit)], ["효과", apostle.effect], ["유형", apostle.kind]];
+  for (const [label, value] of rows) {
     const term = document.createElement("dt");
     const description = document.createElement("dd");
     term.textContent = label;
