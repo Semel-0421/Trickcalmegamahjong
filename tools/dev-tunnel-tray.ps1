@@ -21,6 +21,7 @@ $script:statusJob = $null
 $script:statusJobStarted = $null
 $script:tickCount = 0
 $script:exiting = $false
+$script:lastErrorTip = $null
 
 function Get-CargoExe {
     $cmd = Get-Command cargo -ErrorAction SilentlyContinue
@@ -46,10 +47,11 @@ function Test-DaemonPort {
         $client.Close()
     }
 }
-function Invoke-DaemonAsync([string]$method, [string]$path) {
-    $null = Start-Job -ArgumentList $api, $method, $path -ScriptBlock {
-        param($base, $method, $path)
-        try { Invoke-RestMethod -Method $method -Uri "$base$path" -TimeoutSec 2 } catch { }
+function Invoke-DaemonAsync([string]$method, [string]$path, [int]$timeoutSec = 2) {
+    # Start/restart can wait on port cleanup; keep the HTTP call alive long enough.
+    $null = Start-Job -ArgumentList $api, $method, $path, $timeoutSec -ScriptBlock {
+        param($base, $method, $path, $timeoutSec)
+        try { Invoke-RestMethod -Method $method -Uri "$base$path" -TimeoutSec $timeoutSec } catch { }
     }
 }
 function Remove-StatusJob {
@@ -61,18 +63,44 @@ function Remove-StatusJob {
     $script:statusJob = $null
     $script:statusJobStarted = $null
 }
+function Update-TrayIcon {
+    if (-not $script:status) {
+        $icon.Icon = $icons.offline
+        $icon.Text = '트릭컬 테스트 서버: 관리 프로그램 시작 중'
+        return
+    }
+    $stateKey = if ($icons.ContainsKey($script:status.state)) { $script:status.state } else { 'offline' }
+    $icon.Icon = $icons[$stateKey]
+    $players = if ($script:status.game) { " / 접속 $($script:status.game.connections)명" } else { '' }
+    $err = $script:status.last_error
+    if ($err -and $script:status.state -eq 'error' -and $err -ne $script:lastErrorTip) {
+        $script:lastErrorTip = $err
+        $tip = if ($err.Length -gt 180) { $err.Substring(0, 180) + '…' } else { $err }
+        Write-TrayLog "error: $err"
+        $icon.ShowBalloonTip(8000, '트릭컬 테스트 서버 오류', $tip, 'Error')
+    }
+    if ($script:status.state -ne 'error') { $script:lastErrorTip = $null }
+    $text = if ($err -and $script:status.state -eq 'error') {
+        "트릭컬 오류: $err"
+    } else {
+        "트릭컬 테스트 서버: $($script:status.state)$players"
+    }
+    $icon.Text = $text.Substring(0, [Math]::Min(63, $text.Length))
+}
 function Start-DaemonIfNeeded {
     if ($script:exiting) { return }
     if (Test-DaemonPort) { return }
     if ($script:daemon) {
         $script:daemon.Refresh()
         if (-not $script:daemon.HasExited) { return }
+        Write-TrayLog ("admin-daemon exited with code " + $script:daemon.ExitCode)
         $script:daemon = $null
     }
     if ($script:daemonStartAttempt -and ((Get-Date) - $script:daemonStartAttempt).TotalSeconds -lt 30) { return }
     $cargo = Get-CargoExe
     if (-not $cargo) {
         Write-TrayLog 'cargo not found on PATH; install Rust or add %USERPROFILE%\.cargo\bin'
+        $icon.ShowBalloonTip(8000, '트릭컬 테스트 서버', 'cargo를 찾을 수 없습니다. Rust를 설치하거나 PATH에 %USERPROFILE%\.cargo\bin을 추가하세요.', 'Error')
         return
     }
     try {
@@ -81,6 +109,7 @@ function Start-DaemonIfNeeded {
         $script:daemon = Start-Process -FilePath $cargo -ArgumentList 'run', '-q', '-p', 'admin-daemon' -WorkingDirectory $root -PassThru -WindowStyle Hidden
     } catch {
         Write-TrayLog ("failed to start admin-daemon: " + $_.Exception.Message)
+        $icon.ShowBalloonTip(8000, '트릭컬 테스트 서버', '관리 프로그램 시작 실패. 로그 폴더를 확인하세요.', 'Error')
     }
 }
 function Stop-TrayBackgroundWork {
@@ -130,9 +159,16 @@ foreach ($state in @('stopped', 'starting', 'running', 'error', 'offline')) {
 }
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $icon.ContextMenuStrip = $menu
-[void]$menu.Items.Add('서버 켜기', $null, [System.EventHandler]{ Invoke-DaemonAsync POST '/start' })
-[void]$menu.Items.Add('서버 끄기', $null, [System.EventHandler]{ Invoke-DaemonAsync POST '/stop' })
-[void]$menu.Items.Add('재시작', $null, [System.EventHandler]{ Invoke-DaemonAsync POST '/restart' })
+[void]$menu.Items.Add('서버 켜기', $null, [System.EventHandler]{
+    if (-not (Test-DaemonPort)) {
+        Start-DaemonIfNeeded
+        $icon.ShowBalloonTip(4000, '트릭컬 테스트 서버', '관리 프로그램을 먼저 띄우는 중입니다. 잠시 후 다시 서버 켜기를 눌러 주세요.', 'Info')
+        return
+    }
+    Invoke-DaemonAsync POST '/start' 60
+})
+[void]$menu.Items.Add('서버 끄기', $null, [System.EventHandler]{ Invoke-DaemonAsync POST '/stop' 15 })
+[void]$menu.Items.Add('재시작', $null, [System.EventHandler]{ Invoke-DaemonAsync POST '/restart' 90 })
 [void]$menu.Items.Add('접속 링크 복사', $null, [System.EventHandler]{ if ($script:status.url) { [System.Windows.Forms.Clipboard]::SetText($script:status.url) } })
 [void]$menu.Items.Add('휴대폰 연결 (QR)', $null, [System.EventHandler]{ Start-Process "$api/pair" })
 [void]$menu.Items.Add('로그 폴더 열기', $null, [System.EventHandler]{ Start-Process explorer.exe -ArgumentList ('"' + $logDir + '"') })
@@ -152,8 +188,6 @@ $timer.Add_Tick({
             if ($nextStatus) { $script:status = $nextStatus }
         } elseif ($script:statusJob.State -eq 'Failed') {
             Remove-StatusJob
-        } else {
-            return
         }
     }
     if (-not $script:statusJob) {
@@ -167,16 +201,7 @@ $timer.Add_Tick({
             Start-DaemonIfNeeded
         }
     }
-    if (-not $script:status) {
-        $icon.Icon = $icons.offline
-        $icon.Text = '트릭컬 테스트 서버: 관리 프로그램 시작 중'
-        return
-    }
-    $stateKey = if ($icons.ContainsKey($script:status.state)) { $script:status.state } else { 'offline' }
-    $icon.Icon = $icons[$stateKey]
-    $players = if ($script:status.game) { " / 접속 $($script:status.game.connections)명" } else { '' }
-    $text = "트릭컬 테스트 서버: $($script:status.state)$players"
-    $icon.Text = $text.Substring(0, [Math]::Min(63, $text.Length))
+    Update-TrayIcon
 })
 $icon.Icon = $icons.offline
 Start-DaemonIfNeeded

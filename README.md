@@ -103,7 +103,7 @@ PC에서 서버를 켜고 Cloudflare Quick Tunnel로 테스터에게 공유합�
 
 ### GitHub 자동 반영
 
-관리 프로그램은 **라이브 폴더**(GitHub `master`를 따라가는 별도 체크아웃)를 30초마다 확인합니다. `origin/master`에 새 커밋이 올라오면 자동으로 받아서 반영합니다.
+관리 프로그램은 **라이브 폴더**(GitHub `main`을 따라가는 별도 체크아웃)를 30초마다 확인합니다. `origin/main`에 새 커밋이 올라오면 자동으로 받아서 반영합니다.
 
 - 클라이언트 코드: 접속 중인 화면에 바로 반영됩니다(새로고침 불필요).
 - 게임 서버·엔진 코드: 서버만 재시작합니다. 링크는 그대로이고, **진행 중인 대국은 끊깁니다.**
@@ -113,11 +113,13 @@ PC에서 서버를 켜고 Cloudflare Quick Tunnel로 테스터에게 공유합�
 라이브 폴더 설정(최초 1회):
 
 ```powershell
-git worktree add --detach D:\Trickcalmegamahjong-live origin/master
+git worktree add --detach D:\Trickcalmegamahjong-live origin/main
 Set-Content "$env:LOCALAPPDATA\trickcal-admin\live-root" "D:\Trickcalmegamahjong-live"
 ```
 
 설정한 뒤 트레이 앱을 종료했다가 다시 실행하면 적용됩니다. 첫 실행 때는 `npm ci`와 wasm 빌드 때문에 몇 분 걸립니다.
+
+서버가 안 켜질 때: 트레이 아이콘이 검정이면 관리 프로그램(cargo) 기동 중입니다. 빨강이면 풍선 알림·툴팁에 이유가 나옵니다. `%LOCALAPPDATA%\trickcal-admin\logs`의 `tray.log`, `server.log`, `client.log`, `tunnel.log`를 확인하세요. 이미 트레이가 켜져 있으면 중복 실행되지 않습니다.
 
 ## 휴대폰 관리자 앱 (안드로이드)
 
@@ -143,4 +145,4 @@ cd admin-app; .\gradlew.bat assembleDebug
 
 ## 테스트 서버 자동 배포
 
-Windows 트레이 런처(`tools/dev-tunnel-tray.cmd`)는 GitHub `main`을 60초마다 확인해 별도 Git worktree에서 검사와 빌드를 마친 뒤, 기존 Cloudflare Tunnel을 유지하면서 새 버전으로 전환합니다. 최초 설치 및 오류 확인 방법은 [자동 배포 안내](docs/auto-deploy.md)를 참고하세요.
+라이브 폴더를 설정해 두면 관리 프로그램이 GitHub `main`을 따라 받아 서버·클라이언트를 필요한 만큼만 재시작합니다. 자세한 내용은 위 **GitHub 자동 반영**과 [자동 배포 안내](docs/auto-deploy.md)를 참고하세요.
