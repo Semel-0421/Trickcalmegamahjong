@@ -4,19 +4,115 @@ Add-Type -AssemblyName System.Drawing
 # so the tray and the Android app always show the same state.
 $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\TrickcalDevTunnelTray', [ref]$created)
-if (-not $created) { exit }
+if (-not $created) {
+    [void][System.Windows.Forms.MessageBox]::Show(
+        '트레이 앱이 이미 실행 중입니다. 작업 표시줄 오른쪽 아래 ^(숨은 아이콘)에서 트릭컬 아이콘을 확인하세요.',
+        '트릭컬 테스트 서버')
+    exit
+}
 $root = Split-Path -Parent $PSScriptRoot
 $api = 'http://127.0.0.1:8790'
 $logDir = Join-Path $env:LOCALAPPDATA 'trickcal-admin\logs'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $script:daemon = $null
 $script:status = $null
+$script:daemonStartAttempt = $null
+$script:statusJob = $null
+$script:statusJobStarted = $null
+$script:tickCount = 0
+$script:exiting = $false
 
-function Invoke-Daemon([string]$method, [string]$path) {
-    try { Invoke-RestMethod -Method $method -Uri "$api$path" -TimeoutSec 3 } catch { $null }
+function Get-CargoExe {
+    $cmd = Get-Command cargo -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $userCargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
+    if (Test-Path -LiteralPath $userCargo) { return $userCargo }
+    return $null
 }
-function Start-Daemon {
-    if (Invoke-Daemon GET '/status') { return }
-    $script:daemon = Start-Process cargo -ArgumentList 'run', '-q', '-p', 'admin-daemon' -WorkingDirectory $root -PassThru -WindowStyle Hidden
+function Write-TrayLog([string]$message) {
+    $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message
+    Add-Content -LiteralPath (Join-Path $logDir 'tray.log') -Value $line -Encoding UTF8
+}
+function Test-DaemonPort {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $async = $client.BeginConnect('127.0.0.1', 8790, $null, $null)
+        if (-not $async.AsyncWaitHandle.WaitOne(250)) { return $false }
+        $client.EndConnect($async)
+        return $client.Connected
+    } catch {
+        return $false
+    } finally {
+        $client.Close()
+    }
+}
+function Invoke-DaemonAsync([string]$method, [string]$path) {
+    $null = Start-Job -ArgumentList $api, $method, $path -ScriptBlock {
+        param($base, $method, $path)
+        try { Invoke-RestMethod -Method $method -Uri "$base$path" -TimeoutSec 2 } catch { }
+    }
+}
+function Remove-StatusJob {
+    if (-not $script:statusJob) { return }
+    try {
+        if ($script:statusJob.State -eq 'Running') { Stop-Job $script:statusJob -Force -ErrorAction SilentlyContinue }
+        Remove-Job $script:statusJob -Force -ErrorAction SilentlyContinue
+    } catch { }
+    $script:statusJob = $null
+    $script:statusJobStarted = $null
+}
+function Start-DaemonIfNeeded {
+    if ($script:exiting) { return }
+    if (Test-DaemonPort) { return }
+    if ($script:daemon) {
+        $script:daemon.Refresh()
+        if (-not $script:daemon.HasExited) { return }
+        $script:daemon = $null
+    }
+    if ($script:daemonStartAttempt -and ((Get-Date) - $script:daemonStartAttempt).TotalSeconds -lt 30) { return }
+    $cargo = Get-CargoExe
+    if (-not $cargo) {
+        Write-TrayLog 'cargo not found on PATH; install Rust or add %USERPROFILE%\.cargo\bin'
+        return
+    }
+    try {
+        $script:daemonStartAttempt = Get-Date
+        Write-TrayLog "starting admin-daemon via $cargo"
+        $script:daemon = Start-Process -FilePath $cargo -ArgumentList 'run', '-q', '-p', 'admin-daemon' -WorkingDirectory $root -PassThru -WindowStyle Hidden
+    } catch {
+        Write-TrayLog ("failed to start admin-daemon: " + $_.Exception.Message)
+    }
+}
+function Stop-TrayBackgroundWork {
+    foreach ($job in @(Get-Job -ErrorAction SilentlyContinue)) {
+        try {
+            if ($job.State -eq 'Running') { Stop-Job $job -Force -ErrorAction SilentlyContinue }
+            Remove-Job $job -Force -ErrorAction SilentlyContinue
+        } catch { }
+    }
+}
+function Stop-DaemonFireAndForget {
+    $cargoPid = if ($script:daemon) { $script:daemon.Id } else { 0 }
+    $cleanup = @"
+try { Invoke-RestMethod -Method POST -Uri '$api/stop' -TimeoutSec 1 } catch {}
+if ($cargoPid -gt 0) { & taskkill.exe /PID $cargoPid /T /F 2>`$null | Out-Null }
+Get-Process -Name 'admin-daemon' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+"@
+    $null = Start-Process -FilePath 'powershell.exe' -ArgumentList @(
+        '-NoProfile', '-WindowStyle', 'Hidden', '-Command', $cleanup
+    ) -WindowStyle Hidden
+}
+function Exit-TrayApp {
+    if ($script:exiting) { return }
+    $script:exiting = $true
+    $timer.Stop()
+    Remove-StatusJob
+    Stop-TrayBackgroundWork
+    $icon.Visible = $false
+    Stop-DaemonFireAndForget
+    try { $icon.Dispose() } catch { }
+    try { $mutex.ReleaseMutex(); $mutex.Dispose() } catch { }
+    [System.Windows.Forms.Application]::Exit()
 }
 
 $icon = New-Object System.Windows.Forms.NotifyIcon
@@ -34,32 +130,65 @@ foreach ($state in @('stopped', 'starting', 'running', 'error', 'offline')) {
 }
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $icon.ContextMenuStrip = $menu
-[void]$menu.Items.Add('서버 켜기', $null, [System.EventHandler]{ Invoke-Daemon POST '/start' | Out-Null })
-[void]$menu.Items.Add('서버 끄기', $null, [System.EventHandler]{ Invoke-Daemon POST '/stop' | Out-Null })
-[void]$menu.Items.Add('재시작', $null, [System.EventHandler]{ Invoke-Daemon POST '/restart' | Out-Null })
+[void]$menu.Items.Add('서버 켜기', $null, [System.EventHandler]{ Invoke-DaemonAsync POST '/start' })
+[void]$menu.Items.Add('서버 끄기', $null, [System.EventHandler]{ Invoke-DaemonAsync POST '/stop' })
+[void]$menu.Items.Add('재시작', $null, [System.EventHandler]{ Invoke-DaemonAsync POST '/restart' })
 [void]$menu.Items.Add('접속 링크 복사', $null, [System.EventHandler]{ if ($script:status.url) { [System.Windows.Forms.Clipboard]::SetText($script:status.url) } })
 [void]$menu.Items.Add('휴대폰 연결 (QR)', $null, [System.EventHandler]{ Start-Process "$api/pair" })
 [void]$menu.Items.Add('로그 폴더 열기', $null, [System.EventHandler]{ Start-Process explorer.exe -ArgumentList ('"' + $logDir + '"') })
-[void]$menu.Items.Add('종료 (서버도 끔)', $null, [System.EventHandler]{ [System.Windows.Forms.Application]::Exit() })
+[void]$menu.Items.Add('종료 (서버도 끔)', $null, [System.EventHandler]{ Exit-TrayApp })
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 2000
 $timer.Add_Tick({
-    $script:status = Invoke-Daemon GET '/status'
-    if (-not $script:status) { $icon.Icon = $icons.offline; $icon.Text = '트릭컬 테스트 서버: 관리 프로그램 시작 중'; return }
-    $icon.Icon = $icons[$script:status.state]
+    if ($script:exiting) { return }
+    if ($script:statusJob) {
+        $stale = $script:statusJobStarted -and ((Get-Date) - $script:statusJobStarted).TotalSeconds -gt 4
+        if ($stale -and $script:statusJob.State -eq 'Running') {
+            Remove-StatusJob
+        } elseif ($script:statusJob.State -eq 'Completed') {
+            $nextStatus = Receive-Job $script:statusJob -ErrorAction SilentlyContinue
+            Remove-StatusJob
+            if ($nextStatus) { $script:status = $nextStatus }
+        } elseif ($script:statusJob.State -eq 'Failed') {
+            Remove-StatusJob
+        } else {
+            return
+        }
+    }
+    if (-not $script:statusJob) {
+        $script:tickCount++
+        $script:statusJobStarted = Get-Date
+        $script:statusJob = Start-Job -ArgumentList $api -ScriptBlock {
+            param($base)
+            try { Invoke-RestMethod -Method GET -Uri "$base/status" -TimeoutSec 2 } catch { $null }
+        }
+        if ($script:tickCount -le 1 -or ($script:tickCount % 15) -eq 0) {
+            Start-DaemonIfNeeded
+        }
+    }
+    if (-not $script:status) {
+        $icon.Icon = $icons.offline
+        $icon.Text = '트릭컬 테스트 서버: 관리 프로그램 시작 중'
+        return
+    }
+    $stateKey = if ($icons.ContainsKey($script:status.state)) { $script:status.state } else { 'offline' }
+    $icon.Icon = $icons[$stateKey]
     $players = if ($script:status.game) { " / 접속 $($script:status.game.connections)명" } else { '' }
     $text = "트릭컬 테스트 서버: $($script:status.state)$players"
     $icon.Text = $text.Substring(0, [Math]::Min(63, $text.Length))
 })
 $icon.Icon = $icons.offline
-Start-Daemon
+Start-DaemonIfNeeded
 $icon.ShowBalloonTip(3000, '트릭컬 테스트 서버', '트레이에서 실행 중입니다. 아이콘을 우클릭하세요.', 'Info')
 $timer.Start()
 try { [System.Windows.Forms.Application]::Run() }
 finally {
-    $timer.Stop()
-    Invoke-Daemon POST '/stop' | Out-Null
-    if ($script:daemon) { & taskkill.exe /PID $script:daemon.Id /T /F 2>$null | Out-Null }
-    $icon.Visible = $false; $icon.Dispose(); $mutex.ReleaseMutex(); $mutex.Dispose()
+    if (-not $script:exiting) {
+        $script:exiting = $true
+        Remove-StatusJob
+        Stop-TrayBackgroundWork
+        try { $icon.Dispose() } catch { }
+        try { $mutex.ReleaseMutex(); $mutex.Dispose() } catch { }
+    }
 }
