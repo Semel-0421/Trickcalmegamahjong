@@ -50,11 +50,11 @@
 
 ## 작업 3 — 재해석 포즈·프로필 연출
 
-- [ ] `apostle-profile-icons` 등 미병합 분이 있으면 fan 자산만 master에 반영.
-- [ ] 시범 21명 외 사도는 플레이스홀더 유지(원작 컷 인 금지).
-- **통과:** phone-smoke 회귀 없음; `task-3-report.md`.
+- [x] `apostle-profile-icons` 등 미병합 분이 있으면 fan 자산만 master에 반영.
+- [x] 시범 21명 외 사도는 플레이스홀더 유지(원작 컷 인 금지).
+- **통과:** Pixel B7 phone-smoke 회귀 없음; `task-3-report.md`. SE 잔여 겹침은 보고에 기록.
 
-## 작업 4 — BGM 편곡만 공개 번들
+## 작업 4 — BGM 편곡만 공개 번들 (**Codex**)
 
 - [ ] 원작 FLAC/Ogg는 어떤 공개·터널 빌드에도 넣지 않음.
 - [ ] 편곡 `.ogg`만 `client/public/audio/bgm/`(+ manifest), 옵션/정보에 **비공식 편곡** 크레딧.
@@ -63,10 +63,10 @@
 
 ## 작업 5 — 준수 회귀·문서 마무리
 
-- [ ] `tools/check.py`에 에피드 검사 연결.
-- [ ] `15_ui-tooling.ko.md` “에피드 답변 전” 문구 → 08 참조로 수정.
-- [ ] `CLAUDE.local.md` 에피드 단계 완료로 갱신.
-- **통과:** 전체 검사 녹색; `.superpowers/sdd/17_epid-response-compliance/task-5-report.md`.
+- [x] `tools/check.py`에 에피드 검사 연결.
+- [x] `15_ui-tooling.ko.md` “에피드 답변 전” 문구 → 08 참조로 수정.
+- [x] `CLAUDE.local.md` 에피드 단계 완료로 갱신 (작업 4만 Codex 잔여).
+- **통과(부분):** `task-5-report.md`. 전체 `check.py` 녹색은 작업 4 이후.
 
 ---
 

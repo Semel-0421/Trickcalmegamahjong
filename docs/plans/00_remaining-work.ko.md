@@ -17,8 +17,7 @@ Claude Code(계획)와 하위 세션(Codex·Cursor)의 남은 일을 한곳에 �
 
 | 작업 | 담당 | 다음 |
 |---|---|---|
-| [17 에피드 회신 준수](17_epid-response-compliance.ko.md) | Builder | 작업 4(공개 BGM)·3 서명·5 마감. 1·2는 완료 |
-| [16 UI·페이싱](16_ui-enhancement-pacing.ko.md) | — | 작업 2–4 완료. 작업 1 리포트만 비어 있음(삭수 커밋은 main) |
+| [17 에피드 회신 준수](17_epid-response-compliance.ko.md) **작업 4** | **Codex** | 공개 편곡 BGM 번들·크레딧. 1–3·5(문서)는 Cursor 완료 |
 
 ## 3. 다음 마일스톤
 

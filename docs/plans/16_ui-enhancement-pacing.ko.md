@@ -6,7 +6,7 @@
 - 수정 금지 범위: data/abilities.csv, docs/design/
 - 설계 참조: docs/feedback/2026-11-25-ui-critique.md, docs/design/01_대국규칙.md, docs/plans/15_ui-tooling.ko.md
 
-**상태:** 부분 완료. 작업 2–4 보고 있음(`.superpowers/sdd/16_ui-enhancement-pacing/`). 작업 1(삭수)은 타일 커밋이 main에 있으나 `task-1-report.md` 없음.
+**상태:** 완료. 작업 1–4 보고 `.superpowers/sdd/16_ui-enhancement-pacing/` (작업 1은 2026-11-27 백필 리포트).
 
 ## 배경 및 목적
 2026-11-25 UI 정밀 진단 및 유저 피드백 결과 반영:
