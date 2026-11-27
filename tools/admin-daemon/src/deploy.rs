@@ -162,15 +162,15 @@ fn step(root: &Path, branch: &str) -> Result<Option<(String, Plan)>, String> {
     }
     let lines: Vec<&str> = changed.lines().collect();
     let p = plan(&lines);
-    if p.npm_ci {
-        if let Err(e) = run(&root.join("client"), npm(), &["ci"]) {
-            return rollback(e);
-        }
+    if p.npm_ci
+        && let Err(e) = run(&root.join("client"), npm(), &["ci"])
+    {
+        return rollback(e);
     }
-    if p.build_wasm {
-        if let Err(e) = run_python(root, &["tools/build_wasm.py"]) {
-            return rollback(e);
-        }
+    if p.build_wasm
+        && let Err(e) = run_python(root, &["tools/build_wasm.py"])
+    {
+        return rollback(e);
     }
     let subject = git(root, &["log", "-1", "--format=%h %s", &target])?;
     Ok(Some((subject, p)))
