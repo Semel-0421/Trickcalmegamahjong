@@ -70,24 +70,24 @@ Depends on fan sheets already in `client/public/apostles/` (20 eldain + daya).
 
 ### Task 4 — BGM: remix-only public path
 
-Implements Epid answer on Q5; builds on completed or in-progress `12_bgm-riichi-remix`.
+Implements Epid answer on Q5; builds on completed `12_bgm-riichi-remix`. **Cleared 2026-11-27** (user: all holds lifted).
 
-- **Never** ship original soundtrack FLAC/OGG from the game IP in `client/public/` or `dev-assets` on deploy.
-- Move approved remix `.ogg` files to a **public** path (e.g. `client/public/audio/bgm/`) with `manifest.json` (title, base, riichi tracks). Keep sources and Demucs models gitignored.
-- Split or extend `client/src/audio/bgm.ts`: production build plays remix manifest; dev may still use dev-assets for iteration if gitignored.
-- Add credits line in options or about dialog: fan remix, not official BGM; composers credited per manifest (Warak / Trickcal Revive soundtrack as **inspiration only**).
-- Guard: unit test that production bundle has no file named like original track slugs from `12_bgm` table.
+- [x] Never ship original soundtrack FLAC/WAV in `client/public/` (`check_epid_assets`).
+- [x] Public path `client/public/audio/bgm/` + `manifest.json` + credits; publish masters via `tools/audio/publish_public_bgm.py`.
+- [x] `bgm.ts` loads `/audio/bgm/` in production; DEV may fall back to `/dev-bgm/`.
+- [x] Options dialog shows unofficial fan-remix credit line.
+- [x] Guard against OST-like public BGM ids in `check_epid_assets`.
 
-**Pass:** `npm run build` includes only remix oggs; audio plays after user gesture; no original rip files in dist listing.
+**Pass:** `task-4-report.md`. Master `.ogg` binaries are copied on the private PC when present.
 
 ### Task 5 — Compliance regression suite
 
-- Document matrix in `docs/design/08` as machine-checkable checklist.
-- Wire `tools/check_epid_assets.py` + tile/bgm checks into `tools/check.py`.
-- Update `15_ui-tooling.ko.md` line “원작 그림 ~ 에피드 답변 전” → “답변 반영 후 규칙은 08 참조”.
-- Update `CLAUDE.local.md`: Epid step 6 done; M9 may proceed asset-wise after tasks 1–4 on master.
+- [x] Document matrix in `docs/design/08` (credits + gate clearance).
+- [x] Wire `tools/check_epid_assets.py` into `tools/check.py`.
+- [x] `15_ui-tooling.ko.md` points at `08`.
+- [x] `CLAUDE.local.md`: M9 asset gate cleared after tasks 1–4.
 
-**Pass:** `python tools/check.py` green; Builder report lists dist/asset audit.
+**Pass:** `task-5-report.md`; `python tools/check.py` green.
 
 ## Verification (all tasks)
 

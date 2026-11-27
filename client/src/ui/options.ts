@@ -3,6 +3,7 @@ import {
   subscribeSettings, updateOptions, updateQuick, type OptionSettings, type QuickSettings,
 } from "./settings";
 import type { BotSpeed } from "../protocol/BotSpeed";
+import { BGM_CREDIT_KO } from "../audio/bgm";
 
 /**
  * In-game options window (설정): sound, play toggles, screen, reset.
@@ -137,6 +138,11 @@ export function openOptions(opener: Element | null = document.activeElement): HT
       value => updateOptions({ bgmVolume: value }), on => updateOptions({ bgmMuted: on }))),
     track(sliderRow("효과음", () => opt().sfxVolume, () => opt().sfxMuted,
       value => updateOptions({ sfxVolume: value }), on => updateOptions({ sfxMuted: on }))));
+  const bgmCredit = document.createElement("p");
+  bgmCredit.className = "opt-help bgm-credit";
+  bgmCredit.dataset.bgmCredit = "1";
+  bgmCredit.textContent = BGM_CREDIT_KO;
+  sound.append(bgmCredit);
 
   const play = section("플레이", ...playToggles.map(([key, name, help]) =>
     track(switchRow(name, help, () => liveQuick()[key], on => updateQuick({ [key]: on })))));

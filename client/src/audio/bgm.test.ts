@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BgmDirector, clampVolume, createBgm, FADE_RIICHI_RESTART, FADE_SCENE } from "./bgm";
+import {
+  BgmDirector, BGM_CREDIT_KO, clampVolume, createBgm, creditLine, FADE_RIICHI_RESTART, FADE_SCENE,
+} from "./bgm";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 
@@ -76,12 +78,17 @@ describe("volume and production", () => {
     expect(clampVolume(Number.NaN)).toBe(1);
   });
 
-  it("production build makes no fetch", () => {
+  it("disabled createBgm makes no fetch", () => {
     const f = vi.spyOn(globalThis, "fetch");
     const bgm = createBgm(false);
     bgm.screen("lobby");
     bgm.update(view(27), [dealt]);
     bgm.setMasterVolume(0.5);
     expect(f).not.toHaveBeenCalled();
+  });
+
+  it("creditLine prefers the manifest Korean credit", () => {
+    expect(creditLine(null)).toBe(BGM_CREDIT_KO);
+    expect(creditLine({ title: "t", base: [], riichi: [], credits: { ko: "팬 편곡" } })).toBe("팬 편곡");
   });
 });

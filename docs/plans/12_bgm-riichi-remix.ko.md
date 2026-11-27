@@ -25,9 +25,9 @@
 | `44. Brave New World.flac` | 109.7초 |
 | `45. Alpha And Omega.flac` | 119.0초 |
 
-에피드게임즈의 서면 허락이 있기 전까지는 다음을 지킨다.
-- 원곡·리믹스 파일을 git에 커밋하거나 업로드하지 않는다. 배포 빌드에 들어가는 `client/public/`에도 넣지 않는다.
-- 파일은 git에서 제외한 `client/dev-assets/bgm/`에만 두고, `import.meta.env.DEV`일 때만 불러온다. 배포 빌드에는 BGM 파일도, BGM 요청도 없어야 한다.
+**2026-11-26 회신 + 2026-11-27 사용자 차단 해제:** 원곡 인게임 재생은 계속 금지. **팬 편곡·창작**은 공개 번들 가능([17 작업 4](17_epid-response-compliance.ko.md)).
+- 원곡 FLAC/WAV는 git·`client/public/`에 넣지 않는다.
+- 편곡/창작 `.ogg`는 `client/public/audio/bgm/`(+ manifest·크레딧). 개발용은 계속 `client/dev-assets/bgm/`(gitignore) → `publish_public_bgm.py`로 복사.
 
 ## 공통 제약
 - 리믹스는 원곡에서 언제든 다시 만들 수 있는 스크립트(`tools/audio/remix_bgm.py`)로만 한다. 결과물을 손으로 고치지 않는다.

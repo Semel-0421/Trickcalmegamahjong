@@ -1,0 +1,17 @@
+{
+  "title": "title",
+  "base": [
+    "furry_forest",
+    "candyfloss"
+  ],
+  "riichi": [
+    "riichi_brave_tile_frontier",
+    "riichi_paradox_standoff",
+    "riichi_ignition",
+    "riichi_table_roar"
+  ],
+  "credits": {
+    "ko": "배경음악은 비공식 팬 편곡·창작입니다. 원작 BGM이 아닙니다. (트릭컬 리바이브 OST / Warak는 영감만)",
+    "en": "Fan remix/original BGM only — not official Trickcal Revive soundtrack (Warak inspiration only)."
+  }
+}
