@@ -37,7 +37,13 @@ async function measure(page, extra) {
     const box = s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect());
     const hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     const notes = [];
-    if (!fr || fr.height <= 0 || fr.bottom > innerHeight + 0.5 || fr.top < 0) notes.push("footer-not-visible");
+    const onTable = !!document.querySelector(".table-screen");
+    const footerClipped = !fr || fr.height <= 0 || fr.bottom > innerHeight + 0.5 || fr.top < 0;
+    // The table (and the hand-result overlay on it) intentionally has no footer.
+    // Lobby, room and game over still keep a visible footer.
+    if (onTable) {
+      if (fr && footerClipped) notes.push("footer-not-visible");
+    } else if (footerClipped) notes.push("footer-not-visible");
     const main = document.querySelector("main");
     if (main && (main.scrollHeight > main.clientHeight + 1 || main.scrollWidth > main.clientWidth + 1)) notes.push("main-clipped");
     if (se.scrollWidth > innerWidth) notes.push("page-wider");
@@ -140,7 +146,7 @@ async function runSize(browser, w, h, fsPass) {
       }
       // unblock auto play when it stops (riichi/kan choices, call prompts)
       await page.locator('.action-bar button[data-action="Pass"]').first().click({ timeout: 300 }).catch(() => {});
-      await page.locator("button.hand-tile:not([disabled])").last().click({ timeout: 300 }).catch(() => {});
+      await page.locator("button.hand-tile:not([disabled]):not([data-inspect])").last().click({ timeout: 300 }).catch(() => {});
       await page.waitForTimeout(500);
     }
     for (const [screen, ok] of Object.entries(want)) {

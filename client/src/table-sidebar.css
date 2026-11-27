@@ -20,12 +20,13 @@
 }
 .table-stage .seat-card .clock { top: auto; bottom: calc(100% + 2px); }
 .table-stage .own-status { margin-bottom: 20px; }
-/* Self name sits beside the portrait, in the gap above the hand. */
 .table-stage .seat-card[data-slot="bottom"] .seat-nickname {
-  top: 50%;
-  left: calc(100% + 4px);
-  transform: translateY(-50%);
-  text-align: left;
+  left: 0;
+  transform: none;
+  min-width: 0;
+  max-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* Left name sits above the mid-edge portrait so it misses the hand and the self portrait. */
 .table-stage .seat-card[data-slot="left"] .seat-nickname {
@@ -90,24 +91,84 @@
 .quick-sidebar .quick-toggle::before { content: "□ "; }
 .quick-sidebar .quick-toggle[aria-pressed="true"] { background: transparent; color: #ccf679; }
 .quick-sidebar .quick-toggle[aria-pressed="true"]::before { content: "☑ "; }
+
+.is3d .action-bar button[data-action="UseAbility"][disabled][title],
+.is3d .action-bar:not(:has(button[data-action="UseAbility"]:enabled)) .ability-meter {
+  display: none;
+}
+.is3d .action-bar:not(:has(button:enabled, .discard-preview, .riichi-confirm)) {
+  padding: 0;
+  background: transparent;
+}
+
+.turn-status { display: flex; align-items: center; gap: .25rem; }
+.table-stage .turn-status .table-hint {
+  position: static;
+  max-width: 9em;
+  width: auto;
+  font-size: .75rem;
+}
+
+.river-count:empty { display: none; }
+.river-count:not(:empty) {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  background: #102941;
+  color: white;
+  padding: .15rem .4rem;
+  border-radius: .3rem;
+  font-size: .8rem;
+}
+.own-actions { position: relative; }
+.is3d .own-actions { position: absolute; }
+
+.hand-row > .river-count:not(:empty) {
+  bottom: calc(100% - 5px);
+  z-index: 3;
+  pointer-events: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hand-tile[data-inspect][aria-pressed="true"] > .tile-face {
+  outline: 3px solid #166457;
+  outline-offset: -3px;
+}
+
+.turn-status > .river-count:not(:empty) { position: static; }
+.turn-status:has(> .river-count:not(:empty)) .table-hint { display: none; }
+
+/* One short-landscape block. It stays after the base rules so the overrides keep winning. */
 @media (orientation: landscape) and (max-height: 520px) {
   .table-screen.is3d { --quick-play-height: 0px; }
   .table-screen.is3d .quick-sidebar .quick-play { min-height: 0; }
+  .table-stage .seat-card[data-slot="left"] { top: 73px; translate: none; }
   .table-stage .seat-card[data-slot="left"] .seat-nickname {
     top: 50%; bottom: auto; left: calc(100% + 3px); transform: translateY(-50%);
   }
+  .table-stage .own-status .seat-card { margin-bottom: 1rem; }
+  .table-stage .table-hint { right: 34%; max-width: 32%; }
   .quick-sidebar {
-    top: 50%;
-    bottom: auto;
-    left: max(0px, env(safe-area-inset-left, 0px));
-    transform: translateY(-50%);
+    top: calc(73px + var(--portrait));
     flex-direction: row;
-    align-items: center;
+    align-items: flex-start;
   }
   .quick-sidebar .quick-play:not([hidden]) {
-    max-height: calc(100dvh - 194px);
+    max-height: clamp(44px, calc(100dvh - 292px), 184px);
     overflow-y: auto;
     flex-wrap: nowrap;
   }
-  .quick-sidebar .quick-toggle { flex-shrink: 0; }
+  .quick-sidebar > button {
+    border-inline: 6px solid transparent;
+    background-clip: padding-box;
+    box-shadow: none;
+  }
+  .quick-sidebar .quick-play:not([hidden]) { padding-inline: 2px; }
+  .quick-sidebar .quick-play .quick-toggle {
+    flex-shrink: 0;
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+  .turn-status { grid-area: 1 / 3; flex-direction: column; align-items: flex-end; }
+  body:has(.table-screen.is3d) .fullscreen-toggle { bottom: 42%; }
 }

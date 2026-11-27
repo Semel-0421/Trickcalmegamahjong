@@ -218,15 +218,6 @@ async function shot(page, dir, name, notes) {
   }
 }
 
-async function acceptNotice(page, notes) {
-  const ok = page.locator("dialog.notice-modal button");
-  try {
-    await ok.waitFor({ state: "visible", timeout: 4000 });
-    await ok.tap({ timeout: 5000 });
-    await sleep(300);
-  } catch { /* already accepted */ }
-}
-
 /** Measure every interactive control in `scope`: >= 44x44 CSS px and tappable (hit test at centre). */
 async function ctl(page, rec, notes, id, screen, scope, menu = false) {
   const list = await page.evaluate(([s, m]) => {
@@ -572,7 +563,7 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
         result: q(".hand-result, .game-over").length > 0,
         dealing: !!document.querySelector(".table-screen.dealing"),
         actions: q(".action-bar button").map(b => ({ a: b.dataset.action, t: b.textContent.trim(), d: b.disabled })),
-        tiles: q(".own-hand button.hand-tile:not([disabled])").length,
+        tiles: q(".own-hand button.hand-tile:not([disabled]):not([data-inspect])").length,
         popup: q(".table-popup").length,
       };
     });
@@ -605,7 +596,7 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
     }
     if (state.tiles > 0) {
       // optional: capture a riichi/choice context is not forced; just discard the drawn tile when present
-      const tile = page.locator(".own-hand button.hand-tile:not([disabled])").filter({ has: page.locator("*") });
+      const tile = page.locator(".own-hand button.hand-tile:not([disabled]):not([data-inspect])").filter({ has: page.locator("*") });
       const drawn = page.locator(".own-hand button.hand-tile.drawn-tile:not([disabled])");
       const target = (await drawn.count()) ? drawn.first() : tile.last();
       const bb = await target.boundingBox();
@@ -755,7 +746,6 @@ async function runDevice(dev) {
     const t0 = Date.now();
     try {
       await page.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
-      await acceptNotice(page, notes);
       if (orient === "landscape") {
         const started = await lobbyFlow(page, dir, tag, rec, notes, vp, true, false);
         if (started) await playRun(page, dev, dir, tag, rec, notes, vp, cdp);
@@ -811,7 +801,7 @@ for (const id of ids) {
     return [l && `L ${icon(l.status)}`, p && `P ${icon(p.status)}`].filter(Boolean).join(" / ") || "-";
   }).join(" | ")} |\n`;
 }
-md += `| fps (avg 10 s) | ${results.map(r => r.runs.landscape?.fps ?? "-").join(" | ")} |\n`;
+md += `| fps (avg ${FPS_MS / 1000} s) | ${results.map(r => r.runs.landscape?.fps ?? "-").join(" | ")} |\n`;
 md += `| console errors | ${results.map(r => `L${r.runs.landscape?.console.length ?? "-"}/P${r.runs.portrait?.console.length ?? "-"}`).join(" | ")} |\n\n`;
 for (const r of results) {
   md += `## ${r.device} (${r.browser})\n`;

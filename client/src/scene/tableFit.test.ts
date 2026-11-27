@@ -63,6 +63,19 @@ describe("table fit", () => {
     }
   });
 
+  it("starts each meld at its owner's right corner from every observer seat", () => {
+    for (const me of [0, 1, 2, 3]) for (const owner of [0, 1, 2, 3]) {
+      const view = dealtView({ seat: me });
+      view.melds[owner] = [{ Pon: { tiles: [80, 81, 82], called: 81, from: (owner + 1) % 4 } }];
+      const slots = layout(view);
+      const signs = [[1, 1], [1, -1], [-1, -1], [-1, 1]][(owner - me + 4) % 4];
+      for (const id of [80, 81, 82]) {
+        const tile = slots.get(`t${id}`)!;
+        expect([Math.sign(tile.pos[0]), Math.sign(tile.pos[2])]).toEqual(signs);
+      }
+    }
+  });
+
   it("melds are at least river size", () => {
     const view = dealtView({
       melds: [[{ Pon: { tiles: [8, 9, 10], called: 9, from: 1 } }], [], [], []],
@@ -70,6 +83,18 @@ describe("table fit", () => {
     });
     const l = layout(view);
     expect(l.get("t9")!.scale).toBeGreaterThanOrEqual(l.get("t1")!.scale);
+  });
+
+  it.each([[568, 314], [667, 369], [812, 369]])("keeps the far called tile faces below the top edge at %ix%i", (w, h) => {
+    const view = dealtView({ melds: [[], [], [{ Daiminkan: { tiles: [80, 81, 82, 83], called: 81, from: 1 } }], []] });
+    const cam = new PerspectiveCamera(TABLE_CAMERA.fovWide, w / h, 1, 200);
+    cam.position.set(...TABLE_CAMERA.position);
+    cam.lookAt(...TABLE_CAMERA.lookAt);
+    cam.updateMatrixWorld();
+    for (const tile of boxes(layout(view), ["meld"])) {
+      const farEdge = new Vector3(tile.x0, 0.86, tile.z0).project(cam);
+      expect((1 - farEdge.y) * h / 2).toBeGreaterThanOrEqual(14);
+    }
   });
 
   const worstMelds = (base: number): PlayerView["melds"][number] =>

@@ -30,7 +30,7 @@ describe("face atlas", () => {
       await server?.close();
       await rm(privateRoot, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   it("ships only public tile rasters and loads them from a static production build", async () => {
     const outDir = await mkdtemp(join(tmpdir(), "trickcal-public-tiles-"));

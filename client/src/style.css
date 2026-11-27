@@ -256,7 +256,8 @@ footer {
 .own-hand {
   display: flex;
   align-items: center;
-  gap: .12rem;
+  --hand-gap: 1px;
+  gap: var(--hand-gap);
   min-width: 0;
   overflow-x: auto;
   padding: .3rem .3rem .5rem;
@@ -507,14 +508,13 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   width: 100%;
   max-width: 100%;
   pointer-events: auto;
-  justify-content: flex-start;
-  gap: .12rem;
+  justify-content: safe center;
   overflow-x: auto;
   padding: 8px 0 .25rem;
   margin-inline: auto;
 }
-.is3d .hand-tile { flex: 0 0 auto; display: flex; justify-content: center; }
-.is3d .hand-tile > .tile-face { width: max(36px, min(3rem, calc((100cqi - 13 * .12rem - .42rem) / 14))); min-height: 50px; }
+.is3d .hand-tile { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; min-width: 36px; min-height: 50px; }
+.is3d .hand-tile > .tile-face { width: calc(.85 * clamp(36px, (100cqi - 13 * var(--hand-gap) - .42rem) / 14, 3rem)); min-height: 42.5px; }
 .hand-clock {
   margin-inline-start: auto;
   pointer-events: none;
@@ -558,6 +558,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   position: relative;
   z-index: 4;
   flex: none;
+  margin-inline-start: clamp(48px, 8.5vh, 5.2rem);
   pointer-events: auto;
   width: clamp(48px, 8.5vh, 5.2rem);
   height: clamp(48px, 8.5vh, 5.2rem);
@@ -1257,9 +1258,11 @@ main:has(> .lobby) { padding: 0; }
   100% { opacity: 0; }
 }
 
-/* Desktop: top and right profile cards stack without overlap; my card stays clear of the near wall. */
-@media (min-height: 481px) {
-    .table-stage .own-status { margin-left: -12.5%; }
+@media (min-height: 521px), (orientation: portrait) {
+  .is3d .own-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; }
+  .is3d .own-status { grid-area: 1 / 1; }
+  .is3d .action-bar { grid-area: 1 / 2; justify-self: end; justify-content: flex-end; }
+  .is3d .hand-row { grid-area: 2 / 1 / 3 / -1; }
 }
 
 /* Calls and the 론/쯔모 title appear on the acting seat side of the table. */
@@ -1301,20 +1304,26 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
 /* Small landscape phones: the hand row takes the width it needs for 14 tiles + the drawn tile at 36 px each. */
 @media (max-height: 520px) and (orientation: landscape) {
   .is3d .own-actions {
-    left: max(0px, min(14%, calc((100% - 540px) / 2)));
-    right: max(0px, min(14%, calc((100% - 540px) / 2)));
+    /* A 648px row fits fourteen 44px tiles, inter-tile gaps and the draw gap. */
+    --hand-gutter: max(0px, min(14px, calc((100% - 540px) / 2)), calc((100% - 648px) / 2));
+    left: max(var(--hand-gutter), env(safe-area-inset-left, 0px));
+    right: max(var(--hand-gutter), env(safe-area-inset-right, 0px));
     bottom: .4rem;
     display: grid;
-    /* Leave room beside the self portrait for a 12-character nickname. */
-    grid-template-columns: minmax(13rem, 1fr) minmax(0, max-content) minmax(3.5rem, 1fr);
+    grid-template-columns: max(6em, var(--portrait)) minmax(0, 1fr) max-content;
     align-items: end;
   }
   .table-stage .own-status { display: contents; }
   .table-stage .own-status .seat-card { grid-area: 1 / 1; justify-self: start; }
   .is3d .hand-clock { grid-area: 1 / 3; }
   .is3d .hand-row { grid-area: 2 / 1 / 3 / -1; }
-  .is3d .action-bar { grid-area: 1 / 2; padding: .2rem; gap: .3rem; }
+  .is3d .action-bar { grid-area: 1 / 2; justify-self: end; justify-content: flex-end; padding: .2rem; gap: .3rem; }
   .is3d .action-bar button { min-height: 44px; min-width: 44px; padding: .25rem .65rem; }
+}
+
+/* Keep the hand above the gesture bar on wide landscape phones. */
+@media (orientation: landscape) and (pointer: coarse) and (min-width: 700px) and (max-height: 520px) {
+  .is3d .own-actions { bottom: max(21px, env(safe-area-inset-bottom)); }
 }
 
 /* Short screens: the picker body scrolls on its own and 확인/닫기 sit below it, so no row hides under a sticky bar. */
@@ -1548,7 +1557,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   transition-duration: .001ms !important; scroll-behavior: auto !important;
 }
 
-/* Short landscape phones: the 3D table takes the whole main area (footer included in the layout) and the quick-play row sits under it. */
+/* Short landscape phones: the 3D table fills the main area. The table screen has no footer. */
 @media (max-height: 520px) and (orientation: landscape) {
   .table-main:has(.table-screen.is3d) { min-height: 0; }
   .table-screen.is3d { --below: 0px; }
@@ -1591,5 +1600,4 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .table-screen.is3d > .table-abilities:not([open]) summary { justify-content: center; }
   .table-screen.is3d > .table-abilities[open] { z-index: 7; max-height: calc(100% - 44px - 1rem); }
   .table-screen.is3d > .reconnect-ready { top: 50%; bottom: auto; transform: translate(-50%, -50%); }
-  #app:has(.table-screen.is3d) > footer { min-height: 0; padding-block: .1rem; line-height: 1.2; }
 }

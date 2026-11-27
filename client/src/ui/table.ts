@@ -376,6 +376,7 @@ function orderOwnHand(view: PlayerView, roomCode: string | undefined, autoSort: 
   return tiles;
 }
 
+
 export function tableScreen(real: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
   // `?debug=riichi` shows every seat as riichi so the badges and sticks can be checked by eye.
   const view = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "riichi"
@@ -473,8 +474,20 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       status.className = "own-status";
       const profile = wrap.querySelector(".seat-card.me");
       if (profile) status.append(profile);
+      const turnStatus = document.createElement("div");
+      turnStatus.className = "turn-status";
+      const turnHint = wrap.querySelector<HTMLElement>(".table-hint");
+      if (turnHint) {
+        turnHint.title = turnHint.textContent ?? "";
+        if (turnHint.title.startsWith("내 차례")) turnHint.textContent = "내 차례";
+        if (turnHint.title === "다른 사람의 차례입니다" && actions.querySelector("[data-inspect]")) {
+          turnHint.textContent = "손패 눌러 강 확인";
+        }
+        turnStatus.append(turnHint);
+      }
+      status.append(turnStatus);
       if (state.timer?.acting.includes(view.seat)) {
-        status.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
+        turnStatus.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
       }
       hand.before(status, row);
       row.append(hand);
