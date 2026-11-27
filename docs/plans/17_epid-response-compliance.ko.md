@@ -7,6 +7,8 @@
 - 수정 금지: `data/abilities.csv`, `engine/**`, `bot/**`, `server/**`, `protocol/**`(고지 문구만 클라이언트에서 처리)
 - 설계 참조: [08_에피드_회신_요약](../design/08_에피드_회신_요약.md), [07_2차창작가이드라인](../design/07_2차창작가이드라인.md), [05_결정기록](../design/05_결정기록.md), [12_bgm-riichi-remix](12_bgm-riichi-remix.ko.md), [10_epid-inquiry](10_epid-inquiry.ko.md)
 
+**상태 (2026-11-27):** 부분 완료. 작업 1·2 완료(main). 작업 0은 문서 쪽 반영됨·전문 보관만 선택. 작업 3은 자산 반영됐으나 phone-smoke 서명 미완. 작업 4·5 남음.
+
 **목표:** 2026-11-26에 정리한 에피드 회신(문의 1~7번)을 설계 문서·자동 검사·공개 가능 번들로 맞춘다. 헌글 **이미지** 패·재해석 사도 연출은 공개 허용, 원작 BGM 직접 재생은 금지, 편곡만 허용, 원작 잘라낸 얼굴 아이콘은 금지.
 
 **선행:** 계획 10 단계 6(회신 수신). **M9 호스팅·계정은 이 플랜 밖.**
@@ -30,21 +32,21 @@
 
 - [ ] 사용자: 회신 전문을 `asset-work/epid-reply/`에 보관(개인정보 있으면 git 미추적).
 - [ ] 추가 조건(표기·크레딧) 있으면 채팅으로 전달.
-- [ ] Claude: `05_결정기록.md`에 `2026-11-26 (에피드 회신)` 절, `07_2차창작가이드라인.md` §적용 원칙 갱신, `10_epid-inquiry` 단계 6 완료 표시.
+- [x] Claude: `05_결정기록.md`에 `2026-11-26 (에피드 회신)` 절, `07_2차창작가이드라인.md` §적용 원칙 갱신, `10_epid-inquiry` 단계 6 완료 표시.
 - **통과:** 08·05·07이 위 표와 모순 없음.
 
 ## 작업 1 — 공개 빌드 헌글 래스터 패
 
-- [ ] `build_faces.py`로 `client/public/tiles/atlas.png`를 비공개 빌드와 동등하게 재생성·커밋(`.otf`는 계속 gitignore).
-- [ ] `npm run build` 산출물에 헌글 패 포함, 폰트·private-atlas 미포함.
-- [ ] 터널(`TUNNEL=1`)에서는 여전히 private 경로 차단 → 터널은 **공개 아틀라스**만 노출.
-- **통과:** 정적 `dist/`에서 패 정상; `tools/check.py`, `npm test`, `npm run build`.
+- [x] `build_faces.py`로 `client/public/tiles/atlas.png`를 비공개 빌드와 동등하게 재생성·커밋(`.otf`는 계속 gitignore).
+- [x] `npm run build` 산출물에 헌글 패 포함, 폰트·private-atlas 미포함.
+- [x] 터널(`TUNNEL=1`)에서는 여전히 private 경로 차단 → 터널은 **공개 아틀라스**만 노출.
+- **통과:** 정적 `dist/`에서 패 정상; `tools/check.py`, `npm test`, `npm run build`. 보고: `task-1-report.md`, 커밋 `04cc17a`.
 
 ## 작업 2 — 잘라낸 원작 아이콘 제거·검사
 
-- [ ] `client/public` 등 추적 경로에서 원작 발췌 샘플·참조 파일 제거 또는 플레이스홀더 교체.
-- [ ] `tools/check_epid_assets.py`(또는 `check.py` 확장): 금지 파일명·경로 실패 처리.
-- **통과:** 검사 스크립트 + 로비·대국 초상이 팬 webp 또는 플레이스홀더만 사용.
+- [x] `client/public` 등 추적 경로에서 원작 발췌 샘플·참조 파일 제거 또는 플레이스홀더 교체.
+- [x] `tools/check_epid_assets.py`(또는 `check.py` 확장): 금지 파일명·경로 실패 처리.
+- **통과:** 검사 스크립트 + 로비·대국 초상이 팬 webp 또는 플레이스홀더만 사용. 보고: `task-2-report.md`.
 
 ## 작업 3 — 재해석 포즈·프로필 연출
 

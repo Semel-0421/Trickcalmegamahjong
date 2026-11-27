@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax. Builder: **Cursor** (Orca worktree `m7-all-abilities`). One commit per task, report in `.superpowers/sdd/11_m7-all-abilities/task-N-report.md`.
 
+**Status:** Complete (tasks 1–8; 2,000 random-apostle games with 0 errors; reports under `.superpowers/sdd/11_m7-all-abilities/`).
+
 **Goal:** Every apostle in `data/abilities.csv` (137) has a working ability in the engine with at least one "condition met" and one "condition not met" test, the special views work for all of them, bots can use every active ability, and 2,000 simulated games with random apostles finish with 0 errors.
 
 **Architecture:** Extend the M6 ability core (`engine/src/ability/`: `hooks.rs` trait `Ability` + `Effect`, `registry.rs`, `state.rs`, `apostles/*.rs`) bundle by bundle, following `docs/design/11_능력구현분류.md` §1–2 (which apostle needs which hook, effect, state, view). New capabilities are added as new `Effect` variants, new hook context fields or new per-seat state — always with a test that pins the shared mechanism before the apostles that use it. Apostle files stay one-per-apostle with ASCII names (romanized, e.g. `ricotta.rs`, `sion_dark_bullet.rs`).

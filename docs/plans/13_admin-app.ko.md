@@ -3,6 +3,8 @@
 구현 담당: Codex. 계획 12(터널, 트레이 앱)를 master에 합친 뒤 시작한다.
 수정 가능한 범위: `server/src/`(통계 엔드포인트만), `tools/admin-agent/`(신규), `admin-app/`(신규), `docs/`.
 
+**상태:** 완료. `admin-app/`·admin-daemon·통계 엔드포인트가 main에 있음.
+
 ## 목표
 안드로이드 휴대폰에서 아래를 할 수 있게 한다.
 - 테스트 서버가 켜져 있는지 확인

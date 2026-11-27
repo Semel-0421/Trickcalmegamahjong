@@ -6,6 +6,8 @@
 - Must not touch: `data/abilities.csv`, `docs/design/`, engine, server, bot. In `style.css`, do not revert or restyle the in-progress `--clay-*` token block; only edit the rules named in the tasks.
 - Design refs: `DESIGN.md` (44px targets, 36×50 hand tiles, green `#245547` / ivory `#f4efe3` / ink `#20332b`), `docs/plans/15_ui-tooling.ko.md`
 
+**Status:** Complete (landed on main via `dee0b90` and related commits).
+
 ## Goal
 
 Clear the defects found by playing a full hanchan (East 1 through South 4, then the result screen) at 667×375 and running the UI inspection on that build.

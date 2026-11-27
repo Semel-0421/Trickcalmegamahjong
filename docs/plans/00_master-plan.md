@@ -1,10 +1,10 @@
 # Master plan — Trickcal mega-mahjong
 
-Status: approved direction (2026-11-18). Milestone progress synced 2026-11-19. Each milestone gets its own detailed plan (`docs/plans/NN_<name>.md` + `.ko.md`) written by Claude before Codex starts it. Design source of truth: `docs/design/`, `data/abilities.csv`.
+Status: approved direction (2026-11-18). Milestone progress synced 2026-11-27. Each milestone gets its own detailed plan (`docs/plans/NN_<name>.md` + `.ko.md`) written by Claude before Codex starts it. Design source of truth: `docs/design/`, `data/abilities.csv`.
 
-**Detailed plans:** [M0](01_m0-scaffold.md) … [M5](06_m5-lobby.md); parallel track [ui-3d-table](ui-3d-table.md) (3D presentation; not numbered M0–M9).
+**Detailed plans:** [M0](01_m0-scaffold.md) … [M7](11_m7-all-abilities.md); parallel track [ui-3d-table](ui-3d-table.md) (3D presentation; not numbered M0–M9).
 
-## Milestone status (2026-11-19)
+## Milestone status (2026-11-27)
 
 | # | Milestone | Status |
 |---|---|---|
@@ -12,8 +12,10 @@ Status: approved direction (2026-11-18). Milestone progress synced 2026-11-19. E
 | M4 | Web client (first playable) | **Complete** 2026-11-18 (`.superpowers/sdd/05_m4-web-client/`) |
 | M5 | Lobby | **Complete** 2026-11-19 (`.superpowers/sdd/06_m5-lobby/`) |
 | M6 | Ability core | **Complete** 2026-11-19 (merge `9d3cd79`) |
-| M7–M9 | Full abilities through launch | Not started |
-| — | [ui-3d-table](ui-3d-table.md) | **In progress** — Tasks 0–5 done; **next: Task 6** (overlays) |
+| M7 | All 137 abilities | **Complete** (`.superpowers/sdd/11_m7-all-abilities/` tasks 1–8; 2,000 random-apostle games, 0 errors) |
+| M8 | Balance | **List only** — [13_m8-balance](13_m8-balance.ko.md). Pilot v2 (21 apostles) is unmerged |
+| M9 | Accounts and launch | **Not started** — no detailed plan yet. Gate: [17 Epid compliance](17_epid-response-compliance.md) + D4 |
+| — | [ui-3d-table](ui-3d-table.md) | **Complete** (tasks 0–9 and 8a; `.superpowers/sdd/ui-3d-table/`) |
 
 ## Architecture
 
@@ -43,14 +45,14 @@ Rule references: `01_대국규칙.md` (scoring, han order, yakuman, M-League tab
 | M8 | Balance | Sim-driven win-rate report per 사도; SP numbers and limits proposed to the user |
 | M9 | Accounts and launch | Social login + auto-matching alongside guest play; hosting; abuse limits; **Epid Games inquiry answered before going public** |
 
-**First target (M0–M4):** complete as of 2026-11-18. Next numbered milestones are M5–M9 in order; M6 may start after M4. **ui-3d-table** may run in parallel with M5 (user did not set priority between them).
+**First target (M0–M4)** complete 2026-11-18; **M5–M7 and ui-3d-table** complete as of 2026-11-27 sync. Next: finish plan 17 public-asset gate, then M8 detail plans and M9.
 
 ## Working rules
 
 - Claude writes one detailed plan per milestone, then Codex executes it task by task (one commit per task, report in `.superpowers/sdd/<plan>/`).
 - Questions the docs do not answer go to the user via Claude; answers go to `05_결정기록.md`.
 - No ripped game assets, no ads/donations/sales (see `07_2차창작가이드라인.md`).
-- Public launch (M9) waits for the user's Epid inquiry (`docs/에피드_문의_초안.md`).
+- Public launch (M9) waits for plan 17 compliance after the Epid reply (`docs/design/08_에피드_회신_요약.md`).
 
 ## Open items carried forward
 

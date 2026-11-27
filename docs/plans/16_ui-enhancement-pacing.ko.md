@@ -6,6 +6,8 @@
 - 수정 금지 범위: data/abilities.csv, docs/design/
 - 설계 참조: docs/feedback/2026-11-25-ui-critique.md, docs/design/01_대국규칙.md, docs/plans/15_ui-tooling.ko.md
 
+**상태:** 부분 완료. 작업 2–4 보고 있음(`.superpowers/sdd/16_ui-enhancement-pacing/`). 작업 1(삭수)은 타일 커밋이 main에 있으나 `task-1-report.md` 없음.
+
 ## 배경 및 목적
 2026-11-25 UI 정밀 진단 및 유저 피드백 결과 반영:
 1. **삭수패(索子) 가시성 개선**: 삭수패 선이 가늘고 배치가 독자적이어서 모바일 소화면에서 1~9삭 판별이 어려움. 전통 리치 마작패 배치를 참고하고 선 굵기 및 명도 대비를 키워 시인성을 극대화함.

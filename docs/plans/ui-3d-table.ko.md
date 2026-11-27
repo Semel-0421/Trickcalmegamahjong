@@ -2,7 +2,7 @@
 
 > 원문: `ui-3d-table.md` (Codex는 영문판을 따릅니다). 설계: `docs/superpowers/specs/2026-11-18-3d-table-presentation-design.md`
 
-**상태 (2026-11-19):** 작업 0 완료(커밋 `feat(server): wait up to 30s for win presentations`). 작업 1(three.js·tween)은 작업 트리에 미커밋. M5와 **우선순위 미정** ([마스터 계획](00_master-plan.ko.md) 참고).
+**상태 (2026-11-27):** 완료. 작업 0–9·8a 보고 `.superpowers/sdd/ui-3d-table/`. ([마스터 계획](00_master-plan.ko.md) 참고).
 
 **목표:** DOM 보드를 three.js 3D 테이블로 바꿉니다. 모든 서버 이벤트(배패, 쯔모, 타패, 쯔모기리, 리치, 울기, 도라)를 애니메이션으로 보여 주고, 화료는 단계별 연출과 2D 컷인으로 표현합니다. 이 과정에서 플레이어 입력이 늦어지는 일은 없어야 합니다.
 

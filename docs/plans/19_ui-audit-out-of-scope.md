@@ -6,6 +6,8 @@
 - Must not touch: plan 18 files other than `style.css` rules named here (`table.ts`, `table-sidebar.css`, seat placement, 44px targets, footer padding). Do not revert the rest of the `--clay-*` block.
 - Design refs: `DESIGN.md` (button press moves down 3px; focus ring stays), `docs/plans/18_ui-audit-fixes.md`
 
+**Status:** Complete (apostle left bar removed, clay easing, `.home-create` contrast — present in `style.css`).
+
 ## Goal
 
 Close the three items plan 18 left out: the apostle-card side stripe, the bounce easing, and the lobby heading that actually fails contrast.

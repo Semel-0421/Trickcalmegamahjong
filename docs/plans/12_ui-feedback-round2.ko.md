@@ -2,6 +2,8 @@
 
 원문: [12_ui-feedback-round2.md](12_ui-feedback-round2.md). **구현: Codex** (오르카 워크트리 `ui-feedback-2`). 보고: `.superpowers/sdd/12_ui-feedback-round2/task-N-report.md`.
 
+**상태:** 완료 (task 1–10 + follow-up).
+
 **선행:** `Semel-0421/ui-integration-merge`(Codex, `2c2c59c`)를 검토 후 master에 합친 뒤 시작합니다. 같은 화면 파일을 고치므로 그 전에 시작하면 충돌합니다.
 
 ## 지킬 것

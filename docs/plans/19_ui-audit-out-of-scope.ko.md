@@ -6,6 +6,8 @@
 - Must not touch: 계획 18의 다른 파일과, 여기 적지 않은 `style.css` 규칙(좌석 배치, 44px, footer 여백). `--clay-*` 블록의 나머지는 되돌리지 않음.
 - Design refs: `DESIGN.md` (버튼은 누를 때 3px 아래로 이동, 포커스 링 유지), `docs/plans/18_ui-audit-fixes.ko.md`
 
+**상태:** 완료 (사도 카드 왼쪽 줄 제거, clay 이징, `.home-create` 대비 — `style.css`에 반영).
+
 ## 목표
 
 계획 18이 빼 둔 세 가지를 닫는다. 사도 카드 옆 줄, 통통 튀는 이징, 실제로 대비가 부족한 로비 제목.

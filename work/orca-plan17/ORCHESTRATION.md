@@ -1,39 +1,21 @@
 # Plan 17 — Orca schedule (Cursor orchestrates)
 
-**Updated:** 2026-11-26 02:30 KST  
-**Coordinator:** Cursor (this chat). **Builder queue:** Codex serial after reset.
-
-## Codex usage limit
-
-| Source | Reset |
-|--------|--------|
-| User confirmed | **2026-11-26 03:52 KST** |
-
-Do **not** run 4 Codex agents in parallel. One active Codex session at a time.
+**Updated:** 2026-11-27  
+**Coordinator:** Cursor. **Remaining:** Tasks 3 sign-off, 4, 5 (serial preferred).
 
 ## Work split
 
 | # | Task | Agent | Branch / worktree | Status |
 |---|------|-------|-------------------|--------|
-| 0 | Archive full reply | User | `asset-work/epid-reply/` | Pending (user) |
-| 1 | Hungeul public atlas | Codex | `epid-p17-tiles` | **Queued 03:52 KST** |
-| 2 | Ripped-icon checks | Cursor | merged → `handoff-private-tile-sync` `89affe5` | **DONE** |
-| 3 | Fan poses / profiles | Codex | `epid-p17-profiles` | After task 1 |
-| 4 | Remix BGM public | Codex | `epid-p17-bgm` | After task 3 (or after 1 if quota OK and paths disjoint — prefer after 3) |
-| 5 | Docs + final gate | Cursor | `handoff-private-tile-sync` | After 1+3+4; `15_ui-tooling` epid line already updated |
+| 0 | Archive full reply | User | `asset-work/epid-reply/` | Docs done; full archive optional (user) |
+| 1 | Hungeul public atlas | Codex | landed on `main` (`04cc17a`) | **DONE** |
+| 2 | Ripped-icon checks | Cursor | landed on `main` | **DONE** |
+| 3 | Fan poses / profiles | — | assets on `main`; sign-off open | **Partial** — phone-smoke / `task-3-report` |
+| 4 | Remix BGM public | Codex/Cursor | `epid-p17-bgm` or live checkout | **Open** |
+| 5 | Docs + final gate | Cursor | after 3+4 | **Open** (`15_ui-tooling` epid line already updated) |
 
-## Codex queue (serial after 03:52)
+## Notes
 
-1. `worker-1-tiles.spec.md` / `prompt-codex-t1-tiles.md`
-2. ~~`worker-2-assets.spec.md`~~ — **skip**
-3. `worker-3-profiles.spec.md`
-4. `worker-4-bgm.spec.md`
-
-## Wake mechanisms
-
-1. **This Cursor chat:** monitored sleep until 03:52 → follow `prompt-cursor-wake-0352.md`.
-2. **Orca automation** `plan17-codex-t1-0352`: cron `52 3 * * *` `Asia/Seoul`, Codex on `epid-p17-tiles`, precheck only 2026-11-26 and until `.codex-t1-started` exists. Remove or disable after first success.
-
-## Spec paths
-
-`D:/Trickcalmegamahjong/work/orca-plan17/worker-*-*.spec.md`
+- Do **not** treat the 2026-11-26 03:52 Codex queue as still waiting; Tasks 1–2 are on `main`.
+- Spec paths (local Windows): `D:/Trickcalmegamahjong/work/orca-plan17/worker-*-*.spec.md`
+- Skip `worker-2-assets.spec.md` (covered by Task 2).
