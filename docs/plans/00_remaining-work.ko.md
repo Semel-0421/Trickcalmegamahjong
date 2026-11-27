@@ -1,8 +1,8 @@
 # 남은 작업 통합 정리 (2026-11-27 기준)
 
-Claude Code(계획)와 하위 세션(Codex·Cursor)의 남은 일을 한곳에 모았습니다. 기준 브랜치: `main` `ba3415d` (+ 이 문서 동기화 커밋). 상태가 바뀌면 이 문서를 고칩니다.
+Claude Code(계획)와 하위 세션(Codex·Cursor)의 남은 일을 한곳에 모았습니다. 기준 브랜치: `main` (통합 알파 `v0.1.0-alpha`). 상태가 바뀌면 이 문서를 고칩니다.
 
-이전(2026-11-19) 판의 D1–D3·프로필/3D 병합 대기는 **해소·반영됨**. 상세는 [마스터 계획](00_master-plan.ko.md).
+이전(2026-11-19) 판의 D1–D3·프로필/3D 병합 대기는 **해소·반영됨**. Nov 26 버전 병합(PR #11) + HUD/상태 동기화(PR #13) 후 검증: [release-validation.ko.md](../../.superpowers/sdd/integration-nov27/release-validation.ko.md). 상세는 [마스터 계획](00_master-plan.ko.md).
 
 ## 1. 사용자 결정이 필요한 것
 
