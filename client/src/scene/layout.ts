@@ -62,7 +62,7 @@ const MY_HAND_Z = 17.2;
 /** Camera of the table scene, shared with tests that check what stays in view. */
 export const TABLE_CAMERA = {
   position: [0, 40, 29] as [number, number, number],
-  lookAt: [0, 0, 4] as [number, number, number],
+  lookAt: [0, 0, 2] as [number, number, number],
   fovWide: 34,
   fovNarrow: 50,
   /** Below this aspect ratio the narrow (taller) field of view is used. */

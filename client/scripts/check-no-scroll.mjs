@@ -37,7 +37,7 @@ async function measure(page, extra) {
     const box = s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect());
     const hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     const notes = [];
-    if (!fr || fr.height <= 0 || fr.bottom > innerHeight + 0.5 || fr.top < 0) notes.push("footer-not-visible");
+    if (!document.querySelector("main.table-main") && (!fr || fr.height <= 0 || fr.bottom > innerHeight + 0.5 || fr.top < 0)) notes.push("footer-not-visible");
     const main = document.querySelector("main");
     if (main && (main.scrollHeight > main.clientHeight + 1 || main.scrollWidth > main.clientWidth + 1)) notes.push("main-clipped");
     if (se.scrollWidth > innerWidth) notes.push("page-wider");

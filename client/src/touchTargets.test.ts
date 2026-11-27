@@ -23,9 +23,9 @@ test("quick toggles and table action buttons are at least 44px high", () => {
 });
 
 test("hand tiles keep at least 36x50 and the hand row is wide enough for 14 of them", () => {
-  expect(css).toMatch(/\.is3d \.hand-tile > \.tile-face \{ width: max\(36px,[^;]*;\s*min-height: 50px;/);
-  // 14 tiles at 36px + 13 gaps of .12rem + the .42rem drawn-tile gap, plus slack: 540px.
-  const tiles = 14 * 36 + 13 * 0.12 * 16 + 0.42 * 16;
+  expect(css).toMatch(/\.is3d \.hand-tile \{[^}]*min-width: 36px; min-height: 50px;/);
+  // 14 tiles at 36px + 13 gaps of 1px + the .42rem drawn-tile gap, plus slack: 540px.
+  const tiles = 14 * 36 + 13 * 1 + 0.42 * 16;
   expect(tiles).toBeLessThanOrEqual(540);
   const small = css.slice(css.lastIndexOf("@media (max-height: 520px) and (orientation: landscape) {\n  .is3d .own-actions"));
   expect(small).toContain("calc((100% - 540px) / 2)");

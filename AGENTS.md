@@ -45,6 +45,8 @@ Every plan starts with this header:
 
 ## Rules
 
+- Before changing or reviewing table layout, calls, or mobile meld displays, read [the seat-relative meld placement rule](docs/design/17_후로패_배치.md).
+
 - **Everything delivered to the user is in Korean.** Code, identifiers, commits and agent-to-agent files are in English. Design docs under `docs/design/` stay in Korean.
 - A design question the docs do not answer goes to the user (through Claude), never guessed in code. Record the answer in `docs/design/05_결정기록.md`.
 - `data/abilities.csv` is the single source for 사도 abilities. Regenerate `docs/design/04_사도능력.md` with `python tools/gen_ability_doc.py` after editing it; never edit the generated file by hand.

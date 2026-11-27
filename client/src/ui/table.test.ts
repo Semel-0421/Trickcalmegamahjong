@@ -101,6 +101,26 @@ test("upward swipe confirms only a selected tile", () => {
   expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
 });
 
+test("off-turn inspection counts only matching tiles still face-up in the rivers", () => {
+  const { view, send } = setup(["Ron", "Pass"]);
+  const discard = { tsumogiri: false, riichi_declare: false, called_by: null };
+  view.rivers = [
+    [{ ...discard, tile: 1 }], [{ ...discard, tile: 2, face_down: true }],
+    [{ ...discard, tile: 3, called_by: 1 }], [{ ...discard, tile: 9 }],
+  ];
+  const preview = vi.fn();
+  const controls = ownActions(view, false, send, [], preview);
+  controls.querySelector<HTMLButtonElement>('[data-inspect][data-tile="0"]')!.click();
+  expect(controls.querySelector("output")?.textContent).toBe("1만 · 강 1장");
+  expect(preview).toHaveBeenLastCalledWith(null, [1]);
+  expect(controls.querySelector('[data-tile="0"]')?.getAttribute("aria-pressed")).toBe("true");
+  controls.querySelector<HTMLButtonElement>('[data-inspect][data-tile="4"]')!.click();
+  expect(controls.querySelector("output")?.textContent).toBe("2만 · 강 0장");
+  expect(controls.querySelector('[data-tile="0"]')?.getAttribute("aria-pressed")).toBe("false");
+  expect(send).not.toHaveBeenCalled();
+  expect(controls.querySelector('[data-action="Ron"]')).not.toBeNull();
+});
+
 test("illegal_tile_not_clickable", () => {
   const { screen, tile } = setup([{ Discard: 4 }]);
   expect(tile(4)?.disabled).toBe(false);

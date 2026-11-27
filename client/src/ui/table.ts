@@ -471,8 +471,20 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       status.className = "own-status";
       const profile = wrap.querySelector(".seat-card.me");
       if (profile) status.append(profile);
+      const turnStatus = document.createElement("div");
+      turnStatus.className = "turn-status";
+      const turnHint = wrap.querySelector<HTMLElement>(".table-hint");
+      if (turnHint) {
+        turnHint.title = turnHint.textContent ?? "";
+        if (turnHint.title.startsWith("내 차례")) turnHint.textContent = "내 차례";
+        if (turnHint.title === "다른 사람의 차례입니다" && actions.querySelector("[data-inspect]")) {
+          turnHint.textContent = "손패 눌러 강 확인";
+        }
+        turnStatus.append(turnHint);
+      }
+      status.append(turnStatus);
       if (state.timer?.acting.includes(view.seat)) {
-        status.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
+        turnStatus.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
       }
       hand.before(status, row);
       row.append(hand);
@@ -538,6 +550,12 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       card.style.translate = "none";
     };
     placeAcross = () => {
+      if (window.matchMedia("(orientation: landscape) and (max-height: 520px)").matches) {
+        for (const card of Object.values(seats)) {
+          if (card) for (const key of ["left", "right", "top", "translate"]) card.style.removeProperty(key);
+        }
+        return;
+      }
       onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; });
       onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; });
       onWall(seats.top, new Vector3(7, 0.5, -13), box => {

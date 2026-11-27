@@ -1,3 +1,4 @@
+import { FULL_FAN_NOTICE } from "../notice";
 import {
   BOT_SPEED_LABELS, clampPercent, liveOptions, liveQuick, lowSpecOn, reducedMotionOn, resetAllSettings, setLowSpecOption,
   subscribeSettings, updateOptions, updateQuick, type OptionSettings, type QuickSettings,
@@ -196,7 +197,9 @@ export function openOptions(opener: Element | null = document.activeElement): HT
   const status = document.createElement("p");
   status.className = "opt-status";
   status.setAttribute("role", "status");
-  const other = section("기타", reset, confirm, status);
+  const notice = document.createElement("p");
+  notice.textContent = FULL_FAN_NOTICE;
+  const other = section("기타", reset, confirm, status, notice);
 
   const body = document.createElement("div");
   body.className = "options-body";

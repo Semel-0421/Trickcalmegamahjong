@@ -5,7 +5,6 @@ import type { AppState, HandResult } from "./state";
 import { showToast } from "./toast";
 import { render } from "./ui/render";
 import { feedStage, resetStage } from "./ui/table";
-import { showNoticeModal } from "./ui/notice-modal";
 import { showNicknameModal } from "./ui/nickname-modal";
 import { loadNickname, saveNickname } from "./nickname";
 import { loadApostleChoice } from "./apostleChoice";
@@ -153,7 +152,7 @@ function draw(): void {
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 draw();
-showNoticeModal(() => showNicknameModal(name => {
+showNicknameModal(name => {
   state = { ...state, nickname: name };
   // The lobby is reused across draws, so fill its field directly.
   const field = app.querySelector<HTMLInputElement>('.lobby input[name="nickname"]');
@@ -161,5 +160,5 @@ showNoticeModal(() => showNicknameModal(name => {
     field.value = name;
     field.dispatchEvent(new Event("input"));
   }
-}));
+});
 net.connect(url.href);

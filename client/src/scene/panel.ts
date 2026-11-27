@@ -70,8 +70,13 @@ const WIND_D = 68;
 const DEALER_W = 66;
 const RIICHI_W = 116;
 const GAP = 6;
-/** Center lines: round, remaining tiles, honba, deposits. */
-const CENTER = [-93, -31, 31, 93];
+// Honba and deposits already have persistent counters beside the dora indicators.
+function centerLines(info: PanelInfo) {
+  return [
+    { text: info.round, y: -55, size: MIN_FONT, color: IVORY },
+    { text: String(info.wallRemaining), y: 37, size: 100, color: "#83f3df" },
+  ];
+}
 
 type Mark = { kind: "wind" | "dealer" | "riichi"; w: number };
 
@@ -97,11 +102,10 @@ function toWorld(rel: number, id: string, x: number, y: number, w: number, h: nu
 /** Every text or badge box on the plate in canvas design units (checked for overlap in the unit test). */
 export function plateBoxes(info: PanelInfo): PlateBox[] {
   const boxes: PlateBox[] = [];
-  const lines = [info.round, `남은 ${info.wallRemaining}`, `본장 ${info.honba}`, `공탁 ${info.sticks}`];
-  lines.forEach((text, i) => {
-    const w = textWidth(text, MIN_FONT);
-    boxes.push({ id: `center${i}`, x: BASE / 2 - w / 2, y: BASE / 2 + CENTER[i] - MIN_FONT * 0.45, w, h: MIN_FONT * 0.9 });
-  });
+  for (const [i, line] of centerLines(info).entries()) {
+    const w = textWidth(line.text, line.size);
+    boxes.push({ id: `center${i}`, x: BASE / 2 - w / 2, y: BASE / 2 + line.y - line.size * 0.45, w, h: line.size * 0.9 });
+  }
   for (let seat = 0; seat < 4; seat++) {
     const rel = (seat - info.me + 4) % 4;
     const score = info.scores[seat].toLocaleString("ko-KR");
@@ -176,10 +180,7 @@ export function drawPanel(canvas: HTMLCanvasElement, info: PanelInfo): void {
   ctx.stroke();
 
   const mid = BASE / 2;
-  label(ctx, info.round, mid, mid + CENTER[0], MIN_FONT, IVORY);
-  label(ctx, `남은 ${info.wallRemaining}`, mid, mid + CENTER[1], MIN_FONT, GOLD);
-  label(ctx, `본장 ${info.honba}`, mid, mid + CENTER[2], MIN_FONT, IVORY);
-  label(ctx, `공탁 ${info.sticks}`, mid, mid + CENTER[3], MIN_FONT, IVORY);
+  for (const line of centerLines(info)) label(ctx, line.text, mid, mid + line.y, line.size, line.color);
 
   for (let seat = 0; seat < 4; seat++) {
     const rel = (seat - info.me + 4) % 4; // 0 bottom, 1 right, 2 top, 3 left

@@ -134,6 +134,40 @@ export function ownActions(
 
   const legal = view.legal_actions;
   let chosen: number | null = null;
+  const riverCount = document.createElement("output");
+  riverCount.className = "river-count";
+  section.append(riverCount);
+  const inspect = (id: number, control: HTMLButtonElement) => {
+    const kind = tileKind(id);
+    const visible = view.rivers.flat().filter(tile =>
+      tile.called_by === null && !tile.face_down && tileKind(tile.tile) === kind);
+    riverCount.textContent = `${tileLabel(kind)} · 강 ${visible.length}장`;
+    for (const button of hand.querySelectorAll("[data-inspect]")) {
+      button.setAttribute("aria-pressed", String(button === control));
+    }
+    const row = control.closest<HTMLElement>(".hand-row");
+    if (row) {
+      row.append(riverCount);
+      const bounds = row.getBoundingClientRect();
+      const tile = control.getBoundingClientRect();
+      const width = riverCount.offsetWidth;
+      const ideal = tile.left + (tile.width - width) / 2;
+      const bubble = riverCount.getBoundingClientRect();
+      const blocked = Array.from(section.querySelectorAll(".seat-nickname, .turn-status, .action-bar button, .ability-meter"))
+        .map(node => node.getBoundingClientRect())
+        .filter(rect => rect.width && rect.bottom > bubble.top && rect.top < bubble.bottom);
+      const candidates = [ideal, ...blocked.flatMap(rect => [rect.left - width - 4, rect.right + 4])]
+        .map(x => Math.max(bounds.left, Math.min(x, bounds.right - width)))
+        .filter(x => blocked.every(rect => x + width <= rect.left || x >= rect.right))
+        .sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal));
+      if (candidates.length) {
+        riverCount.style.left = `${candidates[0] - bounds.left}px`;
+      } else {
+        section.querySelector(".turn-status")?.prepend(riverCount);
+      }
+    }
+    onPreview(null, visible.map(tile => tile.tile));
+  };
   const abilities = () => view.legal_actions.filter(isUse);
   const callOptions = (key: "Chi" | "Pon" | "Kan"): Action[] => {
     if (key === "Pon") return view.legal_actions.filter(action => typeof action === "object" && "Pon" in action);
@@ -211,7 +245,8 @@ export function ownActions(
     hand.replaceChildren(...ids.map(id => {
       const face = tileFace(id);
       const action = tileActions.get(id);
-      const control = document.createElement(action ? "button" : "span");
+      const inspectOnly = !choosing && !pending && !tileActions.size;
+      const control = document.createElement(action || inspectOnly ? "button" : "span");
       control.className = "hand-tile";
       control.setAttribute("role", "listitem");
       const spoken = face.getAttribute("aria-label") ?? tileLabel(tileKind(id));
@@ -246,7 +281,7 @@ export function ownActions(
           if (!hand.contains(control) || pending) return;
           if (!settings?.oneTapDiscard && chosen !== id) {
             chosen = id;
-            onPreview(tileKind(id), null);
+            inspect(id, control);
             render();
             return;
           }
@@ -257,6 +292,13 @@ export function ownActions(
           }
           submit(action);
         });
+      } else if (control instanceof HTMLButtonElement && inspectOnly) {
+        control.type = "button";
+        control.dataset.inspect = "";
+        control.setAttribute("aria-pressed", "false");
+        control.setAttribute("role", "button");
+        control.setAttribute("aria-label", `${spoken} 강에 있는 장수 확인`);
+        control.addEventListener("click", () => inspect(id, control));
       } else {
         control.setAttribute("aria-disabled", "true");
       }
