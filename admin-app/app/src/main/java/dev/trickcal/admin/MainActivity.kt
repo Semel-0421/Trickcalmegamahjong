@@ -189,7 +189,7 @@ private fun SettingsScreen(current: Pairing?, onChange: (Pairing?) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.Start) {
         Text("PC 연결", style = MaterialTheme.typography.titleLarge)
         Text(if (current == null) "연결되지 않음" else "연결됨: ${current.url}")
-        Text("1. 휴대폰과 PC에 Tailscale을 켜고 같은 계정으로 로그인\n2. PC 트레이 아이콘 → '휴대폰 연결 (QR)'\n3. 아래 버튼으로 QR 스캔", fontSize = 14.sp)
+        Text("서버는 PC에서만 실행됩니다. 이 앱은 리모콘입니다.\n1. 휴대폰과 PC에 Tailscale을 켜고 같은 계정으로 로그인\n2. PC 트레이 → '휴대폰 연결 (QR)'\n3. 아래 버튼으로 QR 스캔", fontSize = 14.sp)
         Button(onClick = {
             GmsBarcodeScanning.getClient(ctx).startScan()
                 .addOnSuccessListener { code ->

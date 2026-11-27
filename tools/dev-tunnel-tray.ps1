@@ -72,6 +72,7 @@ function Update-TrayIcon {
     $stateKey = if ($icons.ContainsKey($script:status.state)) { $script:status.state } else { 'offline' }
     $icon.Icon = $icons[$stateKey]
     $players = if ($script:status.game) { " / 접속 $($script:status.game.connections)명" } else { '' }
+    $phone = if ($script:status.phone_remote) { ' / 폰리모콘ON' } else { '' }
     $err = $script:status.last_error
     if ($err -and $script:status.state -eq 'error' -and $err -ne $script:lastErrorTip) {
         $script:lastErrorTip = $err
@@ -83,7 +84,7 @@ function Update-TrayIcon {
     $text = if ($err -and $script:status.state -eq 'error') {
         "트릭컬 오류: $err"
     } else {
-        "트릭컬 테스트 서버: $($script:status.state)$players"
+        "트릭컬 테스트 서버: $($script:status.state)$players$phone"
     }
     $icon.Text = $text.Substring(0, [Math]::Min(63, $text.Length))
 }

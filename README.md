@@ -121,14 +121,29 @@ Set-Content "$env:LOCALAPPDATA\trickcal-admin\live-root" "D:\Trickcalmegamahjong
 
 서버가 안 켜질 때: 트레이 아이콘이 검정이면 관리 프로그램(cargo) 기동 중입니다. 빨강이면 풍선 알림·툴팁에 이유가 나옵니다. `%LOCALAPPDATA%\trickcal-admin\logs`의 `tray.log`, `server.log`, `client.log`, `tunnel.log`를 확인하세요. 이미 트레이가 켜져 있으면 중복 실행되지 않습니다.
 
-## 휴대폰 관리자 앱 (안드로이드)
+## 휴대폰 리모콘 (로컬 PC에서 서버 실행)
 
-밖에서도 휴대폰으로 서버를 켜고 끄고, 상태·접속자 수·링크·로그를 볼 수 있습니다. 휴대폰과 PC는 Tailscale 비공개 망으로만 연결되어, 다른 사람은 관리 기능에 접근할 수 없습니다.
+게임 서버·터널은 **항상 PC**에서 돌아가고, 휴대폰 앱은 Tailscale로 켜기/끄기/상태만 조작합니다(리모콘). trycloudflare 링크로는 서버가 꺼져 있으면 닿을 수 없어서, 제어는 Tailscale만 씁니다.
 
-1. PC와 휴대폰에 Tailscale을 설치하고 같은 계정으로 로그인합니다(개인 무료 플랜).
-2. PC에서 트레이 앱을 **종료**했다가 다시 실행합니다(관리 프로그램이 Tailscale 주소를 잡도록).
-3. 휴대폰에 APK를 설치합니다. 빌드 방법은 아래를 보세요. 설치할 때 "출처를 알 수 없는 앱" 허용이 필요합니다.
-4. PC 트레이 아이콘 → **휴대폰 연결 (QR)** 을 누르면 브라우저에 QR이 뜹니다. 앱의 **설정 → QR 스캔**으로 스캔합니다.
+### 한 번에 설정
+
+PC에서 (최신 `main` pull 후):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/setup-phone-remote.ps1
+```
+
+스크립트가 Tailscale 로그인·(선택) 라이브 폴더·트레이 기동을 안내합니다.
+
+### 수동 순서
+
+1. PC·휴대폰에 [Tailscale](https://tailscale.com/download) 설치 후 **같은 계정**으로 로그인(개인 무료 플랜).
+2. 휴대폰에 관리자 APK 설치(아래 빌드). "출처를 알 수 없는 앱" 허용이 필요할 수 있습니다.
+3. PC에서 `tools/dev-tunnel-tray.cmd` 실행(또는 위 설정 스크립트).
+4. 트레이 → **휴대폰 연결 (QR)** → 앱 **설정 → QR 스캔**.
+5. 휴대폰 대시보드의 **켜기** = PC에서 게임 서버·Vite·터널 기동. **끄기** = 전부 종료.
+
+Tailscale을 트레이보다 늦게 켜도 관리 프로그램이 주소를 다시 잡습니다. QR 페이지를 새로고침하면 됩니다.
 
 QR에는 접속 토큰이 들어 있으니 다른 사람에게 보여 주지 마세요. 토큰은 `%LOCALAPPDATA%\trickcal-admin\token`에 있고, 이 파일을 지우고 관리 프로그램을 다시 켜면 새 토큰이 만들어집니다(기존 휴대폰 연결은 끊김).
 
@@ -139,9 +154,6 @@ cd admin-app; .\gradlew.bat assembleDebug
 ```
 
 결과물: `admin-app/app/build/outputs/apk/debug/app-debug.apk`
-
-`tools/dev-tunnel-tray.cmd`? ? ? ???? ??? ???? ??, ??, ???, ?? ??, ?? ??? ??? ??? ? ????. ??? ??, ???? ?? ?, ???? ?? ????.
-
 
 ## 테스트 서버 자동 배포
 
