@@ -558,14 +558,17 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
         else box.left = Math.min(gl.canvas.clientWidth - box.size - 2, box.left + toRight);
         return;
       }
-      const up = bottom - box.top + pad;
-      const down = box.top + box.size - top + pad;
-      if (up <= down) box.top = Math.max(2, box.top - up);
-      else box.top = Math.min(gl.canvas.clientHeight - box.size - 2, box.top + down);
+      // toAbove / toBelow are the distances to clear `el`, not the absolute directions of the nudge.
+      const toAbove = box.top + box.size - top + pad;
+      const toBelow = bottom - box.top + pad;
+      if (toAbove <= toBelow) box.top = Math.max(2, box.top - toAbove);
+      else box.top = Math.min(gl.canvas.clientHeight - box.size - 2, box.top + toBelow);
     };
     placeAcross = () => {
       const own = wrap.querySelector(".own-actions");
       const bar = wrap.querySelector(".action-bar");
+      // `.stage-menu` lives on `screen` (settings row), not inside the stage wrap.
+      const menu = screen.querySelector(".stage-menu");
       onWall(seats.left, new Vector3(-13, 0.5, -5), box => {
         box.left -= box.size / 2;
         clearOf(box, bar);
@@ -583,7 +586,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
         clearOf(box, wrap.querySelector(".table-hint"), "horizontal");
         clearOf(box, wrap.querySelector(".hud-info"));
         clearOf(box, wrap.querySelector(".table-hint"));
-        clearOf(box, wrap.querySelector(".stage-menu"));
+        clearOf(box, menu);
         clearOf(box, bar);
       });
     };
@@ -674,6 +677,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   settingsRow.append(menu);
   if (!gl) settingsRow.append(optionsButton({ compact: true }));
   screen.append(settingsRow);
+  // Re-run after the stage menu exists so the top seat can clear it.
+  placeAcross?.();
   autoPlay();
   const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));

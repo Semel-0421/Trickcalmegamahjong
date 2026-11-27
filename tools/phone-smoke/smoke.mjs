@@ -680,9 +680,9 @@ async function tryOneTap(page) {
   try {
     // Prefer the always-reachable sidebar control; fall back to the stage menu.
     const sidebarToggle = page.locator("[data-sidebar-toggle]");
-    if (await sidebarToggle.isVisible().catch(() => false)) {
-      const open = await sidebarToggle.getAttribute("aria-expanded");
-      if (open !== "true") {
+    const sidebarVisible = await sidebarToggle.isVisible().catch(() => false);
+    if (sidebarVisible) {
+      if ((await sidebarToggle.getAttribute("aria-expanded")) !== "true") {
         await sidebarToggle.tap();
         await sleep(300);
       }
@@ -693,11 +693,15 @@ async function tryOneTap(page) {
         await sleep(300);
       }
     }
-    const toggle = page.locator('.quick-sidebar [data-setting="oneTapDiscard"], .stage-menu [data-setting="oneTapDiscard"]').first();
+    // Prefer a visible control — `.first()` on a combined locator can hit a hidden sidebar toggle.
+    let toggle = page.locator('.quick-sidebar [data-setting="oneTapDiscard"]');
+    if (!(await toggle.isVisible().catch(() => false))) {
+      toggle = page.locator('.stage-menu [data-setting="oneTapDiscard"]');
+    }
     await toggle.tap({ timeout: 5000 });
     await sleep(300);
     const pressed = await toggle.getAttribute("aria-pressed");
-    if (await sidebarToggle.isVisible().catch(() => false)) {
+    if (sidebarVisible) {
       if ((await sidebarToggle.getAttribute("aria-expanded")) === "true") {
         await sidebarToggle.tap().catch(() => {});
       }
