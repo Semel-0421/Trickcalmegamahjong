@@ -2,7 +2,8 @@ import type { Meld } from "../protocol/Meld";
 import { tileFace } from "../tiles";
 
 export const relative = (seat: number, base: number) => (seat - base + 4) % 4;
-export const directions = ["", "오른쪽", "맞은편", "왼쪽"];
+/** 1 하가(오른쪽), 2 대면, 3 상가(왼쪽). 치는 상가의 버림만. */
+export const directions = ["", "하가", "대면", "상가"];
 
 export function meldTiles(meld: Meld, seat: number): HTMLElement {
   const group = document.createElement("div");

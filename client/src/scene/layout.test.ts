@@ -92,6 +92,41 @@ describe("layout", () => {
     expect(l.size).toBe(136);
     expect(l.get("t13")!.zone).toBe("meld");
   });
+
+  it("called tile sits left, middle, or right by who discarded it", () => {
+    const meld = (from: 0 | 1 | 2 | 3, called: number) => ({
+      Pon: { tiles: [called, called + 1, called + 2] as [number, number, number], called, from },
+    });
+    const xs = (from: 0 | 1 | 2 | 3, called: number) => {
+      const view = dealtView({
+        melds: [[meld(from, called)], [], [], []],
+        my_hand: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      });
+      const l = layout(view);
+      return [called, called + 1, called + 2].map(id => l.get(`t${id}`)!.pos[0]);
+    };
+    const left = xs(3, 40);
+    const across = xs(2, 50);
+    const right = xs(1, 60);
+    expect(left[0]).toBeLessThan(Math.min(left[1], left[2]));
+    expect(across[0]).toBeGreaterThan(across[1]);
+    expect(across[0]).toBeLessThan(across[2]);
+    expect(right[0]).toBeGreaterThan(Math.max(right[1], right[2]));
+    expect(layout(dealtView({ melds: [[meld(3, 40)], [], [], []] })).get("t40")!.sideways).toBe(true);
+  });
+
+  it("ankan shows the two end tiles face down", () => {
+    const view = dealtView({
+      melds: [[{ Ankan: { tiles: [70, 71, 72, 73] } }], [], [], []],
+      my_hand: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    });
+    const l = layout(view);
+    const faces = [70, 71, 72, 73]
+      .map(id => l.get(`t${id}`))
+      .sort((a, b) => a!.pos[0] - b!.pos[0])
+      .map(slot => slot!.faceUp);
+    expect(faces).toEqual([false, true, true, false]);
+  });
 });
 
 it("river slots carry the tsumogiri and riichi hints", () => {

@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:5173";
 const root = dirname(fileURLToPath(import.meta.url));
-const OUT = resolve(root, "../../.superpowers/sdd/ui-home");
+const OUT = resolve(process.env.SCROLL_SCREENSHOTS ?? resolve(root, "../../.superpowers/sdd/ui-home"));
 mkdirSync(OUT, { recursive: true });
 const ALL_SIZES = [[1280, 720], [1366, 768], [1920, 1080], [812, 375], [667, 375]];
 const SIZES = process.env.SIZE ? ALL_SIZES.filter(([w, h]) => `${w}x${h}` === process.env.SIZE) : ALL_SIZES;
@@ -85,67 +85,68 @@ async function runSize(browser, w, h, fsPass) {
       localStorage.setItem("trickcal.nickname", "점검봇");
     } catch {}
   }, SETTINGS);
-  const page = await context.newPage();
-  page.on("dialog", d => d.accept());
-  const goto = async () => {
-    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".lobby", { timeout: 20000 });
-    const notice = page.locator("dialog.notice-modal[open] button").first();
-    if (await notice.count()) await notice.click();
-    const nick = page.locator("dialog.nickname-modal[open] input").first();
-    if (await nick.count()) {
-      await nick.fill("점검봇");
-      await page.locator("dialog.nickname-modal[open] button").first().click();
+  try {
+    const page = await context.newPage();
+    page.on("dialog", d => d.accept());
+    const goto = async () => {
+      await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(".lobby", { timeout: 20000 });
+      const notice = page.locator("dialog.notice-modal[open] button").first();
+      if (await notice.count()) await notice.click();
+      const nick = page.locator("dialog.nickname-modal[open] input").first();
+      if (await nick.count()) {
+        await nick.fill("점검봇");
+        await page.locator("dialog.nickname-modal[open] button").first().click();
+      }
+      if (fsPass) {
+        await page.locator(".fullscreen-toggle").click({ timeout: 3000 }).catch(() => {});
+      }
+      await page.waitForFunction(() => document.querySelector("#nickname") && !document.querySelector("dialog[open]"), null, { timeout: 5000 }).catch(() => {});
+    };
+    // Lobby, then a room (picker before and after choosing an apostle).
+    await goto();
+    await check(page, "lobby", w, h, fsPass);
+    await enterNickname(page);
+    await page.waitForFunction(() => !document.querySelector("[data-create]").disabled, null, { timeout: 15000 });
+    await page.click("[data-create]");
+    await page.waitForSelector(".room .apostle-picker", { timeout: 15000 });
+    await check(page, "room-picker-closed", w, h, fsPass);
+    await page.locator("[data-room-settings]").click();
+    await page.locator('.room-settings-dialog input[name="public"]').evaluate(input => { input.checked = false; });
+    await page.locator('.room-settings-dialog input[name="대국 길이"][value="Tonpuu"]').evaluate(input => { input.checked = true; });
+    await page.locator("[data-room-settings-ok]").click();
+    await page.waitForFunction(() => document.querySelector(".room-settings")?.textContent.includes("비공개 방"));
+    await pickApostle(page);
+    await check(page, "room-picker-open", w, h, fsPass);
+    await page.locator(".room [data-select-apostle]:not([disabled])").click();
+    await page.locator("[data-start]:not([disabled])").click();
+    await page.waitForSelector(".table-screen", { timeout: 30000 });
+    await check(page, "table", w, h, fsPass);
+    const want = { "hand-result": false, gameover: false };
+    if (process.env.QUICK) return;
+    const deadline = Date.now() + WAIT_MS * 2;
+    while (!(want["hand-result"] && want.gameover) && Date.now() < deadline) {
+      if (!want["hand-result"] && await page.locator(".hand-result").count()) {
+        await check(page, "hand-result", w, h, fsPass);
+        want["hand-result"] = true;
+      }
+      await page.locator(".hand-result > button").click({ timeout: 300 }).catch(() => {});
+      if (await page.locator(".game-over").count()) {
+        await check(page, "gameover", w, h, fsPass);
+        want.gameover = true;
+        break;
+      }
+      // unblock auto play when it stops (riichi/kan choices, call prompts)
+      await page.locator('.action-bar button[data-action="Pass"]').first().click({ timeout: 300 }).catch(() => {});
+      await page.locator("button.hand-tile:not([disabled])").last().click({ timeout: 300 }).catch(() => {});
+      await page.waitForTimeout(500);
     }
-    if (fsPass) {
-      await page.locator(".fullscreen-toggle").click({ timeout: 3000 }).catch(() => {});
+    for (const [screen, ok] of Object.entries(want)) {
+      if (!ok) { failures++; console.log(`FAIL ${screen}${fsPass ? "+fs" : ""} ${w}x${h} scrollH=? innerH=? not reached`); }
     }
-    await page.waitForFunction(() => document.querySelector("#nickname") && !document.querySelector("dialog[open]"), null, { timeout: 5000 }).catch(() => {});
-  };
-  // Lobby, then a room (picker before and after choosing an apostle).
-  await goto();
-  await check(page, "lobby", w, h, fsPass);
-  await enterNickname(page);
-  await page.waitForFunction(() => !document.querySelector("[data-create]").disabled, null, { timeout: 15000 });
-  await page.click("[data-create]");
-  await page.waitForSelector(".room .apostle-picker", { timeout: 15000 });
-  await check(page, "room-picker-closed", w, h, fsPass);
-  await page.locator(".room .apostle-grid button[data-apostle]").first().click();
-  await check(page, "room-picker-open", w, h, fsPass);
-  await page.locator("[data-leave]").click();
-  await page.waitForSelector(".lobby");
-  // Practice game: table, hand result, game over.
-  await enterNickname(page);
-  await page.locator(".home-seg label", { hasText: "동풍전" }).click();
-  await page.waitForFunction(() => !document.querySelector("[data-practice]").disabled, null, { timeout: 15000 });
-  await page.click("[data-practice]");
-  await pickApostle(page);
-  await page.locator("[data-select-apostle]:not([disabled])").first().click();
-  await page.waitForSelector(".table-screen", { timeout: 30000 });
-  await check(page, "table", w, h, fsPass);
-  const want = { "hand-result": false, gameover: false };
-  if (process.env.QUICK) { await context.close(); return; }
-  const deadline = Date.now() + WAIT_MS * 2;
-  while (!(want["hand-result"] && want.gameover) && Date.now() < deadline) {
-    if (!want["hand-result"] && await page.locator(".hand-result").count()) {
-      await check(page, "hand-result", w, h, fsPass);
-      want["hand-result"] = true;
-    }
-    await page.locator(".hand-result > button").click({ timeout: 300 }).catch(() => {});
-    if (await page.locator(".game-over").count()) {
-      await check(page, "gameover", w, h, fsPass);
-      want.gameover = true;
-      break;
-    }
-    // unblock auto play when it stops (riichi/kan choices, call prompts)
-    await page.locator('.action-bar button[data-action="Pass"]').first().click({ timeout: 300 }).catch(() => {});
-    await page.locator("button.hand-tile:not([disabled])").last().click({ timeout: 300 }).catch(() => {});
-    await page.waitForTimeout(500);
+  } finally {
+    await context.close();
   }
-  for (const [screen, ok] of Object.entries(want)) {
-    if (!ok) { failures++; console.log(`FAIL ${screen}${fsPass ? "+fs" : ""} ${w}x${h} scrollH=? innerH=? not reached`); }
-  }
-  await context.close();
 }
 
 const browser = await launch();
@@ -153,7 +154,7 @@ for (const fsPass of PASSES) {
   for (const [w, h] of SIZES) {
     try { await runSize(browser, w, h, fsPass); } catch (error) {
       failures++;
-      console.log(`FAIL setup${fsPass ? "+fs" : ""} ${w}x${h} scrollH=? innerH=? ${String(error).split("\n")[0]}`);
+      console.log(`FAIL setup${fsPass ? "+fs" : ""} ${w}x${h} scrollH=? innerH=? ${String(error)}`);
     }
   }
 }

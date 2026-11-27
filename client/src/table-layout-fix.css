@@ -1,0 +1,7 @@
+/* Reserve the flex gap inside the available table height on short landscape screens. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-screen.is3d { row-gap: .25rem; }
+  .table-screen.is3d .table-stage {
+    height: calc(100cqh - var(--quick-play-height) - .25rem);
+  }
+}

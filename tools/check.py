@@ -27,6 +27,16 @@ def needs_npm_ci() -> bool:
 def build_steps() -> list[tuple[str, list[str], Path]]:
     npm = npm_cmd()
     steps: list[tuple[str, list[str], Path]] = [
+        (
+            "python -m unittest tools.test_check_epid_assets",
+            [sys.executable, "-m", "unittest", "tools.test_check_epid_assets"],
+            ROOT,
+        ),
+        (
+            "python tools/check_epid_assets.py",
+            [sys.executable, str(ROOT / "tools" / "check_epid_assets.py")],
+            ROOT,
+        ),
         ("cargo fmt --all --check", ["cargo", "fmt", "--all", "--check"], ROOT),
         (
             "cargo clippy --workspace --all-targets -- -D warnings",

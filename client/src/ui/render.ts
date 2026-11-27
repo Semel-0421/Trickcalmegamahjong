@@ -30,8 +30,8 @@ export function render(
   } else if (state.screen === "table" && state.view) {
     main.className = "table-main";
     const screen = tableScreen(state.view, state, send);
-    if (root.querySelector(".table-abilities[open]")) {
-      screen.querySelector(".table-abilities")?.setAttribute("open", "");
+    if (root.querySelector(".ability-codex[open]")) {
+      screen.querySelector(".ability-codex")?.setAttribute("open", "");
     }
     if (ready && !state.handResult) {
       const button = document.createElement("button");
