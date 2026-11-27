@@ -554,15 +554,21 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       if (prefer === "horizontal") {
         const toLeft = box.left + box.size - left + pad;
         const toRight = right - box.left + pad;
-        if (toLeft <= toRight) box.left = Math.max(2, box.left - toLeft);
-        else box.left = Math.min(gl.canvas.clientWidth - box.size - 2, box.left + toRight);
+        const leftFit = box.left - toLeft >= 2;
+        const rightFit = box.left + toRight <= gl.canvas.clientWidth - box.size - 2;
+        if (leftFit && (!rightFit || toLeft <= toRight)) box.left -= toLeft;
+        else if (rightFit) box.left += toRight;
+        else box.left = Math.max(2, Math.min(box.left - toLeft, gl.canvas.clientWidth - box.size - 2));
         return;
       }
-      // toAbove / toBelow are the distances to clear `el`, not the absolute directions of the nudge.
+      // Prefer the shorter clear; if that side clamps back into the obstacle, flip.
       const toAbove = box.top + box.size - top + pad;
       const toBelow = bottom - box.top + pad;
-      if (toAbove <= toBelow) box.top = Math.max(2, box.top - toAbove);
-      else box.top = Math.min(gl.canvas.clientHeight - box.size - 2, box.top + toBelow);
+      const aboveFit = box.top - toAbove >= 2;
+      const belowFit = box.top + toBelow <= gl.canvas.clientHeight - box.size - 2;
+      if (aboveFit && (!belowFit || toAbove <= toBelow)) box.top -= toAbove;
+      else if (belowFit) box.top += toBelow;
+      else box.top = Math.max(2, Math.min(box.top - toAbove, gl.canvas.clientHeight - box.size - 2));
     };
     placeAcross = () => {
       const own = wrap.querySelector(".own-actions");
