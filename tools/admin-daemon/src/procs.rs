@@ -410,7 +410,8 @@ pub fn listening_pids(netstat: &str, port: u16) -> Vec<u32> {
 fn is_ours(image: &str) -> bool {
     matches!(
         image.to_ascii_lowercase().as_str(),
-        "node.exe" | "server.exe" | "node" | "server"
+        // cargo run -p server keeps cargo.exe as the child we track until the binary exits.
+        "node.exe" | "server.exe" | "cargo.exe" | "node" | "server" | "cargo"
     )
 }
 
@@ -510,6 +511,7 @@ mod tests {
     fn only_our_programs_are_killed() {
         assert!(is_ours("node.exe"));
         assert!(is_ours("server.exe"));
+        assert!(is_ours("cargo.exe"));
         assert!(!is_ours("chrome.exe"));
     }
 

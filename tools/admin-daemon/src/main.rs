@@ -194,7 +194,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     tokio::spawn(app.stack.clone().watch());
     if live.is_some() {
-        let branch = std::env::var("TRICKCAL_DEPLOY_BRANCH").unwrap_or_else(|_| "master".into());
+        // Prefer main (auto-deploy target). Override with TRICKCAL_DEPLOY_BRANCH when needed.
+        let branch = std::env::var("TRICKCAL_DEPLOY_BRANCH").unwrap_or_else(|_| "main".into());
         println!(
             "auto-deploy: {} follows origin/{branch}",
             app.stack.root().display()

@@ -85,13 +85,48 @@ fn npm() -> &'static str {
     if cfg!(windows) { "npm.cmd" } else { "npm" }
 }
 
+/// Windows often has `py -3` but not `python` on PATH; Unix prefers `python3`.
+fn run_python(root: &Path, script_args: &[&str]) -> Result<(), String> {
+    let candidates: &[&[&str]] = if cfg!(windows) {
+        &[&["py", "-3"], &["python"], &["python3"]]
+    } else {
+        &[&["python3"], &["python"]]
+    };
+    let mut last = String::from("no Python interpreter found");
+    for cmd in candidates {
+        let (program, prefix) = cmd.split_first().expect("candidate non-empty");
+        let mut args: Vec<&str> = prefix.to_vec();
+        args.extend_from_slice(script_args);
+        match run(root, program, &args) {
+            Ok(()) => return Ok(()),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+fn checkout_detached(root: &Path, rev: &str) -> Result<(), String> {
+    git(
+        root,
+        &[
+            "-c",
+            "advice.detachedHead=false",
+            "checkout",
+            "--quiet",
+            "--detach",
+            rev,
+        ],
+    )
+    .map(|_| ())
+}
+
 /// Installs what a fresh checkout needs before its first start.
 pub fn prepare(root: &Path) -> Result<(), String> {
     if !root.join("client/node_modules").exists() {
         run(&root.join("client"), npm(), &["ci"])?;
     }
     if !root.join("client/src/wasm").exists() {
-        run(root, "python", &["tools/build_wasm.py"])?;
+        run_python(root, &["tools/build_wasm.py"])?;
     }
     Ok(())
 }
@@ -114,41 +149,28 @@ fn step(root: &Path, branch: &str) -> Result<Option<(String, Plan)>, String> {
         return Err("live checkout has local edits; auto-deploy paused".into());
     }
     let changed = git(root, &["diff", "--name-only", &head, &target])?;
-    git(
-        root,
-        &[
-            "-c",
-            "advice.detachedHead=false",
-            "checkout",
-            "--quiet",
-            "--detach",
-            &target,
-        ],
-    )?;
+    checkout_detached(root, &target)?;
+    let rollback = |err: String| -> Result<Option<(String, Plan)>, String> {
+        let _ = checkout_detached(root, &head);
+        Err(err)
+    };
     if !tunnel_safe(root) {
-        git(
-            root,
-            &[
-                "-c",
-                "advice.detachedHead=false",
-                "checkout",
-                "--quiet",
-                "--detach",
-                &head,
-            ],
-        )?;
-        return Err(format!(
+        return rollback(format!(
             "origin/{branch} lacks tunnel-mode guards in client/vite.config.ts; kept {}",
-            &head[..8]
+            &head[..head.len().min(8)]
         ));
     }
     let lines: Vec<&str> = changed.lines().collect();
     let p = plan(&lines);
     if p.npm_ci {
-        run(&root.join("client"), npm(), &["ci"])?;
+        if let Err(e) = run(&root.join("client"), npm(), &["ci"]) {
+            return rollback(e);
+        }
     }
     if p.build_wasm {
-        run(root, "python", &["tools/build_wasm.py"])?;
+        if let Err(e) = run_python(root, &["tools/build_wasm.py"]) {
+            return rollback(e);
+        }
     }
     let subject = git(root, &["log", "-1", "--format=%h %s", &target])?;
     Ok(Some((subject, p)))
