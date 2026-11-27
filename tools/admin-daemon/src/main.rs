@@ -18,7 +18,8 @@ use axum::{
     routing::{get, post},
 };
 use procs::Stack;
-use std::{collections::HashMap, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{collections::HashMap, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+use tokio::sync::RwLock;
 
 pub const PORT: u16 = 8790;
 
@@ -26,7 +27,8 @@ pub const PORT: u16 = 8790;
 struct App {
     stack: Arc<Stack>,
     token: Arc<String>,
-    remote_url: Arc<Option<String>>,
+    /// Tailscale control URL (`http://100.x.y.z:8790`) once the phone remote listener is up.
+    remote_url: Arc<RwLock<Option<String>>>,
 }
 
 fn data_dir() -> PathBuf {
@@ -114,6 +116,7 @@ async fn status(State(app): State<App>) -> Json<serde_json::Value> {
         .ok()
         .flatten()
         .into();
+    s["phone_remote"] = app.remote_url.read().await.clone().into();
     Json(s)
 }
 async fn start(State(app): State<App>) -> Json<serde_json::Value> {
@@ -151,8 +154,12 @@ async fn events(State(app): State<App>) -> Json<serde_json::Value> {
 
 /// Pairing page (localhost only): a QR with the remote address and token for the phone app.
 async fn pair(State(app): State<App>) -> Response {
-    let Some(url) = app.remote_url.as_ref() else {
-        return Html("<meta charset=utf-8><p>Tailscale이 실행 중이 아닙니다. Tailscale에 로그인한 뒤 관리 프로그램을 다시 시작하세요.</p>").into_response();
+    let Some(url) = app.remote_url.read().await.clone() else {
+        return Html(
+            "<meta charset=utf-8><p>Tailscale이 아직 잡히지 않았습니다. PC와 휴대폰에서 Tailscale에 \
+             같은 계정으로 로그인한 뒤 이 페이지를 새로고침하세요. 관리 프로그램을 다시 켤 필요는 없습니다.</p>",
+        )
+        .into_response();
     };
     let payload = serde_json::json!({ "url": url, "token": app.token.as_str() }).to_string();
     let svg = qrcode::QrCode::new(payload.as_bytes())
@@ -168,6 +175,51 @@ async fn pair(State(app): State<App>) -> Response {
          <p style='color:#a00'>이 화면을 다른 사람에게 보여 주지 마세요.</p></body>"
     ))
     .into_response()
+}
+
+/// When Tailscale comes online after the tray started, bind the phone-remote listener.
+async fn serve_phone_remote(app: App) {
+    loop {
+        let ip = tokio::task::spawn_blocking(tailscale_ip)
+            .await
+            .ok()
+            .flatten();
+        let Some(ip) = ip else {
+            if app.remote_url.read().await.is_some() {
+                *app.remote_url.write().await = None;
+                eprintln!("Tailscale gone: phone remote paused");
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            continue;
+        };
+        let url = format!("http://{ip}:{PORT}");
+        let fresh = {
+            let mut slot = app.remote_url.write().await;
+            let changed = slot.as_deref() != Some(url.as_str());
+            if changed {
+                *slot = Some(url.clone());
+            }
+            changed
+        };
+        match tokio::net::TcpListener::bind(SocketAddr::from((ip, PORT))).await {
+            Ok(listener) => {
+                if fresh {
+                    println!("remote admin (Tailscale only): {url}");
+                    app.stack
+                        .log_event("phone-remote", format!("listening on {url}"))
+                        .await;
+                }
+                if let Err(e) = axum::serve(listener, router(app.clone(), false)).await {
+                    eprintln!("phone remote listener ended: {e}");
+                }
+                *app.remote_url.write().await = None;
+            }
+            Err(e) => {
+                eprintln!("phone remote bind {ip}:{PORT}: {e}");
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        }
+    }
 }
 
 #[tokio::main]
@@ -186,13 +238,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = live
         .clone()
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
-    let ts = tailscale_ip();
     let app = App {
         stack: Arc::new(Stack::new(root, dir.join("logs"))),
         token: Arc::new(token),
-        remote_url: Arc::new(ts.map(|ip| format!("http://{ip}:{PORT}"))),
+        remote_url: Arc::new(RwLock::new(None)),
     };
     tokio::spawn(app.stack.clone().watch());
+    tokio::spawn(serve_phone_remote(app.clone()));
     if live.is_some() {
         // Prefer main (auto-deploy target). Override with TRICKCAL_DEPLOY_BRANCH when needed.
         let branch = std::env::var("TRICKCAL_DEPLOY_BRANCH").unwrap_or_else(|_| "main".into());
@@ -213,19 +265,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let local = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], PORT))).await?;
     println!("local admin: http://127.0.0.1:{PORT}  (pairing page: /pair)");
-    let local_srv = axum::serve(local, router(app.clone(), true));
-    match ts {
-        Some(ip) => {
-            let remote = tokio::net::TcpListener::bind(SocketAddr::from((ip, PORT))).await?;
-            println!("remote admin (Tailscale only): http://{ip}:{PORT}");
-            let remote_srv = axum::serve(remote, router(app.clone(), false));
-            tokio::select! { r = local_srv => r?, r = remote_srv => r? }
-        }
-        None => {
-            println!("Tailscale not found: phone control is off until Tailscale runs");
-            local_srv.await?
-        }
-    }
+    println!("phone remote: waiting for Tailscale (same account on PC and phone)");
+    axum::serve(local, router(app.clone(), true)).await?;
     app.stack.stop("daemon exit").await;
     Ok(())
 }
@@ -240,7 +281,7 @@ mod tests {
         App {
             stack: Arc::new(Stack::new(tmp.clone(), tmp)),
             token: Arc::new("t".repeat(40)),
-            remote_url: Arc::new(Some("http://100.64.0.1:8790".into())),
+            remote_url: Arc::new(RwLock::new(Some("http://100.64.0.1:8790".into()))),
         }
     }
 
