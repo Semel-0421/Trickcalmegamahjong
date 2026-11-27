@@ -288,6 +288,8 @@ const playLabels: QuickLabel[] = [
   ["autoWin", "자동 화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
   ["noCalls", "후로 없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
   ["autoDiscard", "쯔모 버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
+  // Keep one-tap on the sidebar so phone-smoke / short landscapes can toggle it without the stage menu.
+  ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
 ];
 const optionLabels: QuickLabel[] = [
   ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
@@ -518,13 +520,12 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
     // across seat: the free corner between the across river and the right river (CSS gives the fallback spot)
     // Portraits sit on the wall, outside the rivers. The far seat keeps to the right half so the dora strip stays clear.
+    // Self (bottom) stays in `.own-status` — absolute wall placement covered the action bar / SP meter on short phones.
     const seats = {
       top: wrap.querySelector<HTMLElement>('.seat-card[data-slot="top"]'),
       left: wrap.querySelector<HTMLElement>('.seat-card[data-slot="left"]'),
       right: wrap.querySelector<HTMLElement>('.seat-card[data-slot="right"]'),
-      bottom: wrap.querySelector<HTMLElement>('.seat-card[data-slot="bottom"]'),
     };
-    if (seats.bottom) wrap.append(seats.bottom);
     const onWall = (card: HTMLElement | null, at: Vector3, nudge?: (box: { left: number; top: number; size: number }) => void) => {
       if (!card?.isConnected || gl.canvas.clientWidth <= 0) return;
       const spot = gl.scene.project(at);
@@ -537,24 +538,62 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       card.style.right = "auto";
       card.style.translate = "none";
     };
+    const clearOf = (
+      box: { left: number; top: number; size: number },
+      el: Element | null,
+      prefer: "vertical" | "horizontal" = "vertical",
+      pad = 4,
+    ) => {
+      if (!(el instanceof HTMLElement) || !el.getClientRects().length) return;
+      const base = wrap.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const left = r.left - base.left, top = r.top - base.top;
+      const right = left + r.width, bottom = top + r.height;
+      const hit = box.left < right && box.left + box.size > left && box.top < bottom && box.top + box.size > top;
+      if (!hit) return;
+      if (prefer === "horizontal") {
+        const toLeft = box.left + box.size - left + pad;
+        const toRight = right - box.left + pad;
+        const leftFit = box.left - toLeft >= 2;
+        const rightFit = box.left + toRight <= gl.canvas.clientWidth - box.size - 2;
+        if (leftFit && (!rightFit || toLeft <= toRight)) box.left -= toLeft;
+        else if (rightFit) box.left += toRight;
+        else box.left = Math.max(2, Math.min(box.left - toLeft, gl.canvas.clientWidth - box.size - 2));
+        return;
+      }
+      // Prefer the shorter clear; if that side clamps back into the obstacle, flip.
+      const toAbove = box.top + box.size - top + pad;
+      const toBelow = bottom - box.top + pad;
+      const aboveFit = box.top - toAbove >= 2;
+      const belowFit = box.top + toBelow <= gl.canvas.clientHeight - box.size - 2;
+      if (aboveFit && (!belowFit || toAbove <= toBelow)) box.top -= toAbove;
+      else if (belowFit) box.top += toBelow;
+      else box.top = Math.max(2, Math.min(box.top - toAbove, gl.canvas.clientHeight - box.size - 2));
+    };
     placeAcross = () => {
-      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; });
-      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; });
-      onWall(seats.top, new Vector3(7, 0.5, -13), box => {
-        box.top -= box.size / 2;
-        const hint = wrap.querySelector<HTMLElement>(".table-hint");
-        if (!hint) return;
-        const base = wrap.getBoundingClientRect(), h = hint.getBoundingClientRect();
-        if (h.right - base.left > box.left && h.left - base.left < box.left + box.size) {
-          box.top = Math.max(box.top, h.bottom - base.top + 4);
-        }
+      const own = wrap.querySelector(".own-actions");
+      const bar = wrap.querySelector(".action-bar");
+      // `.stage-menu` lives on `screen` (settings row), not inside the stage wrap.
+      const menu = screen.querySelector(".stage-menu");
+      onWall(seats.left, new Vector3(-13, 0.5, -5), box => {
+        box.left -= box.size / 2;
+        clearOf(box, bar);
+        clearOf(box, own);
       });
-      onWall(seats.bottom, new Vector3(8, 0.5, 13), box => {
-        const hand = wrap.querySelector(".own-hand");
-        if (!hand) return;
-        const base = wrap.getBoundingClientRect();
-        const top = hand.getBoundingClientRect().top - base.top;
-        box.top = Math.min(box.top, top - box.size - 4);
+      onWall(seats.right, new Vector3(13, 0.5, 2), box => {
+        box.left += box.size / 2;
+        clearOf(box, bar);
+        clearOf(box, own);
+      });
+      // Keep the far seat on the right half so the top-left dora strip stays clear on short phones.
+      onWall(seats.top, new Vector3(10, 0.5, -13), box => {
+        box.top -= box.size / 2;
+        clearOf(box, wrap.querySelector(".hud-info"), "horizontal");
+        clearOf(box, wrap.querySelector(".table-hint"), "horizontal");
+        clearOf(box, wrap.querySelector(".hud-info"));
+        clearOf(box, wrap.querySelector(".table-hint"));
+        clearOf(box, menu);
+        clearOf(box, bar);
       });
     };
     placeAcross();
@@ -644,6 +683,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   settingsRow.append(menu);
   if (!gl) settingsRow.append(optionsButton({ compact: true }));
   screen.append(settingsRow);
+  // Re-run after the stage menu exists so the top seat can clear it.
+  placeAcross?.();
   autoPlay();
   const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));

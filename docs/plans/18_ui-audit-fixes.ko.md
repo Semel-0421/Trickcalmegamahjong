@@ -6,6 +6,8 @@
 - Must not touch: `data/abilities.csv`, `docs/design/`, engine, server, bot. `style.css`의 진행 중인 `--clay-*` 토큰 블록은 되돌리거나 다시 꾸미지 않음. 태스크에 적힌 규칙만 수정.
 - Design refs: `DESIGN.md` (터치 44px, 손패 36×50, 초록 `#245547` / 아이보리 `#f4efe3` / 잉크 `#20332b`), `docs/plans/15_ui-tooling.ko.md`
 
+**상태:** 완료 (`dee0b90` 등, main에 반영).
+
 ## 목표
 
 반장전(동1국~남4국)과 결과 화면을 667×375에서 끝까지 본 뒤 나온 결함을 없앤다.

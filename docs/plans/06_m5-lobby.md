@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. One commit per task, report in `.superpowers/sdd/06_m5-lobby/task-N-report.md`.
 
-**Status:** Planned; Codex not started (no reports under `.superpowers/sdd/06_m5-lobby/`). **Interim client only:** commit `0492fb1` adds `봇과 바로 대국` (create room + auto `start_game`, no apostle/Catalog). Replace with the Quick play flow below when implementing Task 3.
+**Status:** Complete 2026-11-19 (`.superpowers/sdd/06_m5-lobby/` task 1–4).
 
 **Goal:** A public room board, apostle selection per seat (duplicates allowed, 공명 apostles also pick a personality, locked when the table is full), every seat's apostle and ability shown to all, and a clear unofficial fan-game notice.
 

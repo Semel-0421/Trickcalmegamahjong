@@ -376,7 +376,7 @@ test("gameplay toggles live in a collapsible sidebar", () => {
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(controls.hidden).toBe(true);
   expect([...controls.querySelectorAll("button")].map(button => button.textContent))
-    .toEqual(["자동 패 정리", "자동 화료", "후로 없음", "쯔모 버림"]);
+    .toEqual(["자동 패 정리", "자동 화료", "후로 없음", "쯔모 버림", "한 번 눌러 버리기"]);
   expect(controls.closest("details")).toBeNull();
   toggle.click();
   expect(toggle.getAttribute("aria-expanded")).toBe("true");

@@ -1,39 +1,23 @@
-# Plan 17 — Orca schedule (Cursor orchestrates)
+# Plan 17 — Orca schedule
 
-**Updated:** 2026-11-26 02:30 KST  
-**Coordinator:** Cursor (this chat). **Builder queue:** Codex serial after reset.
-
-## Codex usage limit
-
-| Source | Reset |
-|--------|--------|
-| User confirmed | **2026-11-26 03:52 KST** |
-
-Do **not** run 4 Codex agents in parallel. One active Codex session at a time.
+**Updated:** 2026-11-27  
+**Coordinator:** Cursor. **Remaining for Codex:** Task 4 only.
 
 ## Work split
 
-| # | Task | Agent | Branch / worktree | Status |
-|---|------|-------|-------------------|--------|
-| 0 | Archive full reply | User | `asset-work/epid-reply/` | Pending (user) |
-| 1 | Hungeul public atlas | Codex | `epid-p17-tiles` | **Queued 03:52 KST** |
-| 2 | Ripped-icon checks | Cursor | merged → `handoff-private-tile-sync` `89affe5` | **DONE** |
-| 3 | Fan poses / profiles | Codex | `epid-p17-profiles` | After task 1 |
-| 4 | Remix BGM public | Codex | `epid-p17-bgm` | After task 3 (or after 1 if quota OK and paths disjoint — prefer after 3) |
-| 5 | Docs + final gate | Cursor | `handoff-private-tile-sync` | After 1+3+4; `15_ui-tooling` epid line already updated |
+| # | Task | Agent | Status |
+|---|------|-------|--------|
+| 0 | Archive full reply | User | Docs done; full archive optional |
+| 1 | Hungeul public atlas | Codex → main | **DONE** |
+| 2 | Ripped-icon checks | Cursor → main | **DONE** |
+| 3 | Fan poses / profiles | Cursor | **DONE** (`task-3-report.md`) |
+| 4 | Remix BGM public | **Codex** | **OPEN** — only remaining plan-17 implementation |
+| 5 | Docs + final gate | Cursor | Partial until task 4 lands |
 
-## Codex queue (serial after 03:52)
+## Codex handoff (task 4)
 
-1. `worker-1-tiles.spec.md` / `prompt-codex-t1-tiles.md`
-2. ~~`worker-2-assets.spec.md`~~ — **skip**
-3. `worker-3-profiles.spec.md`
-4. `worker-4-bgm.spec.md`
-
-## Wake mechanisms
-
-1. **This Cursor chat:** monitored sleep until 03:52 → follow `prompt-cursor-wake-0352.md`.
-2. **Orca automation** `plan17-codex-t1-0352`: cron `52 3 * * *` `Asia/Seoul`, Codex on `epid-p17-tiles`, precheck only 2026-11-26 and until `.codex-t1-started` exists. Remove or disable after first success.
-
-## Spec paths
-
-`D:/Trickcalmegamahjong/work/orca-plan17/worker-*-*.spec.md`
+1. Spec: `docs/plans/17_epid-response-compliance.md` Task 4 / `worker-4-bgm.spec.md` if present.
+2. Ship remix `.ogg` + `manifest.json` under `client/public/audio/bgm/` (no original FLAC/ogg).
+3. Production `bgm.ts` loads manifest only; options/about show unofficial remix credits.
+4. Report: `.superpowers/sdd/17_epid-response-compliance/task-4-report.md`.
+5. Then refresh task 5 with `python tools/check.py` green.

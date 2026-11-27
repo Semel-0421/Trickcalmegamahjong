@@ -678,17 +678,37 @@ async function playRun(page, dev, dir, tag, rec, notes, vp, cdp) {
 
 async function tryOneTap(page) {
   try {
-    const menuSummary = page.locator(".stage-menu summary");
-    if (await menuSummary.isVisible().catch(() => false)) {
-      await menuSummary.tap();
-      await sleep(300);
+    // Prefer the always-reachable sidebar control; fall back to the stage menu.
+    const sidebarToggle = page.locator("[data-sidebar-toggle]");
+    const sidebarVisible = await sidebarToggle.isVisible().catch(() => false);
+    if (sidebarVisible) {
+      if ((await sidebarToggle.getAttribute("aria-expanded")) !== "true") {
+        await sidebarToggle.tap();
+        await sleep(300);
+      }
+    } else {
+      const menuSummary = page.locator(".stage-menu summary");
+      if (await menuSummary.isVisible().catch(() => false)) {
+        await menuSummary.tap();
+        await sleep(300);
+      }
     }
-    const toggle = page.locator('[data-setting="oneTapDiscard"]');
+    // Prefer a visible control — `.first()` on a combined locator can hit a hidden sidebar toggle.
+    let toggle = page.locator('.quick-sidebar [data-setting="oneTapDiscard"]');
+    if (!(await toggle.isVisible().catch(() => false))) {
+      toggle = page.locator('.stage-menu [data-setting="oneTapDiscard"]');
+    }
     await toggle.tap({ timeout: 5000 });
     await sleep(300);
     const pressed = await toggle.getAttribute("aria-pressed");
-    // close the menu again
-    if (await menuSummary.isVisible().catch(() => false)) await menuSummary.tap().catch(() => {});
+    if (sidebarVisible) {
+      if ((await sidebarToggle.getAttribute("aria-expanded")) === "true") {
+        await sidebarToggle.tap().catch(() => {});
+      }
+    } else {
+      const menuSummary = page.locator(".stage-menu summary");
+      if (await menuSummary.isVisible().catch(() => false)) await menuSummary.tap().catch(() => {});
+    }
     await sleep(300);
     return { ok: pressed === "true", note: `one-tap toggle reachable by touch, pressed=${pressed}; later discards are single taps` };
   } catch (e) {

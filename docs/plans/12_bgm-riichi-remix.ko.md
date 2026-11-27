@@ -6,6 +6,8 @@
 - Must not touch: `engine/**`, `bot/**`, `server/**`, `protocol/**`, `client/src/scene/**`, `client/src/overlay/**`, `asset-work/**`, `client/public/**`
 - Design refs: 없음 (이 계획서가 기준)
 
+**상태:** 개발 빌드 경로 **완료** (`.superpowers/sdd/12_bgm-riichi-remix/` task 1–3). 공개 번들·크레딧은 [17 작업 4](17_epid-response-compliance.ko.md).
+
 **목표:** 원곡 두 개를 리치마작 게임풍으로 리믹스한다. 개발자 빌드에서만 게임이 시작되면 둘 중 하나를 골라 리치 전까지 반복 재생한다. 나중에 음량 조절을 붙일 때 다시 만들 필요가 없게 마스터 음량 구조를 미리 갖춘다.
 
 ## 원곡과 권리

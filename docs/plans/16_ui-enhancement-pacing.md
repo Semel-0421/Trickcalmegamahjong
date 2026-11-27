@@ -6,6 +6,8 @@
 - Must not touch: data/abilities.csv, docs/design/
 - Design refs: docs/feedback/2026-11-25-ui-critique.md, docs/design/01_대국규칙.md, docs/plans/15_ui-tooling.ko.md
 
+**Status:** Complete. Tasks 1–4 reported under `.superpowers/sdd/16_ui-enhancement-pacing/` (task 1 report backfilled 2026-11-27).
+
 ## Background & Objective
 Following the UI critique and player feedback on 2026-11-25:
 1. **Souzu Visibility (삭수패 가시성)**: Souzu (bamboo) tiles have thin strokes and unconventional symbol layouts, causing recognition issues on mobile screens. We will remaster Souzu tiles to match traditional Riichi Mahjong layouts and increase stroke weight and color contrast.

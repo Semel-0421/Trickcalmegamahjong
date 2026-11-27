@@ -9,6 +9,8 @@
 
 > **For agentic workers:** Use superpowers:subagent-driven-development or executing-plans. One commit per task; report in `.superpowers/sdd/17_epid-response-compliance/task-N-report.md`.
 
+**Status (2026-11-27):** Partial. Tasks 1–2 done on main. Task 0 docs done (user full-reply archive optional). Task 3 assets present; phone-smoke sign-off open. Tasks 4–5 remaining.
+
 **Goal:** Turn the Epid reply (summary in `08_에피드_회신_요약.md`) into documented rules, automated checks, and shippable public assets—Hungeul tile rasters allowed, fan pose art allowed, ripped face icons forbidden, BGM remix only (no original soundtrack playback).
 
 **Prerequisite:** Plan 10 step 6 (reply received). This plan does **not** launch M9 hosting; it clears the asset/legal gate for a future M9 public build.
@@ -36,27 +38,27 @@ If task text conflicts with a later **full** Epid email, stop and ask the user; 
 - Mark plan 10 step 6 **done** in `10_epid-inquiry.ko.md` / `.md` with reply date.
 - **Pass:** Matrix in `08` matches user-confirmed summary; `05` and `07` consistent; no contradiction with `01_m0-scaffold` FAN_NOTICE tests unless user approves new copy.
 
-### Task 1 — Hungeul raster for production builds
+### Task 1 — Hungeul raster for production builds — **DONE**
 
 **Problem:** Dev serves `assets-private/tiles/atlas.png` via `/tiles/private-atlas.png`; production/Vite `build` only ships `client/public/tiles/atlas.png`. Epid allows Hungeul **images** in public builds.
 
-- Regenerate **public** atlas with the same pipeline as private (`tools/tiles/build_faces.py`), using local Hungeul font path documented in handoff (font stays gitignored).
-- Commit updated `client/public/tiles/atlas.png` only (no font file).
-- Ensure `TUNNEL=1` builds still block `private-atlas` and font paths (`12_dev-tunnel` tests); tunnel players see the **public** Hungeul raster atlas.
-- Add or extend test: production `vite build` output contains `tiles/atlas.png` and does **not** contain `private-atlas`, `.otf`, or `assets-private`.
-- Document in `README.md` “Public release tiles” one paragraph: raster only, font not distributed.
+- [x] Regenerate **public** atlas with the same pipeline as private (`tools/tiles/build_faces.py`), using local Hungeul font path documented in handoff (font stays gitignored).
+- [x] Commit updated `client/public/tiles/atlas.png` only (no font file).
+- [x] Ensure `TUNNEL=1` builds still block `private-atlas` and font paths (`12_dev-tunnel` tests); tunnel players see the **public** Hungeul raster atlas.
+- [x] Add or extend test: production `vite build` output contains `tiles/atlas.png` and does **not** contain `private-atlas`, `.otf`, or `assets-private`.
+- [x] Document in `README.md` “Public release tiles” one paragraph: raster only, font not distributed.
 
-**Pass:** `loadFaceAtlas` loads committed public atlas on a static `dist/` serve; `python tools/check.py`; `npm test`; `npm run build`.
+**Pass:** report `.superpowers/sdd/17_epid-response-compliance/task-1-report.md`; commit `04cc17a` on main.
 
-### Task 2 — Ban ripped icons; enforce fan portraits only
+### Task 2 — Ban ripped icons; enforce fan portraits only — **DONE**
 
-- Grep/audit `client/public/`, `client/src/`, `asset-work/` for `epid-eldain-icon`, cropped reference demos, or paths documented as ripped samples.
-- Ensure runtime only uses `client/public/apostles/portraits/*.webp` and poses under `poses/` (fan art). No code path loads `asset-work/` samples.
-- Add `tools/check_epid_assets.py` (or extend `check.py`): fail if known ripped filenames exist under `client/public` or if portrait JSON references missing fan files while allowing placeholders from `art/placeholder/`.
-- Remove or relocate any accidental ripped PNG from tracked public paths (replace with existing fan webp or placeholder).
-- Update patchnote template if needed: “character art is fan reinterpretation, not official assets.”
+- [x] Grep/audit `client/public/`, `client/src/`, `asset-work/` for `epid-eldain-icon`, cropped reference demos, or paths documented as ripped samples.
+- [x] Ensure runtime only uses `client/public/apostles/portraits/*.webp` and poses under `poses/` (fan art). No code path loads `asset-work/` samples.
+- [x] Add `tools/check_epid_assets.py` (or extend `check.py`): fail if known ripped filenames exist under `client/public` or if portrait JSON references missing fan files while allowing placeholders from `art/placeholder/`.
+- [x] Remove or relocate any accidental ripped PNG from tracked public paths (replace with existing fan webp or placeholder).
+- [x] Update patchnote template if needed: “character art is fan reinterpretation, not official assets.”
 
-**Pass:** new check in CI/`tools/check.py`; vitest for `portraitFile()` unchanged behavior; manual spot-check lobby + table portraits for pilot 21.
+**Pass:** report `task-2-report.md`; `check_epid_assets` wired into `tools/check.py`.
 
 ### Task 3 — Fan pose integration (plan 6 approval)
 

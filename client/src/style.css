@@ -556,11 +556,13 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .own-status { display: flex; align-items: end; gap: .5rem; margin-bottom: .75rem; }
 .table-stage .own-status .seat-card {
   position: relative;
+  z-index: 4;
   flex: none;
   pointer-events: auto;
   width: clamp(48px, 8.5vh, 5.2rem);
   height: clamp(48px, 8.5vh, 5.2rem);
 }
+.is3d .ability-meter { position: relative; z-index: 1; pointer-events: none; }
 .table-stage .open-melds {
   position: absolute;
   right: .6rem;
@@ -742,7 +744,13 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   }
   .stage-menu[open] .quick-toggle { color: var(--paper); background: transparent; }
   .stage-menu .ability-codex { flex-basis: 100%; color: var(--paper); }
-  .stage-menu .ability-codex summary { cursor: pointer; min-height: 28px; }
+  .stage-menu .ability-codex summary {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
   .stage-menu .ability-codex[open] { max-height: 46dvh; overflow: auto; }
   .stage-menu[open] .quick-toggle[aria-pressed="true"] { background: #245547; }
 }
