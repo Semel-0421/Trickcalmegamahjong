@@ -1,4 +1,4 @@
-/* Full nicknames stay one line. bcd0129 keeps dora at the top-left and left/right seats at mid-edge. */
+/* Full nicknames stay one line, directly under every portrait. */
 .table-stage .seat-card .seat-nickname {
   position: absolute;
   z-index: 2;
@@ -19,32 +19,23 @@
   transform: translateX(-50%);
 }
 .table-stage .seat-card .clock { top: auto; bottom: calc(100% + 2px); }
-.table-stage .own-status { margin-bottom: 20px; }
-.table-stage .seat-card[data-slot="bottom"] .seat-nickname {
+/* The label hangs out of the card, so the hand starts below that line. */
+.table-stage .own-status { margin-bottom: 22px; }
+/* Edge seats keep a 12-glyph name on screen: left/self grow right, right grows left, top grows right. */
+.table-stage .seat-card[data-slot="bottom"] .seat-nickname,
+.table-stage .seat-card[data-slot="left"] .seat-nickname,
+.table-stage .seat-card[data-slot="top"] .seat-nickname {
   left: 0;
-  transform: none;
-  min-width: 0;
-  max-width: 6em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Left name sits above the mid-edge portrait so it misses the hand and the self portrait. */
-.table-stage .seat-card[data-slot="left"] .seat-nickname {
-  top: auto;
-  bottom: calc(100% + 2px);
-  left: 0;
+  right: auto;
   transform: none;
   text-align: left;
 }
-/* Right name sits under the portrait, flush to the right edge. */
 .table-stage .seat-card[data-slot="right"] .seat-nickname {
-  top: calc(100% + 2px);
   left: auto;
   right: 0;
   transform: none;
   text-align: right;
 }
-
 /* dee0b90: keep the option slide at 44px on the left edge, clear of rivers. */
 .quick-sidebar {
   position: absolute;
@@ -91,6 +82,42 @@
 .quick-sidebar .quick-toggle::before { content: "□ "; }
 .quick-sidebar .quick-toggle[aria-pressed="true"] { background: transparent; color: #ccf679; }
 .quick-sidebar .quick-toggle[aria-pressed="true"]::before { content: "☑ "; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .table-screen.is3d { --quick-play-height: 0px; }
+  .table-screen.is3d .quick-sidebar .quick-play { min-height: 0; }
+  .table-stage .seat-card[data-slot="left"] { top: 36%; left: 2px; translate: none; }
+  .table-stage .seat-card[data-slot="right"] { top: 36%; right: 2px; translate: none; }
+  .table-stage .seat-card[data-slot="top"] { top: 4px; left: auto; right: 22%; translate: none; }
+  .table-stage .seat-card[data-slot="bottom"] { top: auto; bottom: 25%; left: auto; right: 4px; translate: none; }
+  .table-stage .seat-card[data-slot="bottom"] .seat-nickname { left: auto; right: 0; }
+  .table-stage .seat-card .seat-nickname { padding: 0 2px; font-size: 10px; }
+  .table-stage .own-status .seat-card { margin-bottom: 1rem; }
+  .table-stage .table-hint { right: 34%; max-width: 32%; }
+  .quick-sidebar {
+    top: calc(36% + var(--portrait) + 16px);
+    transform: none;
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  .quick-sidebar .quick-play:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    max-height: 92px;
+    overflow-y: auto;
+    flex-wrap: nowrap;
+  }
+  .quick-sidebar > button {
+    border-inline: 6px solid transparent;
+    background-clip: padding-box;
+    box-shadow: none;
+  }
+  .quick-sidebar .quick-play:not([hidden]) { padding-inline: 2px; }
+  .quick-sidebar .quick-play .quick-toggle {
+    flex-shrink: 0;
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+}
 
 .is3d .action-bar button[data-action="UseAbility"][disabled][title],
 .is3d .action-bar:not(:has(button[data-action="UseAbility"]:enabled)) .ability-meter {
@@ -108,6 +135,9 @@
   width: auto;
   font-size: .75rem;
 }
+@media (orientation: landscape) and (max-height: 520px) {
+  .turn-status { grid-area: 1 / 3; flex-direction: column; align-items: flex-end; }
+}
 
 .river-count:empty { display: none; }
 .river-count:not(:empty) {
@@ -122,6 +152,9 @@
 }
 .own-actions { position: relative; }
 .is3d .own-actions { position: absolute; }
+@media (orientation: landscape) and (max-height: 520px) {
+  body:has(.table-screen.is3d) .fullscreen-toggle { top: 4px; bottom: auto; left: 136px; right: auto; }
+}
 
 .hand-row > .river-count:not(:empty) {
   bottom: calc(100% - 5px);
@@ -137,38 +170,3 @@
 
 .turn-status > .river-count:not(:empty) { position: static; }
 .turn-status:has(> .river-count:not(:empty)) .table-hint { display: none; }
-
-/* One short-landscape block. It stays after the base rules so the overrides keep winning. */
-@media (orientation: landscape) and (max-height: 520px) {
-  .table-screen.is3d { --quick-play-height: 0px; }
-  .table-screen.is3d .quick-sidebar .quick-play { min-height: 0; }
-  .table-stage .seat-card[data-slot="left"] { top: 73px; translate: none; }
-  .table-stage .seat-card[data-slot="left"] .seat-nickname {
-    top: 50%; bottom: auto; left: calc(100% + 3px); transform: translateY(-50%);
-  }
-  .table-stage .own-status .seat-card { margin-bottom: 1rem; }
-  .table-stage .table-hint { right: 34%; max-width: 32%; }
-  .quick-sidebar {
-    top: calc(73px + var(--portrait));
-    flex-direction: row;
-    align-items: flex-start;
-  }
-  .quick-sidebar .quick-play:not([hidden]) {
-    max-height: clamp(44px, calc(100dvh - 292px), 184px);
-    overflow-y: auto;
-    flex-wrap: nowrap;
-  }
-  .quick-sidebar > button {
-    border-inline: 6px solid transparent;
-    background-clip: padding-box;
-    box-shadow: none;
-  }
-  .quick-sidebar .quick-play:not([hidden]) { padding-inline: 2px; }
-  .quick-sidebar .quick-play .quick-toggle {
-    flex-shrink: 0;
-    padding-inline: 2px;
-    font-size: 12px;
-  }
-  .turn-status { grid-area: 1 / 3; flex-direction: column; align-items: flex-end; }
-  body:has(.table-screen.is3d) .fullscreen-toggle { bottom: 42%; }
-}
