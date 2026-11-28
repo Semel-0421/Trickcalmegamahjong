@@ -22,6 +22,7 @@ $script:statusJobStarted = $null
 $script:tickCount = 0
 $script:exiting = $false
 $script:lastErrorTip = $null
+$script:lastHealthTip = $null
 
 function Get-CargoExe {
     $cmd = Get-Command cargo -ErrorAction SilentlyContinue
@@ -92,7 +93,24 @@ function Update-TrayIcon {
         $icon.ShowBalloonTip(8000, '트릭컬 테스트 서버 오류', $tip, 'Error')
     }
     if ($script:status.state -ne 'error') { $script:lastErrorTip = $null }
-    $text = if ($err -and $script:status.state -eq 'error') {
+    $health = $script:status.health
+    $problem = $null
+    if ($script:status.state -eq 'running' -and $health) {
+        if ($health.client -eq $false) { $problem = '클라이언트(5173) 응답 없음' }
+        elseif ($health.server -eq $false) { $problem = '게임 서버(8787) 응답 없음' }
+    }
+    if ($problem) {
+        if ($problem -ne $script:lastHealthTip) {
+            $script:lastHealthTip = $problem
+            Write-TrayLog "unhealthy: $problem"
+            $icon.ShowBalloonTip(8000, '트릭컬 테스트 서버 문제', "$problem. 자동으로 다시 시작합니다.", 'Warning')
+        }
+    } else {
+        $script:lastHealthTip = $null
+    }
+    $text = if ($problem) {
+        "트릭컬 문제: $problem"
+    } elseif ($err -and $script:status.state -eq 'error') {
         "트릭컬 오류: $err"
     } else {
         "트릭컬 테스트 서버: $($script:status.state)$players$phone"
@@ -200,7 +218,7 @@ $timer.Interval = 2000
 $timer.Add_Tick({
     if ($script:exiting) { return }
     if ($script:statusJob) {
-        $stale = $script:statusJobStarted -and ((Get-Date) - $script:statusJobStarted).TotalSeconds -gt 4
+        $stale = $script:statusJobStarted -and ((Get-Date) - $script:statusJobStarted).TotalSeconds -gt 8
         if ($stale -and $script:statusJob.State -eq 'Running') {
             Remove-StatusJob
         } elseif ($script:statusJob.State -eq 'Completed') {
@@ -216,7 +234,7 @@ $timer.Add_Tick({
         $script:statusJobStarted = Get-Date
         $script:statusJob = Start-Job -ArgumentList $api -ScriptBlock {
             param($base)
-            try { Invoke-RestMethod -Method GET -Uri "$base/status" -TimeoutSec 2 } catch { $null }
+            try { Invoke-RestMethod -Method GET -Uri "$base/status" -TimeoutSec 5 } catch { $null }
         }
         if ($script:tickCount -le 1 -or ($script:tickCount % 15) -eq 0) {
             Start-DaemonIfNeeded
