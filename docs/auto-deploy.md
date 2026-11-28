@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-always-on.ps1
 powershell -ExecutionPolicy Bypass -File .\tools\uninstall-always-on.ps1
 ~~~
 
-설치 스크립트가 하는 일: release `admin-daemon` 빌드, `%LOCALAPPDATA%\trickcal-admin\auto-start` 마커, 예약 작업 `TrickcalPlayServer`(현재 사용자 At logon), 지금 트레이 기동.
+설치 스크립트가 하는 일: release `admin-daemon` 빌드, `%LOCALAPPDATA%\trickcal-admin\auto-start` 마커, 로그인 시 기동(예약 작업 `TrickcalPlayServer`, 권한 거부 시 현재 사용자 시작 프로그램 바로가기), 지금 트레이 기동.
 
 Rust, Node.js 24, npm, Python 3.10+, 프로젝트에 맞는 wasm-bindgen, cloudflared가 PC에 설치되어 있어야 합니다. Git이 비공개 저장소 origin에 접근 가능한 상태여야 합니다.
 

@@ -13,6 +13,14 @@ if ($existing) {
     Write-Host "No scheduled task named $taskName"
 }
 
+$startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'TrickcalPlayServer.lnk'
+if (Test-Path -LiteralPath $startupLnk) {
+    Remove-Item -LiteralPath $startupLnk -Force
+    Write-Host "Removed logon shortcut: $startupLnk" -ForegroundColor Green
+} else {
+    Write-Host 'No Startup shortcut'
+}
+
 $autoStart = Join-Path $data 'auto-start'
 if (Test-Path -LiteralPath $autoStart) {
     Remove-Item -LiteralPath $autoStart -Force

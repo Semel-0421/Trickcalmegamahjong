@@ -1,7 +1,7 @@
 # One-shot: keep the play server up after Windows sign-in.
 # - Builds a release admin-daemon binary (faster than cargo run on every boot)
 # - Writes %LOCALAPPDATA%\trickcal-admin\auto-start so the daemon starts the stack
-# - Registers scheduled task TrickcalPlayServer (At logon, current user)
+# - Registers logon start: scheduled task TrickcalPlayServer, or a per-user Startup shortcut if task registration is denied
 # - Starts the tray now
 #
 # Run from the repo root on the Windows test PC (not from System32):
@@ -66,24 +66,36 @@ if (-not (Test-Path -LiteralPath $livePath)) {
     Write-Host "live-root: $((Get-Content -LiteralPath $livePath -Raw).Trim())"
 }
 
-$existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-if ($existing) {
-    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
-    Write-Host "Removed previous scheduled task: $taskName"
+function Install-LogonShortcut {
+    $startup = [Environment]::GetFolderPath('Startup')
+    New-Item -ItemType Directory -Force -Path $startup | Out-Null
+    $lnk = Join-Path $startup 'TrickcalPlayServer.lnk'
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($lnk)
+    $shortcut.TargetPath = $launchCmd
+    $shortcut.WorkingDirectory = $root
+    $shortcut.WindowStyle = 7
+    $shortcut.Description = 'Trickcal play server'
+    $shortcut.Save()
+    Write-Host "Logon shortcut: $lnk" -ForegroundColor Green
 }
 
-$action = New-ScheduledTaskAction -Execute $launchCmd
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-$settings = New-ScheduledTaskSettingsSet `
-    -AllowStartIfOnBatteries `
-    -DontStopIfGoingOnBatteries `
-    -StartWhenAvailable `
-    -ExecutionTimeLimit ([TimeSpan]::Zero) `
-    -RestartCount 3 `
-    -RestartInterval (New-TimeSpan -Minutes 1)
-$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal | Out-Null
-Write-Host "Scheduled task registered: $taskName (At logon for $env:USERNAME)" -ForegroundColor Green
+try {
+    $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($existing) {
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+        Write-Host "Removed previous scheduled task: $taskName"
+    }
+    # No principal and no restart policy: those settings return access denied without an elevated token.
+    $action = New-ScheduledTaskAction -Execute $launchCmd
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Force | Out-Null
+    Write-Host "Scheduled task registered: $taskName (At logon for $env:USERNAME)" -ForegroundColor Green
+} catch {
+    Write-Host "Scheduled task skipped: $($_.Exception.Message)"
+    Write-Host 'Using the current user Startup folder instead (no administrator prompt).'
+    Install-LogonShortcut
+}
 
 Write-Host 'Starting tray now...'
 Start-Process -FilePath (Join-Path $PSScriptRoot 'dev-tunnel-tray.cmd') -WorkingDirectory $root
