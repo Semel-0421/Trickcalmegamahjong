@@ -122,7 +122,7 @@ class PrivateClientDirTests(unittest.TestCase):
         ):
             self.assertEqual(
                 deploy.tunnel_argv(),
-                [r"C:\Tailscale\tailscale.exe", "funnel", "--yes", "5173"],
+                [r"C:\Tailscale\tailscale.exe", "funnel", "--bg", "--yes", "5173"],
             )
 
     def test_quick_tunnel_when_mode_is_quick(self):

@@ -44,6 +44,8 @@ struct Inner {
     keep_alive: bool,
     /// Consecutive crash restarts since the last healthy Running state.
     restart_failures: u32,
+    /// `tailscale funnel --bg` exited 0; the Tailscale service keeps the public URL up.
+    funnel_background: bool,
 }
 
 pub struct Stack {
@@ -191,6 +193,7 @@ impl Stack {
                 events: VecDeque::new(),
                 keep_alive: false,
                 restart_failures: 0,
+                funnel_background: false,
             }),
             sys: std::sync::Mutex::new(sysinfo::System::new().ok()),
             tunnel_mode: std::sync::Mutex::new(TunnelMode::Quick),
@@ -248,7 +251,13 @@ impl Stack {
             _ => match *self.tunnel_mode.lock().expect("tunnel mode") {
                 TunnelMode::Funnel => {
                     let exe = tailscale_exe().unwrap_or("tailscale");
-                    self.spawn("tunnel", exe, &["funnel", "--yes", "5173"], root, &[])
+                    self.spawn(
+                        "tunnel",
+                        exe,
+                        &["funnel", "--bg", "--yes", "5173"],
+                        root,
+                        &[],
+                    )
                         .map_err(|e| {
                             std::io::Error::new(
                                 e.kind(),
@@ -327,6 +336,7 @@ impl Stack {
             return;
         }
         g.keep_alive = true;
+        g.funnel_background = false;
         g.url = None;
         g.last_error = None;
         // Leftovers from an earlier run (tray crash, manual `npm run dev`) would hold the ports.
@@ -369,7 +379,18 @@ impl Stack {
     }
 
     pub async fn stop(&self, why: &str) {
+        if why != "crashed" && *self.tunnel_mode.lock().expect("tunnel mode") == TunnelMode::Funnel
+        {
+            if let Some(exe) = tailscale_exe() {
+                let _ = std::process::Command::new(exe)
+                    .args(["funnel", "--https=443", "off"])
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
+        }
         let mut g = self.inner.lock().await;
+        g.funnel_background = false;
         let had = !g.children.is_empty();
         for (_, child) in g.children.drain(..) {
             if let Some(pid) = child.id() {
@@ -403,11 +424,22 @@ impl Stack {
                 if g.children.is_empty() {
                     continue;
                 }
+                let mode = *self.tunnel_mode.lock().expect("tunnel mode");
+                let mut funnel_settled = false;
                 for (name, child) in g.children.iter_mut() {
                     if let Ok(Some(code)) = child.try_wait() {
+                        // `--bg` configures Funnel inside the Tailscale service and then exits.
+                        if *name == "tunnel" && mode == TunnelMode::Funnel && code.success() {
+                            funnel_settled = true;
+                            continue;
+                        }
                         crashed = Some(format!("{name} exited ({code})"));
                         break;
                     }
+                }
+                if funnel_settled {
+                    g.funnel_background = true;
+                    g.children.retain(|(name, _)| *name != "tunnel");
                 }
                 if crashed.is_none() && g.url.is_none() {
                     let log =
@@ -478,10 +510,10 @@ impl Stack {
             let procs: Vec<Value> = PROCS
                 .iter()
                 .map(|p| {
-                    let alive = g
-                        .children
-                        .iter_mut()
-                        .any(|(n, c)| n == p && matches!(c.try_wait(), Ok(None)));
+                    let alive = (*p == "tunnel" && g.funnel_background)
+                        || g.children
+                            .iter_mut()
+                            .any(|(n, c)| n == p && matches!(c.try_wait(), Ok(None)));
                     json!({ "name": p, "alive": alive })
                 })
                 .collect();

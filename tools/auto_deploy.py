@@ -71,7 +71,7 @@ def tunnel_argv() -> list[str]:
     if mode == "funnel" and not exe:
         raise RuntimeError("TRICKCAL_TUNNEL_MODE=funnel but tailscale was not found")
     if mode != "quick" and exe and (mode == "funnel" or tailscale_has_dns()):
-        return [exe, "funnel", "--yes", "5173"]
+        return [exe, "funnel", "--bg", "--yes", "5173"]
     cloudflared = shutil.which("cloudflared")
     if not cloudflared:
         raise RuntimeError(
@@ -246,13 +246,24 @@ class AutoDeploy:
         self.directory, self.sha, self.slot = previous_deployment()
         self.game: GameServices | None = None
         self.tunnel: subprocess.Popen[bytes] | None = None
+        self.persistent_funnel = False
         self.failed_sha: str | None = None
 
     def start(self) -> None:
         argv = tunnel_argv()
+        self.persistent_funnel = len(argv) > 2 and argv[1] == "funnel" and "--bg" in argv
         self.game = GameServices(self.directory).start()
         self.tunnel = launch("tunnel", argv, ROOT)
-        logging.info("Public tunnel launched (%s); see tunnel.err.log for its URL", argv[0])
+        if self.persistent_funnel:
+            code = self.tunnel.wait(timeout=60)
+            if code != 0:
+                raise RuntimeError(
+                    f"tailscale funnel exited {code}; enable Funnel once in the Tailscale admin console"
+                )
+            logging.info("Tailscale Funnel is running in the background; the public URL stays fixed")
+            self.tunnel = None
+        else:
+            logging.info("Public tunnel launched (%s); see tunnel.err.log for its URL", argv[0])
 
     def fetch_head(self) -> str:
         # Fetch only; do not update the user's checked-out branch or staged files.
@@ -349,7 +360,9 @@ class AutoDeploy:
         try:
             self.start()
             while True:
-                if self.tunnel is None or self.tunnel.poll() is not None:
+                if not self.persistent_funnel and (
+                    self.tunnel is None or self.tunnel.poll() is not None
+                ):
                     raise RuntimeError("Cloudflare tunnel exited; inspect tunnel logs")
                 if self.game is None or not self.game.alive():
                     logging.warning("Game exited; restarting the currently deployed version")

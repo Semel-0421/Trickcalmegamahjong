@@ -97,7 +97,10 @@ function Update-TrayIcon {
     } else {
         "트릭컬 테스트 서버: $($script:status.state)$players$phone"
     }
-    $icon.Text = $text.Substring(0, [Math]::Min(63, $text.Length))
+    $clean = ($text -replace '[\r\n]+', ' ').Trim()
+    if (-not $clean) { $clean = '트릭컬 테스트 서버' }
+    if ($clean.Length -gt 63) { $clean = $clean.Substring(0, 63) }
+    try { $icon.Text = $clean } catch { Write-TrayLog "tooltip: $($_.Exception.Message)" }
 }
 function Start-DaemonIfNeeded {
     if ($script:exiting) { return }
