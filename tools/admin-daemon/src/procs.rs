@@ -2,9 +2,10 @@
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
+    io::Read,
     path::PathBuf,
     process::Stdio,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{process::Child, sync::Mutex};
@@ -13,6 +14,8 @@ use tokio::{process::Child, sync::Mutex};
 const MAX_CONNECTIONS: &str = "32";
 const MAX_ROOMS: &str = "8";
 const PROCS: [&str; 3] = ["server", "client", "tunnel"];
+const TAILSCALE_TIMEOUT: Duration = Duration::from_secs(3);
+const FUNNEL_PROBE_EVERY: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum State {
@@ -54,6 +57,7 @@ pub struct Stack {
     inner: Mutex<Inner>,
     sys: std::sync::Mutex<Option<sysinfo::System>>,
     tunnel_mode: std::sync::Mutex<TunnelMode>,
+    last_funnel_probe: std::sync::Mutex<Instant>,
 }
 
 fn now_s() -> u64 {
@@ -124,41 +128,70 @@ pub fn funnel_url_from_status_json(text: &str) -> Option<String> {
     }
 }
 
+/// Run a command and return stdout. Kills the process if it exceeds `timeout`, so a stuck
+/// Tailscale CLI cannot freeze the admin API.
+fn command_stdout(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut stdout = String::new();
+                if let Some(mut out) = child.stdout.take() {
+                    let _ = out.read_to_string(&mut stdout);
+                }
+                return status.success().then_some(stdout);
+            }
+            Ok(None) if started.elapsed() < timeout => {
+                std::thread::sleep(Duration::from_millis(40))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
 fn tailscale_exe() -> Option<&'static str> {
-    ["tailscale", r"C:\Program Files\Tailscale\tailscale.exe"]
-        .into_iter()
-        .find(|exe| {
-            std::process::Command::new(exe)
-                .arg("version")
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false)
-        })
+    static FOUND: OnceLock<Option<&'static str>> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        ["tailscale", r"C:\Program Files\Tailscale\tailscale.exe"]
+            .into_iter()
+            .find(|exe| {
+                std::path::Path::new(exe).is_file()
+                    || (*exe == "tailscale"
+                        && command_stdout("tailscale", &["version"], TAILSCALE_TIMEOUT).is_some())
+            })
+    })
 }
 
 fn tailscale_status_json() -> Option<String> {
     let exe = tailscale_exe()?;
-    let out = std::process::Command::new(exe)
-        .args(["status", "--json"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    command_stdout(exe, &["status", "--json"], TAILSCALE_TIMEOUT)
 }
 
-fn select_tunnel_mode() -> TunnelMode {
+fn forced_tunnel_mode() -> Option<TunnelMode> {
     match std::env::var("TRICKCAL_TUNNEL_MODE")
         .ok()
         .as_deref()
         .map(str::trim)
     {
-        Some("quick") => return TunnelMode::Quick,
-        Some("funnel") => return TunnelMode::Funnel,
-        _ => {}
+        Some("quick") => Some(TunnelMode::Quick),
+        Some("funnel") => Some(TunnelMode::Funnel),
+        _ => None,
+    }
+}
+
+fn select_tunnel_mode() -> TunnelMode {
+    if let Some(mode) = forced_tunnel_mode() {
+        return mode;
     }
     match tailscale_status_json() {
         Some(text) if funnel_url_from_status_json(&text).is_some() => TunnelMode::Funnel,
@@ -197,6 +230,7 @@ impl Stack {
             }),
             sys: std::sync::Mutex::new(sysinfo::System::new().ok()),
             tunnel_mode: std::sync::Mutex::new(TunnelMode::Quick),
+            last_funnel_probe: std::sync::Mutex::new(Instant::now()),
         }
     }
 
@@ -330,7 +364,18 @@ impl Stack {
     }
 
     pub async fn start(&self) {
-        *self.tunnel_mode.lock().expect("tunnel mode") = select_tunnel_mode();
+        {
+            let g = self.inner.lock().await;
+            if matches!(g.state, State::Starting | State::Running) {
+                return;
+            }
+        }
+        // Probe Tailscale off the request thread and before taking the state lock.
+        let mode = tokio::task::spawn_blocking(select_tunnel_mode)
+            .await
+            .unwrap_or(TunnelMode::Quick);
+        *self.tunnel_mode.lock().expect("tunnel mode") = mode;
+        *self.last_funnel_probe.lock().expect("funnel probe") = Instant::now();
         let mut g = self.inner.lock().await;
         if matches!(g.state, State::Starting | State::Running) {
             return;
@@ -379,14 +424,14 @@ impl Stack {
     }
 
     pub async fn stop(&self, why: &str) {
-        if why != "crashed" && *self.tunnel_mode.lock().expect("tunnel mode") == TunnelMode::Funnel
-        {
+        let turn_off_funnel = why != "crashed"
+            && *self.tunnel_mode.lock().expect("tunnel mode") == TunnelMode::Funnel;
+        if turn_off_funnel {
             if let Some(exe) = tailscale_exe() {
-                let _ = std::process::Command::new(exe)
-                    .args(["funnel", "--https=443", "off"])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
+                let _ = tokio::task::spawn_blocking(move || {
+                    command_stdout(exe, &["funnel", "--https=443", "off"], TAILSCALE_TIMEOUT);
+                })
+                .await;
             }
         }
         let mut g = self.inner.lock().await;
@@ -413,13 +458,40 @@ impl Stack {
         }
     }
 
+    /// Replace a Quick Tunnel with Funnel once Tailscale has a stable name.
+    /// Server and client stay up; only the tunnel process changes.
+    async fn upgrade_to_funnel(&self, url: String) {
+        *self.tunnel_mode.lock().expect("tunnel mode") = TunnelMode::Funnel;
+        let spawned = self.spawn_named("tunnel");
+        let mut g = self.inner.lock().await;
+        match spawned {
+            Ok(child) => {
+                if let Some(i) = g.children.iter().position(|(name, _)| *name == "tunnel") {
+                    let (_, old) = g.children.remove(i);
+                    if let Some(pid) = old.id() {
+                        kill_tree(pid);
+                    }
+                }
+                g.children.push(("tunnel", child));
+                g.funnel_background = false;
+                g.url = Some(url.clone());
+                g.event("url", url);
+                g.event("funnel", "switched to the stable Tailscale address");
+            }
+            Err(e) => {
+                *self.tunnel_mode.lock().expect("tunnel mode") = TunnelMode::Quick;
+                g.event("error", format!("funnel upgrade failed: {e}"));
+            }
+        }
+    }
+
     /// Background loop: notices crashes, picks up the tunnel URL, flips Starting -> Running.
     /// When keep_alive is set, restarts the whole stack after a crash (backoff).
     pub async fn watch(self: Arc<Self>) {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
             let mut crashed = None;
-            {
+            let (want_dns, want_promote) = {
                 let mut g = self.inner.lock().await;
                 if g.children.is_empty() {
                     continue;
@@ -441,18 +513,27 @@ impl Stack {
                     g.funnel_background = true;
                     g.children.retain(|(name, _)| *name != "tunnel");
                 }
+                let want_dns = crashed.is_none() && g.url.is_none() && mode == TunnelMode::Funnel;
+                let quick_url = g
+                    .url
+                    .as_deref()
+                    .is_some_and(|url| url.contains("trycloudflare.com"));
+                let probe_due = self
+                    .last_funnel_probe
+                    .lock()
+                    .expect("funnel probe")
+                    .elapsed()
+                    >= FUNNEL_PROBE_EVERY;
+                let want_promote = crashed.is_none()
+                    && mode == TunnelMode::Quick
+                    && forced_tunnel_mode().is_none()
+                    && matches!(g.state, State::Starting | State::Running)
+                    && probe_due
+                    && (g.url.is_none() || quick_url);
                 if crashed.is_none() && g.url.is_none() {
                     let log =
                         std::fs::read_to_string(self.logs.join("tunnel.log")).unwrap_or_default();
-                    let url = find_public_url(&log).or_else(|| {
-                        if *self.tunnel_mode.lock().expect("tunnel mode") == TunnelMode::Funnel {
-                            tailscale_status_json()
-                                .and_then(|text| funnel_url_from_status_json(&text))
-                        } else {
-                            None
-                        }
-                    });
-                    if let Some(url) = url {
+                    if let Some(url) = find_public_url(&log) {
                         g.event("url", url.clone());
                         g.url = Some(url);
                     }
@@ -462,6 +543,28 @@ impl Stack {
                     g.restart_failures = 0;
                     let url = g.url.clone().unwrap_or_default();
                     g.event("running", url);
+                }
+                (want_dns && g.url.is_none(), want_promote)
+            };
+            // Tailscale runs outside the state lock, with a timeout, so /status and /stop stay responsive.
+            if want_dns || want_promote {
+                let found = tokio::task::spawn_blocking(|| {
+                    tailscale_status_json().and_then(|text| funnel_url_from_status_json(&text))
+                })
+                .await
+                .ok()
+                .flatten();
+                *self.last_funnel_probe.lock().expect("funnel probe") = Instant::now();
+                if let Some(url) = found {
+                    if want_promote {
+                        self.upgrade_to_funnel(url).await;
+                    } else if want_dns {
+                        let mut g = self.inner.lock().await;
+                        if g.url.is_none() {
+                            g.event("url", url.clone());
+                            g.url = Some(url);
+                        }
+                    }
                 }
             }
             if let Some(why) = crashed {
