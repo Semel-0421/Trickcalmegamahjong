@@ -2,19 +2,23 @@
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
-    io::Read,
     path::PathBuf,
     process::Stdio,
-    sync::{Arc, OnceLock},
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{process::Child, sync::Mutex};
+
+use crate::ports::{free_ports, kill_tree};
+use crate::tunnel::{
+    TAILSCALE_TIMEOUT, TunnelMode, command_stdout, find_public_url, forced_tunnel_mode,
+    funnel_url_from_status_json, select_tunnel_mode, tailscale_exe, tailscale_status_json,
+};
 
 /// Caps the game server applies while shared through the tunnel (plan 13).
 const MAX_CONNECTIONS: &str = "32";
 const MAX_ROOMS: &str = "8";
 const PROCS: [&str; 3] = ["server", "client", "tunnel"];
-const TAILSCALE_TIMEOUT: Duration = Duration::from_secs(3);
 const FUNNEL_PROBE_EVERY: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -75,143 +79,6 @@ impl Inner {
             .push_front(json!({ "at": now_s(), "kind": kind, "detail": detail.into() }));
         self.events.truncate(50);
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum TunnelMode {
-    /// Cloudflare quick tunnel. The hostname changes whenever cloudflared restarts.
-    Quick,
-    /// Tailscale Funnel. `https://<machine>.<tailnet>.ts.net` stays the same across restarts.
-    Funnel,
-}
-
-/// First `https://<name>.trycloudflare.com` in cloudflared output, ignoring its API host.
-pub fn find_tunnel_url(text: &str) -> Option<String> {
-    find_https_url(text, |url| {
-        url.ends_with(".trycloudflare.com") && !url.starts_with("https://api.")
-    })
-}
-
-/// Stable Funnel hostname printed by `tailscale funnel`.
-pub fn find_ts_net_url(text: &str) -> Option<String> {
-    find_https_url(text, |url| url.ends_with(".ts.net"))
-}
-
-/// Prefer the stable Funnel URL when both appear in a log.
-pub fn find_public_url(text: &str) -> Option<String> {
-    find_ts_net_url(text).or_else(|| find_tunnel_url(text))
-}
-
-fn find_https_url(text: &str, accept: impl Fn(&str) -> bool) -> Option<String> {
-    let mut rest = text;
-    while let Some(i) = rest.find("https://") {
-        let cand = &rest[i..];
-        let end = cand
-            .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | ':' | '/')))
-            .unwrap_or(cand.len());
-        let url = cand[..end].trim_end_matches(['/', '.']);
-        if accept(url) {
-            return Some(url.to_owned());
-        }
-        rest = &cand[8..];
-    }
-    None
-}
-
-/// `tailscale status --json` → `https://machine.tailnet.ts.net`.
-pub fn funnel_url_from_status_json(text: &str) -> Option<String> {
-    let v: serde_json::Value = serde_json::from_str(text).ok()?;
-    let name = v.get("Self")?.get("DNSName")?.as_str()?.trim();
-    let name = name.trim_end_matches('.');
-    if name.ends_with(".ts.net") && !name[..name.len() - ".ts.net".len()].is_empty() {
-        Some(format!("https://{name}"))
-    } else {
-        None
-    }
-}
-
-/// Run a command and return stdout. Kills the process if it exceeds `timeout`, so a stuck
-/// Tailscale CLI cannot freeze the admin API.
-fn command_stdout(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
-    let mut child = std::process::Command::new(program)
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let started = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let mut stdout = String::new();
-                if let Some(mut out) = child.stdout.take() {
-                    let _ = out.read_to_string(&mut stdout);
-                }
-                return status.success().then_some(stdout);
-            }
-            Ok(None) if started.elapsed() < timeout => {
-                std::thread::sleep(Duration::from_millis(40))
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
-}
-
-fn tailscale_exe() -> Option<&'static str> {
-    static FOUND: OnceLock<Option<&'static str>> = OnceLock::new();
-    *FOUND.get_or_init(|| {
-        ["tailscale", r"C:\Program Files\Tailscale\tailscale.exe"]
-            .into_iter()
-            .find(|exe| {
-                std::path::Path::new(exe).is_file()
-                    || (*exe == "tailscale"
-                        && command_stdout("tailscale", &["version"], TAILSCALE_TIMEOUT).is_some())
-            })
-    })
-}
-
-fn tailscale_status_json() -> Option<String> {
-    let exe = tailscale_exe()?;
-    command_stdout(exe, &["status", "--json"], TAILSCALE_TIMEOUT)
-}
-
-fn forced_tunnel_mode() -> Option<TunnelMode> {
-    match std::env::var("TRICKCAL_TUNNEL_MODE")
-        .ok()
-        .as_deref()
-        .map(str::trim)
-    {
-        Some("quick") => Some(TunnelMode::Quick),
-        Some("funnel") => Some(TunnelMode::Funnel),
-        _ => None,
-    }
-}
-
-fn select_tunnel_mode() -> TunnelMode {
-    if let Some(mode) = forced_tunnel_mode() {
-        return mode;
-    }
-    match tailscale_status_json() {
-        Some(text) if funnel_url_from_status_json(&text).is_some() => TunnelMode::Funnel,
-        _ => TunnelMode::Quick,
-    }
-}
-
-fn kill_tree(pid: u32) {
-    #[cfg(windows)]
-    let _ = std::process::Command::new("taskkill")
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    #[cfg(not(windows))]
-    let _ = std::process::Command::new("kill")
-        .arg(pid.to_string())
-        .status();
 }
 
 impl Stack {
@@ -434,13 +301,11 @@ impl Stack {
     pub async fn stop(&self, why: &str) {
         let turn_off_funnel = why != "crashed"
             && *self.tunnel_mode.lock().expect("tunnel mode") == TunnelMode::Funnel;
-        if turn_off_funnel {
-            if let Some(exe) = tailscale_exe() {
-                let _ = tokio::task::spawn_blocking(move || {
-                    command_stdout(exe, &["funnel", "--https=443", "off"], TAILSCALE_TIMEOUT);
-                })
-                .await;
-            }
+        if turn_off_funnel && let Some(exe) = tailscale_exe() {
+            let _ = tokio::task::spawn_blocking(move || {
+                command_stdout(exe, &["funnel", "--https=443", "off"], TAILSCALE_TIMEOUT);
+            })
+            .await;
         }
         let mut g = self.inner.lock().await;
         g.funnel_background = false;
@@ -735,77 +600,6 @@ impl Stack {
     }
 }
 
-/// PIDs listening on `port`, from `netstat -ano` output.
-pub fn listening_pids(netstat: &str, port: u16) -> Vec<u32> {
-    let suffix = format!(":{port}");
-    let mut pids: Vec<u32> = netstat
-        .lines()
-        .filter_map(|l| {
-            let cols: Vec<&str> = l.split_whitespace().collect();
-            (cols.len() >= 5
-                && cols[0] == "TCP"
-                && cols[1].ends_with(&suffix)
-                && cols[3] == "LISTENING")
-                .then(|| cols[4].parse().ok())
-                .flatten()
-        })
-        .collect();
-    pids.sort_unstable();
-    pids.dedup();
-    pids
-}
-
-/// Our own stack's programs. Anything else on our ports is left alone and reported.
-fn is_ours(image: &str) -> bool {
-    matches!(
-        image.to_ascii_lowercase().as_str(),
-        // cargo run -p server keeps cargo.exe as the child we track until the binary exits.
-        "node.exe" | "server.exe" | "cargo.exe" | "node" | "server" | "cargo"
-    )
-}
-
-/// Kills leftover game server / Vite processes holding `ports`. Returns what it freed,
-/// or an error naming a foreign program it will not touch.
-fn free_ports(ports: &[u16]) -> Result<Vec<String>, String> {
-    if !cfg!(windows) {
-        return Ok(Vec::new());
-    }
-    let out = std::process::Command::new("netstat")
-        .args(["-ano", "-p", "TCP"])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let netstat = String::from_utf8_lossy(&out.stdout);
-    let mut freed = Vec::new();
-    for &port in ports {
-        for pid in listening_pids(&netstat, port) {
-            let list = std::process::Command::new("tasklist")
-                .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
-                .output()
-                .map_err(|e| e.to_string())?;
-            let line = String::from_utf8_lossy(&list.stdout);
-            let image = line
-                .split(',')
-                .next()
-                .unwrap_or("")
-                .trim_matches(|c| c == '"' || c == '\r' || c == '\n')
-                .to_owned();
-            if !is_ours(&image) {
-                return Err(format!(
-                    "port {port} is used by another program ({image}, PID {pid}); close it and start again"
-                ));
-            }
-            kill_tree(pid);
-            freed.push(format!(
-                "stopped leftover {image} (PID {pid}) on port {port}"
-            ));
-        }
-    }
-    if !freed.is_empty() {
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    Ok(freed)
-}
-
 fn cleanup(
     v: Vec<(&'static str, Child)>,
     e: std::io::Error,
@@ -838,74 +632,4 @@ async fn server_stats() -> Option<Value> {
         .await
         .ok()
         .flatten()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        find_public_url, find_ts_net_url, find_tunnel_url, funnel_url_from_status_json, is_ours,
-        listening_pids,
-    };
-
-    #[test]
-    fn parses_netstat_listeners() {
-        let n = "  Proto  Local Address          Foreign Address        State           PID\n\
-                 \x20 TCP    127.0.0.1:8787         0.0.0.0:0              LISTENING       24724\n\
-                 \x20 TCP    [::1]:5173             [::]:0                 LISTENING       21172\n\
-                 \x20 TCP    127.0.0.1:51730        127.0.0.1:8787         ESTABLISHED     999\n\
-                 \x20 TCP    0.0.0.0:15173          0.0.0.0:0              LISTENING       5\n";
-        assert_eq!(listening_pids(n, 8787), vec![24724]);
-        assert_eq!(listening_pids(n, 5173), vec![21172]);
-        assert!(listening_pids(n, 9999).is_empty());
-    }
-
-    #[test]
-    fn only_our_programs_are_killed() {
-        assert!(is_ours("node.exe"));
-        assert!(is_ours("server.exe"));
-        assert!(is_ours("cargo.exe"));
-        assert!(!is_ours("chrome.exe"));
-    }
-
-    #[test]
-    fn finds_quick_tunnel_url_not_api_host() {
-        let log = "INF Requesting new quick Tunnel on trycloudflare.com...\n\
-                   ERR retry https://api.trycloudflare.com/tunnel\n\
-                   INF |  https://calm-river-1234.trycloudflare.com  |\n";
-        assert_eq!(
-            find_tunnel_url(log).as_deref(),
-            Some("https://calm-river-1234.trycloudflare.com")
-        );
-        assert_eq!(find_tunnel_url("nothing here"), None);
-    }
-
-    #[test]
-    fn prefers_stable_funnel_hostname() {
-        let log = "Available on the internet:\nhttps://usermic.tailnet.ts.net\n\n\
-                   https://api.trycloudflare.com/tunnel\n\
-                   https://calm-river.trycloudflare.com\n";
-        assert_eq!(
-            find_ts_net_url(log).as_deref(),
-            Some("https://usermic.tailnet.ts.net")
-        );
-        assert_eq!(
-            find_public_url(log).as_deref(),
-            Some("https://usermic.tailnet.ts.net")
-        );
-        assert_eq!(find_ts_net_url("https://login.tailscale.com/admin"), None);
-    }
-
-    #[test]
-    fn reads_funnel_url_from_tailscale_status() {
-        let json = r#"{"Self":{"DNSName":"usermic.tailnet.ts.net."}}"#;
-        assert_eq!(
-            funnel_url_from_status_json(json).as_deref(),
-            Some("https://usermic.tailnet.ts.net")
-        );
-        assert_eq!(funnel_url_from_status_json("{}"), None);
-        assert_eq!(
-            funnel_url_from_status_json(r#"{"Self":{"DNSName":"not-a-funnel"}}"#),
-            None
-        );
-    }
 }
