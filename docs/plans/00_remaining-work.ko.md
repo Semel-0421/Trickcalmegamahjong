@@ -18,7 +18,7 @@ Claude Code(계획)와 하위 세션(Codex·Cursor)의 남은 일을 한곳에 �
 
 | 작업 | 담당 | 다음 |
 |---|---|---|
-| 플레이 서버 상시 가동 | Cursor | 코드·문서 반영됨. **테스트 PC에서** `powershell -ExecutionPolicy Bypass -File tools/install-always-on.ps1` 1회 실행 |
+| 플레이 서버 상시 가동 | Cursor | **코드는 main/master에 병합됨** (PR #16). 테스트 PC 예약 작업 등록은 My Machines 워커에서 `install-always-on.ps1` 1회 필요(이 클라우드 VM에서는 Windows 스케줄러 실행 불가) |
 
 ## 3. 다음 마일스톤
 
