@@ -39,14 +39,20 @@ powershell -ExecutionPolicy Bypass -File tools/dev-tunnel-tray.ps1
 
 테스트 PC에 한 번만 설치하면, 로그인할 때마다 트레이·관리 데몬·플레이 스택이 올라갑니다. 프로세스 크래시 시 데몬이 keep-alive로 재시작합니다(연속 실패 상한 있음).
 
+**반드시 저장소 루트**에서 실행합니다(`C:\Windows\System32` 등에서 상대 경로로 실행하면 스크립트를 못 찾습니다).
+
 ~~~powershell
-powershell -ExecutionPolicy Bypass -File tools/install-always-on.ps1
+cd <이 PC의 Trickcalmegamahjong 폴더>
+git fetch origin
+git switch main
+git pull --ff-only origin main
+powershell -ExecutionPolicy Bypass -File .\tools\install-always-on.ps1
 ~~~
 
-해제:
+해제(같은 폴더에서):
 
 ~~~powershell
-powershell -ExecutionPolicy Bypass -File tools/uninstall-always-on.ps1
+powershell -ExecutionPolicy Bypass -File .\tools\uninstall-always-on.ps1
 ~~~
 
 설치 스크립트가 하는 일: release `admin-daemon` 빌드, `%LOCALAPPDATA%\trickcal-admin\auto-start` 마커, 예약 작업 `TrickcalPlayServer`(현재 사용자 At logon), 지금 트레이 기동.

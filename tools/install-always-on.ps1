@@ -4,11 +4,15 @@
 # - Registers scheduled task TrickcalPlayServer (At logon, current user)
 # - Starts the tray now
 #
-# Run from the repo root on the Windows test PC:
-#   powershell -ExecutionPolicy Bypass -File tools/install-always-on.ps1
+# Run from the repo root on the Windows test PC (not from System32):
+#   cd <path\to\Trickcalmegamahjong>
+#   powershell -ExecutionPolicy Bypass -File .\tools\install-always-on.ps1
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
+if (-not (Test-Path -LiteralPath (Join-Path $root 'Cargo.toml'))) {
+    throw "Run this script from a checkout of Trickcalmegamahjong (expected Cargo.toml next to tools\). Got root: $root"
+}
 Set-Location $root
 $data = Join-Path $env:LOCALAPPDATA 'trickcal-admin'
 New-Item -ItemType Directory -Force -Path $data | Out-Null
@@ -17,7 +21,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $data 'logs') | Out-Null
 $taskName = 'TrickcalPlayServer'
 $launchCmd = Join-Path $PSScriptRoot 'always-on-launch.cmd'
 if (-not (Test-Path -LiteralPath $launchCmd)) {
-    throw "Missing $launchCmd"
+    throw "Missing $launchCmd — pull/merge the always-on branch first, then re-run from the repo root."
 }
 
 Write-Host '=== Trickcal always-on play server ===' -ForegroundColor Cyan
