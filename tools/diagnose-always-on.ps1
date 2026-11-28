@@ -22,8 +22,9 @@ if ($status) {
     Write-Host ("phone_remote = {0}" -f $status.phone_remote)
     Write-Host ("last_error   = {0}" -f $status.last_error)
     Write-Host ("keep_alive   = {0}" -f $status.keep_alive)
-    if ($status.procs) {
-        $status.procs | ForEach-Object {
+    $procs = $status.processes
+    if ($procs) {
+        $procs | ForEach-Object {
             Write-Host ("proc {0} alive={1}" -f $_.name, $_.alive)
         }
     }
