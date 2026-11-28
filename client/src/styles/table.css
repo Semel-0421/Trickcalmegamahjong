@@ -450,8 +450,7 @@
 }
 
 /* Phones and tablets: the table is landscape only. main.ts sets body[data-rotate-gate="on"]
-   when the table screen is up in portrait on a coarse pointer (see rotateGate.ts);
-   lobby, picker and room stay usable in portrait. */
+   when any screen is up in portrait on a coarse pointer (see rotateGate.ts). */
 #rotate-gate { display: none; }
 /* Also hides the first-visit notice dialog, which sits in the top layer.
    The orientation query lets the browser drop the gate in the same frame as the rotation, before any script runs. */

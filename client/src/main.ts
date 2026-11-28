@@ -27,7 +27,7 @@ const bgm = createBgm();
 await init();
 // Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).
 mountFullscreenToggle(document);
-// The portrait gate covers the table screen only; lobby, picker and room work in portrait.
+// Portrait is unsupported: the gate covers every screen on touch devices held in portrait.
 const updateRotateGate = watchRotateGate();
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();

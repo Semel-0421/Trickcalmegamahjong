@@ -1,6 +1,6 @@
-/** Phones and tablets play the table landscape only. Every other screen (lobby, picker, room) works in portrait. */
-export function shouldShowRotateGate(screen: string, portrait: boolean, coarsePointer: boolean): boolean {
-  return screen === "table" && portrait && coarsePointer;
+/** Phones and tablets play landscape only: the gate covers every screen while a touch device is held in portrait. */
+export function shouldShowRotateGate(_screen: string, portrait: boolean, coarsePointer: boolean): boolean {
+  return portrait && coarsePointer;
 }
 
 /**
