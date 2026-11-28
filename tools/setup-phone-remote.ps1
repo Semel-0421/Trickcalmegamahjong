@@ -79,3 +79,7 @@ if (Test-Path -LiteralPath $tray) {
 } else {
     Write-Host "트레이를 찾을 수 없습니다: $tray"
 }
+
+Write-Host ''
+Write-Host '로그인할 때마다 플레이 서버를 자동으로 켜려면:'
+Write-Host '  powershell -ExecutionPolicy Bypass -File tools/install-always-on.ps1'

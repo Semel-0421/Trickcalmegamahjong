@@ -35,6 +35,22 @@ powershell -ExecutionPolicy Bypass -File tools/dev-tunnel-tray.ps1
 
 또는 tools/dev-tunnel-tray.cmd를 실행합니다. 이후에는 main에 새 커밋이 올라올 때 자동으로 검사하고 반영하므로 **매번 수동으로 git pull을 실행할 필요가 없습니다**.
 
+### 상시 가동 (Windows 로그인 자동 시작)
+
+테스트 PC에 한 번만 설치하면, 로그인할 때마다 트레이·관리 데몬·플레이 스택이 올라갑니다. 프로세스 크래시 시 데몬이 keep-alive로 재시작합니다(연속 실패 상한 있음).
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File tools/install-always-on.ps1
+~~~
+
+해제:
+
+~~~powershell
+powershell -ExecutionPolicy Bypass -File tools/uninstall-always-on.ps1
+~~~
+
+설치 스크립트가 하는 일: release `admin-daemon` 빌드, `%LOCALAPPDATA%\trickcal-admin\auto-start` 마커, 예약 작업 `TrickcalPlayServer`(현재 사용자 At logon), 지금 트레이 기동.
+
 Rust, Node.js 24, npm, Python 3.10+, 프로젝트에 맞는 wasm-bindgen, cloudflared가 PC에 설치되어 있어야 합니다. Git이 비공개 저장소 origin에 접근 가능한 상태여야 합니다.
 
 ## 버전 및 로그 확인
@@ -51,8 +67,8 @@ git rev-parse origin/main에서 보이는 SHA와 공개 주소의 deploy-version
 
 ## 한계 및 보안
 
-- Cloudflare **Quick Tunnel**을 그대로 쓰므로 트레이를 완전히 종료했다가 재실행하면 trycloudflare.com 공개 주소가 바뀔 수 있습니다. **업데이트 과정에서는** 터널 프로세스를 유지해 URL 변경을 방지합니다.
-- PC가 꺼지거나 트레이가 종료되면 배포 및 공개 서비스가 중지됩니다. Windows 자동 시작, 별도 서버 호스팅, 고정 도메인은 이 설정에 포함되지 않습니다.
+- Cloudflare **Quick Tunnel**을 그대로 쓰므로 트레이를 완전히 종료했다가 재실행하면 trycloudflare.com 공개 주소가 바뀔 수 있습니다. **업데이트 과정에서는** 터널 프로세스를 유지해 URL 변경을 방지합니다. 고정 도메인이 필요하면 Cloudflare Named Tunnel(별도 계정·DNS)을 쓰세요. M9 호스팅(D4)과 별개입니다.
+- PC가 꺼지거나 Windows에서 로그아웃되면 공개 서비스가 중지됩니다. `tools/install-always-on.ps1`은 **로그인 후** 자동 기동·크래시 재시작만 담당합니다. PC 전원/클라우드 상시 호스팅은 D4 결정 후입니다.
 - 온라인 대국 중 새 버전으로 전환되면 WebSocket 연결과 현재 대국이 끊길 수 있습니다. 공개 서비스로 운영하기 전에는 대국이 없을 때만 전환하는 기능 또는 유지보수 시간을 추가하는 것이 좋습니다.
 - 로컬 비공개 리소스(client/assets-private/)는 GitHub에 없고 별도 배포 폴더에도 복사되지 않습니다. Tunnel은 기존대로 해당 리소스 공개를 막습니다.
 - .autodeploy는 Git에서 제외됩니다. 해당 폴더는 자동 배포 전용이므로 임의로 파일을 수정하거나 삭제하지 마세요.

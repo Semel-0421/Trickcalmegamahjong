@@ -39,6 +39,11 @@ struct Inner {
     started: Option<Instant>,
     last_error: Option<String>,
     events: VecDeque<Value>,
+    /// After an intentional start (or boot auto-start), restart the stack on crash
+    /// until the user calls stop. Cleared by stop() except when why == "crashed".
+    keep_alive: bool,
+    /// Consecutive crash restarts since the last healthy Running state.
+    restart_failures: u32,
 }
 
 pub struct Stack {
@@ -105,10 +110,15 @@ impl Stack {
                 started: None,
                 last_error: None,
                 events: VecDeque::new(),
+                keep_alive: false,
+                restart_failures: 0,
             }),
             sys: std::sync::Mutex::new(sysinfo::System::new().ok()),
         }
     }
+
+    /// Cap crash-loop restarts; after this the stack stays in Error until a manual start.
+    const MAX_RESTART_FAILURES: u32 = 8;
 
     fn spawn(
         &self,
@@ -219,6 +229,7 @@ impl Stack {
         if matches!(g.state, State::Starting | State::Running) {
             return;
         }
+        g.keep_alive = true;
         g.url = None;
         g.last_error = None;
         // Leftovers from an earlier run (tray crash, manual `npm run dev`) would hold the ports.
@@ -270,6 +281,12 @@ impl Stack {
         }
         g.url = None;
         g.started = None;
+        // Intentional stop (user/phone/tray/daemon exit) clears keep-alive.
+        // Crash path leaves keep_alive set so watch() can restart.
+        if why != "crashed" {
+            g.keep_alive = false;
+            g.restart_failures = 0;
+        }
         if g.state != State::Error || why != "crashed" {
             g.state = State::Stopped;
         }
@@ -279,6 +296,7 @@ impl Stack {
     }
 
     /// Background loop: notices crashes, picks up the tunnel URL, flips Starting -> Running.
+    /// When keep_alive is set, restarts the whole stack after a crash (backoff).
     pub async fn watch(self: Arc<Self>) {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
@@ -304,22 +322,57 @@ impl Stack {
                 }
                 if g.state == State::Starting && g.url.is_some() && server_stats().await.is_some() {
                     g.state = State::Running;
+                    g.restart_failures = 0;
                     let url = g.url.clone().unwrap_or_default();
                     g.event("running", url);
                 }
             }
             if let Some(why) = crashed {
+                let (should_restart, failures) = {
+                    let g = self.inner.lock().await;
+                    (
+                        g.keep_alive && g.restart_failures < Self::MAX_RESTART_FAILURES,
+                        g.restart_failures,
+                    )
+                };
                 self.stop("crashed").await;
-                let mut g = self.inner.lock().await;
-                g.state = State::Error;
-                g.last_error = Some(why.clone());
-                g.event("crashed", why);
+                {
+                    let mut g = self.inner.lock().await;
+                    g.state = State::Error;
+                    g.last_error = Some(why.clone());
+                    g.event("crashed", why.clone());
+                    if should_restart {
+                        g.restart_failures = failures + 1;
+                        let n = g.restart_failures;
+                        g.event(
+                            "restarting",
+                            format!(
+                                "keep-alive retry {}/{}",
+                                n,
+                                Self::MAX_RESTART_FAILURES
+                            ),
+                        );
+                    } else if g.keep_alive {
+                        g.keep_alive = false;
+                        g.event(
+                            "restart-gave-up",
+                            format!("exceeded {} crash restarts", Self::MAX_RESTART_FAILURES),
+                        );
+                    }
+                }
+                if should_restart {
+                    let delay_secs = 2u64.saturating_pow((failures + 1).min(5));
+                    tokio::time::sleep(Duration::from_secs(delay_secs)).await;
+                    if self.inner.lock().await.keep_alive {
+                        self.start().await;
+                    }
+                }
             }
         }
     }
 
     pub async fn status(&self) -> Value {
-        let (state, url, uptime, last_error, procs) = {
+        let (state, url, uptime, last_error, procs, keep_alive, restart_failures) = {
             let mut g = self.inner.lock().await;
             let procs: Vec<Value> = PROCS
                 .iter()
@@ -337,6 +390,8 @@ impl Stack {
                 g.started.map(|s| s.elapsed().as_secs()),
                 g.last_error.clone(),
                 procs,
+                g.keep_alive,
+                g.restart_failures,
             )
         };
         let stats = if state == State::Running {
@@ -364,6 +419,8 @@ impl Stack {
             "url": url,
             "uptime_s": uptime,
             "last_error": last_error,
+            "keep_alive": keep_alive,
+            "restart_failures": restart_failures,
             "processes": procs,
             "game": stats,
             "pc": { "cpu_percent": cpu, "mem_used_mb": mem_used / 1_048_576, "mem_total_mb": mem_total / 1_048_576 },

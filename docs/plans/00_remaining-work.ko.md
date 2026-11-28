@@ -18,7 +18,7 @@ Claude Code(계획)와 하위 세션(Codex·Cursor)의 남은 일을 한곳에 �
 
 | 작업 | 담당 | 다음 |
 |---|---|---|
-| (없음 — 플랜 17 코드 경로 반영됨) | — | 테스트 PC에서 마스터 `.ogg` publish 후 터널 확인 |
+| 플레이 서버 상시 가동 | Cursor | 코드·문서 반영됨. **테스트 PC에서** `powershell -ExecutionPolicy Bypass -File tools/install-always-on.ps1` 1회 실행 |
 
 ## 3. 다음 마일스톤
 

@@ -30,6 +30,17 @@ function Get-CargoExe {
     if (Test-Path -LiteralPath $userCargo) { return $userCargo }
     return $null
 }
+function Get-DaemonExe {
+    # Prefer the release binary recorded by tools/install-always-on.ps1 (fast logon start).
+    $marker = Join-Path $env:LOCALAPPDATA 'trickcal-admin\daemon-exe'
+    if (Test-Path -LiteralPath $marker) {
+        $path = (Get-Content -LiteralPath $marker -Raw).Trim()
+        if ($path -and (Test-Path -LiteralPath $path)) { return $path }
+    }
+    $release = Join-Path $root 'target\release\admin-daemon.exe'
+    if (Test-Path -LiteralPath $release) { return $release }
+    return $null
+}
 function Write-TrayLog([string]$message) {
     $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message
     Add-Content -LiteralPath (Join-Path $logDir 'tray.log') -Value $line -Encoding UTF8
@@ -98,14 +109,20 @@ function Start-DaemonIfNeeded {
         $script:daemon = $null
     }
     if ($script:daemonStartAttempt -and ((Get-Date) - $script:daemonStartAttempt).TotalSeconds -lt 30) { return }
-    $cargo = Get-CargoExe
-    if (-not $cargo) {
-        Write-TrayLog 'cargo not found on PATH; install Rust or add %USERPROFILE%\.cargo\bin'
-        $icon.ShowBalloonTip(8000, '트릭컬 테스트 서버', 'cargo를 찾을 수 없습니다. Rust를 설치하거나 PATH에 %USERPROFILE%\.cargo\bin을 추가하세요.', 'Error')
-        return
-    }
+    $daemonExe = Get-DaemonExe
     try {
         $script:daemonStartAttempt = Get-Date
+        if ($daemonExe) {
+            Write-TrayLog "starting admin-daemon binary $daemonExe"
+            $script:daemon = Start-Process -FilePath $daemonExe -WorkingDirectory $root -PassThru -WindowStyle Hidden
+            return
+        }
+        $cargo = Get-CargoExe
+        if (-not $cargo) {
+            Write-TrayLog 'cargo not found on PATH; install Rust or add %USERPROFILE%\.cargo\bin'
+            $icon.ShowBalloonTip(8000, '트릭컬 테스트 서버', 'cargo를 찾을 수 없습니다. Rust를 설치하거나 PATH에 %USERPROFILE%\.cargo\bin을 추가하세요.', 'Error')
+            return
+        }
         Write-TrayLog "starting admin-daemon via $cargo"
         $script:daemon = Start-Process -FilePath $cargo -ArgumentList 'run', '-q', '-p', 'admin-daemon' -WorkingDirectory $root -PassThru -WindowStyle Hidden
     } catch {

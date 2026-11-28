@@ -38,6 +38,29 @@ fn data_dir() -> PathBuf {
     base.join("trickcal-admin")
 }
 
+/// Pure rules for boot auto-start (env wins over the marker file when set).
+pub fn auto_start_from(env: Option<&str>, marker_exists: bool) -> bool {
+    if let Some(raw) = env {
+        let v = raw.trim();
+        if v.is_empty()
+            || v.eq_ignore_ascii_case("0")
+            || v.eq_ignore_ascii_case("false")
+            || v.eq_ignore_ascii_case("no")
+        {
+            return false;
+        }
+        return true;
+    }
+    marker_exists
+}
+
+/// Boot the play stack without a tray click: `TRICKCAL_AUTO_START=1` or a marker file
+/// `%LOCALAPPDATA%/trickcal-admin/auto-start` (created by `tools/install-always-on.ps1`).
+pub fn auto_start_enabled(dir: &std::path::Path) -> bool {
+    let env = std::env::var("TRICKCAL_AUTO_START").ok();
+    auto_start_from(env.as_deref(), dir.join("auto-start").is_file())
+}
+
 fn load_or_create_token(dir: &std::path::Path) -> std::io::Result<String> {
     let path = dir.join("token");
     if let Ok(token) = std::fs::read_to_string(&path) {
@@ -263,6 +286,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    if auto_start_enabled(&dir) {
+        println!("auto-start: play stack will launch shortly (keep-alive on crash)");
+        let stack = app.stack.clone();
+        tokio::spawn(async move {
+            // Let the status listener bind first so the tray can see Starting.
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            stack
+                .log_event("auto-start", "launching play stack at daemon boot")
+                .await;
+            stack.start().await;
+        });
+    }
+
     let local = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], PORT))).await?;
     println!("local admin: http://127.0.0.1:{PORT}  (pairing page: /pair)");
     println!("phone remote: waiting for Tailscale (same account on PC and phone)");
@@ -333,6 +369,8 @@ mod tests {
         let s = test_app().stack.status().await;
         assert_eq!(s["state"], "stopped");
         assert!(s["url"].is_null());
+        assert_eq!(s["keep_alive"], false);
+        assert_eq!(s["restart_failures"], 0);
     }
 
     #[test]
@@ -340,5 +378,16 @@ mod tests {
         assert!(constant_eq(b"abc", b"abc"));
         assert!(!constant_eq(b"abc", b"abd"));
         assert!(!constant_eq(b"abc", b"ab"));
+    }
+
+    #[test]
+    fn auto_start_env_and_marker_rules() {
+        assert!(!auto_start_from(None, false));
+        assert!(auto_start_from(None, true));
+        assert!(auto_start_from(Some("1"), false));
+        assert!(auto_start_from(Some("yes"), false));
+        assert!(!auto_start_from(Some("0"), true));
+        assert!(!auto_start_from(Some("false"), true));
+        assert!(!auto_start_from(Some(""), true));
     }
 }
