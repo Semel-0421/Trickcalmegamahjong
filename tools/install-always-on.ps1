@@ -41,6 +41,20 @@ if (-not $cargo) {
     throw 'cargo not found. Install Rust and re-run.'
 }
 
+# A running admin-daemon.exe locks target\release and cargo fails with os error 5.
+Write-Host 'Stopping a running tray or admin-daemon so the release binary can be replaced...'
+try { Invoke-RestMethod -Method POST -Uri 'http://127.0.0.1:8790/stop' -TimeoutSec 3 | Out-Null } catch {}
+Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.ProcessId -ne $PID -and (
+            ($_.CommandLine -and ($_.CommandLine -like '*dev-tunnel-tray.ps1*' -or $_.CommandLine -like '*always-on-launch.ps1*')) -or
+            $_.Name -eq 'admin-daemon.exe'
+        )
+    } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-Process -Name 'admin-daemon' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
+
 Write-Host 'Building release admin-daemon (first time may take a few minutes)...'
 & $cargo build -q -p admin-daemon --release
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit $LASTEXITCODE" }
