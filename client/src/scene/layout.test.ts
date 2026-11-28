@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dealtView } from "./fixtures";
-import { applyEvent, layout, MY_HAND_SCALE, wallStartSlot } from "./layout";
+import { applyEvent, layout, lerp, MY_HAND_SCALE, slotPose, wallStartSlot, type Slot } from "./layout";
 
 const count = (m: Map<string, unknown>, prefix: string) => [...m.keys()].filter(k => k.startsWith(prefix)).length;
 
@@ -200,5 +200,21 @@ describe("wall break", () => {
       const spots = new Set([...l.values()].filter(s => ["wall", "dead", "dora"].includes(s.zone)).map(s => s.pos.map(v => v.toFixed(2)).join()));
       expect(spots.size).toBe(122 + 14);
     }
+  });
+});
+
+describe("pose math", () => {
+  it("lerp interpolates linearly", () => {
+    expect(lerp(2, 10, 0)).toBe(2);
+    expect(lerp(2, 10, 0.5)).toBe(6);
+    expect(lerp(2, 10, 1)).toBe(10);
+  });
+
+  it("slotPose keeps hand tiles upright and lays river tiles flat", () => {
+    const base = { pos: [1, 2, 3], rotY: 0.5, scale: 1.2, faceUp: true, sideways: false, seat: 0 } as unknown as Slot;
+    expect(slotPose({ ...base, zone: "hand" })).toEqual({ x: 1, y: 2, z: 3, rx: 0, ry: 0.5, s: 1.2 });
+    expect(slotPose({ ...base, zone: "river" }).rx).toBeCloseTo(-Math.PI / 2);
+    expect(slotPose({ ...base, zone: "river", faceUp: false }).rx).toBeCloseTo(Math.PI / 2);
+    expect(slotPose({ ...base, zone: "river", sideways: true }).ry).toBeCloseTo(0.5 + Math.PI / 2);
   });
 });

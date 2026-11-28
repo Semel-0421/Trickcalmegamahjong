@@ -78,5 +78,12 @@ function blockRawPrivatePaths(): Plugin {
 export default defineConfig({
   plugins: tunnel ? [blockRawPrivatePaths(), devBgm()] : [privateAtlas(), devBgm()],
   test: { environment: "jsdom" },
+  // three.js changes far less often than game code: a separate chunk stays cached across deploys.
+  build: {
+    chunkSizeWarningLimit: 700, // the three.js chunk alone is ~626 kB
+    rollupOptions: {
+      output: { manualChunks: (id: string) => (id.includes("node_modules/three/") ? "three" : undefined) },
+    },
+  },
   server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
 });

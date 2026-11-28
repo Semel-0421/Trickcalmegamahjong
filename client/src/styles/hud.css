@@ -1,0 +1,460 @@
+/* M7 ability prompt panel (client/src/ui/abilityPrompt.ts only) */
+.ability-prompt {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 0 .5rem;
+  padding: .6rem .75rem;
+  border: 2px solid var(--green);
+  border-radius: .6rem;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .18);
+}
+/* The 3D own-actions box ignores pointer events; the prompt must take them (public-test bug). */
+.is3d .ability-prompt { pointer-events: auto; }
+.ability-prompt h3 { margin: 0; font-size: .95rem; }
+.ability-prompt .prompt-caption { margin: 0; font-size: .8rem; opacity: .8; }
+.ability-prompt .prompt-body, .ability-prompt .prompt-step { display: grid; gap: .4rem; min-width: 0; }
+.ability-prompt .prompt-choices, .ability-prompt .prompt-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .4rem;
+  min-width: 0;
+}
+.ability-prompt .prompt-slot { display: grid; justify-items: center; gap: .2rem; margin: 0; font-size: .75rem; }
+.ability-prompt .prompt-slot .tile, .ability-prompt .prompt-tile > .tile { width: 2.15rem; height: auto; }
+.ability-prompt button.prompt-tile {
+  padding: .2rem;
+  border: 2px solid transparent;
+  background: transparent;
+  --btn-edge: transparent;
+  box-shadow: none;
+}
+.ability-prompt button.prompt-tile:not(:disabled):hover { background: #ffcf8d; }
+.ability-prompt button.prompt-tile.is-chosen { border-color: #c22d38; background: #ffe5a1; }
+.ability-prompt button:disabled { opacity: .55; }
+
+/* Public-test hints: tenpai waits button right of the hand, tenpai-discard dot on hand tiles. */
+.hand-row { position: relative; }
+.wait-hint {
+  position: absolute; right: 0; bottom: calc(100% + .35rem); z-index: 3;
+  display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; pointer-events: auto;
+}
+.wait-hint-toggle {
+  min-height: 36px; padding: .2rem .8rem; border-radius: 999px;
+  background: #2f6fb4; color: #fff; border: 1px solid #a9cbff; font-weight: 700;
+}
+.wait-hint-panel {
+  display: flex; gap: .3rem; padding: .35rem .45rem; border-radius: .5rem;
+  background: #0d1f1bf0; box-shadow: 0 4px 12px #0007;
+}
+.wait-hint-panel[hidden] { display: none; }
+.wait-hint-tile { display: grid; justify-items: center; gap: .1rem; color: #fff; font: 700 .8rem/1 system-ui, sans-serif; }
+.wait-hint-tile .tile-face { width: 1.9rem; }
+.wait-hint-tile.is-dead { opacity: .45; }
+.hand-tile.tenpai-discard { position: relative; }
+.hand-tile.tenpai-discard::after {
+  content: ""; position: absolute; top: -.35rem; left: 50%; width: .5rem; height: .5rem;
+  transform: translateX(-50%); border-radius: 50%; background: #2f8cff; box-shadow: 0 0 0 2px #fff;
+}
+.riichi-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem; color: var(--paper); }
+.riichi-confirm p { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin: 0; flex-basis: 100%; justify-content: center; }
+.riichi-confirm .tile-face { width: 1.7rem; }
+.riichi-furiten { color: #ffb4a8; font-weight: 700; }
+.furiten-badge {
+  position: absolute; left: 0; bottom: calc(100% + .35rem); z-index: 3; margin: 0;
+  padding: .15rem .6rem; border-radius: 999px; background: #c22d38; color: #fff; font-weight: 800;
+  box-shadow: 0 0 0 2px #fff8;
+}
+.wait-hint-panel { flex-wrap: wrap; max-width: 22rem; justify-content: flex-end; }
+.wait-hint-han { font-size: .7rem; color: #ffd677; }
+.wait-hint-yaku { flex-basis: 100%; margin: .2rem 0 0; color: var(--paper); font: 600 .78rem/1.35 system-ui, sans-serif; text-align: left; }
+
+/* Public test: 3 home buttons on the right, room settings in the waiting room. */
+.home-actions { grid-template-columns: minmax(0, 1fr); }
+.home-actions .home-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .3rem .8rem; }
+.home-actions .home-card h2, .home-actions .home-card p { grid-column: 1; margin: 0; }
+.home-actions .home-card > button { grid-column: 2; grid-row: 1 / span 2; min-width: 7.5rem; min-height: 48px; }
+.home-actions .home-board { background: linear-gradient(135deg, #2f5f8f, #234a70); color: #fff; padding: 1rem 1.2rem; box-shadow: 0 6px 18px rgba(32, 51, 43, .16); }
+.public-dialog { width: min(32rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); color: var(--ink); }
+.public-dialog::backdrop, .room-settings-dialog::backdrop { background: rgb(20 31 25 / 62%); }
+.public-dialog .board-list { max-height: 50dvh; overflow: auto; display: grid; gap: .3rem; padding: 0; list-style: none; }
+.public-dialog .board-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.public-dialog .home-join { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .6rem; }
+.room-settings-button { position: fixed; right: 1rem; bottom: 1rem; z-index: 5; min-height: 48px; padding: .4rem 1.1rem; }
+.room-settings-dialog { width: min(30rem, calc(100% - 1.5rem)); color: var(--ink); }
+.room-settings-dialog form { display: grid; gap: .6rem; }
+.room-settings-dialog legend { font-size: .8rem; margin-bottom: .2rem; }
+.room-settings-dialog .home-seg label { border-color: var(--line); }
+.room-settings-dialog .home-check::before { border-color: var(--ink); }
+/* Phones: the apostle sheet owns the bottom edge, so 방 설정 moves to the top-right corner. */
+@media (max-width: 700px) {
+  .room-settings-button { bottom: auto; top: .75rem; right: .75rem; min-height: 44px; }
+}
+.home-hero[data-hero] { cursor: pointer; }
+.home-hero[data-hero]:focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 1rem; }
+.home-speech.is-new { animation: speech-pop .28s ease-out; }
+@keyframes speech-pop { from { transform: translateY(4px) scale(.96); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .home-speech.is-new { animation: none; } }
+@media (max-width: 560px) { .home-speech { display: block; position: absolute; top: 0; right: 0; max-width: 60%; font-size: .8rem; } }
+.home-apostle.is-pose { background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; image-rendering: auto; }
+
+/* first-dealer dice overlay */
+.dice-overlay {
+  position: fixed;
+  z-index: 2;
+  text-align: center;
+  box-sizing: border-box;
+  color: #fff3d6;
+  text-shadow: 0 0 .4em #000, 0 .06em .12em #000;
+  pointer-events: none;
+  animation: dice-in var(--dice-ms, 1500ms) ease-out both;
+}
+.dice-overlay.dice-calm { animation: none; }
+/* Compact: one row (title + dice) and a caption, so it fits the open felt between the plate and the near wall. */
+.dice-overlay { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 .6em; }
+.dice-title { font: 800 clamp(.9rem, 2vw, 1.1rem) system-ui, sans-serif; }
+.dice-row { font-size: clamp(1.6rem, 3.6vw, 2.6rem); line-height: 1.1; }
+.dice-gap { display: inline-block; width: .3em; }
+.dice-caption { flex-basis: 100%; min-height: 1.2em; font: 700 clamp(.8rem, 1.8vw, 1rem) system-ui, sans-serif; }
+@keyframes dice-in {
+  0% { opacity: 0; transform: translateY(-.5em); }
+  12% { opacity: 1; transform: none; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (min-height: 521px), (orientation: portrait) {
+  .is3d .own-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; }
+  .is3d .own-status { grid-area: 1 / 1; }
+  .is3d .action-bar { grid-area: 1 / 2; justify-self: end; justify-content: flex-end; }
+  .is3d .hand-row { grid-area: 2 / 1 / 3 / -1; }
+}
+
+/* Calls and the 론/쯔모 title appear on the acting seat side of the table. */
+.table-popup { translate: -50% -50%; padding: .1em .4em; white-space: nowrap; }
+.round-presentation h2[data-side] { position: absolute; margin: 0; translate: -50% -50%; white-space: nowrap; }
+.round-presentation h2[data-side="bottom"] { left: 50%; top: 60%; }
+.round-presentation h2[data-side="right"] { left: 80%; top: 38%; }
+.round-presentation h2[data-side="top"] { left: 50%; top: 14%; }
+.round-presentation h2[data-side="left"] { left: 20%; top: 38%; }
+
+/* Until the deal has landed (Director: dice, wall break, deal) the hand, hint, buttons and clocks stay hidden and inert. */
+.table-screen.dealing .hand-row,
+.table-screen.dealing .action-bar,
+.table-screen.dealing .riichi-confirm,
+.table-screen.dealing .own-hand,
+.table-screen.dealing .table-hint,
+.table-screen.dealing .clock,
+.table-screen.dealing .hand-clock {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Touch targets: every control is at least 44x44 CSS px. Hand tiles are sized by the hand row instead (36x50 minimum). */
+button:not(.hand-tile), summary, select, a[href], [role="button"],
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) {
+  min-height: 44px;
+  min-width: 44px;
+}
+label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+.table-abilities summary, .stage-menu summary { display: flex; align-items: center; }
+.stage-menu summary { justify-content: center; }
+.quick-settings .quick-toggle { min-height: 44px; }
+
+/* Small landscape phones: the hand row takes the width it needs for 14 tiles + the drawn tile at 36 px each. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .is3d .own-actions {
+    /* A 648px row fits fourteen 44px tiles, inter-tile gaps and the draw gap. */
+    --hand-gutter: max(0px, min(14px, calc((100% - 540px) / 2)), calc((100% - 648px) / 2));
+    left: max(var(--hand-gutter), env(safe-area-inset-left, 0px));
+    right: max(var(--hand-gutter), env(safe-area-inset-right, 0px));
+    bottom: .4rem;
+    display: grid;
+    grid-template-columns: max(6em, var(--portrait)) minmax(0, 1fr) max-content;
+    align-items: end;
+  }
+  .table-stage .own-status { display: contents; }
+  .table-stage .own-status .seat-card { grid-area: 1 / 1; justify-self: start; }
+  .is3d .hand-clock { grid-area: 1 / 3; }
+  .is3d .hand-row { grid-area: 2 / 1 / 3 / -1; }
+  .is3d .action-bar { grid-area: 1 / 2; justify-self: end; justify-content: flex-end; padding: .2rem; gap: .3rem; }
+  .is3d .action-bar button { min-height: 44px; min-width: 44px; padding: .25rem .65rem; }
+}
+
+/* Keep the hand above the gesture bar on wide landscape phones. */
+@media (orientation: landscape) and (pointer: coarse) and (min-width: 700px) and (max-height: 520px) {
+  .is3d .own-actions { bottom: max(21px, env(safe-area-inset-bottom)); }
+}
+
+/* Short screens: the picker body scrolls on its own and 확인/닫기 sit below it, so no row hides under a sticky bar. */
+@media (max-height: 520px) {
+  .apostle-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+  .apostle-dialog .apostle-dialog-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .apostle-dialog .apostle-dialog-help { flex: none; }
+  .apostle-dialog .apostle-dialog-actions { position: static; flex: none; }
+}
+
+/* The toggle lives in the footer strip at the bottom-right, so it never sits on a room, lobby or table control.
+   The footer reserves the room for it. 44 px keeps it a valid touch target. */
+.fullscreen-toggle {
+  position: fixed;
+  z-index: 10;
+  bottom: env(safe-area-inset-bottom, 0px);
+  right: max(.4rem, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50% !important;
+}
+footer { min-height: 44px; padding-block: .5rem; padding-inline: 1rem calc(44px + 1rem); line-height: 1.7; }
+.fullscreen-toggle svg { width: 1.2rem; height: 1.2rem; }
+
+/* One screen, no page scroll. Only lists that can truly grow scroll inside their own panel. */
+.scroll-region, .apostle-grid, .home-board, .board-list, .hand-result-content, .game-over-table, .room-seats {
+  overflow: auto; overscroll-behavior: contain; min-height: 0;
+}
+main { display: grid; grid-template-rows: minmax(0, 1fr); }
+main > * { min-height: 0; }
+footer { min-width: 0; }
+.lobby { height: 100%; min-height: 0; }
+.home-hero { overflow: hidden; }
+.home-apostle { height: 100%; max-height: 38rem; }
+.home-modes { min-height: 0; grid-template-rows: auto auto minmax(0, 1fr); }
+.home-board { max-height: none; }
+.home-card:not(.home-board) { min-height: 0; }
+
+/* Room: seats and status on the left, apostle picker on the right. */
+.room {
+  width: min(100%, 64rem); height: 100%; margin: 0 auto;
+  display: grid; grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr); column-gap: 1.25rem;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto; align-content: stretch;
+}
+.room > * { grid-column: 1; min-width: 0; margin-block: 0; }
+.room h1 { margin-bottom: .6rem; }
+.room-seats { margin: .5rem 0; }
+.room > .room-picker { grid-column: 2; grid-row: 1 / -1; display: flex; flex-direction: column; margin: 0; }
+.room-picker > .apostle-picker { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+.apostle-picker > * { flex: none; }
+.apostle-picker > .apostle-body { flex: 1; min-height: 0; align-items: stretch; }
+.apostle-picker .apostle-body > * { min-height: 0; }
+.apostle-grid { align-content: start; }
+.apostle-sheet { position: static; overflow: auto; display: flex; flex-direction: column; }
+.apostle-sheet .ability-card { overflow: auto; min-height: 0; }
+.apostle-sheet [data-select-apostle] { flex: none; }
+@media (max-width: 700px) {
+  .apostle-body { grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 11rem); }
+  .apostle-picker { padding-bottom: 0; }
+  .apostle-sheet { position: static; left: auto; right: auto; bottom: auto; max-height: none; border-radius: .7rem; }
+}
+@media (max-width: 1100px) { .room-picker .apostle-picker > label { margin-right: 2.6rem; } }
+@media (max-width: 760px) { .room { grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr); column-gap: .7rem; } }
+
+/* Hand result and game over. */
+.hand-result { max-height: calc(100dvh - 1.4rem); }
+.game-over { width: min(100%, 40rem); max-height: 100%; display: flex; flex-direction: column; }
+.game-over > * { flex: none; }
+.game-over > .game-over-table { flex: 0 1 auto; }
+.game-over h1 { margin-bottom: .6rem; }
+
+/* Table: the stage is as large as the screen allows, the quick settings sit below it. */
+.table-main { display: block; padding: .5rem .5rem calc(44px + 1rem); }
+.game-over { padding-bottom: calc(44px + 1rem); }
+.table-screen {
+  --below: 3.4rem;
+  position: relative; height: 100%; max-width: none; container-type: size;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; row-gap: .4rem;
+}
+.table-screen:not(.is3d) { display: block; overflow: auto; }
+.table-screen > .table-stage {
+  grid-row: 1; width: min(100cqw, calc((100cqh - var(--below)) * 16 / 9)); max-height: none; align-self: start;
+}
+.table-screen > .quick-settings { grid-row: 2; justify-self: start; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; }
+.table-screen > .table-abilities {
+  position: absolute; z-index: 2; right: 0; bottom: 0; width: auto; margin: 0; padding: .3rem .8rem;
+}
+.table-screen > .table-abilities[open] {
+  width: min(100%, 36rem); max-height: calc(100% - 1rem); overflow: auto; overscroll-behavior: contain;
+}
+.table-abilities .panel-close {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.5rem;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 0.5rem;
+  z-index: 3;
+}
+.table-abilities[open] .panel-close {
+  display: flex;
+}
+.table-screen > .reconnect-ready { position: absolute; z-index: 2; left: 50%; bottom: 0; transform: translateX(-50%); }
+
+@media (max-height: 420px) {
+  html { font-size: 14px; }
+  main { padding: .5rem .8rem; }
+  .table-main { padding: .3rem .5rem; }
+  .table-screen { --below: 2.6rem; row-gap: .25rem; }
+  .table-screen > .table-abilities { padding: .1rem .6rem; }
+  button:not(.hand-tile) { padding: .35rem .8rem; }
+  .room { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+  .room h1 { font-size: 1.2rem; margin-bottom: .3rem; }
+  .room-code strong { font-size: 1.3rem; }
+  .room-code { gap: .4rem; }
+  .room-settings { font-size: .8rem; margin: .2rem 0; }
+  .room-seats li { padding: .15rem .2rem; }
+  .room-start { margin-top: .4rem; }
+  .panel { padding: .6rem .8rem; }
+  .apostle-picker h2 { display: none; }
+  .apostle-picker > * { margin-bottom: .25rem; }
+  .apostle-picker label { display: flex; align-items: center; gap: .4rem; }
+  .apostle-count { font-size: .75rem; margin: 0; }
+  .apostle-picker input { padding: .2rem .5rem; }
+  .race-filters { gap: .2rem; }
+  .race-filters button, .apostle-grid button { padding: .15rem .55rem; font-size: .8rem; border-radius: .6rem; }
+  .apostle-grid button { padding: .2rem .35rem; }
+  .apostle-sheet { padding: .4rem; }
+  .apostle-sheet > * { margin-bottom: .25rem; }
+  .apostle-sheet .ability-card { padding: .3rem; font-size: .8rem; }
+  .game-over h1 { font-size: 1.3rem; margin-bottom: .3rem; }
+  .game-over th, .game-over td { padding: .2rem .23rem; }
+  .game-over p { margin: .25rem 0; }
+  .hand-result { gap: .3rem; padding: .5rem .8rem; }
+  .hand-result h2 { font-size: 1.1rem; margin-bottom: .1rem; }
+  .hand-result p { margin: .1rem 0; }
+  .result-tiles { margin-block: .1rem; gap: .1rem; }
+  .result-tiles .tile, .result-tiles .tile-face { width: 1.55rem; }
+  .yaku-lines { margin: .2rem 0; }
+  .result-scores { margin: .3rem 0 0; padding-top: .3rem; }
+  .result-scores li { line-height: 1.5; }
+}
+
+/* ---- options (설정) ---- */
+.options-gear {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  min-width: 44px; min-height: 44px; padding: .25rem .8rem;
+  border: 1px solid #245547; border-radius: 999px; background: #fffdf5; color: #245547;
+  font: inherit; font-size: .9rem; cursor: pointer;
+}
+.options-gear.is-compact { width: 44px; padding: 0; border-radius: 50%; }
+.options-gear-icon { font-size: 1.35rem; line-height: 1; }
+.options-gear:focus-visible, .options-dialog button:focus-visible, .opt-range:focus-visible { outline: 3px solid #ffd677; outline-offset: 2px; }
+.home-options { margin-left: auto; margin-right: 3rem; }
+.room-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+@media (max-height: 520px) { .room-head { margin-bottom: 0; } .room-head h1 { margin: 0; } .room-head .options-gear { align-self: flex-start; margin-top: -1.1rem; } .table-screen.is3d .stage-menu { right: 3.4rem; } }
+.table-screen.is3d { position: relative; }
+.table-screen > .options-gear.is-compact {
+  position: absolute; z-index: 6; top: .35rem; right: .35rem;
+  background: #0d1f1bd9; color: var(--paper); border-color: var(--paper)66;
+}
+.table-stage .table-hint { right: 3.6rem; }
+@media (max-height: 520px) {
+  .table-stage .table-hint { right: 7.25rem; }
+}
+/* Tall screens: the gear takes the stage's top-right corner, so the top profile card moves below it. */
+@media (min-height: 521px) {
+  .table-stage .seat-card[data-slot="right"] { top: 27%; }
+}
+
+.options-dialog {
+  width: min(44rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); padding: 0; margin: auto;
+  border: 1px solid #173c32; border-radius: .85rem; background: #fffdf5; color: #1d2b26;
+  box-shadow: 0 .75rem 2.5rem #000a; overflow: hidden;
+}
+.options-dialog[open] { display: flex; flex-direction: column; }
+.options-dialog::backdrop { background: #0d1f1bb3; }
+.options-frame { display: flex; flex-direction: column; min-height: 0; max-height: calc(100dvh - 1rem); }
+.options-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .75rem .5rem 1rem; background: #245547; color: var(--paper); }
+.options-head h2 { margin: 0; font-size: 1.15rem; }
+.options-close, .opt-action {
+  min-width: 44px; min-height: 44px; padding: .25rem .9rem; border: 1px solid #245547; border-radius: 999px;
+  background: #fffdf5; color: #245547; font: inherit; cursor: pointer;
+}
+.options-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem 1.25rem; padding: .75rem 1rem 1rem; overflow-y: auto; overscroll-behavior: contain; }
+.opt-section { display: grid; gap: .4rem; align-content: start; min-width: 0; }
+.opt-section h3 { margin: 0; font-size: .95rem; color: #245547; border-bottom: 1px solid #24554733; padding-bottom: .2rem; }
+.opt-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .15rem .6rem; }
+.opt-slider .opt-name { grid-column: 1 / -1; font-weight: 700; }
+.opt-slider .opt-range { grid-column: 1; width: 100%; height: 44px; margin: 0; accent-color: #245547; }
+.opt-slider .opt-value { grid-column: 2; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.opt-slider .opt-mute { grid-column: 1 / -1; }
+.opt-slider.is-muted .opt-range { opacity: .45; }
+.opt-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 44px;
+  padding: .3rem .7rem; border: 1px solid #24554766; border-radius: .6rem; background: #fff; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.opt-switch[aria-checked="true"] { background: #e3f1ea; border-color: #245547; }
+.opt-text { display: grid; gap: .05rem; min-width: 0; }
+.opt-name { font-size: .95rem; }
+.opt-help { color: #4a5b54; font-size: .78rem; line-height: 1.3; }
+.opt-help:empty { display: none; }
+.opt-state { flex: none; min-width: 3.2rem; padding: .15rem .5rem; border-radius: 999px; background: #c9d2ce; color: #1d2b26; font-size: .8rem; font-weight: 700; text-align: center; }
+.opt-switch[aria-checked="true"] .opt-state { background: #245547; color: var(--paper); }
+.opt-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.opt-confirm[hidden], .opt-action[hidden] { display: none; }
+.opt-confirm p { flex: 1 1 100%; margin: 0; }
+.opt-danger { background: #a3262f; border-color: #a3262f; color: #fff; }
+.opt-status { margin: 0; min-height: 1.2em; font-size: .85rem; color: #245547; }
+@media (max-height: 520px) {
+  .options-head { padding-block: .2rem; }
+  .options-body { padding: .5rem .75rem .75rem; gap: .5rem 1rem; }
+  .opt-help { font-size: .72rem; }
+}
+/* 움직임 줄이기 on: stop CSS motion even when the device asks for it. The 3D scene follows the device setting. */
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
+  animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important; scroll-behavior: auto !important;
+}
+
+/* Short landscape phones: the 3D table fills the main area. The table screen has no footer. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-main:has(.table-screen.is3d) { min-height: 0; }
+  .table-screen.is3d { --below: 0px; }
+  .table-screen.is3d .table-stage { width: 100%; height: calc(100cqh - var(--quick-play-height)); max-height: none; }
+}
+
+/* Short landscape room: drop the settings sentence (the 방 설정 dialog has it), keep code and leave on one row, give the seats the freed height. */
+@media (max-height: 420px) and (orientation: landscape) {
+  .room { grid-template-columns: minmax(14rem, 15rem) minmax(0, 1fr); }
+  .room-settings { display: none; }
+  .room-code { flex-wrap: nowrap; }
+  .room-code strong { font-size: 1.1rem; }
+  .room-seats { min-height: 5rem; gap: .2rem; }
+  .room-seat { padding: .15rem; font-size: .7rem; }
+  .room-seat-art { aspect-ratio: auto; height: 2.6rem; font-size: 1.4rem; }
+  .apostle-body { grid-template-columns: minmax(0, 1fr) 7.5rem; }
+}
+
+@media (max-height: 420px) and (orientation: landscape) {
+  .race-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; }
+  .race-filters button { flex: none; }
+}
+
+/* Keep the abilities control above the hand on short landscape tables. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-screen.is3d > .table-abilities { top: calc(44px + .7rem); right: .35rem; bottom: auto; }
+  .table-screen.is3d > .table-abilities:not([open]) { padding: 0; }
+  .table-screen.is3d > .table-abilities:not([open]) summary { justify-content: center; }
+  .table-screen.is3d > .table-abilities[open] { z-index: 7; max-height: calc(100% - 44px - 1rem); }
+  .table-screen.is3d > .reconnect-ready { top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+}

@@ -1,22 +1,23 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
+import { readStyleCss } from "./styleSource";
 import { shouldShowRotateGate, watchRotateGate } from "./rotateGate";
 
 const html = readFileSync(resolve(__dirname, "../index.html"), "utf8");
-const css = readFileSync(resolve(__dirname, "style.css"), "utf8");
+const css = readStyleCss();
 
 test("index has the landscape-only gate with Korean guidance", () => {
   expect(html).toContain('id="rotate-gate"');
   expect(html).toContain("휴대폰을 가로로 돌려 주세요");
 });
 
-test("gate is shown only on the table screen, in portrait, on a coarse pointer", () => {
+test("gate is shown on every screen in portrait on a coarse pointer", () => {
   const screens = ["lobby", "room", "table", "gameover"];
   for (const screen of screens) {
     for (const portrait of [true, false]) {
       for (const coarse of [true, false]) {
-        expect(shouldShowRotateGate(screen, portrait, coarse)).toBe(screen === "table" && portrait && coarse);
+        expect(shouldShowRotateGate(screen, portrait, coarse)).toBe(portrait && coarse);
       }
     }
   }
@@ -36,15 +37,15 @@ function fakeQuery(initial: Record<string, boolean>) {
   return { query, set };
 }
 
-test("rotating updates the attribute at once and only the table screen is gated", () => {
+test("rotating updates the attribute at once and every screen is gated", () => {
   const media = fakeQuery({ "(orientation: portrait)": true, "(pointer: coarse)": true });
   const body = document.createElement("body");
   const update = watchRotateGate(body, media.query);
-  expect(body.dataset.rotateGate).toBe("off");
+  expect(body.dataset.rotateGate).toBe("on");
   update("lobby");
-  expect(body.dataset.rotateGate).toBe("off");
+  expect(body.dataset.rotateGate).toBe("on");
   update("room");
-  expect(body.dataset.rotateGate).toBe("off");
+  expect(body.dataset.rotateGate).toBe("on");
   update("table");
   expect(body.dataset.rotateGate).toBe("on");
   media.set("(orientation: portrait)", false);
@@ -52,6 +53,8 @@ test("rotating updates the attribute at once and only the table screen is gated"
   media.set("(orientation: portrait)", true);
   expect(body.dataset.rotateGate).toBe("on");
   update("lobby");
+  expect(body.dataset.rotateGate).toBe("on");
+  media.set("(orientation: portrait)", false);
   expect(body.dataset.rotateGate).toBe("off");
 });
 
