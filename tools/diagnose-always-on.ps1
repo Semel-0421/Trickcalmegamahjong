@@ -56,6 +56,54 @@ Write-Host '--- listeners ---' -ForegroundColor Yellow
 netstat -ano | Select-String -Pattern ':8790|:5173|:8787' | ForEach-Object { $_.Line }
 
 Write-Host ''
+Write-Host '--- port owners (IPv4 + IPv6) ---' -ForegroundColor Yellow
+$daemonPids = @(Get-Process -Name 'admin-daemon' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+foreach ($port in @(5173, 8787, 8790)) {
+    $conns = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
+    if (-not $conns) { Write-Host ("port {0}: nobody listening" -f $port) -ForegroundColor Red; continue }
+    foreach ($c in $conns) {
+        $proc = Get-CimInstance Win32_Process -Filter ("ProcessId = {0}" -f $c.OwningProcess) -ErrorAction SilentlyContinue
+        $cmd = if ($proc -and $proc.CommandLine) { $proc.CommandLine } else { '?' }
+        if ($cmd.Length -gt 160) { $cmd = $cmd.Substring(0, 160) + '...' }
+        $fam = if ($c.LocalAddress -like '*:*') { 'IPv6' } else { 'IPv4' }
+        Write-Host ("port {0} {1} {2} pid={3} {4} :: {5}" -f $port, $fam, $c.LocalAddress, $c.OwningProcess, $proc.Name, $cmd)
+    }
+    # 5173/8787 are children of the daemon (npm/node/cargo/server); a standalone `vite preview` is foreign.
+    if ($port -ne 8790) {
+        foreach ($c in $conns) {
+            $proc = Get-CimInstance Win32_Process -Filter ("ProcessId = {0}" -f $c.OwningProcess) -ErrorAction SilentlyContinue
+            $pp = if ($proc) { Get-CimInstance Win32_Process -Filter ("ProcessId = {0}" -f $proc.ParentProcessId) -ErrorAction SilentlyContinue } else { $null }
+            $chain = "$($proc.CommandLine) $($pp.CommandLine)"
+            if ($chain -match 'vite\s+preview' -or ($daemonPids.Count -gt 0 -and $pp -and ($daemonPids -notcontains $pp.ProcessId) -and $port -eq 5173 -and $chain -notmatch 'npm|vite')) {
+                Write-Host ("  ! port {0}: owner pid {1} looks foreign (not started by admin-daemon)" -f $port, $c.OwningProcess) -ForegroundColor Red
+            }
+        }
+    }
+    if ($port -eq 8790 -and $daemonPids.Count -gt 0) {
+        foreach ($c in $conns) {
+            if ($daemonPids -notcontains $c.OwningProcess) {
+                Write-Host ("  ! port 8790: owner pid {0} is not admin-daemon" -f $c.OwningProcess) -ForegroundColor Red
+            }
+        }
+    }
+}
+$v6only = @(Get-NetTCPConnection -State Listen -LocalPort 5173 -ErrorAction SilentlyContinue)
+if ($v6only.Count -gt 0 -and -not ($v6only | Where-Object { $_.LocalAddress -notlike '*:*' })) {
+    Write-Host '  ! 5173 listens on IPv6 only: 127.0.0.1 and the tunnel will fail (vite needs --host 127.0.0.1)' -ForegroundColor Red
+}
+try {
+    $r = Invoke-WebRequest -Uri 'http://127.0.0.1:5173/' -UseBasicParsing -TimeoutSec 3
+    Write-Host ("http://127.0.0.1:5173 answers {0}" -f $r.StatusCode) -ForegroundColor Green
+} catch {
+    $code = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { $null }
+    if ($code) { Write-Host ("http://127.0.0.1:5173 answers {0}" -f $code) -ForegroundColor Red }
+    else { Write-Host ("http://127.0.0.1:5173 NOT reachable: {0}" -f $_.Exception.Message) -ForegroundColor Red }
+}
+if ($status -and $status.health) {
+    Write-Host ("daemon health: client={0} server={1} checked_at={2}" -f $status.health.client, $status.health.server, $status.health.checked_at)
+}
+
+Write-Host ''
 Write-Host '--- Tailscale ---' -ForegroundColor Yellow
 $ts = 'C:\Program Files\Tailscale\tailscale.exe'
 if (Test-Path -LiteralPath $ts) {

@@ -20,6 +20,35 @@ const MAX_CONNECTIONS: &str = "32";
 const MAX_ROOMS: &str = "8";
 const PROCS: [&str; 3] = ["server", "client", "tunnel"];
 const FUNNEL_PROBE_EVERY: Duration = Duration::from_secs(15);
+const HEALTH_PROBE_EVERY: Duration = Duration::from_secs(15);
+/// Consecutive failed probes of one part before it is restarted.
+const UNHEALTHY_AFTER: u32 = 3;
+const CLIENT_ADDR: &str = "127.0.0.1:5173";
+
+/// Vite must bind IPv4 loopback explicitly: by default it can listen on [::1] only,
+/// which leaves http://127.0.0.1:5173 and the tunnel unreachable (incident 2026-11-29).
+fn client_args() -> [&'static str; 6] {
+    ["run", "dev", "--", "--strictPort", "--host", "127.0.0.1"]
+}
+
+/// Pure rule: restart a part after enough consecutive probe failures.
+fn should_restart_unhealthy(consecutive_failures: u32) -> bool {
+    consecutive_failures >= UNHEALTHY_AFTER
+}
+
+fn parse_http_status(head: &[u8]) -> Option<u16> {
+    let text = std::str::from_utf8(head).ok()?;
+    text.strip_prefix("HTTP/1.")?.get(2..5)?.parse().ok()
+}
+
+struct Health {
+    client_ok: bool,
+    server_ok: bool,
+    checked_at: u64,
+    client_fails: u32,
+    server_fails: u32,
+    last_probe: Instant,
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum State {
@@ -64,6 +93,7 @@ pub struct Stack {
     last_funnel_probe: std::sync::Mutex<Instant>,
     /// After Funnel fails, wait before trying it again so the quick tunnel can stay up.
     funnel_retry_after: std::sync::Mutex<Instant>,
+    health: std::sync::Mutex<Health>,
 }
 
 fn now_s() -> u64 {
@@ -101,6 +131,14 @@ impl Stack {
             tunnel_mode: std::sync::Mutex::new(TunnelMode::Quick),
             last_funnel_probe: std::sync::Mutex::new(Instant::now()),
             funnel_retry_after: std::sync::Mutex::new(Instant::now()),
+            health: std::sync::Mutex::new(Health {
+                client_ok: true,
+                server_ok: true,
+                checked_at: 0,
+                client_fails: 0,
+                server_fails: 0,
+                last_probe: Instant::now(),
+            }),
         }
     }
 
@@ -163,7 +201,7 @@ impl Stack {
                 self.spawn(
                     "client",
                     npm,
-                    &["run", "dev", "--", "--strictPort"],
+                    &client_args(),
                     root.join("client"),
                     &[("TUNNEL", "1")],
                 )
@@ -235,6 +273,76 @@ impl Stack {
                 g.last_error = Some(e.to_string());
                 g.event("error", e.to_string());
             }
+        }
+    }
+
+    /// Probes client and server while Running; restarts a part that stays unresponsive.
+    async fn probe_health(&self) {
+        let running = self.inner.lock().await.state == State::Running;
+        {
+            let mut h = self.health.lock().expect("health");
+            if !running || h.last_probe.elapsed() < HEALTH_PROBE_EVERY {
+                return;
+            }
+            h.last_probe = Instant::now();
+        }
+        let (client, server) = tokio::join!(client_status(), server_stats());
+        let (client_ok, server_ok) = (client.is_some_and(|c| c < 500), server.is_some());
+        let mut sick: Vec<&'static str> = Vec::new();
+        {
+            let mut h = self.health.lock().expect("health");
+            h.client_ok = client_ok;
+            h.server_ok = server_ok;
+            h.checked_at = now_s();
+            h.client_fails = if client_ok { 0 } else { h.client_fails + 1 };
+            h.server_fails = if server_ok { 0 } else { h.server_fails + 1 };
+            if should_restart_unhealthy(h.client_fails) {
+                h.client_fails = 0;
+                sick.push("client");
+            }
+            if should_restart_unhealthy(h.server_fails) {
+                h.server_fails = 0;
+                sick.push("server");
+            }
+        }
+        if sick.is_empty() {
+            if client_ok && server_ok {
+                self.inner.lock().await.restart_failures = 0;
+            }
+            return;
+        }
+        for name in sick {
+            let port = if name == "client" { 5173 } else { 8787 };
+            let msg = if name == "client" {
+                format!("클라이언트({port})가 응답하지 않아 다시 시작합니다")
+            } else {
+                format!("게임 서버({port})가 응답하지 않아 다시 시작합니다")
+            };
+            let (give_up, n) = {
+                let mut g = self.inner.lock().await;
+                g.event("unhealthy", format!("{name}: no response on :{port}"));
+                g.last_error = Some(msg.clone());
+                if g.restart_failures >= Self::MAX_RESTART_FAILURES {
+                    g.event(
+                        "restart-gave-up",
+                        format!("exceeded {} restarts", Self::MAX_RESTART_FAILURES),
+                    );
+                    (true, g.restart_failures)
+                } else {
+                    g.restart_failures += 1;
+                    (false, g.restart_failures)
+                }
+            };
+            if give_up {
+                self.stop("unhealthy").await;
+                let mut g = self.inner.lock().await;
+                g.state = State::Error;
+                g.last_error = Some(msg);
+                return;
+            }
+            self.restart_proc(name).await;
+            self.health.lock().expect("health").last_probe = Instant::now();
+            tokio::time::sleep(Duration::from_secs(2u64.saturating_pow(n.min(5)))).await;
         }
     }
 
@@ -488,6 +596,9 @@ impl Stack {
                     }
                 }
             }
+            if crashed.is_none() {
+                self.probe_health().await;
+            }
             if let Some(why) = crashed {
                 let (should_restart, failures) = {
                     let g = self.inner.lock().await;
@@ -571,7 +682,12 @@ impl Stack {
                 None => (0.0, 0, 0),
             }
         };
+        let health = {
+            let h = self.health.lock().expect("health");
+            json!({ "client": h.client_ok, "server": h.server_ok, "checked_at": h.checked_at })
+        };
         json!({
+            "health": health,
             "state": state.name(),
             "url": url,
             "uptime_s": uptime,
@@ -612,6 +728,24 @@ fn cleanup(
     Err(e)
 }
 
+/// GET http://127.0.0.1:5173/ and return the HTTP status code (3 s limit).
+async fn client_status() -> Option<u16> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let fut = async {
+        let mut s = tokio::net::TcpStream::connect(CLIENT_ADDR).await.ok()?;
+        s.write_all(b"GET / HTTP/1.0\r\nHost: 127.0.0.1:5173\r\n\r\n")
+            .await
+            .ok()?;
+        let mut buf = [0u8; 32];
+        let n = s.read(&mut buf).await.ok()?;
+        parse_http_status(&buf[..n])
+    };
+    tokio::time::timeout(Duration::from_secs(3), fut)
+        .await
+        .ok()
+        .flatten()
+}
+
 /// GET http://127.0.0.1:8787/admin/stats with a tiny HTTP/1.0 client.
 async fn server_stats() -> Option<Value> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -632,4 +766,31 @@ async fn server_stats() -> Option<Value> {
         .await
         .ok()
         .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_binds_ipv4_loopback() {
+        let args = client_args();
+        let host = args.iter().position(|a| *a == "--host").expect("--host");
+        assert_eq!(args[host + 1], "127.0.0.1");
+    }
+
+    #[test]
+    fn unhealthy_restarts_after_three_failures() {
+        assert!(!should_restart_unhealthy(0));
+        assert!(!should_restart_unhealthy(2));
+        assert!(should_restart_unhealthy(3));
+        assert!(should_restart_unhealthy(4));
+    }
+
+    #[test]
+    fn parses_http_status_line() {
+        assert_eq!(parse_http_status(b"HTTP/1.1 200 OK\r\n"), Some(200));
+        assert_eq!(parse_http_status(b"HTTP/1.0 502 Bad Gateway"), Some(502));
+        assert_eq!(parse_http_status(b"garbage"), None);
+    }
 }
