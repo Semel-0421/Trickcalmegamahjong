@@ -24,3 +24,6 @@ tools/audio/.venv/
 # .cursor/skills: local junctions to Claude plugin cache (see tools/sync-cursor-skills.ps1)
 .cursor/skills/*
 !.cursor/skills/trickcal-agent-workflow/
+
+# Verification screenshots stay local (58 MB, 265 files untracked 2026-11-28); reports (.md) stay tracked.
+.superpowers/**/*.png
