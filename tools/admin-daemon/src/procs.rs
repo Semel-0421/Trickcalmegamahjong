@@ -58,6 +58,8 @@ pub struct Stack {
     sys: std::sync::Mutex<Option<sysinfo::System>>,
     tunnel_mode: std::sync::Mutex<TunnelMode>,
     last_funnel_probe: std::sync::Mutex<Instant>,
+    /// After Funnel fails, wait before trying it again so the quick tunnel can stay up.
+    funnel_retry_after: std::sync::Mutex<Instant>,
 }
 
 fn now_s() -> u64 {
@@ -231,6 +233,7 @@ impl Stack {
             sys: std::sync::Mutex::new(sysinfo::System::new().ok()),
             tunnel_mode: std::sync::Mutex::new(TunnelMode::Quick),
             last_funnel_probe: std::sync::Mutex::new(Instant::now()),
+            funnel_retry_after: std::sync::Mutex::new(Instant::now()),
         }
     }
 
@@ -261,6 +264,22 @@ impl Stack {
         cmd.spawn()
     }
 
+    fn spawn_quick_tunnel(&self, root: PathBuf) -> std::io::Result<Child> {
+        self.spawn(
+            "tunnel",
+            "cloudflared",
+            &["tunnel", "--url", "http://localhost:5173"],
+            root,
+            &[],
+        )
+        .map_err(|e| {
+            std::io::Error::new(
+                e.kind(),
+                format!("cloudflared: {e} (winget install --id Cloudflare.cloudflared)"),
+            )
+        })
+    }
+
     /// Starts one part of the stack by name ("server", "client" or "tunnel").
     fn spawn_named(&self, name: &'static str) -> std::io::Result<Child> {
         let root = self.root.clone();
@@ -285,38 +304,27 @@ impl Stack {
             _ => match *self.tunnel_mode.lock().expect("tunnel mode") {
                 TunnelMode::Funnel => {
                     let exe = tailscale_exe().unwrap_or("tailscale");
-                    self.spawn(
+                    let fallback = root.clone();
+                    match self.spawn(
                         "tunnel",
                         exe,
                         &["funnel", "--bg", "--yes", "5173"],
                         root,
                         &[],
-                    )
-                        .map_err(|e| {
-                            std::io::Error::new(
-                                e.kind(),
-                                format!(
-                                    "tailscale funnel: {e}. Funnel을 한 번 허용해야 합니다: https://login.tailscale.com/admin/settings/features"
-                                ),
-                            )
-                        })
+                    ) {
+                        Ok(child) => Ok(child),
+                        Err(e) => {
+                            *self.tunnel_mode.lock().expect("tunnel mode") = TunnelMode::Quick;
+                            self.spawn_quick_tunnel(fallback).map_err(|q| {
+                                std::io::Error::new(
+                                    q.kind(),
+                                    format!("tailscale funnel: {e}; cloudflared: {q}"),
+                                )
+                            })
+                        }
+                    }
                 }
-                TunnelMode::Quick => self
-                    .spawn(
-                        "tunnel",
-                        "cloudflared",
-                        &["tunnel", "--url", "http://localhost:5173"],
-                        root,
-                        &[],
-                    )
-                    .map_err(|e| {
-                        std::io::Error::new(
-                            e.kind(),
-                            format!(
-                                "cloudflared: {e} (winget install --id Cloudflare.cloudflared)"
-                            ),
-                        )
-                    }),
+                TunnelMode::Quick => self.spawn_quick_tunnel(root),
             },
         }
     }
@@ -494,15 +502,35 @@ impl Stack {
             let (want_dns, want_promote) = {
                 let mut g = self.inner.lock().await;
                 if g.children.is_empty() {
+                    let retry = g.keep_alive
+                        && g.state == State::Error
+                        && g.restart_failures < Self::MAX_RESTART_FAILURES;
+                    if retry {
+                        g.restart_failures += 1;
+                        let n = g.restart_failures;
+                        g.event(
+                            "restarting",
+                            format!("keep-alive retry {n}/{}", Self::MAX_RESTART_FAILURES),
+                        );
+                        drop(g);
+                        let delay = 2u64.saturating_pow(n.min(5));
+                        tokio::time::sleep(Duration::from_secs(delay)).await;
+                        self.start().await;
+                    }
                     continue;
                 }
                 let mode = *self.tunnel_mode.lock().expect("tunnel mode");
                 let mut funnel_settled = false;
+                let mut funnel_rejected = None;
                 for (name, child) in g.children.iter_mut() {
                     if let Ok(Some(code)) = child.try_wait() {
                         // `--bg` configures Funnel inside the Tailscale service and then exits.
                         if *name == "tunnel" && mode == TunnelMode::Funnel && code.success() {
                             funnel_settled = true;
+                            continue;
+                        }
+                        if *name == "tunnel" && mode == TunnelMode::Funnel {
+                            funnel_rejected = Some(format!("{code}"));
                             continue;
                         }
                         crashed = Some(format!("{name} exited ({code})"));
@@ -512,6 +540,31 @@ impl Stack {
                 if funnel_settled {
                     g.funnel_background = true;
                     g.children.retain(|(name, _)| *name != "tunnel");
+                }
+                if let Some(code) = funnel_rejected {
+                    let log =
+                        std::fs::read_to_string(self.logs.join("tunnel.log")).unwrap_or_default();
+                    let detail = log
+                        .lines()
+                        .rev()
+                        .find(|line| !line.trim().is_empty())
+                        .unwrap_or("no tunnel log");
+                    g.children.retain(|(name, _)| *name != "tunnel");
+                    g.funnel_background = false;
+                    *self.tunnel_mode.lock().expect("tunnel mode") = TunnelMode::Quick;
+                    *self.funnel_retry_after.lock().expect("funnel retry") =
+                        Instant::now() + Duration::from_secs(300);
+                    g.event(
+                        "funnel-failed",
+                        format!("Funnel 거부 ({code}): {detail}. Quick Tunnel로 계속합니다."),
+                    );
+                    match self.spawn_quick_tunnel(self.root.clone()) {
+                        Ok(child) => {
+                            g.children.push(("tunnel", child));
+                            g.url = None;
+                        }
+                        Err(e) => crashed = Some(e.to_string()),
+                    }
                 }
                 let want_dns = crashed.is_none() && g.url.is_none() && mode == TunnelMode::Funnel;
                 let quick_url = g
@@ -524,9 +577,12 @@ impl Stack {
                     .expect("funnel probe")
                     .elapsed()
                     >= FUNNEL_PROBE_EVERY;
+                let funnel_ready =
+                    Instant::now() >= *self.funnel_retry_after.lock().expect("funnel retry");
                 let want_promote = crashed.is_none()
                     && mode == TunnelMode::Quick
                     && forced_tunnel_mode().is_none()
+                    && funnel_ready
                     && matches!(g.state, State::Starting | State::Running)
                     && probe_due
                     && (g.url.is_none() || quick_url);
