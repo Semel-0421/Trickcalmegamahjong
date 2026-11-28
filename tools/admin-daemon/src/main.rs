@@ -145,12 +145,7 @@ fn constant_eq(a: &[u8], b: &[u8]) -> bool {
 
 async fn status(State(app): State<App>) -> Json<serde_json::Value> {
     let mut s = app.stack.status().await;
-    let root = app.stack.root().to_path_buf();
-    s["commit"] = tokio::task::spawn_blocking(move || deploy::current_commit(&root))
-        .await
-        .ok()
-        .flatten()
-        .into();
+    s["commit"] = app.stack.cached_commit().into();
     s["phone_remote"] = app.remote_url.read().await.clone().into();
     Json(s)
 }

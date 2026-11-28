@@ -22,7 +22,7 @@ pub fn listening_pids(netstat: &str, port: u16) -> Vec<u32> {
         .filter_map(|l| {
             let cols: Vec<&str> = l.split_whitespace().collect();
             (cols.len() >= 5
-                && cols[0] == "TCP"
+                && (cols[0] == "TCP" || cols[0] == "TCPv6")
                 && cols[1].ends_with(&suffix)
                 && cols[3] == "LISTENING")
                 .then(|| cols[4].parse().ok())
@@ -49,11 +49,15 @@ pub fn free_ports(ports: &[u16]) -> Result<Vec<String>, String> {
     if !cfg!(windows) {
         return Ok(Vec::new());
     }
-    let out = std::process::Command::new("netstat")
-        .args(["-ano", "-p", "TCP"])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let netstat = String::from_utf8_lossy(&out.stdout);
+    let mut netstat = String::new();
+    for proto in ["TCP", "TCPv6"] {
+        let out = std::process::Command::new("netstat")
+            .args(["-ano", "-p", proto])
+            .output()
+            .map_err(|e| e.to_string())?;
+        netstat.push_str(&String::from_utf8_lossy(&out.stdout));
+        netstat.push('\n');
+    }
     let mut freed = Vec::new();
     for &port in ports {
         for pid in listening_pids(&netstat, port) {
@@ -98,6 +102,17 @@ mod tests {
                  \x20 TCP    0.0.0.0:15173          0.0.0.0:0              LISTENING       5\n";
         assert_eq!(listening_pids(n, 8787), vec![24724]);
         assert_eq!(listening_pids(n, 5173), vec![21172]);
+        assert!(listening_pids(n, 9999).is_empty());
+    }
+
+    #[test]
+    fn parses_ipv6_listeners() {
+        let n = "  TCPv6  [::1]:5173             [::]:0                 LISTENING       111\n\
+                 \x20 TCPv6  [::]:8787              [::]:0                 LISTENING       222\n\
+                 \x20 TCPv6  [::1]:51730            [::1]:5173             ESTABLISHED     333\n\
+                 \x20 TCPv6  [::]:15173             [::]:0                 LISTENING       444\n";
+        assert_eq!(listening_pids(n, 5173), vec![111]);
+        assert_eq!(listening_pids(n, 8787), vec![222]);
         assert!(listening_pids(n, 9999).is_empty());
     }
 

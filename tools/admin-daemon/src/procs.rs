@@ -60,6 +60,10 @@ pub struct Stack {
     logs: PathBuf,
     inner: Mutex<Inner>,
     sys: std::sync::Mutex<Option<sysinfo::System>>,
+    /// Cached numbers refreshed by the watch loop so /status never does slow work.
+    pc: std::sync::Mutex<(f32, u64, u64)>,
+    game: std::sync::Mutex<Option<Value>>,
+    commit: std::sync::Mutex<Option<String>>,
     tunnel_mode: std::sync::Mutex<TunnelMode>,
     last_funnel_probe: std::sync::Mutex<Instant>,
     /// After Funnel fails, wait before trying it again so the quick tunnel can stay up.
@@ -98,6 +102,9 @@ impl Stack {
                 funnel_background: false,
             }),
             sys: std::sync::Mutex::new(sysinfo::System::new().ok()),
+            pc: std::sync::Mutex::new((0.0, 0, 0)),
+            game: std::sync::Mutex::new(None),
+            commit: std::sync::Mutex::new(None),
             tunnel_mode: std::sync::Mutex::new(TunnelMode::Quick),
             last_funnel_probe: std::sync::Mutex::new(Instant::now()),
             funnel_retry_after: std::sync::Mutex::new(Instant::now()),
@@ -135,7 +142,7 @@ impl Stack {
         self.spawn(
             "tunnel",
             "cloudflared",
-            &["tunnel", "--url", "http://localhost:5173"],
+            &["tunnel", "--url", "http://127.0.0.1:5173"],
             root,
             &[],
         )
@@ -163,7 +170,7 @@ impl Stack {
                 self.spawn(
                     "client",
                     npm,
-                    &["run", "dev", "--", "--strictPort"],
+                    &["run", "dev", "--", "--strictPort", "--host", "127.0.0.1"],
                     root.join("client"),
                     &[("TUNNEL", "1")],
                 )
@@ -220,11 +227,11 @@ impl Stack {
         if let Some(i) = g.children.iter().position(|(n, _)| *n == name) {
             let (_, child) = g.children.remove(i);
             if let Some(pid) = child.id() {
-                kill_tree(pid);
+                let _ = tokio::task::spawn_blocking(move || kill_tree(pid)).await;
             }
         }
         if name == "server" {
-            let _ = free_ports(&[8787]);
+            let _ = tokio::task::spawn_blocking(|| free_ports(&[8787])).await;
         }
         match self.spawn_named(name) {
             Ok(c) => {
@@ -251,6 +258,11 @@ impl Stack {
             .unwrap_or(TunnelMode::Quick);
         *self.tunnel_mode.lock().expect("tunnel mode") = mode;
         *self.last_funnel_probe.lock().expect("funnel probe") = Instant::now();
+        // Leftovers from an earlier run (tray crash, manual `npm run dev`) would hold the
+        // ports. netstat/taskkill block, so run them off the executor and before the lock.
+        let cleaned = tokio::task::spawn_blocking(|| free_ports(&[8787, 5173]))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
         let mut g = self.inner.lock().await;
         if matches!(g.state, State::Starting | State::Running) {
             return;
@@ -259,8 +271,7 @@ impl Stack {
         g.funnel_background = false;
         g.url = None;
         g.last_error = None;
-        // Leftovers from an earlier run (tray crash, manual `npm run dev`) would hold the ports.
-        match free_ports(&[8787, 5173]) {
+        match cleaned {
             Ok(freed) => {
                 for f in freed {
                     g.event("cleanup", f);
@@ -310,10 +321,9 @@ impl Stack {
         let mut g = self.inner.lock().await;
         g.funnel_background = false;
         let had = !g.children.is_empty();
-        for (_, child) in g.children.drain(..) {
-            if let Some(pid) = child.id() {
-                kill_tree(pid);
-            }
+        let pids: Vec<u32> = g.children.drain(..).filter_map(|(_, c)| c.id()).collect();
+        if !pids.is_empty() {
+            let _ = tokio::task::spawn_blocking(move || pids.into_iter().for_each(kill_tree)).await;
         }
         g.url = None;
         g.started = None;
@@ -361,8 +371,11 @@ impl Stack {
     /// Background loop: notices crashes, picks up the tunnel URL, flips Starting -> Running.
     /// When keep_alive is set, restarts the whole stack after a crash (backoff).
     pub async fn watch(self: Arc<Self>) {
+        let mut tick = 0u64;
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
+            tick += 1;
+            self.refresh_caches(tick).await;
             let mut crashed = None;
             let (want_dns, want_promote) = {
                 let mut g = self.inner.lock().await;
@@ -459,7 +472,10 @@ impl Stack {
                         g.url = Some(url);
                     }
                 }
-                if g.state == State::Starting && g.url.is_some() && server_stats().await.is_some() {
+                if g.state == State::Starting
+                    && g.url.is_some()
+                    && self.game.lock().expect("game").is_some()
+                {
                     g.state = State::Running;
                     g.restart_failures = 0;
                     let url = g.url.clone().unwrap_or_default();
@@ -528,6 +544,46 @@ impl Stack {
         }
     }
 
+    /// Slow lookups (sysinfo, game stats, git) happen here, off the request path.
+    async fn refresh_caches(&self, tick: u64) {
+        let sys = self.sys.lock().expect("sysinfo lock").take();
+        if let Some(mut sys) = sys {
+            let joined = tokio::task::spawn_blocking(move || {
+                sys.refresh_cpu_usage();
+                sys.refresh_memory();
+                let v = (
+                    sys.global_cpu_usage(),
+                    sys.used_memory(),
+                    sys.total_memory(),
+                );
+                (sys, v)
+            })
+            .await;
+            if let Ok((sys, v)) = joined {
+                *self.pc.lock().expect("pc") = v;
+                *self.sys.lock().expect("sysinfo lock") = Some(sys);
+            }
+        }
+        let live = matches!(
+            self.inner.lock().await.state,
+            State::Starting | State::Running
+        );
+        let stats = if live { server_stats().await } else { None };
+        *self.game.lock().expect("game") = stats;
+        if tick % 5 == 1 {
+            let root = self.root.clone();
+            let c = tokio::task::spawn_blocking(move || crate::deploy::current_commit(&root))
+                .await
+                .ok()
+                .flatten();
+            *self.commit.lock().expect("commit") = c;
+        }
+    }
+
+    pub fn cached_commit(&self) -> Option<String> {
+        self.commit.lock().expect("commit").clone()
+    }
+
     pub async fn status(&self) -> Value {
         let (state, url, uptime, last_error, procs, keep_alive, restart_failures) = {
             let mut g = self.inner.lock().await;
@@ -552,25 +608,11 @@ impl Stack {
             )
         };
         let stats = if state == State::Running {
-            server_stats().await
+            self.game.lock().expect("game").clone()
         } else {
             None
         };
-        let (cpu, mem_used, mem_total) = {
-            let mut guard = self.sys.lock().expect("sysinfo lock");
-            match guard.as_mut() {
-                Some(sys) => {
-                    sys.refresh_cpu_usage();
-                    sys.refresh_memory();
-                    (
-                        sys.global_cpu_usage(),
-                        sys.used_memory(),
-                        sys.total_memory(),
-                    )
-                }
-                None => (0.0, 0, 0),
-            }
-        };
+        let (cpu, mem_used, mem_total) = *self.pc.lock().expect("pc");
         json!({
             "state": state.name(),
             "url": url,
