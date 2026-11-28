@@ -4,19 +4,46 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 
-data class Pairing(val url: String, val token: String) {
+const val MAX_URLS = 4
+
+private fun normalizeUrl(u: String) = u.trim().trimEnd('/')
+
+private fun validUrl(u: String) = u.startsWith("http://") || u.startsWith("https://")
+
+/** New urls first, then the old ones; deduped, at most [MAX_URLS]. */
+fun mergeUrls(fresh: List<String>, old: List<String>): List<String> =
+    (fresh + old).map(::normalizeUrl).filter(::validUrl).distinct().take(MAX_URLS)
+
+data class Pairing(val urls: List<String>, val token: String) {
+    /** First (preferred) address, for display. */
+    val url: String get() = urls.first()
+
     companion object {
-        /** QR payload from the daemon's /pair page: {"url": "...", "token": "..."}. */
+        /** QR payload: {"url": "...", "urls": ["..."], "token": "..."}; "urls" is optional (old daemons). */
         fun parse(text: String): Pairing? = runCatching {
             val o = JSONObject(text)
-            val url = o.getString("url").trimEnd('/')
+            val listed = o.optJSONArray("urls")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            val single = if (o.has("url")) listOf(o.getString("url")) else emptyList()
+            val urls = mergeUrls(if (listed.isNotEmpty()) listed else single, emptyList())
             val token = o.getString("token")
-            require(url.startsWith("http://") || url.startsWith("https://"))
+            require(urls.isNotEmpty())
             require(token.length >= 32)
-            Pairing(url, token)
+            Pairing(urls, token)
+        }.getOrNull()
+
+        /** Stored prefs: a JSON array string under "urls", or the legacy single "url". */
+        fun fromStored(urlsJson: String?, legacyUrl: String?, token: String?): Pairing? = runCatching {
+            val urls = if (urlsJson != null) {
+                val a = JSONArray(urlsJson)
+                mergeUrls((0 until a.length()).map { a.getString(it) }, emptyList())
+            } else mergeUrls(listOfNotNull(legacyUrl), emptyList())
+            if (urls.isEmpty() || token == null) null else Pairing(urls, token)
         }.getOrNull()
     }
 }
@@ -70,16 +97,19 @@ private fun JSONObject.optIntOrNull(k: String) = if (isNull(k) || !has(k)) null 
 
 class ApiError(message: String) : Exception(message)
 
-class Api(private val pairing: Pairing) {
-    private suspend fun call(method: String, path: String): String = withContext(Dispatchers.IO) {
-        val c = URL(pairing.url + path).openConnection() as HttpURLConnection
+class Api(pairing: Pairing, private val onUrlsChanged: (List<String>) -> Unit = {}) {
+    private val token = pairing.token
+    @Volatile private var urls: List<String> = pairing.urls
+
+    private fun callOne(base: String, method: String, path: String): String {
+        val c = URL(base + path).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
-            c.connectTimeout = 5_000
+            c.connectTimeout = 4_000
             c.readTimeout = 20_000
-            c.setRequestProperty("Authorization", "Bearer ${pairing.token}")
+            c.setRequestProperty("Authorization", "Bearer $token")
             if (method == "POST") { c.doOutput = true; c.outputStream.close() }
-            when (val code = c.responseCode) {
+            return when (val code = c.responseCode) {
                 200 -> c.inputStream.bufferedReader().readText()
                 401 -> throw ApiError("인증 실패: QR로 다시 연결하세요")
                 else -> throw ApiError("오류 $code")
@@ -89,7 +119,36 @@ class Api(private val pairing: Pairing) {
         }
     }
 
-    suspend fun status() = Status.parse(JSONObject(call("GET", "/status")))
+    /** Tries the last-good url first, then the rest, on connection failures only. */
+    private suspend fun call(method: String, path: String): String = withContext(Dispatchers.IO) {
+        val order = urls
+        for (base in order) {
+            try {
+                val text = callOne(base, method, path)
+                if (base != order.first()) setUrls(listOf(base) + order.filter { it != base })
+                return@withContext text
+            } catch (e: ConnectException) {
+            } catch (e: SocketTimeoutException) {
+            } catch (e: UnknownHostException) {
+            }
+        }
+        throw ApiError("PC에 연결할 수 없습니다. 휴대폰과 PC 모두 Tailscale이 켜져 있는지 확인하세요.")
+    }
+
+    private fun setUrls(new: List<String>) {
+        if (new != urls) { urls = new; onUrlsChanged(new) }
+    }
+
+    /** Merge addresses the daemon reports (new first) into the stored list. */
+    internal fun mergeRemoteUrls(remote: List<String>) {
+        setUrls(mergeUrls(remote, urls))
+    }
+
+    suspend fun status(): Status {
+        val o = JSONObject(call("GET", "/status"))
+        o.optJSONArray("remote_urls")?.let { a -> mergeRemoteUrls((0 until a.length()).map { a.getString(it) }) }
+        return Status.parse(o)
+    }
     suspend fun start() = Status.parse(JSONObject(call("POST", "/start")))
     suspend fun stop() = Status.parse(JSONObject(call("POST", "/stop")))
     suspend fun restart() = Status.parse(JSONObject(call("POST", "/restart")))

@@ -43,14 +43,17 @@ private const val PREFS = "admin"
 
 private fun loadPairing(ctx: Context): Pairing? {
     val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    val url = p.getString("url", null) ?: return null
-    val token = p.getString("token", null) ?: return null
-    return Pairing(url, token)
+    return Pairing.fromStored(p.getString("urls", null), p.getString("url", null), p.getString("token", null))
+}
+
+private fun saveUrls(ctx: Context, urls: List<String>) {
+    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putString("urls", org.json.JSONArray(urls).toString()).remove("url").apply()
 }
 
 private fun savePairing(ctx: Context, pairing: Pairing?) {
     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
-        if (pairing == null) clear() else putString("url", pairing.url).putString("token", pairing.token)
+        if (pairing == null) clear() else putString("urls", org.json.JSONArray(pairing.urls).toString()).remove("url").putString("token", pairing.token)
     }.apply()
 }
 
@@ -72,8 +75,10 @@ fun AdminApp() {
             val p = pairing
             when {
                 tab == 2 || p == null -> SettingsScreen(p) { new -> savePairing(ctx, new); pairing = new; if (new != null) tab = 0 }
-                tab == 0 -> Dashboard(Api(p))
-                else -> LogsScreen(Api(p))
+                else -> {
+                    val api = remember(p) { Api(p) { urls -> saveUrls(ctx, urls) } }
+                    if (tab == 0) Dashboard(api) else LogsScreen(api)
+                }
             }
         }
     }

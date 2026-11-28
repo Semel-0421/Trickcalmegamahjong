@@ -31,6 +31,27 @@ struct App {
     token: Arc<String>,
     /// Tailscale control URL (`http://100.x.y.z:8790`) once the phone remote listener is up.
     remote_url: Arc<RwLock<Option<String>>>,
+    /// Addresses the phone may use, MagicDNS name first (it survives Tailscale IP changes).
+    remote_urls: Arc<RwLock<Vec<String>>>,
+}
+
+/// The PC's MagicDNS name (`pc.tailnet.ts.net`, no trailing dot) from `tailscale status --json`.
+pub fn magic_dns_name_from_status_json(text: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let name = v.get("Self")?.get("DNSName")?.as_str()?.trim();
+    let name = name.trim_end_matches('.');
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// Phone-facing control URLs: MagicDNS name first, then the raw IP.
+pub fn remote_url_list(dns_name: Option<&str>, ip: Option<std::net::Ipv4Addr>) -> Vec<String> {
+    let mut urls: Vec<String> = dns_name
+        .map(|n| format!("http://{n}:{PORT}"))
+        .into_iter()
+        .chain(ip.map(|ip| format!("http://{ip}:{PORT}")))
+        .collect();
+    urls.dedup();
+    urls
 }
 
 /// Path written by PowerShell. Strips a UTF-8 BOM, quotes, and surrounding whitespace.
@@ -147,6 +168,7 @@ async fn status(State(app): State<App>) -> Json<serde_json::Value> {
     let mut s = app.stack.status().await;
     s["commit"] = app.stack.cached_commit().into();
     s["phone_remote"] = app.remote_url.read().await.clone().into();
+    s["remote_urls"] = app.remote_urls.read().await.clone().into();
     Json(s)
 }
 async fn start(State(app): State<App>) -> Json<serde_json::Value> {
@@ -191,7 +213,12 @@ async fn pair(State(app): State<App>) -> Response {
         )
         .into_response();
     };
-    let payload = serde_json::json!({ "url": url, "token": app.token.as_str() }).to_string();
+    let mut urls = app.remote_urls.read().await.clone();
+    if urls.is_empty() {
+        urls.push(url.clone());
+    }
+    let payload = serde_json::json!({ "url": urls[0], "urls": urls, "token": app.token.as_str() })
+        .to_string();
     let svg = qrcode::QrCode::new(payload.as_bytes())
         .map(|c| {
             c.render::<qrcode::render::svg::Color>()
@@ -199,9 +226,10 @@ async fn pair(State(app): State<App>) -> Response {
                 .build()
         })
         .unwrap_or_default();
+    let shown = urls.join("<br>");
     Html(format!(
         "<meta charset=utf-8><title>관리자 앱 연결</title><body style='font-family:sans-serif;text-align:center'>\
-         <h2>관리자 앱에서 이 QR을 스캔하세요</h2>{svg}<p>{url}</p>\
+         <h2>관리자 앱에서 이 QR을 스캔하세요</h2>{svg}<p>{shown}</p>\
          <p style='color:#a00'>이 화면을 다른 사람에게 보여 주지 마세요.</p></body>"
     ))
     .into_response()
@@ -217,12 +245,19 @@ async fn serve_phone_remote(app: App) {
         let Some(ip) = ip else {
             if app.remote_url.read().await.is_some() {
                 *app.remote_url.write().await = None;
+                app.remote_urls.write().await.clear();
                 eprintln!("Tailscale gone: phone remote paused");
             }
             tokio::time::sleep(Duration::from_secs(5)).await;
             continue;
         };
         let url = format!("http://{ip}:{PORT}");
+        let dns = tokio::task::spawn_blocking(tunnel::tailscale_status_json)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|t| magic_dns_name_from_status_json(&t));
+        *app.remote_urls.write().await = remote_url_list(dns.as_deref(), Some(ip));
         let fresh = {
             let mut slot = app.remote_url.write().await;
             let changed = slot.as_deref() != Some(url.as_str());
@@ -243,6 +278,7 @@ async fn serve_phone_remote(app: App) {
                     eprintln!("phone remote listener ended: {e}");
                 }
                 *app.remote_url.write().await = None;
+                app.remote_urls.write().await.clear();
             }
             Err(e) => {
                 eprintln!("phone remote bind {ip}:{PORT}: {e}");
@@ -275,6 +311,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         stack: Arc::new(Stack::new(root, dir.join("logs"))),
         token: Arc::new(token),
         remote_url: Arc::new(RwLock::new(None)),
+        remote_urls: Arc::new(RwLock::new(Vec::new())),
     };
     tokio::spawn(app.stack.clone().watch());
     tokio::spawn(serve_phone_remote(app.clone()));
@@ -328,6 +365,10 @@ mod tests {
             stack: Arc::new(Stack::new(tmp.clone(), tmp)),
             token: Arc::new("t".repeat(40)),
             remote_url: Arc::new(RwLock::new(Some("http://100.64.0.1:8790".into()))),
+            remote_urls: Arc::new(RwLock::new(vec![
+                "http://pc.tail.ts.net:8790".into(),
+                "http://100.64.0.1:8790".into(),
+            ])),
         }
     }
 
@@ -381,6 +422,43 @@ mod tests {
         assert!(s["url"].is_null());
         assert_eq!(s["keep_alive"], false);
         assert_eq!(s["restart_failures"], 0);
+    }
+
+    #[test]
+    fn remote_url_list_prefers_magic_dns() {
+        let ip = Some("100.64.0.1".parse().unwrap());
+        assert_eq!(
+            remote_url_list(Some("pc.tail.ts.net"), ip),
+            ["http://pc.tail.ts.net:8790", "http://100.64.0.1:8790"]
+        );
+        assert_eq!(remote_url_list(None, ip), ["http://100.64.0.1:8790"]);
+        assert_eq!(
+            remote_url_list(Some("pc.tail.ts.net"), None),
+            ["http://pc.tail.ts.net:8790"]
+        );
+        assert!(remote_url_list(None, None).is_empty());
+    }
+
+    #[test]
+    fn reads_magic_dns_name() {
+        let json = r#"{"Self":{"DNSName":"pc.tail.ts.net."}}"#;
+        assert_eq!(
+            magic_dns_name_from_status_json(json).as_deref(),
+            Some("pc.tail.ts.net")
+        );
+        assert_eq!(magic_dns_name_from_status_json("{}"), None);
+        assert_eq!(
+            magic_dns_name_from_status_json(r#"{"Self":{"DNSName":""}}"#),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn status_lists_remote_urls() {
+        let app = test_app();
+        let s = status(State(app)).await.0;
+        assert_eq!(s["remote_urls"][0], "http://pc.tail.ts.net:8790");
+        assert_eq!(s["remote_urls"][1], "http://100.64.0.1:8790");
     }
 
     #[test]
