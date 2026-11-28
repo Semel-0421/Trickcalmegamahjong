@@ -36,7 +36,7 @@ Every plan starts with this header:
 
 ### Reserved ports (play server)
 
-The always-on play server owns ports 8787 (game server), 5173 (client) and 8790 (admin daemon) on the test PC; Uptime Kuma (`D:Ptime-kuma`, 127.0.0.1 only) owns 3001. Agents must not start their own dev servers, `vite preview` or test servers on these ports: use another port (e.g. `--port 5199 --strictPort`) and stop it when done. A stray process on 5173 took the public play URL down on 2026-11-29.
+The always-on play server owns ports 8787 (game server), 5173 (client) and 8790 (admin daemon) on the test PC; Uptime Kuma (`D:/uptime-kuma`, 127.0.0.1 only) owns 3001. Agents must not start their own dev servers, `vite preview` or test servers on these ports: use another port (e.g. `--port 5199 --strictPort`) and stop it when done. A stray process on 5173 took the public play URL down on 2026-11-29.
 
 ### Helpers (subagents)
 
