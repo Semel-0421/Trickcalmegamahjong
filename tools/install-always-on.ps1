@@ -63,22 +63,21 @@ $built = Join-Path $root 'target\release\admin-daemon.exe'
 if (-not (Test-Path -LiteralPath $built)) {
     throw "Expected binary missing: $built"
 }
+# Windows PowerShell 5's Set-Content -Encoding UTF8 writes a BOM. Rust then treats
+# U+FEFF as part of the directory and fails with os error 267.
+$utf8 = New-Object System.Text.UTF8Encoding $false
 $daemonExePath = Join-Path $data 'daemon-exe'
-Set-Content -LiteralPath $daemonExePath -Value $built -Encoding UTF8
+[System.IO.File]::WriteAllText($daemonExePath, "$built`n", $utf8)
 Write-Host "daemon-exe -> $built"
 
 $autoStart = Join-Path $data 'auto-start'
-Set-Content -LiteralPath $autoStart -Value "1`n# Written by tools/install-always-on.ps1`n" -Encoding UTF8
+[System.IO.File]::WriteAllText($autoStart, "1`n# Written by tools/install-always-on.ps1`n", $utf8)
 Write-Host "auto-start marker -> $autoStart"
 
-# Prefer an existing live-root; otherwise point at this checkout so auto-deploy can follow main.
+# Always rewrite live-root so an older BOM-prefixed path is repaired.
 $livePath = Join-Path $data 'live-root'
-if (-not (Test-Path -LiteralPath $livePath)) {
-    Set-Content -LiteralPath $livePath -Value $root -Encoding UTF8
-    Write-Host "live-root -> $root (auto-deploy watches origin/main)"
-} else {
-    Write-Host "live-root: $((Get-Content -LiteralPath $livePath -Raw).Trim())"
-}
+[System.IO.File]::WriteAllText($livePath, "$root`n", $utf8)
+Write-Host "live-root -> $root"
 
 function Install-LogonShortcut {
     $startup = [Environment]::GetFolderPath('Startup')

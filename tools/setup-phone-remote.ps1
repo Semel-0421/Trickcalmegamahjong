@@ -46,7 +46,8 @@ if (-not (Test-Path -LiteralPath $livePath)) {
         if (-not (Test-Path -LiteralPath $defaultLive)) {
             git worktree add --detach $defaultLive origin/main
         }
-        Set-Content -LiteralPath $livePath -Value $defaultLive -Encoding UTF8
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        [System.IO.File]::WriteAllText($livePath, "$defaultLive`n", $utf8)
         Write-Host "live-root -> $defaultLive"
     } else {
         Write-Host 'live-root 생략 (현재 체크아웃에서 서버 실행)'

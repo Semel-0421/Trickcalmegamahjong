@@ -31,6 +31,16 @@ struct App {
     remote_url: Arc<RwLock<Option<String>>>,
 }
 
+/// Path written by PowerShell. Strips a UTF-8 BOM, quotes, and surrounding whitespace.
+pub fn marker_path(text: &str) -> Option<PathBuf> {
+    let text = text.trim_start_matches('\u{feff}').trim().trim_matches('"');
+    if text.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(text))
+    }
+}
+
 fn data_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
@@ -251,13 +261,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(dir.join("logs"))?;
     let token = load_or_create_token(&dir)?;
     // The live checkout follows GitHub; set it with TRICKCAL_ROOT or %LOCALAPPDATA%/trickcal-admin/live-root.
+    // Windows PowerShell 5 writes that file as UTF-8 with a BOM. Leaving the BOM on the path
+    // makes CreateProcess fail with "The directory name is invalid" (os error 267).
     let live = std::env::var_os("TRICKCAL_ROOT")
         .map(PathBuf::from)
         .or_else(|| {
             std::fs::read_to_string(dir.join("live-root"))
                 .ok()
-                .map(|s| PathBuf::from(s.trim()))
-        });
+                .and_then(|s| marker_path(&s))
+        })
+        .filter(|path| path.is_dir());
     let root = live
         .clone()
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
@@ -378,6 +391,17 @@ mod tests {
         assert!(constant_eq(b"abc", b"abc"));
         assert!(!constant_eq(b"abc", b"abd"));
         assert!(!constant_eq(b"abc", b"ab"));
+    }
+
+    #[test]
+    fn marker_path_strips_powershell_bom() {
+        let path = marker_path("\u{feff}D:\\Trickcalmegamahjong\r\n").unwrap();
+        assert_eq!(path, PathBuf::from("D:\\Trickcalmegamahjong"));
+        assert!(marker_path("\u{feff}  \r\n").is_none());
+        assert_eq!(
+            marker_path("\"D:\\\\Trickcalmegamahjong\"").unwrap(),
+            PathBuf::from("D:\\\\Trickcalmegamahjong")
+        );
     }
 
     #[test]
