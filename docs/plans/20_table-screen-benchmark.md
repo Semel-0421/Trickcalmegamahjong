@@ -48,7 +48,7 @@ Numbers are fractions of the viewport, measured from a screenshot with element b
 | P6 | Round result layout | table strip visible at the top (30–40 % height), yaku and points on the left (≈ 65–70 % width), the winner's character on the right with the "다음" button **under the character, bottom-right**; yaku text ≥ 3 % of viewport height (≈ 32 px) | same layout; yaku text ≥ 14 CSS px; P1 still holds |
 | P7 | Call buttons | when a call is offered, one button is visually marked as default (the non-pass call; "취소"/Pass stays present) and has keyboard focus | same, buttons ≥ 44×44 px |
 | P8 | Re-capture | screenshots for steps 07 (cut-in at its peak), 09 (final ranking), 10 (back in lobby) and a yakuman win at both sizes | same |
-| P9 | Yakuman presentation | see Task 9: every yakuman resolves to a presentation (its own special one, else the generic one); 국사무쌍 plays its special clip; yakuman name ≥ 10 % of viewport height; generic ≤ 8 s, special ≤ 12 s; skippable after 2 s; distinct from tier 4 | same, name ≥ 10 % height, skip by tap, clip ≤ 5 MB |
+| P9 | Yakuman presentation | see Task 9: every yakuman resolves to a theme (its own clip, else the generic one); 국사무쌍 plays its theme clip; every presentation ends with the 3 s title card that shows the real winning hand; yakuman name ≥ 10 % of viewport height; theme clip ≤ 10 s; skip from 3 s jumps to the title card; distinct from tier 4 | same, name ≥ 10 % height, skip by tap, clip ≤ 5 MB |
 
 Always: `python tools/check.py` passes (use `CARGO_TARGET_DIR=D:/trickcal-cargo-target/check` because the play server locks the default target), `cd client && npx vitest run` passes, `cd client && npm run check:no-scroll` passes, `node tools/phone-smoke/smoke.mjs <baseUrl>` passes (44 px targets, hand tile size, overlaps, rotate gate). Never use ports 8787, 5173, 8790 or 3001; run the preview on 5199 (`npx vite --port 5199 --strictPort`) and stop it when done.
 
@@ -157,26 +157,26 @@ Where: `client/src/overlay/winScreen.ts`, `client/src/overlay/cutin.ts`, `client
 Also new: `client/src/overlay/yakumanFx.ts` (registry and player), a test next to it, and the clip under `client/public/fx/yakuman/` (the only `client/public/` path this plan may add to).
 
 Framework:
-- A registry keyed by yakuman name as the engine reports it in `WinResult.yaku` (standard, local and Trickcal original yakuman from `01_대국규칙.md` §3). Each entry: clip file (webm, mp4 fallback) or none, poster image, length, title text, colour theme.
-- Lookup: the winning hand's yakuman with a special entry plays that entry; any other yakuman plays the generic presentation. With two or more yakuman, play the special entry of the highest-listed one, then show all names.
-- Sequence: the existing win cut-in → yakuman layer → the T6 result panel.
-- Skip: tap/click or Enter after 2 s. With `prefers-reduced-motion`, show the poster still with the title for 2 s instead of the clip.
+- Two tables. Themes: id, fixed cast, clip file (webm, mp4 fallback) or none, poster, clip length, colour. Yakuman: name as the engine reports it in `WinResult.yaku` (standard, local and Trickcal original yakuman from `01_대국규칙.md` §3) → theme id + title text. Variants (국사무쌍 13면, 사암각 단기, 순정구련보등, 대사희, 대칠성) point at their base theme and change only the title (user decision 2026-11-29). The theme and cast table is [`docs/design/20_역만테마_배정표.md`](../design/20_역만테마_배정표.md); the user fills in the casts.
+- Lookup: the winning hand's yakuman with a theme clip plays it; any other yakuman plays the generic presentation. With two or more yakuman, play the theme of the highest-listed one, then show all names on the title card.
+- Sequence (user decision 2026-11-29): the existing win cut-in → theme clip → **title card, the last 3 s** → the T6 result panel. The title card is rendered by the client, not baked into the clip: the yakuman name, the "역만" stamp, and **the actual winning hand tiles** (the hand scene is mandatory in every yakuman presentation, generic included).
+- Skip (user decision 2026-11-29): tap/click or Enter from 3 s into the theme clip. Skipping jumps to the title card, never past it, so the hand scene is always seen; the title card itself can be dismissed only after it has been on screen for 1 s. With `prefers-reduced-motion`, show the poster still for 2 s instead of the clip, then the title card without motion.
 - Loading: preload the clip only when a yakuman win event arrives (not at page load); if it is not ready within 1 s, play the generic presentation. Never block the result on the clip.
 - Sound: the clip's own audio is muted; the game's existing SFX/BGM rules apply.
 
 Generic presentation (Planner defaults):
-- Winner's apostle art large (existing fan art), the yakuman name in large text (≥ 10 % of viewport height), a gold band behind the name, "역만" stamp. Double yakuman (26 han or two yakuman) shows "더블 역만" and both names. ≤ 8 s (keep `PRESENTATION_MS[5]`).
+- Winner's apostle art large (existing fan art) with a gold band for up to 4 s, then the same 3 s title card (name ≥ 10 % of viewport height, "역만" stamp, real winning hand). Double yakuman (26 han or two yakuman) shows "더블 역만" and both names. ≤ 8 s (keep `PRESENTATION_MS[5]`).
 
 First special presentation: 국사무쌍
-- Source: the user's 10-second Antigravity sample (디아나(왕년) vs 우로스 in an evil form, battle). Encode to webm (VP9) and mp4 (H.264), 1280×720, no audio track, each file ≤ 5 MB (repo rule), plus a poster PNG. Overlay the title "국사무쌍" and the "역만" stamp in HTML over the clip so the text stays sharp and translatable.
-- Length ≤ 12 s including the title; `PRESENTATION_MS[5]` becomes the generic value and the special entry carries its own length.
+- Source: the user's 10-second Antigravity sample (디아나(왕년) vs 우로스 in an evil form, battle). Encode to webm (VP9) and mp4 (H.264), 1280×720, no audio track, each file ≤ 5 MB (repo rule), plus a poster PNG. If the sample has its own title at the end, trim it: the client title card replaces it.
+- Theme clip ≤ 10 s, then the 3 s title card (≤ 13 s for the whole yakuman layer). `PRESENTATION_MS[5]` becomes the generic value and each theme carries its own clip length.
 
 Rules kept:
 - Tier 4 (baiman/sanbaiman, 11+ han) keeps today's presentation; it must look clearly different from tier 5.
 - Yakuman reached only with ability han (no 13-han yaku) stays tier 4: there is no counted yakuman (`01_대국규칙.md` §3). Add a `winTier.test.ts` case for this.
 - A bot's or opponent's yakuman plays the same layer for everyone at the table.
 
-Pass: P9 on both sizes using yakuman fixtures (`client/src/scene/fixtures.ts`) for 국사무쌍, one yakuman without a special entry, and a double yakuman; tests cover lookup, fallback when the clip is slow, skip after 2 s, and reduced motion.
+Pass: P9 on both sizes using yakuman fixtures (`client/src/scene/fixtures.ts`) for 국사무쌍, one yakuman without a special entry, and a double yakuman; tests cover lookup, variant → base theme with its own title, fallback when the clip is slow, no skip before 3 s, skip lands on the title card with the hand, and reduced motion.
 
 ### Task 8: Re-capture the missing steps
 
@@ -197,11 +197,11 @@ Where: `tools/screen-capture/capture.py` (extend), output to `.superpowers/sdd/2
 ## Risks and open items
 
 - **Cut-in length (seconds) is unknown** for riichi and ability cut-ins. Store stills cannot show it. Proposal 5 (length cap, skip/shorten option) waits for gameplay video or the user's choice; this plan does not change those timings.
-- **Yakuman presentation details need the user's yes** before T9: the Planner defaults above (sequence, generic ≤ 8 s / special ≤ 12 s, skip after 2 s, double-yakuman rule, ability-only 13 han stays tier 4, everyone sees it). Record the answer in `05_결정기록.md`.
-- **Who appears in a special presentation is open.** The 국사무쌍 sample has fixed characters (디아나(왕년) vs 우로스). Either each yakuman has a fixed cast (one clip per yakuman) or the winner's apostle appears (one clip per yakuman × apostle, far more content). The plan assumes a fixed cast per yakuman until the user decides.
+- **Yakuman presentation decided (2026-11-29, `05_결정기록.md`):** fixed cast per theme; variants change only the title; skip from 3 s; the last 3 s are the title card; the winning-hand scene is mandatory. Still Planner defaults: generic ≤ 8 s, ability-only 13 han stays tier 4, everyone at the table sees it.
+- **Theme casts are pending** in [`20_역만테마_배정표.md`](../design/20_역만테마_배정표.md). Only 국사무쌍 has a cast and a clip; T9 ships with the generic presentation for the rest.
 - **The sample video's file and source are not in the repo yet.** The Planner reviews it before T9: length, resolution, size after encoding, and whether it was generated from original game art. Epid reply items 6–7 allow reinterpreted 2D fan art and forbid cropped original art; an AI clip traced from original illustrations or using the original BGM is not allowed in the public build.
 - **Clip weight on phones and the tunnel.** A 5 MB clip downloaded at the moment of the win may stall on mobile data; the 1 s fallback to the generic presentation covers that.
-- **Per-yakuman content for the other ~27 yakuman** is out of this plan.
+- **Theme clips for the other themes** are out of this plan.
 - **Steps 01 and 04 have no competitor material.** Judgement stays pending; T8 captures ours only.
 - **Hand size vs. my river on PC.** An 11–12 % tile row still takes the bottom ~15 % with its padding; the camera must lift the table so my river stays visible. If 50–60° tilt cannot keep all four rivers in view with that row, the Builder stops and reports the best numbers so the Planner can ask the user.
 - **Ability button, bottom-left portrait and quick sidebar on phones.** All three want the left edge; T3/T4 must be checked together at 667×375 and 812×375.
