@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
+import { readStyleCss } from "./styleSource";
 
-const css = readFileSync(resolve(__dirname, "style.css"), "utf8").replaceAll("\r\n", "\n");
+const css = readStyleCss().replaceAll("\r\n", "\n");
 
 test("every control except hand tiles has a 44x44 CSS px minimum", () => {
   const rule = css.slice(css.lastIndexOf("button:not(.hand-tile), summary, select"));
