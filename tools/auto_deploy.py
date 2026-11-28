@@ -31,6 +31,55 @@ CHECK_TIMEOUT_SECONDS = 1800
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 
 
+def tailscale_exe() -> str | None:
+    found = shutil.which("tailscale")
+    if found:
+        return found
+    windows = Path(r"C:\Program Files\Tailscale\tailscale.exe")
+    if windows.is_file():
+        return str(windows)
+    return None
+
+
+def tailscale_has_dns() -> bool:
+    exe = tailscale_exe()
+    if not exe:
+        return False
+    try:
+        result = subprocess.run(
+            [exe, "status", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode != 0:
+        return False
+    try:
+        dns = json.loads(result.stdout).get("Self", {}).get("DNSName", "")
+    except json.JSONDecodeError:
+        return False
+    return isinstance(dns, str) and dns.strip().strip(".").endswith(".ts.net")
+
+
+def tunnel_argv() -> list[str]:
+    """Stable Tailscale Funnel when this PC is on a tailnet. Quick tunnel otherwise."""
+    mode = os.environ.get("TRICKCAL_TUNNEL_MODE", "").strip().lower()
+    exe = tailscale_exe()
+    if mode == "funnel" and not exe:
+        raise RuntimeError("TRICKCAL_TUNNEL_MODE=funnel but tailscale was not found")
+    if mode != "quick" and exe and (mode == "funnel" or tailscale_has_dns()):
+        return [exe, "funnel", "--yes", "5173"]
+    cloudflared = shutil.which("cloudflared")
+    if not cloudflared:
+        raise RuntimeError(
+            "cloudflared is missing; install it with winget install --id Cloudflare.cloudflared"
+        )
+    return [cloudflared, "tunnel", "--url", "http://localhost:5173"]
+
+
 def git(*args: str, timeout: int = 120) -> str:
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -200,18 +249,10 @@ class AutoDeploy:
         self.failed_sha: str | None = None
 
     def start(self) -> None:
-        cloudflared = shutil.which("cloudflared")
-        if not cloudflared:
-            raise RuntimeError(
-                "cloudflared is missing; install it with winget install --id Cloudflare.cloudflared"
-            )
+        argv = tunnel_argv()
         self.game = GameServices(self.directory).start()
-        self.tunnel = launch(
-            "tunnel",
-            [cloudflared, "tunnel", "--url", "http://localhost:5173"],
-            ROOT,
-        )
-        logging.info("Cloudflare tunnel launched; see tunnel.err.log for its URL")
+        self.tunnel = launch("tunnel", argv, ROOT)
+        logging.info("Public tunnel launched (%s); see tunnel.err.log for its URL", argv[0])
 
     def fetch_head(self) -> str:
         # Fetch only; do not update the user's checked-out branch or staged files.

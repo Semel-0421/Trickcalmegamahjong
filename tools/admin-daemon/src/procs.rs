@@ -51,6 +51,7 @@ pub struct Stack {
     logs: PathBuf,
     inner: Mutex<Inner>,
     sys: std::sync::Mutex<Option<sysinfo::System>>,
+    tunnel_mode: std::sync::Mutex<TunnelMode>,
 }
 
 fn now_s() -> u64 {
@@ -68,21 +69,99 @@ impl Inner {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum TunnelMode {
+    /// Cloudflare quick tunnel. The hostname changes whenever cloudflared restarts.
+    Quick,
+    /// Tailscale Funnel. `https://<machine>.<tailnet>.ts.net` stays the same across restarts.
+    Funnel,
+}
+
 /// First `https://<name>.trycloudflare.com` in cloudflared output, ignoring its API host.
 pub fn find_tunnel_url(text: &str) -> Option<String> {
+    find_https_url(text, |url| {
+        url.ends_with(".trycloudflare.com") && !url.starts_with("https://api.")
+    })
+}
+
+/// Stable Funnel hostname printed by `tailscale funnel`.
+pub fn find_ts_net_url(text: &str) -> Option<String> {
+    find_https_url(text, |url| url.ends_with(".ts.net"))
+}
+
+/// Prefer the stable Funnel URL when both appear in a log.
+pub fn find_public_url(text: &str) -> Option<String> {
+    find_ts_net_url(text).or_else(|| find_tunnel_url(text))
+}
+
+fn find_https_url(text: &str, accept: impl Fn(&str) -> bool) -> Option<String> {
     let mut rest = text;
     while let Some(i) = rest.find("https://") {
         let cand = &rest[i..];
         let end = cand
             .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | ':' | '/')))
             .unwrap_or(cand.len());
-        let url = cand[..end].trim_end_matches('/');
-        if url.ends_with(".trycloudflare.com") && !url.starts_with("https://api.") {
+        let url = cand[..end].trim_end_matches(['/', '.']);
+        if accept(url) {
             return Some(url.to_owned());
         }
         rest = &cand[8..];
     }
     None
+}
+
+/// `tailscale status --json` → `https://machine.tailnet.ts.net`.
+pub fn funnel_url_from_status_json(text: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let name = v.get("Self")?.get("DNSName")?.as_str()?.trim();
+    let name = name.trim_end_matches('.');
+    if name.ends_with(".ts.net") && !name[..name.len() - ".ts.net".len()].is_empty() {
+        Some(format!("https://{name}"))
+    } else {
+        None
+    }
+}
+
+fn tailscale_exe() -> Option<&'static str> {
+    ["tailscale", r"C:\Program Files\Tailscale\tailscale.exe"]
+        .into_iter()
+        .find(|exe| {
+            std::process::Command::new(exe)
+                .arg("version")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        })
+}
+
+fn tailscale_status_json() -> Option<String> {
+    let exe = tailscale_exe()?;
+    let out = std::process::Command::new(exe)
+        .args(["status", "--json"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn select_tunnel_mode() -> TunnelMode {
+    match std::env::var("TRICKCAL_TUNNEL_MODE")
+        .ok()
+        .as_deref()
+        .map(str::trim)
+    {
+        Some("quick") => return TunnelMode::Quick,
+        Some("funnel") => return TunnelMode::Funnel,
+        _ => {}
+    }
+    match tailscale_status_json() {
+        Some(text) if funnel_url_from_status_json(&text).is_some() => TunnelMode::Funnel,
+        _ => TunnelMode::Quick,
+    }
 }
 
 fn kill_tree(pid: u32) {
@@ -114,6 +193,7 @@ impl Stack {
                 restart_failures: 0,
             }),
             sys: std::sync::Mutex::new(sysinfo::System::new().ok()),
+            tunnel_mode: std::sync::Mutex::new(TunnelMode::Quick),
         }
     }
 
@@ -165,20 +245,36 @@ impl Stack {
                     &[("TUNNEL", "1")],
                 )
             }
-            _ => self
-                .spawn(
-                    "tunnel",
-                    "cloudflared",
-                    &["tunnel", "--url", "http://localhost:5173"],
-                    root,
-                    &[],
-                )
-                .map_err(|e| {
-                    std::io::Error::new(
-                        e.kind(),
-                        format!("cloudflared: {e} (winget install --id Cloudflare.cloudflared)"),
+            _ => match *self.tunnel_mode.lock().expect("tunnel mode") {
+                TunnelMode::Funnel => {
+                    let exe = tailscale_exe().unwrap_or("tailscale");
+                    self.spawn("tunnel", exe, &["funnel", "--yes", "5173"], root, &[])
+                        .map_err(|e| {
+                            std::io::Error::new(
+                                e.kind(),
+                                format!(
+                                    "tailscale funnel: {e}. Funnel을 한 번 허용해야 합니다: https://login.tailscale.com/admin/settings/features"
+                                ),
+                            )
+                        })
+                }
+                TunnelMode::Quick => self
+                    .spawn(
+                        "tunnel",
+                        "cloudflared",
+                        &["tunnel", "--url", "http://localhost:5173"],
+                        root,
+                        &[],
                     )
-                }),
+                    .map_err(|e| {
+                        std::io::Error::new(
+                            e.kind(),
+                            format!(
+                                "cloudflared: {e} (winget install --id Cloudflare.cloudflared)"
+                            ),
+                        )
+                    }),
+            },
         }
     }
 
@@ -225,6 +321,7 @@ impl Stack {
     }
 
     pub async fn start(&self) {
+        *self.tunnel_mode.lock().expect("tunnel mode") = select_tunnel_mode();
         let mut g = self.inner.lock().await;
         if matches!(g.state, State::Starting | State::Running) {
             return;
@@ -315,7 +412,15 @@ impl Stack {
                 if crashed.is_none() && g.url.is_none() {
                     let log =
                         std::fs::read_to_string(self.logs.join("tunnel.log")).unwrap_or_default();
-                    if let Some(url) = find_tunnel_url(&log) {
+                    let url = find_public_url(&log).or_else(|| {
+                        if *self.tunnel_mode.lock().expect("tunnel mode") == TunnelMode::Funnel {
+                            tailscale_status_json()
+                                .and_then(|text| funnel_url_from_status_json(&text))
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(url) = url {
                         g.event("url", url.clone());
                         g.url = Some(url);
                     }
@@ -346,11 +451,7 @@ impl Stack {
                         let n = g.restart_failures;
                         g.event(
                             "restarting",
-                            format!(
-                                "keep-alive retry {}/{}",
-                                n,
-                                Self::MAX_RESTART_FAILURES
-                            ),
+                            format!("keep-alive retry {}/{}", n, Self::MAX_RESTART_FAILURES),
                         );
                     } else if g.keep_alive {
                         g.keep_alive = false;
@@ -550,7 +651,10 @@ async fn server_stats() -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_tunnel_url, is_ours, listening_pids};
+    use super::{
+        find_public_url, find_ts_net_url, find_tunnel_url, funnel_url_from_status_json, is_ours,
+        listening_pids,
+    };
 
     #[test]
     fn parses_netstat_listeners() {
@@ -582,5 +686,35 @@ mod tests {
             Some("https://calm-river-1234.trycloudflare.com")
         );
         assert_eq!(find_tunnel_url("nothing here"), None);
+    }
+
+    #[test]
+    fn prefers_stable_funnel_hostname() {
+        let log = "Available on the internet:\nhttps://usermic.tailnet.ts.net\n\n\
+                   https://api.trycloudflare.com/tunnel\n\
+                   https://calm-river.trycloudflare.com\n";
+        assert_eq!(
+            find_ts_net_url(log).as_deref(),
+            Some("https://usermic.tailnet.ts.net")
+        );
+        assert_eq!(
+            find_public_url(log).as_deref(),
+            Some("https://usermic.tailnet.ts.net")
+        );
+        assert_eq!(find_ts_net_url("https://login.tailscale.com/admin"), None);
+    }
+
+    #[test]
+    fn reads_funnel_url_from_tailscale_status() {
+        let json = r#"{"Self":{"DNSName":"usermic.tailnet.ts.net."}}"#;
+        assert_eq!(
+            funnel_url_from_status_json(json).as_deref(),
+            Some("https://usermic.tailnet.ts.net")
+        );
+        assert_eq!(funnel_url_from_status_json("{}"), None);
+        assert_eq!(
+            funnel_url_from_status_json(r#"{"Self":{"DNSName":"not-a-funnel"}}"#),
+            None
+        );
     }
 }

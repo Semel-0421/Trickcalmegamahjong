@@ -73,7 +73,8 @@ git rev-parse origin/main에서 보이는 SHA와 공개 주소의 deploy-version
 
 ## 한계 및 보안
 
-- Cloudflare **Quick Tunnel**을 그대로 쓰므로 트레이를 완전히 종료했다가 재실행하면 trycloudflare.com 공개 주소가 바뀔 수 있습니다. **업데이트 과정에서는** 터널 프로세스를 유지해 URL 변경을 방지합니다. 고정 도메인이 필요하면 Cloudflare Named Tunnel(별도 계정·DNS)을 쓰세요. M9 호스팅(D4)과 별개입니다.
+- 공개 주소는 Tailscale이 로그인된 PC에서 **Funnel** `https://<PC이름>.<tailnet>.ts.net` 입니다. 서버를 끄고 다시 켜도 이 주소는 같습니다. 트레이의 "접속 링크 복사"가 그 주소입니다.
+- Tailscale이 없거나 `TRICKCAL_TUNNEL_MODE=quick`이면 Cloudflare Quick Tunnel을 쓰며, 그때는 터널 프로세스가 완전히 다시 뜨면 주소가 바뀝니다.
 - PC가 꺼지거나 Windows에서 로그아웃되면 공개 서비스가 중지됩니다. `tools/install-always-on.ps1`은 **로그인 후** 자동 기동·크래시 재시작만 담당합니다. PC 전원/클라우드 상시 호스팅은 D4 결정 후입니다.
 - 온라인 대국 중 새 버전으로 전환되면 WebSocket 연결과 현재 대국이 끊길 수 있습니다. 공개 서비스로 운영하기 전에는 대국이 없을 때만 전환하는 기능 또는 유지보수 시간을 추가하는 것이 좋습니다.
 - 로컬 비공개 리소스(client/assets-private/)는 GitHub에 없고 별도 배포 폴더에도 복사되지 않습니다. Tunnel은 기존대로 해당 리소스 공개를 막습니다.

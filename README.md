@@ -123,7 +123,7 @@ Set-Content "$env:LOCALAPPDATA\trickcal-admin\live-root" "D:\Trickcalmegamahjong
 
 ## 휴대폰 리모콘 (로컬 PC에서 서버 실행)
 
-게임 서버·터널은 **항상 PC**에서 돌아가고, 휴대폰 앱은 Tailscale로 켜기/끄기/상태만 조작합니다(리모콘). trycloudflare 링크로는 서버가 꺼져 있으면 닿을 수 없어서, 제어는 Tailscale만 씁니다.
+게임 서버는 **항상 PC**에서 돌아갑니다. 공개 플레이 주소는 Tailscale Funnel의 `https://<PC이름>.<tailnet>.ts.net` 으로 고정됩니다. 휴대폰 앱은 Tailscale로 켜기/끄기/상태만 조작합니다(리모콘). 서버가 꺼져 있으면 공개 링크로는 닿을 수 없습니다.
 
 ### 한 번에 설정
 

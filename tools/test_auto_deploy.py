@@ -114,6 +114,27 @@ class PrivateClientDirTests(unittest.TestCase):
                 deploy.private_client_dir(Path("/repo")), Path("/repo") / "client"
             )
 
+    def test_funnel_argv_when_tailscale_has_a_stable_name(self):
+        with (
+            mock.patch.object(deploy, "tailscale_exe", return_value=r"C:\Tailscale\tailscale.exe"),
+            mock.patch.object(deploy, "tailscale_has_dns", return_value=True),
+            mock.patch.dict(deploy.os.environ, {"TRICKCAL_TUNNEL_MODE": ""}, clear=False),
+        ):
+            self.assertEqual(
+                deploy.tunnel_argv(),
+                [r"C:\Tailscale\tailscale.exe", "funnel", "--yes", "5173"],
+            )
+
+    def test_quick_tunnel_when_mode_is_quick(self):
+        with (
+            mock.patch.object(deploy.shutil, "which", return_value="cloudflared"),
+            mock.patch.dict(deploy.os.environ, {"TRICKCAL_TUNNEL_MODE": "quick"}),
+        ):
+            self.assertEqual(
+                deploy.tunnel_argv(),
+                ["cloudflared", "tunnel", "--url", "http://localhost:5173"],
+            )
+
     def test_game_start_exports_private_dir_and_tunnel(self):
         services = deploy.GameServices(Path("/slot"))
         with (
