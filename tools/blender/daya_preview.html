@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>다야(퓨어샤인) 2D 컷인</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1c2e28; color: #f4efe3; font: 16px system-ui, sans-serif; overflow: hidden; }
+    .room { height: 100%; display: grid; place-items: center; perspective: 880px; }
+    .rig { position: relative; width: 640px; height: 560px; transform-style: preserve-3d; }
+    .wall {
+      position: absolute; inset: 40px 70px 150px;
+      background: linear-gradient(#2d4a40, #1a332c 70%);
+      border-radius: 18px;
+      transform: translateZ(-80px);
+    }
+    .floor {
+      position: absolute; left: 8%; right: 8%; bottom: 78px; height: 150px;
+      background: radial-gradient(ellipse at center, #2f6d5c 0%, #16382f 72%);
+      border-radius: 50%;
+      transform: rotateX(72deg);
+    }
+    .shadow {
+      position: absolute; left: 50%; bottom: 118px; width: 180px; height: 36px; margin-left: -90px;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,.45), transparent 70%);
+      transform: rotateX(72deg);
+    }
+    .cutin {
+      position: absolute; left: 50%; bottom: 108px; width: 352px; height: 352px;
+      transform: translateX(-50%) translateZ(24px);
+      image-rendering: auto;
+      filter: drop-shadow(0 10px 0 rgba(0,0,0,0));
+    }
+    .rim {
+      position: absolute; left: 6%; right: 6%; bottom: 36px; height: 54px;
+      background: linear-gradient(#8a6240, #5c3d28);
+      border-radius: 10px 10px 16px 16px;
+      transform: rotateX(68deg) translateZ(90px);
+      box-shadow: 0 8px 0 #3d2818;
+    }
+    .hud { position: fixed; left: 1rem; right: 1rem; bottom: 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+    button { font: inherit; border: 1px solid #245547; background: #245547; color: #fffcf4; border-radius: 8px; padding: 0.35rem 0.65rem; cursor: pointer; }
+    button[aria-pressed="true"] { background: #f4efe3; color: #20332b; }
+    #caption { width: 100%; margin: 0; }
+    .notice { position: fixed; top: 0.8rem; left: 1rem; margin: 0; font-size: 13px; opacity: 0.8; }
+  </style>
+</head>
+<body>
+  <p class="notice">비공식 팬 작업 · 2D 컷인을 입체처럼 연출</p>
+  <div class="room">
+    <div class="rig" id="rig">
+      <div class="wall"></div>
+      <div class="floor"></div>
+      <div class="shadow"></div>
+      <img id="cutin" class="cutin" alt="다야 컷인" />
+      <div class="rim"></div>
+    </div>
+  </div>
+  <div class="hud">
+    <p id="caption"></p>
+    <div id="clips"></div>
+  </div>
+  <script type="module">
+    const base = "/asset-work/daya-pureshine/motion/";
+    const manifest = await fetch(base + "manifest.json").then(r => r.json());
+    const cutin = document.querySelector("#cutin");
+    const rig = document.querySelector("#rig");
+    const caption = document.querySelector("#caption");
+    const box = document.querySelector("#clips");
+    const cache = new Map();
+
+    function frameUrl(n) {
+      return base + "cutin-frames/frame-" + String(n).padStart(4, "0") + ".png";
+    }
+    function loadImage(n) {
+      if (!cache.has(n)) {
+        cache.set(n, new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = frameUrl(n);
+        }));
+      }
+      return cache.get(n);
+    }
+
+    let clipKey = "idle";
+    let started = performance.now();
+    let shown = 0;
+    function show(key) {
+      clipKey = key;
+      started = performance.now();
+      shown = 0;
+      const clip = manifest[key];
+      caption.textContent = `${clip.label} · 2D 컷인을 바닥과 앞 가장자리 사이에 재생 · ${clip.loop ? "반복" : "한 번"}`;
+      for (const button of box.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button.dataset.key === key));
+      }
+      for (let n = clip.first; n <= clip.last; n++) loadImage(n);
+    }
+    for (const [key, clip] of Object.entries(manifest)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.key = key;
+      button.textContent = clip.label;
+      button.addEventListener("click", () => show(key));
+      box.append(button);
+    }
+    show("idle");
+
+    async function paint(frame) {
+      if (frame === shown) return;
+      const img = await loadImage(frame);
+      if (cutin.src.endsWith(img.src.slice(img.src.lastIndexOf("/")))) return;
+      cutin.src = img.src;
+      shown = frame;
+    }
+    function tick(now) {
+      const yaw = Math.sin(now / 1600) * 16;
+      rig.style.transform = `rotateX(12deg) rotateY(${yaw}deg)`;
+      cutin.style.transform = `translateX(-50%) translateZ(36px) rotateY(${-yaw}deg)`;
+      const clip = manifest[clipKey];
+      const count = clip.last - clip.first + 1;
+      let step = Math.floor((now - started) / 50);
+      if (clip.loop) step %= count;
+      else step = Math.min(step, count - 1);
+      paint(clip.first + step);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
