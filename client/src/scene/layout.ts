@@ -331,3 +331,17 @@ export function applyEvent(view: PlayerView, event: Event): PlayerView {
   }
   return v;
 }
+
+/** Mesh pose derived from a slot: standing tiles stay upright, table tiles lie face up/down. */
+export type Pose = { x: number; y: number; z: number; rx: number; ry: number; s: number };
+
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+export function slotPose(slot: Slot): Pose {
+  const standing = slot.zone === "hand" || slot.zone === "draw";
+  const rx = standing || slot.zone === "stick" ? 0 : slot.faceUp ? -Math.PI / 2 : Math.PI / 2;
+  return {
+    x: slot.pos[0], y: slot.pos[1], z: slot.pos[2], rx,
+    ry: slot.rotY + (slot.sideways ? Math.PI / 2 : 0), s: slot.scale,
+  };
+}

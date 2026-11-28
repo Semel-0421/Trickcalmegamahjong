@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
+import { readStyleCss } from "./styleSource";
 import { shouldShowRotateGate, watchRotateGate } from "./rotateGate";
 
 const html = readFileSync(resolve(__dirname, "../index.html"), "utf8");
-const css = readFileSync(resolve(__dirname, "style.css"), "utf8");
+const css = readStyleCss();
 
 test("index has the landscape-only gate with Korean guidance", () => {
   expect(html).toContain('id="rotate-gate"');

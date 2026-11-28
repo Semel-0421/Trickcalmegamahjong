@@ -6,7 +6,7 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { TileId } from "../protocol/TileId";
 import type { SceneSink, Step } from "./director";
-import { TABLE_CAMERA, type Slot } from "./layout";
+import { lerp, slotPose, TABLE_CAMERA, type Pose, type Slot } from "./layout";
 import { drawPanel, panelTextureSize, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
@@ -155,10 +155,7 @@ export function createTableScene(
   );
 }
 
-type Pose = { x: number; y: number; z: number; rx: number; ry: number; s: number };
 type Move = { mesh: Mesh; from: Pose; to: Pose; delay: number };
-
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 class Table3D implements TableScene, SceneSink {
   private scene = new Scene();
@@ -442,12 +439,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   private pose(slot: Slot): Pose {
-    const standing = slot.zone === "hand" || slot.zone === "draw";
-    const rx = standing || slot.zone === "stick" ? 0 : slot.faceUp ? -Math.PI / 2 : Math.PI / 2;
-    return {
-      x: slot.pos[0], y: slot.pos[1], z: slot.pos[2], rx,
-      ry: slot.rotY + (slot.sideways ? Math.PI / 2 : 0), s: slot.scale,
-    };
+    return slotPose(slot);
   }
 
   private setPose(mesh: Mesh, p: Pose): void {
