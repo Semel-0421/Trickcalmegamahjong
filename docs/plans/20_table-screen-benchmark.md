@@ -2,8 +2,8 @@
 - Builder: Claude subagent (Sonnet, low effort; Codex weekly usage is used up). One subagent per task, each in its own worktree branch cut from master.
 - Model / effort: Sonnet, low (Task 2 camera tuning and Task 9 yakuman presentation may step up to Sonnet medium if two low-effort attempts miss the numbers)
 - Branch: `screen-benchmark/task-N-<slug>` per task, merged by the Planner into master after review and the user's yes
-- May touch: `client/src/scene/layout.ts`, `client/src/scene/table3d.ts`, `client/src/scene/winTier.ts`, `client/src/scene/*.test.ts`, `client/src/ui/actions.ts`, `client/src/ui/table.ts`, `client/src/ui/hud3d.ts`, `client/src/ui/profile.ts`, `client/src/ui/lobby.ts`, `client/src/ui/result.ts`, `client/src/overlay/winScreen.ts`, `client/src/overlay/cutin.ts`, `client/src/overlay/clips.ts`, `client/src/ui/*.test.ts`, `client/src/overlay/*.test.ts`, `client/src/styles/*.css`, `client/src/table-sidebar.css`, `client/src/table-layout-fix.css`, `tools/screen-capture/` (new), `.superpowers/sdd/20-table-screen-benchmark/`
-- Must not touch: engine, server, bot, `data/abilities.csv`, `docs/design/` (Planner only), `client/public/` assets, the `--clay-*` token block in `client/src/style.css`, admin daemon and always-on scripts
+- May touch: `client/src/scene/layout.ts`, `client/src/scene/table3d.ts`, `client/src/scene/winTier.ts`, `client/src/scene/*.test.ts`, `client/src/ui/actions.ts`, `client/src/ui/table.ts`, `client/src/ui/hud3d.ts`, `client/src/ui/profile.ts`, `client/src/ui/lobby.ts`, `client/src/ui/result.ts`, `client/src/overlay/winScreen.ts`, `client/src/overlay/cutin.ts`, `client/src/overlay/clips.ts`, `client/src/overlay/yakumanFx.ts` (new), `client/public/fx/yakuman/` (new, Task 9 clips only), `client/src/ui/*.test.ts`, `client/src/overlay/*.test.ts`, `client/src/styles/*.css`, `client/src/table-sidebar.css`, `client/src/table-layout-fix.css`, `tools/screen-capture/` (new), `.superpowers/sdd/20-table-screen-benchmark/`
+- Must not touch: engine, server, bot, `data/abilities.csv`, `docs/design/` (Planner only), `client/public/` assets other than `client/public/fx/yakuman/`, the `--clay-*` token block in `client/src/style.css`, admin daemon and always-on scripts
 - Design refs: [`docs/design/18_테이블화면_벤치마크.md`](../design/18_테이블화면_벤치마크.md) (measurements, 9 proposals, 10-step comparison, 8 implementation items), [`docs/design/17_후로패_배치.md`](../design/17_후로패_배치.md), [`docs/design/01_대국규칙.md`](../design/01_대국규칙.md) §3 (yakuman: 13 han each, double 26, no counted yakuman), [`docs/design/05_결정기록.md`](../design/05_결정기록.md) 2026-11-28 (landscape only), `DESIGN.md` (44 px targets, palette), [`reports/온라인 마작 화면 디자인 메타분석.md`](../../reports/온라인%20마작%20화면%20디자인%20메타분석.md), [`reports/온라인 마작 게임 디자인 메타분석.md`](../../reports/온라인%20마작%20게임%20디자인%20메타분석.md)
 
 **Status:** Planned. Not started. Revised 2026-11-29 after composite mockups and a side-by-side with Touhou Genso Mahjong (see "Mockup check" below).
@@ -48,7 +48,7 @@ Numbers are fractions of the viewport, measured from a screenshot with element b
 | P6 | Round result layout | table strip visible at the top (30–40 % height), yaku and points on the left (≈ 65–70 % width), the winner's character on the right with the "다음" button **under the character, bottom-right**; yaku text ≥ 3 % of viewport height (≈ 32 px) | same layout; yaku text ≥ 14 CSS px; P1 still holds |
 | P7 | Call buttons | when a call is offered, one button is visually marked as default (the non-pass call; "취소"/Pass stays present) and has keyboard focus | same, buttons ≥ 44×44 px |
 | P8 | Re-capture | screenshots for steps 07 (cut-in at its peak), 09 (final ranking), 10 (back in lobby) and a yakuman win at both sizes | same |
-| P9 | Yakuman presentation | see Task 9: full-screen layer, yakuman name ≥ 10 % of viewport height, total length ≤ 8 s, skippable after 2 s, distinct from tier-4 (baiman/sanbaiman) | same, name ≥ 10 % height, skip by tap |
+| P9 | Yakuman presentation | see Task 9: every yakuman resolves to a presentation (its own special one, else the generic one); 국사무쌍 plays its special clip; yakuman name ≥ 10 % of viewport height; generic ≤ 8 s, special ≤ 12 s; skippable after 2 s; distinct from tier 4 | same, name ≥ 10 % height, skip by tap, clip ≤ 5 MB |
 
 Always: `python tools/check.py` passes (use `CARGO_TARGET_DIR=D:/trickcal-cargo-target/check` because the play server locks the default target), `cd client && npx vitest run` passes, `cd client && npm run check:no-scroll` passes, `node tools/phone-smoke/smoke.mjs <baseUrl>` passes (44 px targets, hand tile size, overlaps, rotate gate). Never use ports 8787, 5173, 8790 or 3001; run the preview on 5199 (`npx vite --port 5199 --strictPort`) and stop it when done.
 
@@ -146,20 +146,37 @@ Where: `client/src/ui/actions.ts` (the call loop around lines 364–382: Tsumo, 
 - Otherwise mark one button as default with a class (e.g. `is-default`) and move focus to it when the bar appears: Ron/Tsumo when offered, else the first call. Pass is never the default and always stays in the bar.
 - Pass: P7; a vitest in `ui/table.test.ts` or a new `ui/actions.test.ts` asserts the class and focus.
 
-### Task 9: Yakuman presentation
+### Task 9: Per-yakuman special presentations
+
+The user wants each yakuman to have its own special presentation, as Mahjong Soul and Mahjong Ichibangai do (Tenhou shows only a result box). The user made a 10-second sample with Antigravity: **국사무쌍**, **디아나(왕년)** against **우로스** in an evil form, a battle scene. This task builds the framework, a generic yakuman presentation, and the first special one (국사무쌍) from that sample. Special presentations for the other yakuman are content work for a later plan; they plug into the same registry.
 
 Today: `client/src/scene/winTier.ts` gives tier 5 when any yaku is 13 han or more (`PRESENTATION_MS[5]` = 8000 ms). `client/src/overlay/cutin.ts` plays the win clip and then an extra `"victory"` clip for tier 5, and `client/src/styles/table.css` around line 406 adds a `.round-presentation[data-tier="5"]::before` layer (reduced-motion fallback around line 449). There is no yakuman-specific screen: the name of the yakuman is not shown large, and double yakuman looks the same as single.
 
 Where: `client/src/overlay/winScreen.ts`, `client/src/overlay/cutin.ts`, `client/src/overlay/clips.ts`, `client/src/scene/winTier.ts`, `client/src/styles/table.css` (tier-5 block), tests `client/src/overlay/winScreen.test.ts`, `client/src/scene/winTier.test.ts`.
 
-Planner defaults (confirm with the user before the Builder starts; see open items):
-- Sequence for a yakuman win: the existing win cut-in → a full-screen yakuman layer → the T6 result panel. Total ≤ 8 s (keep `PRESENTATION_MS[5]`).
-- Yakuman layer: winner's apostle art large (existing fan art), the yakuman name in large text (≥ 10 % of viewport height, e.g. "국사무쌍"), a gold/rainbow band behind the name (SEGA MJ uses a rainbow band only for yakuman), "역만" stamp. Double yakuman (26 han or two yakuman) shows "더블 역만" and lists both names.
-- Skip: tap/click or Enter skips the layer after 2 s; with `prefers-reduced-motion` the band does not animate and the layer lasts 2 s.
+Also new: `client/src/overlay/yakumanFx.ts` (registry and player), a test next to it, and the clip under `client/public/fx/yakuman/` (the only `client/public/` path this plan may add to).
+
+Framework:
+- A registry keyed by yakuman name as the engine reports it in `WinResult.yaku` (standard, local and Trickcal original yakuman from `01_대국규칙.md` §3). Each entry: clip file (webm, mp4 fallback) or none, poster image, length, title text, colour theme.
+- Lookup: the winning hand's yakuman with a special entry plays that entry; any other yakuman plays the generic presentation. With two or more yakuman, play the special entry of the highest-listed one, then show all names.
+- Sequence: the existing win cut-in → yakuman layer → the T6 result panel.
+- Skip: tap/click or Enter after 2 s. With `prefers-reduced-motion`, show the poster still with the title for 2 s instead of the clip.
+- Loading: preload the clip only when a yakuman win event arrives (not at page load); if it is not ready within 1 s, play the generic presentation. Never block the result on the clip.
+- Sound: the clip's own audio is muted; the game's existing SFX/BGM rules apply.
+
+Generic presentation (Planner defaults):
+- Winner's apostle art large (existing fan art), the yakuman name in large text (≥ 10 % of viewport height), a gold band behind the name, "역만" stamp. Double yakuman (26 han or two yakuman) shows "더블 역만" and both names. ≤ 8 s (keep `PRESENTATION_MS[5]`).
+
+First special presentation: 국사무쌍
+- Source: the user's 10-second Antigravity sample (디아나(왕년) vs 우로스 in an evil form, battle). Encode to webm (VP9) and mp4 (H.264), 1280×720, no audio track, each file ≤ 5 MB (repo rule), plus a poster PNG. Overlay the title "국사무쌍" and the "역만" stamp in HTML over the clip so the text stays sharp and translatable.
+- Length ≤ 12 s including the title; `PRESENTATION_MS[5]` becomes the generic value and the special entry carries its own length.
+
+Rules kept:
 - Tier 4 (baiman/sanbaiman, 11+ han) keeps today's presentation; it must look clearly different from tier 5.
 - Yakuman reached only with ability han (no 13-han yaku) stays tier 4: there is no counted yakuman (`01_대국규칙.md` §3). Add a `winTier.test.ts` case for this.
-- Bot or opponent yakuman plays the same layer for everyone at the table.
-- Pass: P9 on both sizes using a yakuman fixture (`client/src/scene/fixtures.ts`); `winScreen.test.ts` covers single, double, skip after 2 s, and reduced motion.
+- A bot's or opponent's yakuman plays the same layer for everyone at the table.
+
+Pass: P9 on both sizes using yakuman fixtures (`client/src/scene/fixtures.ts`) for 국사무쌍, one yakuman without a special entry, and a double yakuman; tests cover lookup, fallback when the clip is slow, skip after 2 s, and reduced motion.
 
 ### Task 8: Re-capture the missing steps
 
@@ -180,7 +197,11 @@ Where: `tools/screen-capture/capture.py` (extend), output to `.superpowers/sdd/2
 ## Risks and open items
 
 - **Cut-in length (seconds) is unknown** for riichi and ability cut-ins. Store stills cannot show it. Proposal 5 (length cap, skip/shorten option) waits for gameplay video or the user's choice; this plan does not change those timings.
-- **Yakuman presentation details need the user's yes** before T9: the Planner defaults above (sequence, ≤ 8 s, skip after 2 s, double-yakuman label, ability-only 13 han stays tier 4, everyone sees it). Record the answer in `05_결정기록.md`.
+- **Yakuman presentation details need the user's yes** before T9: the Planner defaults above (sequence, generic ≤ 8 s / special ≤ 12 s, skip after 2 s, double-yakuman rule, ability-only 13 han stays tier 4, everyone sees it). Record the answer in `05_결정기록.md`.
+- **Who appears in a special presentation is open.** The 국사무쌍 sample has fixed characters (디아나(왕년) vs 우로스). Either each yakuman has a fixed cast (one clip per yakuman) or the winner's apostle appears (one clip per yakuman × apostle, far more content). The plan assumes a fixed cast per yakuman until the user decides.
+- **The sample video's file and source are not in the repo yet.** The Planner reviews it before T9: length, resolution, size after encoding, and whether it was generated from original game art. Epid reply items 6–7 allow reinterpreted 2D fan art and forbid cropped original art; an AI clip traced from original illustrations or using the original BGM is not allowed in the public build.
+- **Clip weight on phones and the tunnel.** A 5 MB clip downloaded at the moment of the win may stall on mobile data; the 1 s fallback to the generic presentation covers that.
+- **Per-yakuman content for the other ~27 yakuman** is out of this plan.
 - **Steps 01 and 04 have no competitor material.** Judgement stays pending; T8 captures ours only.
 - **Hand size vs. my river on PC.** An 11–12 % tile row still takes the bottom ~15 % with its padding; the camera must lift the table so my river stays visible. If 50–60° tilt cannot keep all four rivers in view with that row, the Builder stops and reports the best numbers so the Planner can ask the user.
 - **Ability button, bottom-left portrait and quick sidebar on phones.** All three want the left edge; T3/T4 must be checked together at 667×375 and 812×375.

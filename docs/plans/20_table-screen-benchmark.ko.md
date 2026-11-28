@@ -2,8 +2,8 @@
 - Builder: Claude 서브에이전트 (소넷, 낮은 effort. Codex 주간 사용량 소진). 태스크마다 서브에이전트 하나, master에서 갈라진 각자의 worktree 브랜치.
 - Model / effort: Sonnet, low (태스크 2 카메라 조정과 태스크 9 역만 연출은 낮은 effort로 두 번 수치를 못 맞추면 Sonnet medium으로 올림)
 - Branch: 태스크별 `screen-benchmark/task-N-<slug>`. Planner가 검토하고 사용자 승인 뒤 master에 병합
-- May touch: `client/src/scene/layout.ts`, `client/src/scene/table3d.ts`, `client/src/scene/winTier.ts`, `client/src/scene/*.test.ts`, `client/src/ui/actions.ts`, `client/src/ui/table.ts`, `client/src/ui/hud3d.ts`, `client/src/ui/profile.ts`, `client/src/ui/lobby.ts`, `client/src/ui/result.ts`, `client/src/overlay/winScreen.ts`, `client/src/overlay/cutin.ts`, `client/src/overlay/clips.ts`, `client/src/ui/*.test.ts`, `client/src/overlay/*.test.ts`, `client/src/styles/*.css`, `client/src/table-sidebar.css`, `client/src/table-layout-fix.css`, `tools/screen-capture/`(새로 만듦), `.superpowers/sdd/20-table-screen-benchmark/`
-- Must not touch: 엔진, 서버, 봇, `data/abilities.csv`, `docs/design/`(Planner 전용), `client/public/` 자산, `client/src/style.css`의 `--clay-*` 토큰 블록, 관리 데몬·상시 가동 스크립트
+- May touch: `client/src/scene/layout.ts`, `client/src/scene/table3d.ts`, `client/src/scene/winTier.ts`, `client/src/scene/*.test.ts`, `client/src/ui/actions.ts`, `client/src/ui/table.ts`, `client/src/ui/hud3d.ts`, `client/src/ui/profile.ts`, `client/src/ui/lobby.ts`, `client/src/ui/result.ts`, `client/src/overlay/winScreen.ts`, `client/src/overlay/cutin.ts`, `client/src/overlay/clips.ts`, `client/src/overlay/yakumanFx.ts`(새로 만듦), `client/public/fx/yakuman/`(새로 만듦, 태스크 9 영상만), `client/src/ui/*.test.ts`, `client/src/overlay/*.test.ts`, `client/src/styles/*.css`, `client/src/table-sidebar.css`, `client/src/table-layout-fix.css`, `tools/screen-capture/`(새로 만듦), `.superpowers/sdd/20-table-screen-benchmark/`
+- Must not touch: 엔진, 서버, 봇, `data/abilities.csv`, `docs/design/`(Planner 전용), `client/public/fx/yakuman/` 외의 `client/public/` 자산, `client/src/style.css`의 `--clay-*` 토큰 블록, 관리 데몬·상시 가동 스크립트
 - Design refs: [`docs/design/18_테이블화면_벤치마크.md`](../design/18_테이블화면_벤치마크.md)(측정·제안 9개·10단계 비교·구현 작업 8개), [`docs/design/17_후로패_배치.md`](../design/17_후로패_배치.md), [`docs/design/01_대국규칙.md`](../design/01_대국규칙.md) 3절(역만 1개 13판, 더블 26판, 헤아림 역만 없음), [`docs/design/05_결정기록.md`](../design/05_결정기록.md) 2026-11-28(가로 전용), `DESIGN.md`(터치 44px, 팔레트), [화면 디자인 메타분석](../../reports/온라인%20마작%20화면%20디자인%20메타분석.md), [게임 디자인 메타분석](../../reports/온라인%20마작%20게임%20디자인%20메타분석.md)
 
 **상태:** 계획. 시작 전. 2026-11-29 예상 합성 이미지와 동방 환상마작 비교 뒤 수정(아래 "예상 이미지 점검").
@@ -48,7 +48,7 @@
 | P6 | 국 결과 구도 | 위쪽 테이블 띠(높이 30~40%), 왼쪽 역·점수(폭 약 65~70%), 오른쪽 화료자 캐릭터와 **그 아래 오른쪽 아래에 "다음" 버튼**. 역 글씨는 화면 높이 3%(약 32px) 이상 | 같은 구도. 역 글씨 14 CSS px 이상. P1 유지 |
 | P7 | 울기 버튼 | 울기가 나오면 버튼 하나를 기본 선택으로 표시(패스 아닌 울기). "취소"(패스)는 항상 있음. 기본 버튼에 키보드 포커스 | 같음, 버튼 44×44px 이상 |
 | P8 | 재캡처 | 07 컷인(절정 순간), 09 최종 순위, 10 로비 복귀, 역만 화료를 두 크기 모두 | 같음 |
-| P9 | 역만 연출 | 태스크 9: 전체화면 레이어, 역만 이름 글씨가 화면 높이 10% 이상, 전체 8초 이하, 2초 뒤부터 스킵 가능, 배만·삼배만(4단계)과 확실히 구분 | 같음, 이름 10% 이상, 탭으로 스킵 |
+| P9 | 역만 연출 | 태스크 9: 모든 역만이 연출 하나로 연결됨(전용 연출이 있으면 그것, 없으면 공통 연출). 국사무쌍은 전용 영상 재생. 역만 이름 글씨 화면 높이 10% 이상. 공통 8초 이하, 전용 12초 이하. 2초 뒤 스킵 가능. 4단계와 확실히 구분 | 같음, 이름 10% 이상, 탭으로 스킵, 영상 5MB 이하 |
 
 항상: `python tools/check.py` 통과(플레이 서버가 기본 target을 잠그므로 `CARGO_TARGET_DIR=D:/trickcal-cargo-target/check`), `cd client && npx vitest run` 통과, `cd client && npm run check:no-scroll` 통과, `node tools/phone-smoke/smoke.mjs <baseUrl>` 통과(44px, 손패 크기, 겹침, 회전 안내). 포트 8787·5173·8790·3001은 쓰지 않는다. 미리보기는 5199(`npx vite --port 5199 --strictPort`)로 띄우고 끝나면 끈다.
 
@@ -146,20 +146,37 @@ T0 캡처 스크립트 ──┬─> T1 결과 표 버그 ──> T6 결과 구�
 - 아니면 버튼 하나에 클래스(예: `is-default`)를 붙이고 줄이 나타날 때 포커스를 준다. 론·쯔모가 있으면 그것, 아니면 첫 울기. 패스는 기본이 되지 않고 항상 줄에 남는다.
 - 통과: P7. `ui/table.test.ts` 또는 새 `ui/actions.test.ts`에서 클래스와 포커스 확인.
 
-### 태스크 9: 역만 연출
+### 태스크 9: 역만별 전용 연출
+
+사용자는 작혼·마작일번가처럼 역만마다 전용 연출을 원한다(천봉은 결과 상자만 있음). 사용자가 안티그라비티로 10초 예시를 만들었다: **국사무쌍**, **디아나(왕년)** 대 사악한 모습의 **우로스**, 전투 장면. 이 태스크는 틀(등록표), 공통 역만 연출, 첫 전용 연출(국사무쌍)을 만든다. 나머지 역만의 전용 연출은 같은 등록표에 끼우는 콘텐츠 작업으로, 다음 계획에서 한다.
 
 현재: `client/src/scene/winTier.ts`는 13판 이상인 역이 하나라도 있으면 5단계로 둔다(`PRESENTATION_MS[5]` = 8000ms). `client/src/overlay/cutin.ts`는 5단계에서 화료 클립 뒤 `"victory"` 클립을 한 번 더 틀고, `client/src/styles/table.css` 406행 근처 `.round-presentation[data-tier="5"]::before` 레이어가 붙는다(449행 근처 모션 줄이기 대체). 역만 전용 화면은 없다. 역만 이름이 크게 나오지 않고, 더블 역만도 일반 역만과 똑같다.
 
 위치: `client/src/overlay/winScreen.ts`, `client/src/overlay/cutin.ts`, `client/src/overlay/clips.ts`, `client/src/scene/winTier.ts`, `client/src/styles/table.css`(5단계 블록), 테스트 `client/src/overlay/winScreen.test.ts`, `client/src/scene/winTier.test.ts`.
 
-Planner 기본안(Builder 시작 전 사용자 확인, 아래 미확인 항목 참조):
-- 역만 화료 순서: 기존 화료 컷인 → 전체화면 역만 레이어 → T6 결과 패널. 전체 8초 이하(`PRESENTATION_MS[5]` 유지).
-- 역만 레이어: 화료자 사도 그림 크게(기존 팬아트), 역만 이름 큰 글씨(화면 높이 10% 이상, 예: "국사무쌍"), 이름 뒤 금색·무지개 띠(세가 MJ는 역만에만 무지개 띠), "역만" 도장. 더블 역만(26판 또는 역만 2개)은 "더블 역만"과 두 이름을 모두 표시.
-- 스킵: 2초 뒤부터 탭·클릭·Enter로 넘김. `prefers-reduced-motion`이면 띠가 움직이지 않고 레이어는 2초.
+새로 만듦: `client/src/overlay/yakumanFx.ts`(등록표와 재생기)와 그 테스트, 영상은 `client/public/fx/yakuman/`(이 계획에서 `client/public/`에 추가해도 되는 유일한 경로).
+
+틀:
+- 엔진이 `WinResult.yaku`로 주는 역만 이름(`01_대국규칙.md` 3절의 일반·로컬·트릭컬 오리지널 역만)을 키로 하는 등록표. 항목마다 영상 파일(webm, mp4 대체) 또는 없음, 포스터 그림, 길이, 제목 글, 색 테마.
+- 찾기: 화료 역만 중 전용 항목이 있으면 그 연출, 없으면 공통 연출. 역만이 둘 이상이면 표에서 위에 있는 쪽의 전용 연출을 틀고 이름은 모두 표시.
+- 순서: 기존 화료 컷인 → 역만 레이어 → T6 결과 패널.
+- 스킵: 2초 뒤부터 탭·클릭·Enter. `prefers-reduced-motion`이면 영상 대신 포스터와 제목을 2초.
+- 불러오기: 페이지를 열 때가 아니라 역만 화료 이벤트가 올 때 영상을 미리 불러온다. 1초 안에 준비되지 않으면 공통 연출을 튼다. 영상 때문에 결과가 멈추지 않는다.
+- 소리: 영상 자체 소리는 끄고 기존 효과음·BGM 규칙을 따른다.
+
+공통 연출(Planner 기본안):
+- 화료자 사도 그림 크게(기존 팬아트), 역만 이름 큰 글씨(화면 높이 10% 이상), 이름 뒤 금색 띠, "역만" 도장. 더블 역만(26판 또는 역만 2개)은 "더블 역만"과 두 이름. 8초 이하(`PRESENTATION_MS[5]` 유지).
+
+첫 전용 연출: 국사무쌍
+- 원본: 사용자의 안티그라비티 10초 예시(디아나(왕년) 대 사악한 모습의 우로스, 전투). webm(VP9)과 mp4(H.264), 1280×720, 소리 트랙 없음, 파일당 5MB 이하(저장소 규칙), 포스터 PNG. "국사무쌍" 제목과 "역만" 도장은 영상에 굽지 않고 HTML로 위에 얹어 글씨가 선명하게.
+- 제목 포함 12초 이하. `PRESENTATION_MS[5]`는 공통 연출 값이 되고 전용 항목은 자기 길이를 가진다.
+
+유지할 규칙:
 - 4단계(배만·삼배만, 11판 이상)는 지금 연출 그대로 두고, 5단계와 확실히 다르게 보여야 한다.
 - 능력 판만으로 13판에 닿은 경우(13판 역 없음)는 4단계로 남는다. 헤아림 역만이 없기 때문이다(`01_대국규칙.md` 3절). `winTier.test.ts`에 이 경우를 추가.
 - 봇·상대의 역만도 테이블의 모두에게 같은 레이어를 보여 준다.
-- 통과: 역만 fixture(`client/src/scene/fixtures.ts`)로 두 크기에서 P9. `winScreen.test.ts`가 단일, 더블, 2초 뒤 스킵, 모션 줄이기를 확인.
+
+통과: 국사무쌍, 전용 항목이 없는 역만 하나, 더블 역만 fixture(`client/src/scene/fixtures.ts`)로 두 크기에서 P9. 테스트는 찾기, 영상이 늦을 때 공통 연출로 대체, 2초 뒤 스킵, 모션 줄이기를 확인.
 
 ### 태스크 8: 빠진 단계 재캡처
 
@@ -180,7 +197,11 @@ Planner 기본안(Builder 시작 전 사용자 확인, 아래 미확인 항목 �
 ## 위험과 미확인 항목
 
 - **리치·능력 컷인 길이(초) 미확인.** 스토어 스틸로는 알 수 없다. 제안 5(길이 상한, 스킵·줄이기)는 플레이 영상이나 사용자 결정을 기다린다. 이 계획은 그 시간을 바꾸지 않는다.
-- **역만 연출 세부는 T9 전에 사용자 확인 필요:** 위 Planner 기본안(순서, 8초 이하, 2초 뒤 스킵, 더블 역만 표시, 능력 판만의 13판은 4단계, 모두에게 표시). 답은 `05_결정기록.md`에 기록.
+- **역만 연출 세부는 T9 전에 사용자 확인 필요:** 위 Planner 기본안(순서, 공통 8초·전용 12초 이하, 2초 뒤 스킵, 더블 역만 규칙, 능력 판만의 13판은 4단계, 모두에게 표시). 답은 `05_결정기록.md`에 기록.
+- **전용 연출에 누가 나오는지 미정.** 국사무쌍 예시는 출연자가 정해져 있다(디아나(왕년) 대 우로스). 역만마다 출연자 고정(역만당 영상 하나)인지, 화료자 사도가 나오는지(역만 × 사도만큼 영상, 훨씬 많음) 정해야 한다. 사용자가 정하기 전까지 계획은 역만마다 출연자 고정으로 둔다.
+- **예시 영상 파일과 출처가 아직 저장소에 없음.** T9 전에 Planner가 길이, 해상도, 인코딩 뒤 크기, 원작 그림을 바탕으로 생성했는지 확인한다. 에피드 회신 6~7번은 재해석 2D 팬아트는 허용, 원작 일러스트를 잘라 쓴 것은 금지다. 원작 일러스트를 따라 그린 AI 영상이나 원작 BGM을 쓴 영상은 공개 빌드에 넣지 않는다.
+- **휴대폰·터널에서 영상 용량.** 화료 순간 5MB를 받으면 모바일 데이터에서 멈출 수 있다. 1초 뒤 공통 연출로 대체하는 규칙이 이를 막는다.
+- **나머지 역만 약 27개의 전용 연출**은 이 계획 밖이다.
 - **01·04단계 경쟁작 자료 없음.** 판단 보류. T8은 우리 쪽만 찍는다.
 - **PC 손패 크기 대 내 강.** 패 높이 11~12% 줄도 여백까지 하면 아래 약 15%를 차지한다. 카메라가 테이블을 올려 내 강이 보이게 해야 한다. 50~60° 안에서 강 4개를 다 보이게 못 하면 Builder는 멈추고 최선 수치를 보고하고, Planner가 사용자에게 묻는다.
 - **휴대폰의 능력 버튼·왼쪽 아래 초상·빠른 사이드바.** 셋 다 왼쪽 가장자리를 원한다. T3·T4는 667×375와 812×375에서 함께 확인한다.
