@@ -45,7 +45,16 @@
   margin-inline: auto;
 }
 .is3d .hand-tile { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; min-width: 36px; min-height: 50px; }
-.is3d .hand-tile > .tile-face { width: calc(.85 * clamp(36px, (100cqi - 13 * var(--hand-gap) - .42rem) / 14, 3rem)); min-height: 42.5px; }
+.is3d .hand-tile > .tile-face { width: calc(var(--hand-tile-k, .85) * clamp(36px, (100cqi - 13 * var(--hand-gap) - .42rem) / 14, var(--hand-tile-cap, 3rem))); min-height: 42.5px; }
+@media (min-width: 1100px) and (min-height: 700px) {
+  .is3d .own-actions { left: 12%; right: 12%; }
+  .is3d .hand-row { --hand-tile-cap: 9rem; --hand-tile-k: .92; }
+  .is3d .hand-tile { min-width: 0; min-height: 0; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .is3d .own-actions { left: 10%; right: 10%; }
+  .is3d .hand-row { --hand-tile-k: .9; }
+}
 .hand-clock {
   margin-inline-start: auto;
   pointer-events: none;
