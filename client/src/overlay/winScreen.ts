@@ -3,6 +3,9 @@ import type { Yaku } from "../protocol/Yaku";
 import type { OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
+import { artFor } from "./art";
+import { portraitFile } from "../ui/apostle";
+import { LEAD_MS, loadThemeClip, playYakuman, resolveYakuman } from "./yakumanFx";
 import type { AppState, HandResult } from "../state";
 import { tileFace } from "../tiles";
 import { meldTiles } from "../ui/meld";
@@ -170,19 +173,45 @@ function handRow(ids: number[], title = ""): HTMLDivElement {
   return row;
 }
 
+function yakumanArt(seat: Seat, apostle: string | undefined): HTMLElement {
+  const art = document.createElement("div");
+  art.className = "yakuman-art";
+  const file = apostle ? portraitFile(apostle) : undefined;
+  if (file) {
+    // First cell of the 4x4 pose sheet is the idle pose (512 px), sharper than the 128 px portrait.
+    const pose = document.createElement("div");
+    pose.className = "yakuman-pose";
+    pose.setAttribute("role", "img");
+    pose.setAttribute("aria-label", apostle!);
+    pose.style.backgroundImage = `url("${import.meta.env.BASE_URL}apostles/poses/${file}.webp")`;
+    art.append(pose);
+    return art;
+  }
+  const image = new Image();
+  image.alt = "";
+  image.src = artFor(seat, apostle).still;
+  art.append(image);
+  return art;
+}
+
 export function makeWinScreen(
   host: () => HTMLElement | null,
   cutIn: OverlaySink["cutIn"],
   mySeat: () => Seat,
   nameFor: (seat: Seat) => string = seat => `${seat + 1}번 자리`,
+  apostleOf: (seat: Seat) => string | undefined = () => undefined,
 ): OverlaySink["winScreen"] {
   return async (event, tier) => {
     if (!("Win" in event) && !("Draw" in event)) return;
     const win = "Win" in event ? event.Win : undefined;
     const tsumo = win?.from === null;
+    const plan = win && tier === 5 ? resolveYakuman(win.result, yakuName) : null;
+    // Start loading the theme clip as soon as the yakuman win arrives (never at page load).
+    const clip = plan ? loadThemeClip(plan.theme.clip) : null;
     const layer = document.createElement("section");
     layer.className = "round-presentation";
     layer.dataset.tier = String(tier);
+    if (plan) layer.dataset.yakuman = plan.theme.id;
     layer.setAttribute("aria-live", "polite");
     layer.style.setProperty("--presentation-ms", `${PRESENTATION_MS[tier]}ms`);
     const title = document.createElement("h2");
@@ -217,12 +246,27 @@ export function makeWinScreen(
       document.body.append(layer);
     }
     try {
-      const duration = wait(PRESENTATION_MS[tier]);
+      const duration = plan && stage && win
+        ? wait(LEAD_MS).then(() => playYakuman(layer, plan, {
+          clip: clip!,
+          reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+          art: () => yakumanArt(win.winner, apostleOf(win.winner)),
+          hand: () => {
+            const row = handRow(win.hand);
+            row.querySelectorAll(".tile")[win.hand.lastIndexOf(win.win_tile)]?.classList.add("winning-tile");
+            row.append(...win.melds.map(meld => meldTiles(meld, win.winner)));
+            return row;
+          },
+        }))
+        : wait(PRESENTATION_MS[tier]);
       if (stage) {
-        const clip = win
-          ? tier >= 2 && wait(500).then(() => cutIn(win.winner, "win", tier, tsumo ? "tsumo_win" : "ron"))
+        const cut = win
+          ? tier >= 2 && wait(500).then(() => {
+            const action = tsumo ? "tsumo_win" : "ron";
+            return plan ? cutIn(win.winner, "win", tier, action, undefined, true) : cutIn(win.winner, "win", tier, action);
+          })
           : cutIn(mySeat(), "win", tier, "exhaustive");
-        await Promise.all([duration, clip]);
+        await Promise.all([duration, cut]);
       } else {
         await duration;
       }
