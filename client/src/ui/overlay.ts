@@ -17,6 +17,6 @@ export function domOverlay(
     callPopup: makeCallPopup(host, mySeat),
     dice: (dice, seat) => showDice(host, dice, seat),
     breakDice: (dice, seat) => showBreakDice(host, dice, seat),
-    winScreen: makeWinScreen(host, cutIn, mySeat, nameFor),
+    winScreen: makeWinScreen(host, cutIn, mySeat, nameFor, seat => resolveApostle(seat)?.name),
   };
 }

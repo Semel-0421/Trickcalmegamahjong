@@ -421,6 +421,72 @@
   box-shadow: inset 0 0 clamp(2rem, 11vw, 9rem) #ffcb6380;
   animation: yakuman-glow var(--presentation-ms) ease-out both;
 }
+/* Yakuman layer (plan 20 task 9a): theme clip or generic band, then the 3 s title card. */
+.round-presentation[data-yakuman]::before { display: none; }
+.yakuman-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--yakuman-color, #ffcb63) 35%, #0c1210), #0c1210 75%);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.yakuman-stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.yakuman-clip, .yakuman-poster { width: 100%; height: 100%; object-fit: cover; }
+.yakuman-art { position: absolute; inset: 0; display: grid; place-items: center; animation: yakuman-art-in .5s ease-out both; }
+.yakuman-art img { height: 88%; max-width: 70%; object-fit: contain; filter: drop-shadow(0 0 1.2rem #000); }
+.yakuman-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
+  padding: .3em 0;
+  background: linear-gradient(90deg, #00000000, #b88a2ee6 18%, #ffd578f2 50%, #b88a2ee6 82%, #00000000);
+  color: #2a1a00;
+  font: 800 clamp(1.4rem, 7vh, 3.6rem) system-ui, sans-serif;
+  letter-spacing: .08em;
+  text-shadow: 0 0 .3em #fff3;
+  animation: yakuman-band-in .35s ease-out both;
+}
+.yakuman-title {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5vh;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 2vh 2vw;
+  animation: yakuman-title-in .3s ease-out both;
+}
+.yakuman-stamp {
+  padding: .05em .55em;
+  border: .12em solid #e0453a;
+  border-radius: .2em;
+  color: #e0453a;
+  background: #fff3d6e6;
+  font: 900 clamp(1.1rem, 6vh, 3rem) system-ui, sans-serif;
+  letter-spacing: .15em;
+  rotate: -5deg;
+}
+.yakuman-names { display: grid; gap: 0; justify-items: center; }
+.yakuman-name {
+  margin: 0;
+  /* at least 10 % of the viewport height (the width cap only bites on very narrow screens) */
+  font: 900 min(12vh, 14vw) / 1.05 system-ui, sans-serif;
+  color: #ffe9a8;
+  text-shadow: 0 0 .25em var(--yakuman-color, #ffcb63), 0 .05em .1em #000;
+}
+.yakuman-title .presentation-hand { max-width: 96%; }
+.yakuman-title .presentation-hand .tile { width: clamp(.9rem, 4.2vw, 2.9rem); }
+@keyframes yakuman-art-in { from { opacity: 0; transform: scale(.94); } }
+@keyframes yakuman-band-in { from { opacity: 0; scale: 1.4 1; } }
+@keyframes yakuman-title-in { from { opacity: 0; transform: scale(1.12); } }
 @keyframes yakuman-glow {
   0%, 100% { opacity: 0; }
   11%, 35%, 58%, 85% { opacity: .8; }
@@ -458,6 +524,7 @@
   .cutin-frame { animation: none; }
   .table-popup { animation-name: cutin-fade; }
   .round-presentation[data-tier="5"]::before { animation: none; opacity: .4; }
+  .yakuman-art, .yakuman-band, .yakuman-title { animation: none; }
 }
 
 /* Phones and tablets: the table is landscape only. main.ts sets body[data-rotate-gate="on"]
