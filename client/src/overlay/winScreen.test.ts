@@ -58,3 +58,29 @@ test.each([[1, 1800], [2, 3000], [3, 4000], [4, 5500], [5, 8000]] as const)(
     expect(layer?.isConnected).toBe(false);
   },
 );
+
+test("round result: 다음 button sits after the scroll region, outside it and not positioned", async () => {
+  const { buildResultDialog } = await import("./winScreen");
+  const { initialState } = await import("../state");
+  const { readFileSync } = await import("node:fs");
+  const roomCss = readFileSync("src/styles/room.css", "utf8");
+  const hudCss = readFileSync("src/styles/hud.css", "utf8");
+  const result = { event: winEvent(1), before: [0, 0, 0, 0], after: [0, 0, 0, 0] };
+  const dialog = buildResultDialog(result, initialState, vi.fn());
+  const panel = dialog.querySelector<HTMLElement>(".hand-result")!;
+  const content = panel.querySelector<HTMLElement>(".hand-result-content")!;
+  const button = [...panel.children].find((child): child is HTMLButtonElement => child instanceof HTMLButtonElement)!;
+  expect(button.textContent).toBe("다음");
+  expect(content.contains(button)).toBe(false);
+  expect(content.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const rule = (css: string, selector: string) =>
+    css.split("}").map(block => block.split("{")).filter(([head]) => head?.trim().split("\n").pop()?.trim() === selector)
+      .map(([, body]) => body).join(";");
+  const scroller = rule(roomCss, ".hand-result-content");
+  expect(scroller).toMatch(/min-height:\s*0/);
+  expect(scroller).toMatch(/overflow:\s*auto/);
+  const buttonRule = rule(roomCss, ".hand-result > button") + rule(hudCss, ".hand-result > button");
+  expect(buttonRule).toMatch(/flex:\s*none/);
+  expect(buttonRule).not.toMatch(/position:\s*(absolute|fixed|sticky)/);
+  expect(rule(roomCss, ".hand-result")).toMatch(/flex-direction:\s*column/);
+});

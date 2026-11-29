@@ -177,8 +177,8 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   gap: .65rem;
   box-shadow: 0 1rem 3rem #152e2359;
 }
-.hand-result-content { width: 100%; min-height: 0; overflow: auto; }
-.hand-result > button { flex: none; }
+.hand-result-content { flex: 1 1 auto; width: 100%; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.hand-result > button { flex: none; position: static; }
 .form-help { margin: .25rem 0; font-size: .85rem; }
 .form-help:empty, .is3d .action-bar:empty { display: none; }
 .hand-tile:focus-visible { outline: 2px solid #ffd677; outline-offset: 2px; }

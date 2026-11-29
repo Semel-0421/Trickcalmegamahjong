@@ -261,7 +261,7 @@ footer { min-width: 0; }
 @media (max-width: 760px) { .room { grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr); column-gap: .7rem; } }
 
 /* Hand result and game over. */
-.hand-result { max-height: calc(100dvh - 1.4rem); }
+.hand-result { max-height: calc(100dvh - 1.4rem); min-height: 0; }
 .game-over { width: min(100%, 40rem); max-height: 100%; display: flex; flex-direction: column; }
 .game-over > * { flex: none; }
 .game-over > .game-over-table { flex: 0 1 auto; }

@@ -47,10 +47,26 @@ MEASURE_JS = """
   const next = resultBtns.length ? resultBtns[resultBtns.length - 1] : null;
   const table = result ? result.querySelector('table, .score-table, .result-table') : null;
   const nbox = box(next), tbox = box(table);
-  let overlap = null;
+  // The table may sit inside a scroll region: only its part visible in .hand-result-content can be covered.
+  const scroller = result ? result.querySelector('.hand-result-content') : null;
+  let overlap = null, visibleRows = null;
   if (nbox && tbox) {
-    const a = nbox.px, b = tbox.px;
-    overlap = Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y);
+    const a = nbox.px, b = { ...tbox.px };
+    if (scroller) {
+      const s = scroller.getBoundingClientRect();
+      const x0 = Math.max(b.x, s.left), y0 = Math.max(b.y, s.top);
+      const x1 = Math.min(b.x + b.w, s.right), y1 = Math.min(b.y + b.h, s.bottom);
+      b.x = x0; b.y = y0; b.w = Math.max(0, x1 - x0); b.h = Math.max(0, y1 - y0);
+    }
+    overlap = b.w > 0 && b.h > 0 &&
+      Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y);
+  }
+  if (table) {
+    const s = (scroller || result).getBoundingClientRect();
+    visibleRows = [...table.querySelectorAll('tbody tr')].filter(tr => {
+      const r = tr.getBoundingClientRect();
+      return r.top >= s.top - 0.5 && r.bottom <= s.bottom + 0.5 && r.left >= s.left - 0.5 && r.right <= s.right + 0.5;
+    }).length;
   }
   const tiles = all('.own-hand button.hand-tile').map(t => t.getBoundingClientRect());
   let span = null;
@@ -72,6 +88,7 @@ MEASURE_JS = """
     result_table: tbox,
     result_next_button: next ? { text: next.textContent.trim(), box: nbox } : null,
     next_overlaps_table: overlap,
+    result_table_visible_rows: visibleRows,
     lobby_practice: box(first('[data-practice]')),
   };
 }
