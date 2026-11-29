@@ -17,3 +17,11 @@ Lobby scrollHeight == innerHeight at both (no scroll). Screenshots in scratch/ (
 - `npm ci` ok. `npx vitest run src/ui/lobby.test.ts`: 17 passed.
 - `check-no-scroll` (private server 127.0.0.1:8798, TRICKCAL_BOT_MS=0, vite 5199): at 1920x1080 lobby, room-picker-closed, room-picker-open, table, hand-result PASS; gameover timed out (240 s, not reached; bot pacing, unrelated to the lobby). The 812x375 full run was not completed; the lobby at 812x375 was checked directly (no scroll, see above).
 - Processes I started (vite 5199, cargo server 8798) were stopped. Port 8797 was already in use by someone else and was left alone.
+
+## Follow-up: create and public-room cards in one row
+`lobby.css`: appended a `@media (min-width: 561px)` block; `.home-actions.home-modes` becomes two equal columns, quick-start spans both, create and public-room cards sit side by side (single-column card internals, buttons min 44x44). No markup change. vitest lobby: 17 passed. Vite on 5198 (stopped).
+Boxes [x, y, w, h] (card / button):
+- 1920x1080: practice 1340,163,544,132; create 1340,309,265,178 (btn 103x44); board 1619,309,265,178 (btn 118x44); scrollH 1080 = innerH.
+- 812x375: practice 296,66,503,63; create 296,133,249,102 (btn 95x44); board 550,133,249,102 (btn 110x44); scrollH 375 = innerH.
+- 667x375: practice 246,66,409,63; create 246,133,202,102 (btn 95x44); board 452,133,202,102 (btn 110x44); scrollH 375 = innerH.
+Screenshots: scratch/lobby-row-pc.png, lobby-row-phone.png (git-ignored).
