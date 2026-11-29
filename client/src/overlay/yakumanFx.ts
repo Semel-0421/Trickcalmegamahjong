@@ -1,0 +1,189 @@
+import type { WinResult } from "../protocol/WinResult";
+import type { Yaku } from "../protocol/Yaku";
+
+export type ThemeId = "T01" | "T02" | "T03" | "T04" | "T05" | "T06" | "T07" | "T08" | "T09" | "T10";
+/** A themed clip. Muted, 10 s at most; files live under public/fx/yakuman/ (added with the clip in task 9b). */
+export type ThemeClip = { webm: string; mp4: string; poster: string; ms: number };
+export type Theme = { id: ThemeId; cast: string; color: string; clip: ThemeClip | null };
+
+const BASE = import.meta.env.BASE_URL;
+const fxClip = (id: string, ms: number): ThemeClip => ({
+  webm: `${BASE}fx/yakuman/${id}.webm`, mp4: `${BASE}fx/yakuman/${id}.mp4`, poster: `${BASE}fx/yakuman/${id}-poster.webp`, ms,
+});
+
+/** docs/design/20_역만테마_배정표.md. A theme without a clip plays the generic presentation. */
+export const THEMES: readonly Theme[] = [
+  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 8000) },
+  { id: "T02", cast: "이드", color: "#8a6bd1", clip: null },
+  { id: "T03", cast: "다야 · 비비 · 실비아", color: "#e9c75a", clip: null },
+  { id: "T04", cast: "아야 · 시온 · 우이 · 클로에", color: "#7fc4e8", clip: null },
+  { id: "T05", cast: "요미", color: "#b9a2f2", clip: null },
+  { id: "T06", cast: "우이(기억)", color: "#5fcf80", clip: null },
+  { id: "T07", cast: "벨라", color: "#9aa7bd", clip: null },
+  { id: "T08", cast: "에르핀(왕도) · 네르(빡침) · 귀빈", color: "#e85a6e", clip: null },
+  { id: "T09", cast: "란 · 우로스 · 에다 · 에피카", color: "#4fb3c9", clip: null },
+  { id: "T10", cast: "비비(신성) · 겨우살이", color: "#9bd86a", clip: null },
+];
+
+/**
+ * Presented yakuman in table order (the higher entry picks the theme when a hand has several).
+ * Variants point at their base theme; only the title (the engine's yaku name) differs.
+ * Excluded yakuman (other local ones and the Trickcal originals) are deliberately absent.
+ */
+export const YAKUMAN: readonly { yaku: Yaku; theme: ThemeId }[] = [
+  { yaku: "Kokushi", theme: "T01" }, { yaku: "Kokushi13", theme: "T01" },
+  { yaku: "Suuankou", theme: "T02" }, { yaku: "SuuankouTanki", theme: "T02" },
+  { yaku: "Daisangen", theme: "T03" },
+  { yaku: "Shousuushii", theme: "T04" }, { yaku: "Daisuushii", theme: "T04" },
+  { yaku: "Tsuuiisou", theme: "T05" }, { yaku: "Daichisei", theme: "T05" },
+  { yaku: "Ryuuiisou", theme: "T06" },
+  { yaku: "Chinroutou", theme: "T07" },
+  { yaku: "Chuuren", theme: "T08" }, { yaku: "JunseiChuuren", theme: "T08" },
+  { yaku: "Suukantsu", theme: "T09" },
+  { yaku: "Tenhou", theme: "T10" }, { yaku: "Chiihou", theme: "T10" },
+];
+
+export const SKIP_AFTER_MS = 3000;
+export const TITLE_MS = 3000;
+export const POSTER_MS = 2000;
+export const CLIP_WAIT_MS = 1000;
+/** The win cut-in plays first (500 ms delay + 900 ms); the layer takes over after it. */
+export const LEAD_MS = 1400;
+/** Generic presentation: LEAD_MS + gold band + TITLE_MS = PRESENTATION_MS[5]. */
+export const GENERIC_BAND_MS = 3600;
+
+export type YakumanPlan = { theme: Theme; names: string[]; double: boolean };
+
+/** Null when the win has no presented yakuman (today's win presentation then stays). */
+export function resolveYakuman(result: WinResult, nameOf: (yaku: Yaku) => string): YakumanPlan | null {
+  const counted = result.yaku.filter(([, han]) => han >= 13);
+  const hits = YAKUMAN.filter(entry => counted.some(([yaku]) => yaku === entry.yaku));
+  if (!hits.length) return null;
+  const total = counted.reduce((sum, [, han]) => sum + han, 0);
+  // Every yakuman is named (excluded local ones too); presented ones come first and pick the theme.
+  const shown = new Set(hits.map(entry => entry.yaku));
+  const rest = counted.map(([yaku]) => yaku).filter(yaku => !shown.has(yaku));
+  return {
+    theme: THEMES.find(theme => theme.id === hits[0].theme)!,
+    names: [...hits.map(entry => entry.yaku), ...rest].map(nameOf),
+    double: total >= 26 || hits.length >= 2,
+  };
+}
+
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+/** Starts loading a clip when the win event arrives; null if it is not ready within CLIP_WAIT_MS. */
+export function loadThemeClip(clip: ThemeClip | null): Promise<HTMLVideoElement | null> {
+  if (!clip) return Promise.resolve(null);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.defaultMuted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.poster = clip.poster;
+  video.setAttribute("aria-hidden", "true");
+  for (const [url, type] of [[clip.webm, "video/webm"], [clip.mp4, "video/mp4"]]) {
+    const source = document.createElement("source");
+    source.src = url;
+    source.type = type;
+    video.append(source);
+  }
+  const ready = new Promise<HTMLVideoElement | null>(resolve => {
+    video.addEventListener("canplaythrough", () => resolve(video), { once: true });
+    video.addEventListener("error", () => resolve(null), { once: true });
+  });
+  video.load();
+  return Promise.race([ready, wait(CLIP_WAIT_MS).then(() => null)]);
+}
+
+export type FxOptions = {
+  /** Resolves with the ready clip, or null for the generic presentation. */
+  clip: Promise<HTMLVideoElement | null>;
+  /** Winner's art for the generic band. */
+  art: () => HTMLElement;
+  /** The real winning hand for the title card. */
+  hand: () => HTMLElement;
+  reducedMotion: boolean;
+};
+
+function titleCard(plan: YakumanPlan, hand: HTMLElement): HTMLElement {
+  const card = document.createElement("div");
+  card.className = "yakuman-title";
+  const stamp = document.createElement("strong");
+  stamp.className = "yakuman-stamp";
+  stamp.textContent = plan.double ? "더블 역만" : "역만";
+  const names = document.createElement("div");
+  names.className = "yakuman-names";
+  for (const name of plan.names) {
+    const line = document.createElement("h3");
+    line.className = "yakuman-name";
+    line.textContent = name;
+    names.append(line);
+  }
+  card.append(stamp, names, hand);
+  return card;
+}
+
+/**
+ * Plays the yakuman layer inside `host`: theme clip (or generic band) then the 3 s title card.
+ * Clip phase: tap/click/Enter skips to the title card once SKIP_AFTER_MS has passed. The title card
+ * cannot be dismissed. Resolves when the title card ends and the layer is removed.
+ */
+export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options: FxOptions): Promise<void> {
+  const fx = document.createElement("div");
+  fx.className = "yakuman-fx";
+  fx.dataset.theme = plan.theme.id;
+  fx.style.setProperty("--yakuman-color", plan.theme.color);
+  host.append(fx);
+  const video = options.reducedMotion ? null : await options.clip;
+  const clip = plan.theme.clip;
+  let skip: () => void = () => {};
+  const skipSignal = new Promise<void>(resolve => { skip = resolve; });
+  const started = Date.now();
+  const stage = document.createElement("div");
+  stage.className = "yakuman-stage";
+  let phaseMs: number;
+  if (clip && video) {
+    stage.dataset.mode = "clip";
+    video.className = "yakuman-clip";
+    stage.append(video);
+    void video.play?.()?.catch(() => {});
+    phaseMs = clip.ms;
+  } else if (clip && options.reducedMotion) {
+    stage.dataset.mode = "poster";
+    const poster = new Image();
+    poster.className = "yakuman-poster";
+    poster.alt = "";
+    poster.src = clip.poster;
+    stage.append(poster);
+    phaseMs = POSTER_MS;
+  } else {
+    stage.dataset.mode = "generic";
+    const band = document.createElement("div");
+    band.className = "yakuman-band";
+    band.textContent = plan.names.join(" · ");
+    const hand = document.createElement("div");
+    hand.className = "yakuman-band-hand";
+    hand.append(options.hand());
+    stage.append(options.art(), band, hand);
+    phaseMs = options.reducedMotion ? POSTER_MS : GENERIC_BAND_MS;
+  }
+  fx.append(stage);
+  const skippable = stage.dataset.mode === "clip";
+  const trySkip = () => { if (Date.now() - started >= SKIP_AFTER_MS) skip(); };
+  const onKey = (event: KeyboardEvent) => { if (event.key === "Enter") trySkip(); };
+  if (skippable) {
+    fx.addEventListener("pointerdown", trySkip);
+    fx.addEventListener("click", trySkip);
+    document.addEventListener("keydown", onKey);
+  }
+  try {
+    await Promise.race([wait(phaseMs), skipSignal]);
+  } finally {
+    document.removeEventListener("keydown", onKey);
+  }
+  fx.replaceChildren(titleCard(plan, options.hand()));
+  fx.dataset.phase = "title";
+  await wait(TITLE_MS);
+  fx.remove();
+}

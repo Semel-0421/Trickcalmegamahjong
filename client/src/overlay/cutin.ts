@@ -25,7 +25,7 @@ export function makeCutIn(
   resolveApostle: ResolveApostle,
   mySeat: () => Seat,
 ): OverlaySink["cutIn"] {
-  return async (seat, kind, tier, action = kind === "win" ? "ron" : kind, notice) => {
+  return async (seat, kind, tier, action = kind === "win" ? "ron" : kind, notice, yakumanLayer = false) => {
     const apostle = notice ? { name: notice.apostle, ability: notice.ability } : resolveApostle(seat);
     if (kind === "win" && (!tier || (tier < 2 && action !== "exhaustive"))) return;
     const art = artFor(seat, apostle?.name);
@@ -88,7 +88,7 @@ export function makeCutIn(
       return new Promise(resolve => setTimeout(() => { node.remove(); resolve(); }, ms));
     };
     await play(action);
-    if (kind === "win" && tier === 5 && (action === "ron" || action === "tsumo_win")) {
+    if (kind === "win" && tier === 5 && !yakumanLayer && (action === "ron" || action === "tsumo_win")) {
       await play("victory");
     }
   };

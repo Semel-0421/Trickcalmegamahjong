@@ -3,6 +3,9 @@ import type { Yaku } from "../protocol/Yaku";
 import type { OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
+import { artFor } from "./art";
+import { portraitFile } from "../ui/apostle";
+import { LEAD_MS, loadThemeClip, playYakuman, resolveYakuman } from "./yakumanFx";
 import type { AppState, HandResult } from "../state";
 import { tileFace } from "../tiles";
 import { meldTiles } from "../ui/meld";
@@ -10,22 +13,18 @@ import { profilePortrait, showProfileAbility } from "../ui/profile";
 import { seatName } from "../ui/room";
 
 const yakuNames: Record<Yaku, string> = {
-  Riichi: "리치", DoubleRiichi: "더블 리치", Ippatsu: "일발", MenzenTsumo: "멘젠 쯔모",
-  Haitei: "해저로월", Houtei: "하저로어", Rinshan: "영상개화", Chankan: "창깡",
-  Pinfu: "핑후", Tanyao: "탕야오", Iipeikou: "이페코", YakuhaiSeatWind: "자풍패",
-  YakuhaiRoundWind: "장풍패", Haku: "역패 백", Hatsu: "역패 발", Chun: "역패 중",
-  Chiitoitsu: "칠대자", SanshokuDoujun: "삼색동순", Ittsu: "일기통관", Chanta: "찬타",
-  SanshokuDoukou: "삼색동각", Sanankou: "삼안커", Sankantsu: "삼깡쯔", Toitoi: "대대화",
-  Shousangen: "소삼원", Honroutou: "혼노두", Honitsu: "혼일색", Junchan: "준찬",
-  Ryanpeikou: "량페코", Chinitsu: "청일색", Kokushi: "국사무쌍", Kokushi13: "국사무쌍 13면",
-  Suuankou: "스안커", SuuankouTanki: "스안커 단기", Daisangen: "대삼원",
-  Shousuushii: "소사희", Daisuushii: "대사희", Tsuuiisou: "자일색", Chinroutou: "청노두",
-  Ryuuiisou: "녹일색", Chuuren: "구련보등", JunseiChuuren: "순정구련보등", Suukantsu: "스깡쯔",
-  Tenhou: "천화", Chiihou: "지화", Renhou: "인화", SekijouSannen: "석상삼년",
-  Daisharin: "대차륜", Daichikurin: "대죽림", Daisuurin: "대수린", Benikujaku: "홍공작",
-  Hyakumangoku: "백만석", Kinmonkyou: "금문교", Suurenkou: "사연각", Kokuiisou: "흑일색",
-  Daichisei: "대칠성", SevenSisters: "일곱 자매", WorldTreeEldr: "세계수 엘드르",
-  Bolttagu: "볼따구", CultLeaderAdvent: "교주님 강림",
+  Riichi: "리치", DoubleRiichi: "더블 리치", Ippatsu: "잇파츠", MenzenTsumo: "멘젠 쯔모", Haitei: "하이테이", Houtei: "호테이",
+  Rinshan: "린샨카이호", Chankan: "창깡", Pinfu: "핑후", Tanyao: "탕야오", Iipeikou: "이페코", YakuhaiSeatWind: "역패 지카제",
+  YakuhaiRoundWind: "역패 바카제", Haku: "역패 하쿠", Hatsu: "역패 하츠", Chun: "역패 츈", Chiitoitsu: "치또이츠",
+  SanshokuDoujun: "산쇼쿠 도준", Ittsu: "잇키츠칸", Chanta: "찬타", SanshokuDoukou: "산쇼쿠 도코", Sanankou: "산안코",
+  Sankantsu: "산깡쯔", Toitoi: "또이또이", Shousangen: "쇼산겐", Honroutou: "혼로토", Honitsu: "혼이츠", Junchan: "준찬",
+  Ryanpeikou: "량페코", Chinitsu: "친이츠", Kokushi: "코쿠시무소", Kokushi13: "코쿠시무소 13면", Suuankou: "스안코",
+  SuuankouTanki: "스안코 단기", Daisangen: "다이산겐", Shousuushii: "쇼스시", Daisuushii: "다이스시", Tsuuiisou: "츠이소",
+  Chinroutou: "친로토", Ryuuiisou: "류이소", Chuuren: "츄렌포토", JunseiChuuren: "준세이 츄렌포토", Suukantsu: "스깡쯔",
+  Tenhou: "텐호", Chiihou: "치호", Renhou: "렌호", SekijouSannen: "세키조산넨", Daisharin: "다이샤린", Daichikurin: "다이치쿠린",
+  Daisuurin: "다이스린", Benikujaku: "베니쿠자쿠", Hyakumangoku: "햐쿠만고쿠", Kinmonkyou: "킨몬쿄", Suurenkou: "스렌코",
+  Kokuiisou: "코쿠이소", Daichisei: "다이치세이", SevenSisters: "일곱 자매", WorldTreeEldr: "세계수 엘드르", Bolttagu: "볼따구",
+  CultLeaderAdvent: "교주님 강림",
 };
 
 export function yakuName(yaku: Yaku): string {
@@ -170,19 +169,45 @@ function handRow(ids: number[], title = ""): HTMLDivElement {
   return row;
 }
 
+function yakumanArt(seat: Seat, apostle: string | undefined): HTMLElement {
+  const art = document.createElement("div");
+  art.className = "yakuman-art";
+  const file = apostle ? portraitFile(apostle) : undefined;
+  if (file) {
+    // First cell of the 4x4 pose sheet is the idle pose (512 px), sharper than the 128 px portrait.
+    const pose = document.createElement("div");
+    pose.className = "yakuman-pose";
+    pose.setAttribute("role", "img");
+    pose.setAttribute("aria-label", apostle!);
+    pose.style.backgroundImage = `url("${import.meta.env.BASE_URL}apostles/poses/${file}.webp")`;
+    art.append(pose);
+    return art;
+  }
+  const image = new Image();
+  image.alt = "";
+  image.src = artFor(seat, apostle).still;
+  art.append(image);
+  return art;
+}
+
 export function makeWinScreen(
   host: () => HTMLElement | null,
   cutIn: OverlaySink["cutIn"],
   mySeat: () => Seat,
   nameFor: (seat: Seat) => string = seat => `${seat + 1}번 자리`,
+  apostleOf: (seat: Seat) => string | undefined = () => undefined,
 ): OverlaySink["winScreen"] {
   return async (event, tier) => {
     if (!("Win" in event) && !("Draw" in event)) return;
     const win = "Win" in event ? event.Win : undefined;
     const tsumo = win?.from === null;
+    const plan = win && tier === 5 ? resolveYakuman(win.result, yakuName) : null;
+    // Start loading the theme clip as soon as the yakuman win arrives (never at page load).
+    const clip = plan ? loadThemeClip(plan.theme.clip) : null;
     const layer = document.createElement("section");
     layer.className = "round-presentation";
     layer.dataset.tier = String(tier);
+    if (plan) layer.dataset.yakuman = plan.theme.id;
     layer.setAttribute("aria-live", "polite");
     layer.style.setProperty("--presentation-ms", `${PRESENTATION_MS[tier]}ms`);
     const title = document.createElement("h2");
@@ -217,12 +242,27 @@ export function makeWinScreen(
       document.body.append(layer);
     }
     try {
-      const duration = wait(PRESENTATION_MS[tier]);
+      const duration = plan && stage && win
+        ? wait(LEAD_MS).then(() => playYakuman(layer, plan, {
+          clip: clip!,
+          reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+          art: () => yakumanArt(win.winner, apostleOf(win.winner)),
+          hand: () => {
+            const row = handRow(win.hand);
+            row.querySelectorAll(".tile")[win.hand.lastIndexOf(win.win_tile)]?.classList.add("winning-tile");
+            row.append(...win.melds.map(meld => meldTiles(meld, win.winner)));
+            return row;
+          },
+        }))
+        : wait(PRESENTATION_MS[tier]);
       if (stage) {
-        const clip = win
-          ? tier >= 2 && wait(500).then(() => cutIn(win.winner, "win", tier, tsumo ? "tsumo_win" : "ron"))
+        const cut = win
+          ? tier >= 2 && wait(500).then(() => {
+            const action = tsumo ? "tsumo_win" : "ron";
+            return plan ? cutIn(win.winner, "win", tier, action, undefined, true) : cutIn(win.winner, "win", tier, action);
+          })
           : cutIn(mySeat(), "win", tier, "exhaustive");
-        await Promise.all([duration, clip]);
+        await Promise.all([duration, cut]);
       } else {
         await duration;
       }
