@@ -39,11 +39,11 @@ Numbers are fractions of the viewport, measured from a screenshot with element b
 |---|---|---|---|
 | P1 | Round result table | — | Every row of the score table and the "다음" button are fully visible without overlap; if the table is taller than the space, it scrolls inside its own region and the button stays outside that region |
 | P2 | My hand tile height (one tile face, top to bottom) | 11–12 % of viewport height (now 5.5 %) | ≥ 14 % (now 14 %) |
-| P2 | My hand width (14 tiles incl. draw) | 60–67 % (now 31 %) | ≥ 70 % (now 63 %), no tile outside the stage |
+| P2 | My hand width (14 tiles incl. draw) | 60–67 % (now 31 %) | ≥ 70 % (measured 68.2 % by T0), no tile outside the stage |
 | P2 | Camera tilt | 50–60° from the table plane (now about 56° from `TABLE_CAMERA` position `[0,40,29]` → lookAt `[0,0,2]`); record the final value | same |
 | P2 | Rivers | all 4 rivers and the centre panel fully in view; **my own river is not covered by the hand row** | same |
 | P3 | Ability button | dedicated button at the bottom-left, **left of the hand row** (same row), width 10–12 % of viewport, ≥ 44×44 CSS px, opposite side from the call buttons | bottom-left, ≥ 44×44 px; no longer only inside "메뉴" |
-| P4 | Portraits | each seat portrait width ≥ 5 % of viewport width (now 3.6 %) | ≥ 7 % (keep current), no overlap with hand, rivers or ability button |
+| P4 | Portraits | each seat portrait width ≥ 5 % of viewport width (now 3.6 %) | ≥ 7 % (measured 5.4 % by T0, so raise it), no overlap with hand, rivers or ability button |
 | P4 | Ability gauge | an SP/uses gauge is attached to each seated apostle's portrait | same |
 | P5 | Lobby "빠른 시작" | button width ≥ 15 % of viewport width (now 6.5 %), height ≥ 6 % | keep ≥ 15×14 %, no scroll (`npm run check:no-scroll`) |
 | P6 | Round result layout | table strip visible at the top (30–40 % height), yaku and points on the left (≈ 65–70 % width), the winner's character on the right with the "다음" button **under the character, bottom-right**; yaku text ≥ 3 % of viewport height (≈ 32 px) | same layout; yaku text ≥ 14 CSS px; P1 still holds |
@@ -119,7 +119,7 @@ Where: `client/src/ui/actions.ts` (the `UseAbility` button and `abilityMeter` ar
 
 Where: `client/src/styles/table.css` (`--portrait: clamp(44px, 7vh, 4.4rem)` for `.table-screen.is3d`, phone override `clamp(44px, 9vh, 3.6rem)` around line 223), `client/src/ui/hud3d.ts` (seat cards), `client/src/ui/profile.ts`, `client/src/ui/actions.ts` (`abilityMeter`).
 
-- Raise the PC portrait so its width is ≥ 5 % of the viewport (≈ 96 px at 1920). Keep phones at ≥ 7 %.
+- Raise the PC portrait so its width is ≥ 5 % of the viewport (≈ 96 px at 1920). Raise phones to ≥ 7 % (T0 measured 5.4 %).
 - My portrait sits above the hand row on the left, next to the ability button (Touhou puts the name strip and POW gauge there).
 - Show an SP/uses gauge on each seat card for seats with an apostle. My own gauge moves from the action bar to my portrait. Opponents' gauges show only public information (SP and uses already in `PlayerView`); do not expose hidden state.
 - Pass: P4; no overlap in phone-smoke; `hud3d.test.ts` covers the gauge for all four seats.
@@ -129,6 +129,7 @@ Where: `client/src/styles/table.css` (`--portrait: clamp(44px, 7vh, 4.4rem)` for
 Where: `client/src/ui/lobby.ts` (`.home-practice` card, `button[data-practice]` around line 59), `client/src/styles/lobby.css` (`.home-practice`, `.home-practice button` around lines 83–96), `client/src/ui/lobby.test.ts`.
 
 - Make the "빠른 시작" button the largest control on the lobby: width ≥ 15 % of the viewport on PC, height ≥ 6 %. Keep the existing colours.
+- Put the "방 만들기" and "공개 방" cards side by side in one row under "빠른 시작" (user request 2026-11-29), on PC and phone; buttons stay ≥ 44×44 px and the lobby does not scroll.
 - Pass: P5 on PC; phone stays ≥ 15×14 % with no scroll.
 
 ### Task 6: Round result layout
