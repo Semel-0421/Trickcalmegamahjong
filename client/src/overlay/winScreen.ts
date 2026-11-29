@@ -72,6 +72,22 @@ function scoreTable(state: AppState, name: (seat: number) => string, deltas: num
   return table;
 }
 
+function winnerArt(state: AppState, seat: number, label: string): HTMLElement {
+  const art = document.createElement("div");
+  art.className = "result-character";
+  const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat]?.apostle);
+  if (apostle) art.append(profilePortrait(apostle, state.profiles.motions[seat], true));
+  else {
+    const placeholder = text("span", Array.from(label)[0] ?? "?");
+    placeholder.className = "apostle-portrait result-placeholder";
+    art.append(placeholder);
+  }
+  const plate = text("p", label);
+  plate.className = "result-nameplate";
+  art.append(plate);
+  return art;
+}
+
 /** Result dialog shown after the presentation. `next` sends `next_round` or opens the standings. */
 export function buildResultDialog(result: HandResult, state: AppState, next: () => void): HTMLElement {
   const layer = document.createElement("div");
@@ -137,7 +153,10 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
   const button = text("button", "다음");
   button.type = "button";
   button.addEventListener("click", next);
-  panel.append(content, button);
+  panel.append(content);
+  if (win) panel.append(winnerArt(state, win.winner, name(win.winner)));
+  panel.append(button);
+  panel.classList.toggle("has-character", Boolean(win));
   layer.append(panel);
   return layer;
 }
