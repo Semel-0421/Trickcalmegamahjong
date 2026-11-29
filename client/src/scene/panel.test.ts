@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
-import { TABLE_CAMERA } from "./layout";
+import { cameraFor, TABLE_CAMERA } from "./layout";
 import { BASE, drawPanel, MIN_FONT, panelTextureSize, plateBoxes, type PanelInfo } from "./panel";
 
 const info: PanelInfo = {
@@ -10,9 +10,10 @@ const info: PanelInfo = {
 
 /** Projects the 9.6 x 9.6 score plate for a canvas of this size; mirrors Table3D.resize and project. */
 function plateScreen(w: number, h: number) {
-  const cam = new PerspectiveCamera(w / h < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide, w / h, 0.1, 500);
-  cam.position.set(...TABLE_CAMERA.position);
-  cam.lookAt(...TABLE_CAMERA.lookAt);
+  const view = cameraFor(w, h);
+  const cam = new PerspectiveCamera(view.fov, w / h, 0.1, 500);
+  cam.position.set(...view.position);
+  cam.lookAt(...view.lookAt);
   cam.updateMatrixWorld();
   cam.updateProjectionMatrix();
   const at = (x: number, z: number) => {
@@ -65,15 +66,24 @@ describe("center panel", () => {
     expect(panelTextureSize(10, 1, false).size).toBe(512);
   });
 
-  it("smallest plate text is at least 12 CSS px equivalent at 667x375 (P2)", () => {
+  // Relaxed from 12 to 11 CSS px for the phone only (plan 20, user decision 2026-11-29): the phone camera
+  // (fov 36) lifts the table so my third river row clears the hand row; this costs about 4 % of plate size
+  // (horizontal about 11.8 px, vertical about 9.9 px, so the vertical check is 9.5 instead of 10). PC keeps its larger plate (see the 12 px check below).
+  const PHONE_PLATE_MIN_PX = 11;
+  it("smallest plate text is at least 11 CSS px equivalent at 667x375 (P2)", () => {
     const { far, near, height } = plateScreen(667, 375);
     // CSS px of the smallest glyph height along the plate's horizontal axis, measured on the far edge (worst case).
     const horizontal = (MIN_FONT * far) / BASE;
     expect(MIN_FONT).toBeGreaterThanOrEqual(55);
-    expect(horizontal).toBeGreaterThanOrEqual(12);
+    expect(horizontal).toBeGreaterThanOrEqual(PHONE_PLATE_MIN_PX);
     // vertical axis is foreshortened by the camera tilt; recorded in the report, not asserted as 12
-    expect((MIN_FONT * height) / BASE).toBeGreaterThan(10);
+    expect((MIN_FONT * height) / BASE).toBeGreaterThan(9.5);
     expect(near).toBeGreaterThan(far);
+  });
+
+  it("PC plate text stays at least 12 CSS px equivalent at 1280x720 (unchanged guard)", () => {
+    const { far } = plateScreen(1280, 720);
+    expect((MIN_FONT * far) / BASE).toBeGreaterThanOrEqual(12);
   });
 
   it("text and badge boxes never intersect and stay inside the plate (all seats, dealer, riichi)", () => {

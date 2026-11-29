@@ -94,6 +94,7 @@ main:has(> .lobby) { padding: 0; }
 .home-card:not(.home-board) :is(button, input):focus-visible,
 .home-card label:has(input:focus-visible) { outline: 3px solid #fff; outline-offset: 3px; }
 .home-practice button { background: #ffd166; color: #3a2408; --btn-edge: #b5822a; font-size: 1.05rem; }
+.home-actions .home-card.home-practice > button { min-width: 16vw; min-height: 7vh; font-size: 1.4rem; }
 .home-needs-nickname .home-card button:disabled { opacity: 1; font-size: .85rem; }
 .home-board button { background: var(--green); color: var(--paper); --btn-edge: #163a30; }
 .board-list .board-empty { padding: .2rem 0; font-size: .9rem; }
@@ -155,6 +156,7 @@ main:has(> .lobby) { padding: 0; }
   .home-card p:not(.form-help) { display: none; }
   .home-practice { grid-template-columns: 1fr auto; align-items: center; }
   .home-practice .form-help { grid-column: 1 / -1; }
+  .home-actions .home-card.home-practice > button { min-width: 18vw; min-height: 15dvh; font-size: 1.05rem; }
   .home-create, .home-join { grid-template-columns: 1fr auto; align-items: center; }
   .home-create .home-seg, .home-join input, .home-create button, .home-join button { grid-column: 1 / -1; }
   .home-create .home-check, .home-join label { grid-column: 2; grid-row: 1; }
@@ -179,3 +181,12 @@ main:has(> .lobby) { padding: 0; }
   .home-name input:not([type]) { width: auto; flex: 1; min-width: 6rem; }
 }
 
+/* Create and public-room cards share one row under the quick-start card. */
+@media (min-width: 561px) {
+  .home-actions.home-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-actions .home-card.home-create, .home-actions .home-card.home-board {
+    grid-column: auto; grid-template-columns: minmax(0, 1fr); align-items: start; align-self: stretch; margin: 0;
+  }
+  .home-actions .home-card.home-create > *, .home-actions .home-card.home-board > * { grid-column: 1; grid-row: auto; }
+  .home-actions .home-card.home-create > button, .home-actions .home-card.home-board > button { justify-self: start; min-width: 44px; min-height: 44px; }
+}
