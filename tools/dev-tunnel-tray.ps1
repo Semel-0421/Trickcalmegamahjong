@@ -173,6 +173,8 @@ Get-Process -Name 'admin-daemon' -ErrorAction SilentlyContinue | Stop-Process -F
 function Exit-TrayApp {
     if ($script:exiting) { return }
     $script:exiting = $true
+    # Tell the always-on watchdog this was the user's choice, not a crash.
+    try { Set-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'trickcal-admin\tray-user-exit') -Value (Get-Date -Format o) } catch { }
     $timer.Stop()
     Remove-StatusJob
     Stop-TrayBackgroundWork
