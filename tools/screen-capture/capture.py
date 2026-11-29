@@ -39,7 +39,7 @@ MEASURE_JS = """
   const first = sel => [...document.querySelectorAll(sel)].find(vis) || null;
   const all = sel => [...document.querySelectorAll(sel)].filter(vis);
   const bar = [...document.querySelectorAll('.action-bar button')].filter(vis);
-  const abilityBtn = bar.find(b => /능력/.test(b.textContent) || b.dataset.action === 'UseAbility')
+  const abilityBtn = first('.ability-slot button') || bar.find(b => /능력/.test(b.textContent) || b.dataset.action === 'UseAbility')
     || first('button[class*="ability" i]') || first('[class*="ability-btn" i], [class*="ability-button" i]');
   const calls = bar.filter(b => b !== abilityBtn).map(b => ({ action: b.dataset.action || null, text: b.textContent.trim(), box: box(b) }));
   const result = first('.hand-result');
