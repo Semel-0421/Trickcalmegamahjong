@@ -66,17 +66,31 @@ test("portrait_tap_shows_name_and_ability_then_closes", () => {
   }
 });
 
-test("my_sp_and_uses_sit_next_to_the_ability_button", () => {
+test("every_seat_card_with_an_apostle_shows_a_public_sp_and_uses_gauge", () => {
   const view = dealtView({ sp: [40, 100, 0, 70], uses_left: [2, 1, null, 0] });
+  const cards = hud3d(view, roomState, clock).filter(n => n.classList.contains("seat-card"));
+  const gauges = cards.map(c => c.querySelector<HTMLElement>(".seat-gauge")!);
+  expect(gauges.every(Boolean)).toBe(true);
+  expect(gauges.map(g => g.querySelector<HTMLElement>(".seat-gauge-fill")!.style.width)).toEqual(["40%", "100%", "0%", "70%"]);
+  expect(gauges.map(g => g.querySelector(".seat-gauge-uses")?.textContent ?? null)).toEqual(["2", "1", null, "0"]);
+  expect(gauges[0].title).toBe("SP 40/100 · 남은 능력 2회");
+  expect(gauges[2].title).toBe("SP 0/100");
+  expect(cards[1].getAttribute("aria-label")).toContain("남은 능력 1회");
+});
+
+test("seat_without_an_apostle_has_no_gauge", () => {
+  const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
+  const state = { ...roomState, room: { ...roomState.room!, seats: [seat, empty, seat, empty] } };
+  const cards = hud3d(dealtView({ sp: [10, 20, 30, 40] }), state, clock).filter(n => n.classList.contains("seat-card"));
+  expect(cards.map(c => c.querySelector(".seat-gauge") !== null)).toEqual([true, false, true, false]);
+});
+
+test("gauge_reads_only_sp_and_uses_left_and_the_action_bar_has_no_meter", () => {
+  const view = dealtView({ sp: [40, 0, 0, 0], uses_left: [2, null, null, null] });
   const bar = ownActions(view, false, () => true, [], undefined, { name: "기습 플래시 팡", effect: "", trigger: "임의" }).querySelector(".action-bar")!;
-  const meter = bar.querySelector(".ability-meter")!;
-  expect(meter.textContent).toBe("SP 40 · 2회");
-  expect(meter.querySelector<HTMLProgressElement>(".sp-bar")!.value).toBe(40);
-  expect(meter.getAttribute("aria-label")).toContain("남은 능력 2회");
-  const noUses = ownActions(dealtView({ sp: [10, 0, 0, 0], uses_left: [null, null, null, null] }), false, () => true, [], undefined,
-    { name: "x", effect: "", trigger: "임의" }).querySelector(".ability-meter")!;
-  expect(noUses.textContent).toBe("SP 10");
-  expect(ownActions(view, false, () => true, []).querySelector(".ability-meter")).toBeNull();
+  expect(bar.querySelector(".ability-meter, .sp-bar")).toBeNull();
+  const text = hud3d(view, roomState, clock).filter(n => n.classList.contains("seat-card")).map(c => c.textContent).join("|");
+  expect(text).not.toMatch(/hand|tile/i);
 });
 
 test("info_panel_shows_dora_riichi_and_honba", () => {

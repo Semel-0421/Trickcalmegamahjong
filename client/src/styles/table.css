@@ -87,7 +87,7 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.table-screen.is3d { --portrait: clamp(44px, 7vh, 4.4rem); }
+.table-screen.is3d { --portrait: clamp(44px, 5.2vw, 8rem); }
 .table-stage .seat-card .apostle-portrait { width: 100%; height: 100%; border-radius: .25rem; aspect-ratio: 1; }
 .table-stage .seat-card .apostle-portrait img { object-fit: cover; }
 .table-stage .seat-card:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
@@ -98,12 +98,16 @@
   position: relative;
   z-index: 4;
   flex: none;
-  margin-inline-start: clamp(48px, 8.5vh, 5.2rem);
+  margin-inline-start: 0;
   pointer-events: auto;
-  width: clamp(48px, 8.5vh, 5.2rem);
-  height: clamp(48px, 8.5vh, 5.2rem);
+  width: var(--portrait);
+  height: var(--portrait);
 }
-.is3d .ability-meter { position: relative; z-index: 1; pointer-events: none; }
+.table-stage .seat-card { overflow: visible; }
+/* SP / remaining-uses gauge along the foot of the portrait (plan 20 task 4). */
+.seat-gauge { position: absolute; left: 0; right: 0; bottom: 0; height: max(6px, 9%); background: #0d1f1bf0; pointer-events: none; }
+.seat-gauge-fill { display: block; height: 100%; border-radius: 0 0 0 .25rem; background: #f0c75e; }
+.seat-gauge-uses { position: absolute; right: 0; bottom: 100%; min-width: 1.1em; padding: 0 .2em; border-radius: .25rem 0 0 0; background: #0d1f1bf0; color: #ffd677; font: 700 max(10px, .7rem)/1.3 system-ui, sans-serif; text-align: center; }
 .table-stage .open-melds {
   position: absolute;
   right: .6rem;
@@ -164,8 +168,6 @@
 }
 .seat-empty { display: block; width: 100%; height: 100%; border-radius: .25rem; background: #31443e; }
 .is3d .action-bar { align-self: center; max-width: 100%; }
-.ability-meter { display: inline-flex; align-items: center; gap: .3rem; color: var(--paper); font: 700 .8rem system-ui, sans-serif; white-space: nowrap; }
-.ability-meter .sp-bar { width: 3rem; height: .5rem; }
 .table-stage .hud-info {
   position: absolute;
   z-index: 5;
@@ -229,7 +231,7 @@
   .hud-match-meta { font-size: 10px; }
   .hud-dora .tile, .hud-dora .tile-face { width: clamp(1.2rem, 3.8vh, 1.55rem); }
   .table-stage .table-hint { font-size: 12px; inset: .3rem .4rem auto auto; }
-  .table-screen.is3d { --portrait: clamp(44px, 9vh, 3.6rem); }
+  .table-screen.is3d { --portrait: clamp(44px, 7.2vw, 4.5rem); }
 }
 @media (orientation: landscape) {
   .table-main:has(.table-screen.is3d) {
@@ -529,11 +531,32 @@
     margin-right: 6px;
   }
 }
+/* My portrait (plan 20 task 4): in the hand row, above the ability button (wide) or beside it (phones). */
+.is3d .hand-row > .seat-card.me {
+  position: absolute;
+  top: auto;
+  left: auto;
+  right: 100%;
+  bottom: calc(clamp(44px, 9vh, 6rem) + 30px);
+  margin: 0 8px 0 0;
+  translate: none;
+  z-index: 3;
+  pointer-events: auto;
+}
+.is3d .hand-row > .seat-card.me .seat-nickname { left: auto; right: 0; transform: none; text-align: right; }
+.table-screen.dealing .hand-row > .seat-card.me { visibility: visible; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .is3d .hand-row > .seat-card.me { right: auto; left: 0; bottom: calc(100% + 18px); margin: 0; }
+  .is3d .hand-row > .seat-card.me .seat-nickname { left: 0; right: auto; text-align: left; }
+}
+@media (max-width: 780px) and (max-height: 480px) and (orientation: landscape) {
+  .is3d .hand-row > .seat-card.me { left: 36px; }
+}
 /* Narrow phones: the hand row margin is under 44 px + gap, and the hand must not be narrowed, so the button sits above the hand's left edge. */
 @media (max-height: 480px) and (orientation: landscape) and (max-width: 780px) {
   .is3d .ability-slot {
     right: auto;
-    left: 36px; /* clears the quick-sidebar toggle (x 1-45) */
+    left: 86px; /* portrait first (36 px clears the quick-sidebar toggle at x 1-45), then the button; keeps both off the near wall corner */
     bottom: 100%;
     margin: 0 0 4px;
     width: 44px;
