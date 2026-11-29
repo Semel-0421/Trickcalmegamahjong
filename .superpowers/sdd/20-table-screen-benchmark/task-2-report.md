@@ -29,3 +29,16 @@ Known limit: on the phone with 13-18 discards the last river row (bottom about 0
 - `npx vitest run`: 34 files / 332 tests pass.
 - `BASE_URL=http://localhost:5302 npm run check:no-scroll` (private server with `TRICKCAL_BOT_MS=0`): 60/60 PASS.
 - Private stack: server 127.0.0.1:8802, vite 5302; `python tools/screen-capture/capture.py --base-url http://localhost:5302 --steps 05,06`.
+
+## Follow-up: my river above the hand row on phones (user decision 2026-11-29)
+
+Option 1 was enough; option 2 (table.css) was not used.
+
+- `layout.ts`: new `TABLE_CAMERA.phone` and `cameraFor(width, height)`. Phone = canvas height < 480 px and aspect >= 1.5 (812x375, 667x375, 568x320). `Table3D.resize` and all tests use `cameraFor`, so there is one source of truth.
+- Phone camera: position [0,38,29], lookAt [0,0,3.4], fov 36 (was position [0,40,29], lookAt [0,0,2], fov 33; note phone landscape never used `fovNarrow`, aspect is above 1.5). Tilt = atan(38/25.6) = 56.0 deg (inside 50-60). PC / tablet / portrait values unchanged (tilt 56.0, fov 33 / 50).
+- Guard relaxed (one, phone only): plate text in `panel.test.ts` at 667x375, 12 px -> 11 px horizontal (about 11.8 measured), and its secondary vertical check 10 -> 9.5 (about 9.9). A PC test (1280x720, >= 12 px) was added so the PC guard stays. Far-meld margin (>= 14 px, now measured with `cameraFor`) and four-kan in-view still pass unchanged at all phone sizes.
+- River vs hand (18 discards, projection test, fraction of stage height): bottom of last river row 0.828 -> about 0.765 at both 812x375 and 667x375; hand row top 0.776 (test limit 0.77). Test `my own river stays above the hand row` now covers 18 discards at 1822x977 (< 0.85), 812x375, 667x375 and 568x320 (< 0.77).
+- Phone hand (unchanged by this follow-up): tile height 14.47 %, span 72.0 %. Buttons untouched.
+- PC unchanged (measure.json step 05, 1920x1080): tile 11.15 %, span 66.4 %, tilt 56.0, camera values identical.
+- Visual: `scratch/05-ingame-phone.png` viewed, all four rivers and panel in view, panel and hand not overlapping. 06 (call) was not offered within 20 s, so not re-checked.
+- `npx vitest run`: 34 files / 338 tests pass. `check:no-scroll` was not re-run (DOM and CSS untouched in this change).

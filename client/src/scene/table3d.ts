@@ -6,7 +6,7 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { TileId } from "../protocol/TileId";
 import type { SceneSink, Step } from "./director";
-import { lerp, slotPose, TABLE_CAMERA, type Pose, type Slot } from "./layout";
+import { cameraFor, lerp, slotPose, TABLE_CAMERA, type Pose, type Slot } from "./layout";
 import { drawPanel, panelTextureSize, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
@@ -363,7 +363,10 @@ class Table3D implements TableScene, SceneSink {
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     // keep the whole table in view on narrow canvases
-    this.camera.fov = this.camera.aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide;
+    const view = cameraFor(this.width, this.height);
+    this.camera.fov = view.fov;
+    this.camera.position.set(...view.position);
+    this.camera.lookAt(...view.lookAt);
     this.camera.updateProjectionMatrix();
     this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
   }

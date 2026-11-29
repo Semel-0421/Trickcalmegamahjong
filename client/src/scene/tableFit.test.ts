@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import type { PlayerView } from "../protocol/PlayerView";
 import { dealtView } from "./fixtures";
-import { layout, TABLE_CAMERA, type Slot } from "./layout";
+import { cameraFor, layout, TABLE_CAMERA, type Slot } from "./layout";
 
 // Table fit: nothing overlaps and calls stay in view (feedback 2026-11-22, items 2, 4, 5).
 
@@ -28,6 +28,17 @@ function fullRiver(n: number, base: number) {
   return Array.from({ length: n }, (_, i) => ({
     tile: base + i, tsumogiri: i % 3 === 0, riichi_declare: i === 4, called_by: null,
   }));
+}
+
+/** The table camera for a canvas of this size, as Table3D.resize sets it (phone landscape has its own values). */
+function camera(w: number, h: number): PerspectiveCamera {
+  const view = cameraFor(w, h);
+  const cam = new PerspectiveCamera(view.fov, w / h, 1, 200);
+  cam.position.set(...view.position);
+  cam.lookAt(...view.lookAt);
+  cam.updateMatrixWorld();
+  cam.updateProjectionMatrix();
+  return cam;
 }
 
 const PANEL: Box = { key: "panel", x0: -5.25, x1: 5.25, z0: -5.25, z1: 5.25 };
@@ -87,10 +98,7 @@ describe("table fit", () => {
 
   it.each([[568, 314], [667, 369], [812, 369]])("keeps the far called tile faces below the top edge at %ix%i", (w, h) => {
     const view = dealtView({ melds: [[], [], [{ Daiminkan: { tiles: [80, 81, 82, 83], called: 81, from: 1 } }], []] });
-    const cam = new PerspectiveCamera(TABLE_CAMERA.fovWide, w / h, 1, 200);
-    cam.position.set(...TABLE_CAMERA.position);
-    cam.lookAt(...TABLE_CAMERA.lookAt);
-    cam.updateMatrixWorld();
+    const cam = camera(w, h);
     for (const tile of boxes(layout(view), ["meld"])) {
       const farEdge = new Vector3(tile.x0, 0.86, tile.z0).project(cam);
       expect((1 - farEdge.y) * h / 2).toBeGreaterThanOrEqual(14);
@@ -109,13 +117,7 @@ describe("table fit", () => {
       my_hand: [64], my_draw: 65, others_hand_sizes: [2, 2, 2, 2], wall_remaining: 100,
     });
     const l = layout(view);
-    const aspect = w / h;
-    const fov = aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide;
-    const cam = new PerspectiveCamera(fov, aspect, 1, 200);
-    cam.position.set(...TABLE_CAMERA.position);
-    cam.lookAt(...TABLE_CAMERA.lookAt);
-    cam.updateMatrixWorld();
-    cam.updateProjectionMatrix();
+    const cam = camera(w, h);
     for (const b of boxes(l, ["meld"])) {
       for (const [x, z] of [[b.x0, b.z0], [b.x0, b.z1], [b.x1, b.z0], [b.x1, b.z1]]) {
         const p = new Vector3(x, 0.35, z).project(cam);
@@ -131,16 +133,13 @@ describe("table fit", () => {
 
   // Plan 20 task 2: the DOM hand row grew to 11-12 % (PC) / 14.5 % (phone) of the viewport height and covers the
   // bottom of the stage. Hand row top as a fraction of the stage height: PC 836/977, phone 582/750 (measured).
-  it.each([[1822, 977, 18, 0.85], [812, 375, 12, 0.77]])("my own river stays above the hand row at %ix%i (%i discards)", (w, h, n, handTop) => {
+  // Phone (plan 20, user decision 2026-11-29): 18 discards must clear the hand row too; the phone camera is lifted
+  // (fov 36, look-at z 3.5) so this holds. Hand row top on phone = 0.776 of the stage height.
+  it.each([[1822, 977, 18, 0.85], [812, 375, 18, 0.77], [667, 375, 18, 0.77], [568, 320, 18, 0.77]])("my own river stays above the hand row at %ix%i (%i discards)", (w, h, n, handTop) => {
     const view = dealtView({ rivers: [fullRiver(n, 100), [], [], []], wall_remaining: 100 });
     const l = layout(view);
     const mine = new Set(view.rivers[view.seat].map(r => `t${r.tile}`));
-    const aspect = w / h;
-    const cam = new PerspectiveCamera(aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide, aspect, 1, 200);
-    cam.position.set(...TABLE_CAMERA.position);
-    cam.lookAt(...TABLE_CAMERA.lookAt);
-    cam.updateMatrixWorld();
-    cam.updateProjectionMatrix();
+    const cam = camera(w, h);
     let bottom = 0;
     for (const [k, slot] of l) {
       if (slot.zone !== "river" || !mine.has(k)) continue;
