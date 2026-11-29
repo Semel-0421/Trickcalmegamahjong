@@ -3,7 +3,7 @@ import type { RoomInfo } from "../protocol/RoomInfo";
 import { expect, test, vi } from "vitest";
 import type { PlayerView } from "../protocol/PlayerView";
 import { dealtView } from "../scene/fixtures";
-import { initialState } from "../state";
+import { initialState, type AppState } from "../state";
 import { closeSeatPopover, hintText, hud3d, POPOVER_MS } from "./hud3d";
 import { ownActions } from "./actions";
 
@@ -80,7 +80,7 @@ test("every_seat_card_with_an_apostle_shows_a_public_sp_and_uses_gauge", () => {
 
 test("seat_without_an_apostle_has_no_gauge", () => {
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;
-  const state = { ...roomState, room: { ...roomState.room!, seats: [seat, empty, seat, empty] } };
+  const state = { ...roomState, room: { ...roomState.room!, seats: [seat, empty, seat, empty] } } as AppState;
   const cards = hud3d(dealtView({ sp: [10, 20, 30, 40] }), state, clock).filter(n => n.classList.contains("seat-card"));
   expect(cards.map(c => c.querySelector(".seat-gauge") !== null)).toEqual([true, false, true, false]);
 });

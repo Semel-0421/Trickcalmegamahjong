@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { Event } from "../protocol/Event";
+import type { HandResult } from "../state";
 import { winEvent } from "../scene/fixtures";
 import { makeWinScreen } from "./winScreen";
 
@@ -65,7 +66,7 @@ test("round result: 다음 button sits after the scroll region, outside it and n
   const { readFileSync } = await import("node:fs");
   const roomCss = readFileSync("src/styles/room.css", "utf8");
   const hudCss = readFileSync("src/styles/hud.css", "utf8");
-  const result = { event: winEvent(1), before: [0, 0, 0, 0], after: [0, 0, 0, 0] };
+  const result = { event: winEvent(1), before: [0, 0, 0, 0], after: [0, 0, 0, 0] } as HandResult;
   const dialog = buildResultDialog(result, initialState, vi.fn());
   const panel = dialog.querySelector<HTMLElement>(".hand-result")!;
   const content = panel.querySelector<HTMLElement>(".hand-result-content")!;
@@ -88,7 +89,7 @@ test("round result: 다음 button sits after the scroll region, outside it and n
 test("round result win: character on the right, 다음 under it outside the scroll region", async () => {
   const { buildResultDialog } = await import("./winScreen");
   const { initialState } = await import("../state");
-  const result = { event: winEvent(1), before: [0, 0, 0, 0], after: [0, 0, 0, 0] };
+  const result = { event: winEvent(1), before: [0, 0, 0, 0], after: [0, 0, 0, 0] } as HandResult;
   const panel = buildResultDialog(result, initialState, vi.fn()).querySelector<HTMLElement>(".hand-result")!;
   const content = panel.querySelector(".hand-result-content")!;
   const art = panel.querySelector(".result-character")!;
