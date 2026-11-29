@@ -363,6 +363,25 @@ export function ownActions(
       }));
     }
     if (legal.includes("Pass")) bar.append(button("Pass", "취소", () => submit("Pass")));
+    markDefault(focusedTile === undefined);
+  };
+
+  /** Default call: Ron/Tsumo, else the first call (Pon/Chi/Kan), else Riichi. Pass is never the default. */
+  const markDefault = (mayFocus: boolean) => {
+    const calls = Array.from(bar.querySelectorAll<HTMLButtonElement>("button[data-action]"))
+      .filter(control => control.dataset.action !== "Pass");
+    const rank = ["Ron", "Tsumo"];
+    const target = calls.find(control => rank.includes(control.dataset.action ?? ""))
+      ?? calls.find(control => ["Pon", "Chi", "Kan"].includes(control.dataset.action ?? ""))
+      ?? calls.find(control => control.dataset.action === "Riichi");
+    if (!target) return;
+    target.classList.add("is-default");
+    if (!mayFocus || target.disabled) return;
+    // The table DOM is usually attached right after this render, so focus once it is connected.
+    const focus = () => {
+      if (target.isConnected && !hand.contains(document.activeElement)) target.focus({ preventScroll: true });
+    };
+    if (target.isConnected) focus(); else queueMicrotask(focus);
   };
   render();
   return Object.assign(section, { refresh: render });

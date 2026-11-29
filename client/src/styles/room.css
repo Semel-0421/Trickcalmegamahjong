@@ -148,6 +148,8 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 }
 .is3d .action-bar button[data-action="Ron"],
 .is3d .action-bar button[data-action="Tsumo"] { background: #c22d38; color: #fff8e7; }
+.is3d .action-bar button.is-default { box-shadow: 0 0 0 3px #ffd166, 0 0 .9rem #ffd16699; }
+.is3d .action-bar button.is-default:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .is3d .action-bar button[data-action="Pass"],
 .is3d .action-bar button[data-action="Cancel"] { background: #31443e; color: var(--paper); }
 @media (max-width: 550px) {
