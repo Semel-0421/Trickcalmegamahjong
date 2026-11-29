@@ -82,5 +82,35 @@ test("round result: 다음 button sits after the scroll region, outside it and n
   const buttonRule = rule(roomCss, ".hand-result > button") + rule(hudCss, ".hand-result > button");
   expect(buttonRule).toMatch(/flex:\s*none/);
   expect(buttonRule).not.toMatch(/position:\s*(absolute|fixed|sticky)/);
-  expect(rule(roomCss, ".hand-result")).toMatch(/flex-direction:\s*column/);
+  expect(rule(roomCss, ".hand-result")).toMatch(/grid-template-columns/);
+});
+
+test("round result win: character on the right, 다음 under it outside the scroll region", async () => {
+  const { buildResultDialog } = await import("./winScreen");
+  const { initialState } = await import("../state");
+  const result = { event: winEvent(1), before: [0, 0, 0, 0], after: [0, 0, 0, 0] };
+  const panel = buildResultDialog(result, initialState, vi.fn()).querySelector<HTMLElement>(".hand-result")!;
+  const content = panel.querySelector(".hand-result-content")!;
+  const art = panel.querySelector(".result-character")!;
+  const button = panel.querySelector(":scope > button")!;
+  expect(panel.classList.contains("has-character")).toBe(true);
+  expect(art.parentElement).toBe(panel);
+  expect(content.contains(art)).toBe(false);
+  expect(art.querySelector(".result-nameplate")).not.toBeNull();
+  expect(art.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("round result exhaustive draw: no character, tenpai list on the left, 다음 present", async () => {
+  const { buildResultDialog } = await import("./winScreen");
+  const { initialState } = await import("../state");
+  const event: Event = { Draw: {
+    tenpai: [true, false, false, false], hands: [[0, 4], [8], [12], [16]],
+    deltas: [3000, -1000, -1000, -1000], scores_after: [28000, 24000, 24000, 24000],
+  } };
+  const panel = buildResultDialog({ event, before: [0, 0, 0, 0], after: [0, 0, 0, 0] }, initialState, vi.fn())
+    .querySelector<HTMLElement>(".hand-result")!;
+  expect(panel.querySelector(".result-character")).toBeNull();
+  expect(panel.classList.contains("has-character")).toBe(false);
+  expect(panel.querySelector(".hand-result-content .tenpai-hand")).not.toBeNull();
+  expect(panel.querySelector(":scope > button")?.textContent).toBe("다음");
 });
