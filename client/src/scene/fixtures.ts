@@ -72,3 +72,9 @@ export const doubleYakumanWin = yakumanWin([["Daisangen", 13], ["Tsuuiisou", 13]
 /** 대차륜: a local yakuman with no yakuman presentation. */
 export const daisharinWin = yakumanWin([["Daisharin", 13]], daisangenHand, daisangenHand[13]);
 export const daichiseiWin = yakumanWin([["Daichisei", 26]], daichiseiHand, daichiseiHand[13]);
+
+/** Winner (seat 0) apostle per fixture; each has art under public/apostles. */
+export const yakumanFixtureApostle: Record<string, string> = {
+  kokushiWin: "디아나(왕년)", daisangenWin: "다야(퓨어샤인)", doubleYakumanWin: "실비아",
+  daisharinWin: "벨라", daichiseiWin: "요미",
+};

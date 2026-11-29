@@ -31,3 +31,8 @@
 - `npx vitest run`: 36 files, 368 tests pass. `npm run typecheck`: clean.
 - Captures (not committed): `.superpowers/sdd/20-table-screen-benchmark/scratch/t9a/` — `{daisangen,double,kokushi13,daichisei}-{band,title}-{pc,phone}.png` and `yakuman-measure.json`. The band shots show the placeholder cut-in art (fan art is not in the repo).
 - Ports used: client 5313 only (stopped). No game server needed.
+
+## Follow-up (Planner review)
+- Title-card hand tiles: 9.6% of viewport height on PC, 13.1% on phone (measured, `title.tile` in yakuman-measure.json); one row, max 90vw (1130 px / 533 px wide). Name stays 12.6%. A CSS test pins the sizes.
+- Band art: `yakumanArt` uses `portraitFile(apostle)` (real app manifest) and shows the idle cell of the 2048 px pose sheet; placeholder only for apostles without art. Fixtures map to real apostles (`yakumanFixtureApostle`). Test checks poses/diana-prime.webp.
+- All 16 PNGs re-captured. vitest 370 pass, typecheck clean.

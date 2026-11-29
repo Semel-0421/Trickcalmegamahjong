@@ -175,6 +175,23 @@ describe("playYakuman", () => {
     await done;
   });
 
+  it("sizes the title-card hand tiles at ~9.5% (PC) and 13% (phone) of the viewport height", () => {
+    const css = readFileSync("src/styles/table.css", "utf8");
+    expect(css).toMatch(/\.yakuman-title \.presentation-hand \.tile \{ width: min\(7\.2vh, 5\.2vw\)/);
+    expect(css).toMatch(/max-height: 520px\)[\s\S]*width: min\(9\.8vh, 5\.2vw\)/);
+    expect(css).toMatch(/\.yakuman-title \.presentation-hand \{[^}]*max-width: 90vw/);
+  });
+
+  it("shows the winner's pose art in the generic band for a real apostle", async () => {
+    vi.useFakeTimers();
+    const screen = makeWinScreen(() => document.body, async () => {}, () => 0, undefined, () => "디아나(왕년)");
+    const done = screen(daisangenWin, 5, 0);
+    await vi.advanceTimersByTimeAsync(LEAD_MS + 100);
+    expect(document.querySelector<HTMLElement>(".yakuman-pose")?.style.backgroundImage).toContain("poses/diana-prime.webp");
+    await vi.advanceTimersByTimeAsync(7000);
+    await done;
+  });
+
   it("sets the yakuman name to at least 10% of the viewport height", () => {
     const css = readFileSync("src/styles/table.css", "utf8");
     const rule = css.split("}").find(block => block.includes(".yakuman-name {"))!;

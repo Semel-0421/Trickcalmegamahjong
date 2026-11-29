@@ -4,6 +4,7 @@ import type { OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
 import { artFor } from "./art";
+import { portraitFile } from "../ui/apostle";
 import { LEAD_MS, loadThemeClip, playYakuman, resolveYakuman } from "./yakumanFx";
 import type { AppState, HandResult } from "../state";
 import { tileFace } from "../tiles";
@@ -175,6 +176,17 @@ function handRow(ids: number[], title = ""): HTMLDivElement {
 function yakumanArt(seat: Seat, apostle: string | undefined): HTMLElement {
   const art = document.createElement("div");
   art.className = "yakuman-art";
+  const file = apostle ? portraitFile(apostle) : undefined;
+  if (file) {
+    // First cell of the 4x4 pose sheet is the idle pose (512 px), sharper than the 128 px portrait.
+    const pose = document.createElement("div");
+    pose.className = "yakuman-pose";
+    pose.setAttribute("role", "img");
+    pose.setAttribute("aria-label", apostle!);
+    pose.style.backgroundImage = `url("${import.meta.env.BASE_URL}apostles/poses/${file}.webp")`;
+    art.append(pose);
+    return art;
+  }
   const image = new Image();
   image.alt = "";
   image.src = artFor(seat, apostle).still;

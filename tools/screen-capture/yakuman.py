@@ -30,7 +30,7 @@ async (fixture) => {
   host.id = 'yk-host';
   host.style.cssText = 'position:fixed;inset:0;z-index:0;background:#10201c';
   document.body.append(host);
-  const screen = win.makeWinScreen(() => host, async () => {}, () => 0);
+  const screen = win.makeWinScreen(() => host, async () => {}, () => 0, undefined, () => fx.yakumanFixtureApostle[fixture]);
   window.__ykDone = screen(fx[fixture], 5, 0).then(() => { window.__ykEnded = true; });
   window.__ykEnded = false;
 }
@@ -42,7 +42,7 @@ MEASURE_JS = """
     return { w_px: Math.round(r.width), h_px: Math.round(r.height), h_vh: +(r.height / vh).toFixed(3), right: Math.round(r.right), bottom: Math.round(r.bottom) }; };
   const names = [...document.querySelectorAll('.yakuman-name')].map(el => ({ text: el.textContent, ...box(el), font_vh: +(parseFloat(getComputedStyle(el).fontSize) / vh).toFixed(3) }));
   return { vw, vh, names, stamp: document.querySelector('.yakuman-stamp')?.textContent ?? null,
-    tiles: document.querySelectorAll('.yakuman-title .tile').length, hand: box(document.querySelector('.yakuman-title .presentation-hand')),
+    tiles: document.querySelectorAll('.yakuman-title .tile').length, tile: box(document.querySelector('.yakuman-title .tile')), hand: box(document.querySelector('.yakuman-title .presentation-hand')),
     title: box(document.querySelector('.yakuman-title')), mode: document.querySelector('.yakuman-stage')?.dataset.mode ?? null };
 }
 """
