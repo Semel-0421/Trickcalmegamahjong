@@ -150,7 +150,7 @@ function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): H
       ${radios("봇 속도", Object.keys(BOT_SPEED_LABELS), v => BOT_SPEED_LABELS[v as BotSpeed], current.bot_speed ?? "normal")}
       <label class="home-check"><input type="checkbox" role="switch" name="public"${room.public ? " checked" : ""}> 공개 방</label>
       <label class="home-check"><input type="checkbox" role="switch" name="local_yakuman"${current.local_yakuman ? " checked" : ""}> 로컬 역만 11종</label>
-      <p class="form-help">로컬 역만: 인화·석상삼년·대차륜 등 11종의 지역 역만을 인정할지 정합니다.</p>
+      <p class="form-help">로컬 역만: 렌호·세키조산넨·다이샤린 등 11종의 지역 역만을 인정할지 정합니다.</p>
       <div class="apostle-dialog-actions">
         <button type="submit" data-room-settings-ok>확인</button>
         <button type="button" data-room-settings-close>닫기</button>

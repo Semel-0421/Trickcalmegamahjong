@@ -15,5 +15,7 @@ describe("winTier", () => {
   it("counted yakuman is tier 4", () => expect(winTier(result({ han: 13 }))).toBe(4));
   it("yakuman yaku is tier 5", () =>
     expect(winTier(result({ han: 13, yaku: [["Kokushi", 13]] }))).toBe(5));
+  it("ability-only 13 han (no 13-han yaku) stays tier 4", () =>
+    expect(winTier(result({ han: 14, yaku: [["Riichi", 1], ["Tanyao", 1]] }))).toBe(4));
   it("draw tier is 1", () => expect(drawTier).toBe(1));
 });
