@@ -129,6 +129,28 @@ describe("table fit", () => {
     }
   });
 
+  // Plan 20 task 2: the DOM hand row grew to 11-12 % (PC) / 14.5 % (phone) of the viewport height and covers the
+  // bottom of the stage. Hand row top as a fraction of the stage height: PC 836/977, phone 582/750 (measured).
+  it.each([[1822, 977, 18, 0.85], [812, 375, 12, 0.77]])("my own river stays above the hand row at %ix%i (%i discards)", (w, h, n, handTop) => {
+    const view = dealtView({ rivers: [fullRiver(n, 100), [], [], []], wall_remaining: 100 });
+    const l = layout(view);
+    const mine = new Set(view.rivers[view.seat].map(r => `t${r.tile}`));
+    const aspect = w / h;
+    const cam = new PerspectiveCamera(aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide, aspect, 1, 200);
+    cam.position.set(...TABLE_CAMERA.position);
+    cam.lookAt(...TABLE_CAMERA.lookAt);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    let bottom = 0;
+    for (const [k, slot] of l) {
+      if (slot.zone !== "river" || !mine.has(k)) continue;
+      const b = footprint(k, slot);
+      bottom = Math.max(bottom, (1 - new Vector3(b.x0, 0.3, b.z1).project(cam).y) / 2);
+    }
+    expect(bottom).toBeGreaterThan(0.5);
+    expect(bottom).toBeLessThan(handTop);
+  });
+
   it("one riichi gives exactly one stick key", () => {
     const l = layout(dealtView({ riichi: [false, true, false, false] }));
     expect([...l.keys()].filter(k => k.startsWith("s"))).toEqual(["s1"]);
