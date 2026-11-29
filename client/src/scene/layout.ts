@@ -67,7 +67,22 @@ export const TABLE_CAMERA = {
   fovNarrow: 50,
   /** Below this aspect ratio the narrow (taller) field of view is used. */
   narrowBelow: 1.5,
+  /**
+   * Phone landscape (canvas shorter than `maxHeight` px): a wider field of view and a nearer look-at point
+   * lift the table so my third river row stays above the DOM hand row (plan 20, user decision 2026-11-29).
+   * Tilt = atan(38 / (29 - 3.4)) = 56.0 deg. PC and tablets keep the values above.
+   */
+  phone: { maxHeight: 480, fov: 36, position: [0, 38, 29] as [number, number, number], lookAt: [0, 0, 3.4] as [number, number, number] },
 };
+
+/** Field of view and look-at point for a canvas of this size (phone landscape differs from the rest). */
+export function cameraFor(width: number, height: number): { fov: number; position: [number, number, number]; lookAt: [number, number, number] } {
+  const aspect = width / height;
+  if (height < TABLE_CAMERA.phone.maxHeight && aspect >= TABLE_CAMERA.narrowBelow) {
+    return { fov: TABLE_CAMERA.phone.fov, position: TABLE_CAMERA.phone.position, lookAt: TABLE_CAMERA.phone.lookAt };
+  }
+  return { fov: aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide, position: TABLE_CAMERA.position, lookAt: TABLE_CAMERA.lookAt };
+}
 
 type Layout = Map<string, Slot>;
 type Quad<T> = [T, T, T, T];
