@@ -52,7 +52,16 @@ MEASURE_JS = """
     const a = nbox.px, b = tbox.px;
     overlap = Math.min(a.x + a.w, b.x + b.w) > Math.max(a.x, b.x) && Math.min(a.y + a.h, b.y + b.h) > Math.max(a.y, b.y);
   }
+  const tiles = all('.own-hand button.hand-tile').map(t => t.getBoundingClientRect());
+  let span = null;
+  if (tiles.length) {
+    const x0 = Math.min(...tiles.map(r => r.left)), y0 = Math.min(...tiles.map(r => r.top));
+    const x1 = Math.max(...tiles.map(r => r.right)), y1 = Math.max(...tiles.map(r => r.bottom));
+    span = { x: x0 / vw, y: y0 / vh, w: (x1 - x0) / vw, h: (y1 - y0) / vh, count: tiles.length,
+             px: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+  }
   return {
+    hand_tiles_span: span,
     viewport: { w: vw, h: vh },
     hand_tile: box(first('.own-hand .hand-tile')),
     own_hand: box(first('.own-hand')),

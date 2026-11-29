@@ -32,3 +32,9 @@ Note: the plan's "hand width 63 % on phone" differs from `.own-hand` (79.8 %); t
 
 ## Commit
 Only `tools/screen-capture` and this report are committed; PNGs and `scratch/` are not.
+
+## Addendum: hand_tiles_span
+`measure.json` now has `hand_tiles_span` per step: union box of all `.own-hand button.hand-tile` (viewport fractions, `count`, `px`). Verified with `--steps 05` (out dir `scratch-span`, own stack on 8797 and 5299):
+- PC 1920x1080: 14 tiles, x 616-1207 px, width 590.9 px = **30.8 %** of width (height 54.8 px = 5.1 %).
+- Phone 812x375: 14 tiles, x 129-683 px, width 553.7 px = **68.2 %** of width (height 51.3 px = 13.7 %).
+So the plan's "now" figures (31 % / 63 %) are tile spans; the phone span is 68.2 % here. Processes stopped; ports 8797 and 5299 free.
