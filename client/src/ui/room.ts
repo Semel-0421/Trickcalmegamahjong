@@ -4,7 +4,10 @@ import type { ClientMsg } from "../protocol/ClientMsg";
 import type { RoomInfo } from "../protocol/RoomInfo";
 import type { Seat } from "../protocol/Seat";
 import { showToast } from "../toast";
+import { optionsButton } from "./options";
 import { BASE_SECONDS, BONUS_SECONDS, DEFAULT_SETTINGS, settingsLabel } from "./lobby";
+import { BOT_SPEED_LABELS } from "./settings";
+import type { BotSpeed } from "../protocol/BotSpeed";
 import type { GameLength } from "../protocol/GameLength";
 
 export function seatName(room: RoomInfo | undefined, seat: Seat): string {
@@ -19,7 +22,7 @@ export function roomScreen(
   const screen = document.createElement("section");
   screen.className = "panel room";
   screen.innerHTML = `
-    <h1>대국 준비</h1>
+    <div class="room-head"><h1>대국 준비</h1></div>
     <div class="room-code"><strong></strong><button type="button">코드 복사</button></div>
     <ol class="room-seats" aria-label="좌석"></ol>
     <p class="room-settings"></p>
@@ -34,6 +37,7 @@ export function roomScreen(
       showToast("방 코드를 복사할 수 없습니다.");
     }
   });
+  screen.querySelector(".room-head")!.append(optionsButton());
   screen.querySelector(".room-settings")!.textContent =
     `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"}${
       room.settings ? ` · ${settingsLabel(room.settings)}` : ""} · 빈자리는 시작할 때 봇이 채웁니다.`;
@@ -143,6 +147,7 @@ function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): H
       ${radios("대국 길이", ["Hanchan", "Tonpuu"], v => (v === "Tonpuu" ? "동풍전" : "반장전"), room.length)}
       ${radios("기본 시간", BASE_SECONDS, v => `${v}초`, current.base_s)}
       ${radios("턴당 추가 시간", BONUS_SECONDS, v => `+${v}초`, current.bonus_s)}
+      ${radios("봇 속도", Object.keys(BOT_SPEED_LABELS), v => BOT_SPEED_LABELS[v as BotSpeed], current.bot_speed ?? "normal")}
       <label class="home-check"><input type="checkbox" role="switch" name="public"${room.public ? " checked" : ""}> 공개 방</label>
       <label class="home-check"><input type="checkbox" role="switch" name="local_yakuman"${current.local_yakuman ? " checked" : ""}> 로컬 역만 11종</label>
       <p class="form-help">로컬 역만: 인화·석상삼년·대차륜 등 11종의 지역 역만을 인정할지 정합니다.</p>
@@ -163,6 +168,7 @@ function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): H
   dialog.querySelector("[data-room-settings-close]")!.addEventListener("click", close);
   dialog.querySelector("form")!.addEventListener("submit", event => {
     event.preventDefault();
+    const speed = value("봇 속도") as BotSpeed;
     send({
       type: "update_room",
       length: value("대국 길이") as GameLength,
@@ -171,6 +177,7 @@ function roomSettingsControls(room: RoomInfo, send: (msg: ClientMsg) => void): H
         base_s: Number(value("기본 시간")),
         bonus_s: Number(value("턴당 추가 시간")),
         local_yakuman: dialog.querySelector<HTMLInputElement>("[name=local_yakuman]")!.checked,
+        ...(speed !== "normal" || current.bot_speed ? { bot_speed: speed } : {}),
       },
     });
     close();

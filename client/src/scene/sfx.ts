@@ -8,6 +8,8 @@ type Ctx = AudioContext;
 export class Sfx {
   private ctx: Ctx | null | undefined;
   private noise: AudioBuffer | null = null;
+  private master: GainNode | null = null;
+  private level = 1;
 
   /** `muted` is read on every play, so a settings toggle takes effect at once. */
   constructor(private muted: () => boolean = () => false, private factory?: () => Ctx | null) {}
@@ -21,6 +23,22 @@ export class Sfx {
       }
     }
     return this.ctx;
+  }
+
+  /** Effects volume, 0-1. Applies to sounds already playing and to the ones that follow. */
+  setVolume(volume: number): void {
+    this.level = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
+    if (this.master) this.master.gain.value = this.level;
+  }
+
+  /** Every sound goes through one master gain, so the volume slider needs no per-sound work. */
+  private out(ctx: Ctx): AudioNode {
+    if (!this.master) {
+      this.master = ctx.createGain();
+      this.master.gain.value = this.level;
+      this.master.connect(ctx.destination);
+    }
+    return this.master;
   }
 
   /** Browsers start audio suspended until a user gesture; call this from a click handler. */
@@ -90,7 +108,7 @@ export class Sfx {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(vol, at);
     gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
-    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.connect(filter).connect(gain).connect(this.out(ctx));
     src.start(at);
     src.stop(at + dur + 0.02);
   }
@@ -103,7 +121,7 @@ export class Sfx {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(vol, at);
     gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(this.out(ctx));
     osc.start(at);
     osc.stop(at + dur + 0.02);
   }

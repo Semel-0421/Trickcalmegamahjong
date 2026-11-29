@@ -1,0 +1,7 @@
+# Task 2: layout checks and short landscape table
+
+- `check-no-scroll` now enters a room, marks it private, selects an apostle and starts a bot game instead of clicking the removed lobby selector or joining a random public room. Test settings are set directly on the room form. Contexts close even on errors. `SCROLL_SCREENSHOTS` redirects screenshots to avoid overwriting existing work.
+- At short landscape sizes, the table-stage height omitted the flex row gap. The isolated stylesheet reserves 0.25rem, preserving unrelated uncommitted style.css edits.
+- Before fix, isolated 667x375 table check failed main-clipped; after fix passed. On an isolated Vite/Rust server, `QUICK=1` passed lobby, room picker and table at all 5 sizes with and without fullscreen (40 checks). Full 667x375 run also passed hand-result and gameover. Real device and full 10-size match runs remain unverified.
+- Browser client full suite: 311 passed, 1 timed out when tests, build checks and game were running concurrently. The timed-out `src/ui/roundFlow.test.ts` passed all 7 tests in isolation. The client build passed before the final CSS row-gap declaration; repeat if required.
+- Initial test on the shared public server temporarily exhausted its 8-room limit. Isolated server has no room limit and subsequent checks were run there. Existing tracked 667 screenshots created by the first run were restored; preexisting modified screenshots are preserved.

@@ -1,0 +1,32 @@
+---
+description: Trickcal mega-mahjong agent roles, design sources, and Cursor Builder mode
+alwaysApply: true
+---
+
+# Trickcal agents (Cursor)
+
+Read `AGENTS.md` for full rules. Reply to the user in **Korean**; code and commits in English.
+
+## Roles
+
+- **Planner** (Claude Code, `CLAUDE.md`): design docs and plans; review SDD task reports; do not implement plan tasks unless the user asks.
+- **Builder** (Codex or Cursor): one plan task at a time, tests, path-scoped commits, `.superpowers/sdd/<plan>/task-N-report.md`.
+- **Helpers**: Task subagents for narrow search/edit runs.
+
+When the user assigns implementation, orchestration, or a plan task to **this Cursor chat**, you are **Builder** (or orchestrator using `orchestration` / `orca-cli` skills), not Planner-only.
+
+## Must follow
+
+- Design truth: `docs/design/`, `data/abilities.csv` (regenerate `04_사도능력.md` via `python tools/gen_ability_doc.py` only).
+- Unwritten mahjong rules → M리그; unresolved design → user + `docs/design/05_결정기록.md`.
+- Fan-work limits: `docs/design/07_2차창작가이드라인.md`; no ripped official assets.
+- Git: `git commit -- <paths>` only; no push unless user asks.
+- Local context: `CLAUDE.local.md` (Epid plan 17, asset gate).
+
+## Skills
+
+Load from `.cursor/skills/` (see `trickcal-agent-workflow/SKILL.md`). UI tasks use numeric pass criteria from `docs/plans/15_ui-tooling.ko.md`.
+
+## Checks
+
+`node tools/phone-smoke/smoke.mjs <baseUrl>`, `cd client && npm run check:no-scroll`, `python tools/check.py`.

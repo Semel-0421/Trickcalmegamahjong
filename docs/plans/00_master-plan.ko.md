@@ -1,10 +1,10 @@
 # 마스터 계획 — 트릭컬 메가 마작
 
-상태: 방향 확정 (2026-11-18). 마일스톤 진행 상황 동기화 (2026-11-19). 각 단계는 시작 전에 Claude가 세부 계획(`docs/plans/NN_이름.md`와 한국어 `.ko.md`)을 쓰고, 계획에 적힌 구현자(Codex 또는 Cursor)가 오르카 워크트리에서 구현합니다.
+상태: 방향 확정 (2026-11-18). 마일스톤 진행 상황 동기화 (2026-11-27). 각 단계는 시작 전에 Claude가 세부 계획(`docs/plans/NN_이름.md`와 한국어 `.ko.md`)을 쓰고, 계획에 적힌 구현자(Codex 또는 Cursor)가 오르카 워크트리에서 구현합니다.
 
 세부 계획: [M0](01_m0-scaffold.ko.md), [M1](02_m1-rules-engine.ko.md), [M2](03_m2-bot-sim.ko.md), [M3](04_m3-server.ko.md), [M4](05_m4-web-client.ko.md), [M5](06_m5-lobby.ko.md), [M6](07_m6-ability-core.ko.md). 병렬: [CI](08_ci-github-actions.ko.md), [M7 준비](09_m7-prep-ability-classification.ko.md). 번호 밖 병행: [ui-3d-table](ui-3d-table.ko.md) (3D 연출).
 
-## 단계별 진행 (2026-11-19)
+## 단계별 진행 (2026-11-27)
 
 | 단계 | 상태 |
 |---|---|
@@ -12,9 +12,10 @@
 | M4 | **완료** (2026-11-18, `.superpowers/sdd/05_m4-web-client/`) |
 | M5 | **완료** (2026-11-19, Codex, `.superpowers/sdd/06_m5-lobby/`) |
 | M6 | **완료** (2026-11-19, Cursor, master 머지 `9d3cd79`, `.superpowers/sdd/07_m6-ability-core/`) |
-| M7 | **진행 중** — Cursor ([11_m7-all-abilities](11_m7-all-abilities.ko.md)) |
-| M8–M9 | 미착수 |
-| ui-3d-table | **진행 중** — 작업 0–5 완료, **다음: 작업 6**(컷인·팝업·플레이스홀더 아트). 우선 진행(2026-11-19 정우) |
+| M7 | **완료** (`.superpowers/sdd/11_m7-all-abilities/` task 1–8, 무작위 사도 2,000판 오류 0) |
+| M8 | **목록만** — [13_m8-balance](13_m8-balance.ko.md). 시범 21명 v2 파일럿은 별도 브랜치·미병합 |
+| M9 | **미착수** — 세부 플랜 없음. **자산 게이트(플랜 17) 해제됨.** 남은 선행: D4(호스팅·로그인) |
+| ui-3d-table | **완료** (작업 0–9·8a, `.superpowers/sdd/ui-3d-table/`) |
 
 ## 구조
 
@@ -48,10 +49,12 @@
 
 ## 사용자가 할 일
 
-- [에피드 문의 초안](../에피드_문의_초안.md)을 확인하고, 공개(M9) 전에 help@epidgames.com으로 보내기
+- 에피드 문의는 **발송·회신 완료**(2026-11-20 / 2026-11-26). 공개 자산 게이트는 2026-11-27 사용자 허락으로 **해제**([17](17_epid-response-compliance.ko.md))
+- M8 순서·능력 v2 시범 병합 여부 확정
+- M9 세부 플랜에 쓸 호스팅·소셜 로그인 제공자(D4)
 
 ## 나중에 정할 것
 
 - 호스팅 서비스, 소셜 로그인 제공자 (M9 계획에서)
-- 웹 화면 그리기: M4는 **DOM + SVG** 패. **three.js** 테이블은 [ui-3d-table.ko.md](ui-3d-table.ko.md)에서 진행 중
 - SP 수치와 능력 조정 (M8)
+- (완료) 공개 빌드 BGM 경로·크레딧 — 실곡 `.ogg`는 테스트 PC에서 `publish_public_bgm.py`

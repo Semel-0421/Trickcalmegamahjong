@@ -2,6 +2,8 @@
 
 구현 담당: Codex(낮은 effort). 수정 가능한 범위: `client/vite.config.ts`, `tools/`, `docs/`.
 
+**상태:** 완료. 트레이·admin-daemon과 연동되어 main에 있음.
+
 ## 목표
 실행 중인 개발 빌드를 테스터 몇 명에게 무료로 공유한다. 내 PC에서 코드를 고치면 테스터 화면에 바로 반영된다(Vite HMR). 명령어 하나로 전부 실행된다.
 

@@ -4,11 +4,13 @@ import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
 import { initialState, reduce } from "../state";
 import { dealtEvent } from "../scene/fixtures";
+import { closeOptions } from "./options";
+import { ownActions } from "./actions";
 import { feedStage, loadLowSpec, resetStage, saveLowSpec, tableScreen } from "./table";
 
 function setup(actions: Action[] = [], pending = false) {
   const view: PlayerView = {
-    seat: 2, my_hand: [8, 4, 0], my_draw: 12, others_hand_sizes: [13, 13, 4, 13],
+    seat: 2, dealer: 0, my_hand: [8, 4, 0], my_draw: 12, others_hand_sizes: [13, 13, 4, 13],
     melds: [[], [], [], []], riichi: [false, true, false, false],
     rivers: [[], [
       { tile: 44, tsumogiri: true, riichi_declare: false, called_by: null },
@@ -46,7 +48,7 @@ test("riichi_tile_sideways", () => {
 test("called_tile_marked", () => {
   const called = setup().screen.querySelector(".river [data-tile='52']");
   expect(called?.classList.contains("called-away")).toBe(true);
-  expect(called?.getAttribute("title")).toContain("오른쪽");
+  expect(called?.getAttribute("title")).toContain("하가");
 });
 
 test("discard_click_sends_once", () => {
@@ -57,6 +59,66 @@ test("discard_click_sends_once", () => {
   tile(12)!.click();
   tile(0)?.click();
   expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
+});
+
+test("selected discard shows resulting waits and furiten warning", () => {
+  const { view } = setup([{ Discard: 12 }]);
+  const actions = ownActions(view, false, () => true, [], undefined, undefined, undefined,
+    undefined, undefined, () => ({ waits: [5, 12], furiten: true }));
+  actions.querySelector<HTMLButtonElement>('[data-tile="12"]')!.click();
+  expect(actions.querySelector(".discard-preview")?.textContent).toContain("6만");
+  expect(actions.querySelector(".discard-preview")?.textContent).toContain("4통");
+  expect(actions.querySelector(".discard-preview")?.textContent).toContain("후리텐");
+});
+
+test("switching the selected discard updates shanten without submitting", () => {
+  const { view, send } = setup([{ Discard: 12 }, { Discard: 8 }]);
+  const actions = ownActions(view, false, send, [], undefined, undefined, undefined,
+    undefined, undefined, tile => ({ waits: [], furiten: false, shanten: tile === 12 ? 2 : 3 }));
+  actions.querySelector<HTMLButtonElement>('[data-tile="12"]')!.click();
+  expect(actions.querySelector(".discard-preview")?.textContent).toBe("버리면 2샹텐");
+  actions.querySelector<HTMLButtonElement>('[data-tile="8"]')!.click();
+  expect(actions.querySelector(".discard-preview")?.textContent).toBe("버리면 3샹텐");
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("upward swipe confirms only a selected tile", () => {
+  const { send, tile } = setup([{ Discard: 12 }, { Discard: 0 }]);
+  const swipe = (button: HTMLElement, start: number, end: number) => {
+    const down = new Event("touchstart", { bubbles: true });
+    Object.defineProperty(down, "touches", { value: [{ identifier: 1, clientY: start }] });
+    const up = new Event("touchend", { bubbles: true, cancelable: true });
+    Object.defineProperty(up, "changedTouches", { value: [{ identifier: 1, clientY: end }] });
+    button.dispatchEvent(down);
+    button.dispatchEvent(up);
+  };
+  swipe(tile(12)!, 100, 50);
+  expect(send).not.toHaveBeenCalled();
+  tile(12)!.click();
+  swipe(tile(12)!, 100, 85);
+  expect(send).not.toHaveBeenCalled();
+  swipe(tile(12)!, 100, 50);
+  expect(send).toHaveBeenCalledExactlyOnceWith({ type: "act", action: { Discard: 12 } });
+});
+
+test("off-turn inspection counts only matching tiles still face-up in the rivers", () => {
+  const { view, send } = setup(["Ron", "Pass"]);
+  const discard = { tsumogiri: false, riichi_declare: false, called_by: null };
+  view.rivers = [
+    [{ ...discard, tile: 1 }], [{ ...discard, tile: 2, face_down: true }],
+    [{ ...discard, tile: 3, called_by: 1 }], [{ ...discard, tile: 9 }],
+  ];
+  const preview = vi.fn();
+  const controls = ownActions(view, false, send, [], preview);
+  controls.querySelector<HTMLButtonElement>('[data-inspect][data-tile="0"]')!.click();
+  expect(controls.querySelector("output")?.textContent).toBe("1만 · 강 1장");
+  expect(preview).toHaveBeenLastCalledWith(null, [1]);
+  expect(controls.querySelector('[data-tile="0"]')?.getAttribute("aria-pressed")).toBe("true");
+  controls.querySelector<HTMLButtonElement>('[data-inspect][data-tile="4"]')!.click();
+  expect(controls.querySelector("output")?.textContent).toBe("2만 · 강 0장");
+  expect(controls.querySelector('[data-tile="0"]')?.getAttribute("aria-pressed")).toBe("false");
+  expect(send).not.toHaveBeenCalled();
+  expect(controls.querySelector('[data-action="Ron"]')).not.toBeNull();
 });
 
 test("illegal_tile_not_clickable", () => {
@@ -87,7 +149,7 @@ test("riichi_mode_only_legal_tiles", () => {
 
 test("response_buttons_from_legal_actions", () => {
   const { action } = setup(["Ron", { Pon: [0, 4] }, { Chi: [4, 8] }, "Daiminkan", "Pass"]);
-  for (const [key, label] of [["Ron", "론"], ["Pon", "퐁"], ["Chi", "치"], ["Kan", "깡"], ["Pass", "통과"]]) {
+  for (const [key, label] of [["Ron", "론"], ["Pon", "퐁"], ["Chi", "치"], ["Kan", "깡"], ["Pass", "취소"]]) {
     expect(action(key).textContent).toContain(label);
   }
   expect(action("Tsumo")).toBeNull();
@@ -105,7 +167,7 @@ test("chi_choice_when_multiple", () => {
 test("hud_shows_sp_and_uses", () => {
   const send = vi.fn(() => true);
   const base: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
@@ -120,7 +182,7 @@ test("hud_shows_sp_and_uses", () => {
 test("ability_choice_is_named_and_survives_rerender", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []],
     rivers: [[{ tile: 80, tsumogiri: false, riichi_declare: false, called_by: null }], [], [], []],
     riichi: [false, false, false, false],
@@ -155,7 +217,7 @@ test("ability_choice_is_named_and_survives_rerender", () => {
 test("ability_button_explains_why_it_is_disabled", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
@@ -178,6 +240,33 @@ test("ability_button_explains_why_it_is_disabled", () => {
   expect(button.title).toBe("SP가 부족합니다");
 });
 
+test("ability_button_lives_outside_the_action_bar", () => {
+  const view: PlayerView = {
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
+    dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
+    legal_actions: [], sp: [40, 0, 0, 0], uses_left: [2, null, null, null], effects: [],
+  };
+  const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false, settings: null,
+      seats: [seat, seat, seat, seat],
+    },
+    catalog: [{
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "지움", kind: "후리텐",
+    }],
+  } satisfies typeof initialState;
+  const screen = tableScreen(view, state, vi.fn(() => true));
+  const button = screen.querySelector<HTMLButtonElement>('[data-action="UseAbility"]')!;
+  expect(button.closest(".action-bar")).toBeNull();
+  expect(button.closest(".ability-slot")).not.toBeNull();
+  expect(screen.querySelector(".action-bar [data-action=\"UseAbility\"]")).toBeNull();
+});
+
 test("one_tap_discard_sends_on_the_first_click", () => {
   const { screen, send, tile } = setup([{ Discard: 12 }, { Discard: 0 }]);
   screen.querySelector<HTMLButtonElement>('[data-setting="oneTapDiscard"]')!.click();
@@ -186,22 +275,17 @@ test("one_tap_discard_sends_on_the_first_click", () => {
   localStorage.clear();
 });
 
-test("sound_toggle_reads_the_same_in_both_states", () => {
+test("quick_bar_has_no_sound_toggle_and_has_a_gear", () => {
   const { screen } = setup();
-  const button = screen.querySelector<HTMLButtonElement>('[data-setting="soundOff"]')!;
-  expect(button.textContent).toBe("효과음");
-  expect(button.getAttribute("aria-pressed")).toBe("true");
-  button.click();
-  expect(button.textContent).toBe("효과음");
-  expect(button.getAttribute("aria-pressed")).toBe("false");
-  button.click();
-  localStorage.clear();
+  expect(screen.querySelector('[data-setting="soundOff"]')).toBeNull();
+  const gear = screen.querySelector<HTMLButtonElement>("[data-open-options]")!;
+  expect(gear.getAttribute("aria-label")).toBe("설정");
 });
 
 test("ability_button_with_target_picker", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [30_000_000, 25_000_000, 20_000_000, 25_000_000],
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
@@ -225,7 +309,7 @@ test("ability_button_with_target_picker", () => {
 test("ability event shows one cut-in and highlights only the actor for at most three seconds", async () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
     deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
@@ -270,7 +354,7 @@ test("ability event shows one cut-in and highlights only the actor for at most t
 test("hidden_river_tile_rendered_as_back", () => {
   const send = vi.fn(() => true);
   const view: PlayerView = {
-    seat: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
     melds: [[], [], [], []],
     rivers: [[{ tile: 255, tsumogiri: true, riichi_declare: false, called_by: null, face_down: true }], [], [], []],
     riichi: [false, false, false, false],
@@ -296,17 +380,18 @@ test("falls_back_to_dom_board_without_webgl", () => {
   expect(screen.querySelector("canvas")).toBeNull();
 });
 
-test("low_spec_toggle_is_saved", () => {
+test("low_spec_toggle_in_the_options_window_is_saved", () => {
   localStorage.removeItem("trickcal.lowSpec");
-  const first = setup().screen;
-  const button = first.querySelector<HTMLButtonElement>('[data-setting="lowSpec"]')!;
-  expect(button.textContent).toBe("저사양 모드");
-  expect(button.getAttribute("aria-pressed")).toBe("false");
-  button.click();
-  expect(button.getAttribute("aria-pressed")).toBe("true");
+  const gear = setup().screen.querySelector<HTMLButtonElement>("[data-open-options]")!;
+  gear.click();
+  const row = () => [...document.querySelectorAll<HTMLButtonElement>("dialog.options-dialog .opt-switch")]
+    .find(button => button.textContent!.startsWith("저사양 모드"))!;
+  expect(row().getAttribute("aria-checked")).toBe("false");
+  row().click();
+  expect(row().getAttribute("aria-checked")).toBe("true");
   expect(localStorage.getItem("trickcal.lowSpec")).toBe("1");
-  expect(setup().screen.querySelector('[data-setting="lowSpec"]')!.getAttribute("aria-pressed")).toBe("true");
-  button.click();
+  closeOptions();
+  expect(loadLowSpec()).toBe(true);
   localStorage.removeItem("trickcal.lowSpec");
 });
 
@@ -330,12 +415,25 @@ test("quick_toggle_auto_discards_the_drawn_tile_once", async () => {
   }
 });
 
-test("gameplay toggles are visible outside the settings disclosure", () => {
+test("gameplay toggles live in a collapsible sidebar", () => {
+  sessionStorage.removeItem("trickcal.sidebar.open");
   const { screen } = setup();
+  const toggle = screen.querySelector<HTMLButtonElement>('[data-sidebar-toggle]')!;
   const controls = screen.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(controls.hidden).toBe(true);
   expect([...controls.querySelectorAll("button")].map(button => button.textContent))
-    .toEqual(["쯔모기리", "후로없음", "자동화료", "자동정리"]);
+    .toEqual(["자동 패 정리", "자동 화료", "후로 없음", "쯔모 버림", "한 번 눌러 버리기"]);
   expect(controls.closest("details")).toBeNull();
+  toggle.click();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(controls.hidden).toBe(false);
+  const updated = setup().screen;
+  expect(updated.querySelector('[data-sidebar-toggle]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(updated.querySelector<HTMLElement>('[aria-label="대국 자동 설정"]')?.hidden).toBe(false);
+  toggle.click();
+  expect(controls.hidden).toBe(true);
+  sessionStorage.removeItem("trickcal.sidebar.open");
 });
 
 test("auto sort keeps the hand ordered by default and can retain tiles in place", () => {
@@ -407,4 +505,55 @@ test("hand, hint and buttons stay hidden while the dice and deal play, and come 
     mount.remove();
     vi.useRealTimers();
   }
+});
+
+test("table_shows_correct_dealer_and_winds_when_dealer_is_not_seat_zero", () => {
+  const { view } = setup();
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Tonpuu" as const, host: 0, started: true, public: false, locked: false, settings: null,
+      seats: [
+        { nickname: "P0", kind: "human", apostle: "죠안", personality: "pure" },
+        { nickname: "P1", kind: "bot", apostle: "버터", personality: "pure" },
+        { nickname: "P2", kind: "bot", apostle: "코미", personality: "pure" },
+        { nickname: "P3", kind: "bot", apostle: "에르핀", personality: "pure" },
+      ],
+    },
+  } satisfies typeof initialState;
+  // Seat 2 is dealer (East).
+  const customView: PlayerView = {
+    ...view,
+    dealer: 2,
+    round: [27, 1], // East 1
+  };
+  const screen = tableScreen(customView, state, vi.fn(() => true));
+  const scoreRows = screen.querySelectorAll<HTMLLIElement>(".table-scores li");
+  expect(scoreRows[2].textContent).toContain("동");
+  expect(scoreRows[3].textContent).toContain("남");
+  expect(scoreRows[0].textContent).toContain("서");
+  expect(scoreRows[1].textContent).toContain("북");
+});
+
+test("apostle ability codex lives in the menu", () => {
+  const { view } = setup();
+  const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false, settings: null,
+      seats: [seat, seat, seat, seat],
+    },
+    catalog: [{
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "내 강의 패 1장을 기록에서 지움", kind: "후리텐",
+    }],
+  } satisfies typeof initialState;
+
+  const screen = tableScreen(view, state, vi.fn(() => true));
+  expect(screen.querySelector(".table-abilities")).toBeNull();
+  expect(screen.textContent).not.toContain("참가 사도와 능력");
+  const codex = screen.querySelector(".stage-menu .ability-codex");
+  expect(codex?.querySelector("summary")?.textContent).toBe("사도 능력 도감");
+  expect(codex?.textContent).toContain("기습 플래시 팡");
 });

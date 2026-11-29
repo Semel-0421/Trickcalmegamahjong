@@ -64,6 +64,7 @@ pub struct Rooms {
     registry: Arc<Registry>,
     lobby: Arc<OnceLock<Lobby>>,
     timer: TimerConfig,
+    max_rooms: Option<usize>,
     #[cfg(test)]
     seed: Option<engine::seed::GameSeed>,
 }
@@ -74,6 +75,7 @@ impl Rooms {
             registry: Arc::default(),
             lobby: Arc::default(),
             timer,
+            max_rooms: None,
             #[cfg(test)]
             seed: None,
         }
@@ -85,6 +87,21 @@ impl Rooms {
             seed: Some(seed),
             ..Self::new(timer)
         }
+    }
+
+    pub fn with_max_rooms(mut self, max_rooms: Option<usize>) -> Self {
+        self.max_rooms = max_rooms;
+        self
+    }
+
+    /// Rooms that are still running.
+    pub fn open_rooms(&self) -> usize {
+        self.registry
+            .lock()
+            .expect("registry lock")
+            .values()
+            .filter(|h| !h.is_closed())
+            .count()
     }
 
     fn lobby(&self) -> &Lobby {
@@ -111,6 +128,12 @@ impl Rooms {
         let apostle = apostle.map(SeatApostle::validate).transpose()?;
         let mut rng = StdRng::try_from_rng(&mut SysRng).map_err(|_| ErrorCode::BadMessage)?;
         let mut registry = self.registry.lock().expect("registry lock");
+        if let Some(max) = self.max_rooms {
+            registry.retain(|_, h| !h.is_closed());
+            if registry.len() >= max {
+                return Err(ErrorCode::RoomFull);
+            }
+        }
         let code = new_code(&mut rng, |code| registry.contains_key(code));
         let handle = spawn_room(
             code.clone(),

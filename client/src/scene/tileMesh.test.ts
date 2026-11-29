@@ -1,8 +1,63 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment node
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve, join } from "node:path";
+import { build, createServer, preview } from "vite";
+import { describe, expect, it, vi } from "vitest";
 import { MeshStandardMaterial, Texture } from "three";
 import { atlasCell, loadFaceAtlas, TileFactory } from "./tileMesh";
 
 describe("face atlas", () => {
+  it("serves the public raster in tunnel mode while blocking private atlases and fonts", async () => {
+    const privateRoot = await mkdtemp(join(tmpdir(), "trickcal-private-tiles-"));
+    let server: Awaited<ReturnType<typeof createServer>> | undefined;
+    try {
+      await mkdir(join(privateRoot, "assets-private/tiles"), { recursive: true });
+      await writeFile(join(privateRoot, "assets-private/tiles/atlas.png"), "private fixture");
+      vi.stubEnv("TUNNEL", "1");
+      vi.stubEnv("TRICKCAL_PRIVATE_CLIENT_DIR", privateRoot);
+      server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+      await server.listen();
+      const base = server.resolvedUrls!.local[0];
+      for (const path of ["tiles/private-atlas.png", "tiles/%70rivate-atlas.png", "assets-private/tiles/atlas.png", "fonts/Hungeul.otf", "fonts/Hungeul%2eotf"]) {
+        expect((await fetch(base + path)).status, path).toBe(404);
+      }
+      const publicAtlas = await fetch(base + "tiles/atlas.png");
+      expect(publicAtlas.headers.get("content-type")).toContain("image/png");
+      expect(Buffer.from(await publicAtlas.arrayBuffer())).toEqual(await readFile("public/tiles/atlas.png"));
+    } finally {
+      vi.unstubAllEnvs();
+      await server?.close();
+      await rm(privateRoot, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("ships only public tile rasters and loads them from a static production build", async () => {
+    const outDir = await mkdtemp(join(tmpdir(), "trickcal-public-tiles-"));
+    let server: Awaited<ReturnType<typeof preview>> | undefined;
+    try {
+      await build({ root: resolve("."), build: { outDir }, logLevel: "error" });
+      const files = await readdir(outDir, { recursive: true });
+      expect(files).toContain(join("tiles", "atlas.png"));
+      expect(files.filter(file => /private-atlas|assets-private|\.(otf|ttf|woff2?)$/i.test(file))).toEqual([]);
+      const committed = await readFile(resolve("public/tiles/atlas.png"));
+      expect(await readFile(join(outDir, "tiles/atlas.png"))).toEqual(committed);
+      server = await preview({ build: { outDir }, preview: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
+      const base = server.resolvedUrls!.local[0];
+      const loaded = await loadFaceAtlas(base, async url => {
+        const response = await fetch(url);
+        if (!response.headers.get("content-type")?.startsWith("image/png")) throw new Error("no atlas");
+        expect(Buffer.from(await response.arrayBuffer())).toEqual(committed);
+        return new Texture();
+      });
+      expect(loaded).toBeInstanceOf(Texture);
+      loaded?.dispose();
+    } finally {
+      await new Promise<void>(done => server ? server.httpServer.close(() => done()) : done());
+      await rm(outDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("maps kinds and the three red fives onto the 38-cell atlas", () => {
     expect(atlasCell(0)).toBe(0);
     expect(atlasCell(35)).toBe(8);

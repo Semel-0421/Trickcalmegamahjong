@@ -34,7 +34,7 @@ export function abilityBlockReason(view: PlayerView, ability: AbilityPrompt | un
 
 function actionLabel(action: Action): string {
   if (typeof action === "string") {
-    return { Tsumo: "쯔모", Ron: "론", Pass: "통과", Daiminkan: "대명깡" }[action];
+    return { Tsumo: "쯔모", Ron: "론", Pass: "취소", Daiminkan: "대명깡" }[action];
   }
   if ("UseAbility" in action) {
     const { target, choice } = action.UseAbility;
@@ -99,7 +99,7 @@ export function ownActions(
   /** Tiles whose discard leaves the hand tenpai; marked with a small dot (riichi support). */
   tenpaiMarks: ReadonlySet<number> = new Set(),
   /** Riichi preview for a tile: waits after discarding it and the furiten risk. */
-  riichiInfo?: (tile: number) => { waits: number[]; furiten: boolean },
+  riichiInfo?: (tile: number) => { waits: number[]; furiten: boolean; shanten?: number },
 ) {
   const section = document.createElement("section");
   section.className = "own-actions";
@@ -110,10 +110,47 @@ export function ownActions(
   const bar = document.createElement("div");
   bar.className = "action-bar";
   bar.setAttribute("aria-label", "가능한 행동");
-  section.append(hand, bar);
+  /** Active-ability button, drawn left of the hand (plan 20 task 3); not part of the action bar. */
+  const abilitySlot = document.createElement("div");
+  abilitySlot.className = "ability-slot";
+  section.append(hand, bar, abilitySlot);
 
   const legal = view.legal_actions;
   let chosen: number | null = null;
+  const riverCount = document.createElement("output");
+  riverCount.className = "river-count";
+  section.append(riverCount);
+  const inspect = (id: number, control: HTMLButtonElement) => {
+    const kind = tileKind(id);
+    const visible = view.rivers.flat().filter(tile =>
+      tile.called_by === null && !tile.face_down && tileKind(tile.tile) === kind);
+    riverCount.textContent = `${tileLabel(kind)} · 강 ${visible.length}장`;
+    for (const button of hand.querySelectorAll("[data-inspect]")) {
+      button.setAttribute("aria-pressed", String(button === control));
+    }
+    const row = control.closest<HTMLElement>(".hand-row");
+    if (row) {
+      row.append(riverCount);
+      const bounds = row.getBoundingClientRect();
+      const tile = control.getBoundingClientRect();
+      const width = riverCount.offsetWidth;
+      const ideal = tile.left + (tile.width - width) / 2;
+      const bubble = riverCount.getBoundingClientRect();
+      const blocked = Array.from(section.querySelectorAll(".seat-card.me, .turn-status, .action-bar button, .ability-slot button"))
+        .map(node => node.getBoundingClientRect())
+        .filter(rect => rect.width && rect.bottom > bubble.top && rect.top < bubble.bottom);
+      const candidates = [ideal, ...blocked.flatMap(rect => [rect.left - width - 4, rect.right + 4])]
+        .map(x => Math.max(bounds.left, Math.min(x, bounds.right - width)))
+        .filter(x => blocked.every(rect => x + width <= rect.left || x >= rect.right))
+        .sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal));
+      if (candidates.length) {
+        riverCount.style.left = `${candidates[0] - bounds.left}px`;
+      } else {
+        section.querySelector(".turn-status")?.prepend(riverCount);
+      }
+    }
+    onPreview(null, visible.map(tile => tile.tile));
+  };
   const abilities = () => view.legal_actions.filter(isUse);
   const callOptions = (key: "Chi" | "Pon" | "Kan"): Action[] => {
     if (key === "Pon") return view.legal_actions.filter(action => typeof action === "object" && "Pon" in action);
@@ -141,7 +178,7 @@ export function ownActions(
     control.dataset.action = key;
     control.textContent = label;
     control.disabled = pending;
-    control.addEventListener("click", () => { if (!pending && bar.contains(control)) onClick(); });
+    control.addEventListener("click", () => { if (!pending && section.contains(control)) onClick(); });
     return control;
   };
 
@@ -191,7 +228,8 @@ export function ownActions(
     hand.replaceChildren(...ids.map(id => {
       const face = tileFace(id);
       const action = tileActions.get(id);
-      const control = document.createElement(action ? "button" : "span");
+      const inspectOnly = !choosing && !pending && !tileActions.size;
+      const control = document.createElement(action || inspectOnly ? "button" : "span");
       control.className = "hand-tile";
       control.setAttribute("role", "listitem");
       const spoken = face.getAttribute("aria-label") ?? tileLabel(tileKind(id));
@@ -207,11 +245,26 @@ export function ownActions(
       if (control instanceof HTMLButtonElement && action) {
         control.type = "button";
         control.disabled = pending;
+        let touchStart: { id: number; y: number } | null = null;
+        control.addEventListener("touchstart", event => {
+          const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+          touchStart = touch ? { id: touch.identifier, y: touch.clientY } : null;
+        }, { passive: true });
+        control.addEventListener("touchcancel", () => { touchStart = null; });
+        control.addEventListener("touchend", event => {
+          const touch = Array.from(event.changedTouches).find(t => t.identifier === touchStart?.id);
+          const movedUp = touchStart && touch && touchStart.y - touch.clientY >= 32;
+          touchStart = null;
+          if (movedUp && chosen === id && !pending && hand.contains(control)) {
+            event.preventDefault();
+            control.click();
+          }
+        });
         control.addEventListener("click", () => {
           if (!hand.contains(control) || pending) return;
           if (!settings?.oneTapDiscard && chosen !== id) {
             chosen = id;
-            onPreview(tileKind(id), null);
+            inspect(id, control);
             render();
             return;
           }
@@ -222,6 +275,13 @@ export function ownActions(
           }
           submit(action);
         });
+      } else if (control instanceof HTMLButtonElement && inspectOnly) {
+        control.type = "button";
+        control.dataset.inspect = "";
+        control.setAttribute("aria-pressed", "false");
+        control.setAttribute("role", "button");
+        control.setAttribute("aria-label", `${spoken} 강에 있는 장수 확인`);
+        control.addEventListener("click", () => inspect(id, control));
       } else {
         control.setAttribute("aria-disabled", "true");
       }
@@ -231,6 +291,7 @@ export function ownActions(
       hand.querySelector<HTMLButtonElement>(`button[data-tile="${focusedTile}"]`)?.focus({ preventScroll: true });
     }
     bar.replaceChildren();
+    abilitySlot.replaceChildren();
     const uses = abilities();
     if (picker === "ability" || picker === "riichi" || picker === "Chi" || picker === "Pon" || picker === "Kan") {
       const options = picker === "ability" ? uses
@@ -253,12 +314,27 @@ export function ownActions(
       return;
     }
 
+    if (chosen !== null && riichiInfo) {
+      const info = riichiInfo(chosen);
+      if (info.shanten !== undefined || info.waits.length) {
+        const preview = document.createElement("span");
+        preview.className = "discard-preview";
+        preview.setAttribute("role", "status");
+        const detail: string[] = [];
+        if (info.shanten !== undefined) detail.push(`${info.shanten}샹텐`);
+        if (info.waits.length) detail.push(`대기: ${info.waits.map(tileLabel).join(" · ")}`);
+        if (info.furiten) detail.push("후리텐");
+        preview.textContent = `버리면 ${detail.join(" · ")}`;
+        bar.append(preview);
+      }
+    }
+
     const needsPick = uses.length > 1 || uses.some(action =>
       action.UseAbility.target !== null || action.UseAbility.choice !== null);
     const blocked = abilityBlockReason(view, ability);
     if (uses.length > 0) {
       const label = ability?.name || "능력";
-      bar.append(button("UseAbility", label, () => {
+      abilitySlot.append(button("UseAbility", label, () => {
         if (!needsPick && uses.length === 1) submit(uses[0]);
         else { picker = "ability"; render(); }
       }));
@@ -266,7 +342,7 @@ export function ownActions(
       const disabled = button("UseAbility", ability?.name || "능력", () => undefined);
       disabled.disabled = true;
       disabled.title = blocked;
-      bar.append(disabled);
+      abilitySlot.append(disabled);
     }
     for (const [action, label] of [["Tsumo", "쯔모"], ["Ron", "론"]] as const) {
       if (legal.includes(action)) bar.append(button(action, label, () => submit(action)));
@@ -286,7 +362,26 @@ export function ownActions(
         else { picker = key; render(); }
       }));
     }
-    if (legal.includes("Pass")) bar.append(button("Pass", "통과", () => submit("Pass")));
+    if (legal.includes("Pass")) bar.append(button("Pass", "취소", () => submit("Pass")));
+    markDefault(focusedTile === undefined);
+  };
+
+  /** Default call: Ron/Tsumo, else the first call (Pon/Chi/Kan), else Riichi. Pass is never the default. */
+  const markDefault = (mayFocus: boolean) => {
+    const calls = Array.from(bar.querySelectorAll<HTMLButtonElement>("button[data-action]"))
+      .filter(control => control.dataset.action !== "Pass");
+    const rank = ["Ron", "Tsumo"];
+    const target = calls.find(control => rank.includes(control.dataset.action ?? ""))
+      ?? calls.find(control => ["Pon", "Chi", "Kan"].includes(control.dataset.action ?? ""))
+      ?? calls.find(control => control.dataset.action === "Riichi");
+    if (!target) return;
+    target.classList.add("is-default");
+    if (!mayFocus || target.disabled) return;
+    // The table DOM is usually attached right after this render, so focus once it is connected.
+    const focus = () => {
+      if (target.isConnected && !hand.contains(document.activeElement)) target.focus({ preventScroll: true });
+    };
+    if (target.isConnected) focus(); else queueMicrotask(focus);
   };
   render();
   return Object.assign(section, { refresh: render });

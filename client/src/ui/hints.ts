@@ -102,13 +102,17 @@ function ownRiverKinds(view: PlayerView): Set<number> {
   return new Set(view.rivers[view.seat].map(entry => tileKind(entry.tile)));
 }
 
-/** Waits after discarding `tile` for riichi, and whether that would be furiten. */
-export function riichiCheck(view: PlayerView, tile: TileId, waits: WaitsFn): { waits: number[]; furiten: boolean } {
+/** Waits and furiten after a discard, plus shanten when a distance function is available. */
+export function riichiCheck(view: PlayerView, tile: TileId, waits: WaitsFn,
+  distance?: (tiles: TileId[], meldCount: number) => number | undefined,
+): { waits: number[]; furiten: boolean; shanten?: number } {
   const all = [...view.my_hand, ...(view.my_draw === null ? [] : [view.my_draw])].filter(id => id !== tile);
-  const list = waits(all, view.melds[view.seat].length);
+  const meldCount = view.melds[view.seat].length;
+  const list = waits(all, meldCount);
   const river = ownRiverKinds(view);
   river.add(tileKind(tile));
-  return { waits: list, furiten: list.some(kind => river.has(kind)) };
+  const shanten = distance && (list.length ? 0 : distance(all, meldCount));
+  return { waits: list, furiten: list.some(kind => river.has(kind)), ...(shanten === undefined ? {} : { shanten }) };
 }
 
 /** "후리텐" badge by the hand when one of my current waits is already in my own river. */
@@ -146,7 +150,7 @@ export function doraCount(view: PlayerView, winKind: number): number {
 
 /** Yaku preview for each wait, by ron and by tsumo. */
 export function waitYaku(view: PlayerView, waitKinds: number[], preview: PreviewFn): WaitYaku[] {
-  const dealer = view.round[1] - 1;
+  const dealer = view.dealer;
   const seatWind = 27 + (view.seat - dealer + 4) % 4;
   const melds = JSON.stringify(view.melds[view.seat]);
   const riichi = view.riichi[view.seat];

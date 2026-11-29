@@ -34,6 +34,10 @@ Every plan starts with this header:
 
 `.superpowers/sdd/<plan>/task-N-report.md` is tracked in git and committed with its task, so remote sessions can read it. Only `.superpowers/sdd/**/scratch/` is ignored.
 
+### Reserved ports (play server)
+
+The always-on play server owns ports 8787 (game server), 5173 (client) and 8790 (admin daemon) on the test PC; Uptime Kuma (`D:/uptime-kuma`, 127.0.0.1 only) owns 3001. Agents must not start their own dev servers, `vite preview` or test servers on these ports: use another port (e.g. `--port 5199 --strictPort`) and stop it when done. A stray process on 5173 took the public play URL down on 2026-11-29.
+
 ### Helpers (subagents)
 
 - The Planner may call a Helper on its own judgment for a small, fully specified task (search, summary, mechanical edit, test run).
@@ -45,6 +49,8 @@ Every plan starts with this header:
 
 ## Rules
 
+- Before changing or reviewing table layout, calls, or mobile meld displays, read [the seat-relative meld placement rule](docs/design/17_후로패_배치.md).
+
 - **Everything delivered to the user is in Korean.** Code, identifiers, commits and agent-to-agent files are in English. Design docs under `docs/design/` stay in Korean.
 - A design question the docs do not answer goes to the user (through Claude), never guessed in code. Record the answer in `docs/design/05_결정기록.md`.
 - `data/abilities.csv` is the single source for 사도 abilities. Regenerate `docs/design/04_사도능력.md` with `python tools/gen_ability_doc.py` after editing it; never edit the generated file by hand.
@@ -53,3 +59,9 @@ Every plan starts with this header:
 - Fan-game limits (see `docs/design/07_2차창작가이드라인.md`): never use assets ripped from the game (art, sprites, voices, BGM, logos, 헌글 font); no ads, donations or sales; show an unofficial fan-work notice. Use placeholders.
 - Token efficiency: the cheapest model and lowest effort that do the task well. Pick the Builder and model by task difficulty.
 - Builders work in their own Orca worktree branch and never commit to master directly. Parallel plans must not edit the same files; a plan names the folders it may touch.
+
+## Shared UI tooling (Claude Code, Codex, Cursor, ChatGPT)
+- Plan: `docs/plans/15_ui-tooling.ko.md` (which tool at which stage). Every UI task brief carries numeric pass criteria.
+- Agent-agnostic checks (any agent runs them): `node tools/phone-smoke/smoke.mjs <baseUrl>` (5 devices, 44 px targets, hand tile size, overlaps, rotate gate), `cd client && npm run check:no-scroll`, `python tools/check.py`.
+- Skills shared with Codex through `~/.codex/skills` links and with **Cursor** through `.cursor/skills/` (same targets + `orca-cli`, `orchestration`, superpowers plan/SDD skills): impeccable, ui-ux-pro-max (+ design-system, ui-styling, design, brand, banner-design), brainstorming / writing-plans / test-driven-development / verification-before-completion / systematic-debugging / executing-plans / subagent-driven-development / using-git-worktrees / finishing-a-development-branch / code-review pair / using-superpowers. Links point into the Claude plugin cache (and `~/.claude/skills` for Orca); re-link after a plugin version update (`powershell tools/sync-cursor-skills.ps1` for Cursor). Repo-native index: `.cursor/skills/trickcal-agent-workflow/SKILL.md`, rules: `.cursor/rules/trickcal-agents.mdc`.
+- Claude.ai connectors (Figma, screen-reference search) are not shared; ChatGPT uses its own connectors for those.

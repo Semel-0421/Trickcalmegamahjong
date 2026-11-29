@@ -5,6 +5,8 @@ import type { ClientMsg } from "../protocol/ClientMsg";
 import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
+import { optionsButton } from "./options";
+import { BOT_SPEED_LABELS, liveOptions } from "./settings";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
 import { apostleLine, linesFor, nextLine } from "../lines";
 
@@ -20,7 +22,8 @@ export function timerLabel(settings: Pick<RoomSettings, "base_s" | "bonus_s">): 
 
 /** Room info line for the chosen options. */
 export function settingsLabel(settings: RoomSettings): string {
-  return `${timerLabel(settings)} · 로컬 역만 ${settings.local_yakuman ? "켬" : "끔"}`;
+  const pace = settings.bot_speed ? ` · 봇 ${BOT_SPEED_LABELS[settings.bot_speed]}` : "";
+  return `${timerLabel(settings)} · 로컬 역만 ${settings.local_yakuman ? "켬" : "끔"}${pace}`;
 }
 
 export function lobby(
@@ -43,6 +46,7 @@ export function lobby(
         <p id="nickname-help" class="form-help home-help"></p>
       </div>
       <h1 class="home-title">트릭컬 메가 마작</h1>
+      <div class="home-options"></div>
     </header>
     <div class="home-hero" role="button" tabindex="0" aria-label="캐릭터를 눌러 대사 바꾸기" data-hero>
       <img class="home-apostle" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="352" height="352">
@@ -99,6 +103,7 @@ export function lobby(
     avatar.replaceChildren(image);
   };
   setAvatar(chosen?.apostle ?? lastApostle);
+  screen.querySelector(".home-options")!.append(optionsButton());
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
@@ -148,7 +153,10 @@ export function lobby(
   showChosen();
   // Rooms start with the defaults; the host changes them in the waiting room (방 설정).
   const selectedLength = (): GameLength => "Hanchan";
-  const settings = (): RoomSettings => ({ ...DEFAULT_SETTINGS });
+  const settings = (): RoomSettings => {
+    const speed = liveOptions().botSpeed;
+    return speed ? { ...DEFAULT_SETTINGS, bot_speed: speed } : { ...DEFAULT_SETTINGS };
+  };
   nickname.value = name;
   const closePublic = () => {
     publicDialog.close?.();

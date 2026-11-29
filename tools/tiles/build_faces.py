@@ -1,4 +1,4 @@
-"""Render the public atlas and, if installed, the local Hungeul atlas (Pillow)."""
+"""Render public Hungeul tile rasters without distributing the local font (Pillow)."""
 
 import argparse
 from functools import cache
@@ -7,6 +7,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 CELL_SIZE = (128, 172)
+OUTPUT_SCALE = 2
+RENDER_SCALE = 4
+OUTPUT_CELL_SIZE = tuple(side * OUTPUT_SCALE for side in CELL_SIZE)
 COLS = 8
 FACE_COUNT = 38
 CLIENT = Path(__file__).resolve().parents[2] / "client"
@@ -16,23 +19,24 @@ RED = "#ae303a"
 # 中 and 發 (發 is missing from M PLUS Rounded 1c). NanumBarunGothic is SIL OFL 1.1.
 DRAGON_FONT = Path("C:/Windows/Fonts/NanumBarunGothicBold.otf")
 
-# Coordinates follow familiar riichi layouts, based on the FluffyStuff reference.
+# Logical centers taken from the row and column arrangements of Japanese riichi tiles.
+# Six pin has a separate upper pair. Seven pin has a diagonal above a square.
 PIN = (
-    [(0, 0)], [(0, -1), (0, 1)], [(-1, -1), (0, 0), (1, 1)],
-    [(x, y) for y in (-1, 1) for x in (-1, 1)],
-    [(x, y) for y in (-1, 1) for x in (-1, 1)] + [(0, 0)],
-    [(x, y) for y in (-1, 0, 1) for x in (-1, 1)],
-    [(-1, -2), (0, -1.5), (1, -1)] + [(x, y) for y in (0.25, 1.4) for x in (-1, 1)],
-    [(x, y) for y in (-1.5, -0.5, 0.5, 1.5) for x in (-1, 1)],
-    [(x, y) for y in (-1, 0, 1) for x in (-1, 0, 1)],
+    [(64, 85)], [(64, 53), (64, 117)], [(38, 54), (64, 85), (90, 116)],
+    [(x, y) for y in (55, 115) for x in (41, 87)],
+    [(x, y) for y in (54, 116) for x in (41, 87)] + [(64, 85)],
+    [(x, y) for y in (48, 94, 127) for x in (44, 84)],
+    [(38, 50), (64, 65), (90, 80)] + [(x, y) for y in (100, 129) for x in (47, 81)],
+    [(x, y) for y in (40, 70, 100, 130) for x in (47, 81)],
+    [(x, y) for y in (50, 85, 120) for x in (33, 64, 95)],
 )
 SOU = (
-    [], [(0, -1), (0, 1)], [(0, -1), (-1, 1), (1, 1)],
-    PIN[3], PIN[4],
-    [(x, y) for y in (-1, 1) for x in (-1, 0, 1)],
-    [(0, -1.5)] + [(x, y) for y in (-0.3, 0.9) for x in (-1, 0, 1)],
-    [(x, y) for y in (-1.05, 1.05) for x in (-1, -0.33, 0.33, 1)],
-    PIN[8],
+    [], [(64, 51), (64, 119)], [(64, 51), (38, 119), (90, 119)],
+    [(x, y) for y in (53, 117) for x in (44, 84)],
+    [(x, y) for y in (53, 117) for x in (40, 88)] + [(64, 85)],
+    [(x, y) for y in (55, 115) for x in (36, 64, 92)],
+    [], [],  # Seven and eight have dedicated sprout arrangements.
+    [(x, y) for y in (51, 85, 119) for x in (41, 64, 87)],
 )
 
 
@@ -41,12 +45,42 @@ def font(path, size):
     return ImageFont.truetype(path, size)
 
 
-def glyph(draw, text, center, size, path, color):
+class ScaledDraw:
+    """Keep the design coordinates while rasterizing shapes and fonts at native high resolution."""
+
+    def __init__(self, image, scale):
+        self._image = image
+        self.scale = scale
+        self.draw = ImageDraw.Draw(image)
+
+    def coordinates(self, values):
+        return tuple(self.coordinates(v) if isinstance(v, (tuple, list)) else v * self.scale
+                     for v in values)
+
+    def __getattr__(self, name):
+        operation = getattr(self.draw, name)
+
+        def scaled(xy, *args, **kwargs):
+            for key in ("width", "radius", "stroke_width"):
+                if key in kwargs:
+                    kwargs[key] = round(kwargs[key] * self.scale)
+            if "font" in kwargs:
+                face = kwargs["font"]
+                kwargs["font"] = font(face.path, round(face.size * self.scale))
+            return operation(self.coordinates(xy), *args, **kwargs)
+
+        return scaled
+
+    def arc(self, xy, start, end, fill=None, width=1):
+        self.draw.arc(self.coordinates(xy), start, end, fill, round(width * self.scale))
+
+
+def glyph(draw, text, center, size, path, color, stroke=0):
     face = font(path, size)
     left, top, right, bottom = face.getbbox(text)
     x, y = center
     draw.text((x - (left + right) / 2, y - (top + bottom) / 2),
-              text, font=face, fill=color)
+              text, font=face, fill=color, stroke_width=stroke, stroke_fill=color)
 
 
 TONES = {
@@ -100,14 +134,42 @@ def sou_has_red(number, index):
     return False
 
 
-def stalk(draw, x, y, size, red=False):
+def stalk(draw, x, y, size, red=False, bold=False):
     edge, leaf, light = ("#853647", "#c85451", "#ffa481") if red else (
         "#23533c", "#51884a", "#b2cb6d")
-    draw.line([(x-2, y+size), (x, y-size//2)], fill=edge, width=max(3, size//4))
-    draw.polygon([(x, y+3), (x-size//2, y-2), (x-size//2, y-size//2),
-                  (x-2, y-size//3)], fill=leaf, outline=edge, width=2)
-    draw.polygon([(x, y+1), (x+size//2, y-size//3), (x+size//3, y-size),
-                  (x-2, y-size*2//3)], fill=light, outline=edge, width=2)
+    leaf_width = round(size * .6) if bold else size//2
+    outline = 3 if bold else 2
+    draw.line([(x-2, y+size), (x, y-size//2)], fill=edge,
+              width=7 if bold else max(3, size//4))
+    draw.polygon([(x, y+3), (x-leaf_width, y-2), (x-leaf_width, y-size//2),
+                  (x-2, y-size//3)], fill=leaf, outline=edge, width=outline)
+    draw.polygon([(x, y+1), (x+leaf_width, y-size//3), (x+size//3, y-size),
+                  (x-2, y-size*2//3)], fill=light, outline=edge, width=outline)
+
+
+def eight_sou(draw):
+    """World-tree sprouts follow the conventional upright-outer, diagonal-inner arrangement."""
+    for root_y, tip_y in ((82, 38), (104, 148)):
+        for root_x, tip_x in ((22, 22), (22, 64), (106, 64), (106, 106)):
+            sprout_segment(draw, (root_x, root_y), (tip_x, tip_y))
+
+
+def sprout_segment(draw, root, tip):
+    """The same thick stem and two-tone paired leaves as seven-sou, along a tile segment."""
+    dx, dy = tip[0] - root[0], tip[1] - root[1]
+    length = (dx * dx + dy * dy) ** .5
+    # Orient paired leaves relative to each stalk, including mirrored lower stalks.
+    nx, ny = dy / length, -dx / length
+
+    def point(t, side=0):
+        return (root[0] + dx * t + nx * side, root[1] + dy * t + ny * side)
+
+    edge = "#23533c"
+    draw.line((point(.04), point(.82)), fill=edge, width=7)
+    draw.polygon((point(.46), point(.56, -10), point(.82, -10), point(.72, -2)),
+                 fill="#51884a", outline=edge, width=3)
+    draw.polygon((point(.5), point(.67, 10), point(.96, 7), point(.86, -2)),
+                 fill="#b2cb6d", outline=edge, width=3)
 
 
 # Wind glyphs (plan 12 task 7): stretched taller like the reference, on lighter paper.
@@ -123,13 +185,14 @@ def lighten(color, amount):
 
 def tall_glyph(draw, text, center, size, path, color, stretch):
     """Draw a glyph scaled vertically by `stretch`, centered at `center`."""
-    face = font(path, size)
+    scale = getattr(draw, "scale", 1)
+    face = font(path, size * scale)
     left, top, right, bottom = face.getbbox(text)
     w, h = right - left + 4, bottom - top + 4
     layer = Image.new("L", (w, h), 0)
     ImageDraw.Draw(layer).text((2 - left, 2 - top), text, font=face, fill=255)
     tall = layer.resize((w, round(h * stretch)), Image.LANCZOS)
-    x, y = center
+    x, y = (coordinate * scale for coordinate in center)
     box = (round(x - w / 2), round(y - tall.height / 2))
     draw._image.paste(Image.new("RGB", tall.size, color), box, tall)
 
@@ -195,10 +258,10 @@ def parrot_one_sou(draw):
     edge = "#23533c"
     for x, red in ((28, False), (100, True)):
         e, f = ("#853647", "#c85451") if red else (edge, "#51884a")
-        draw.rounded_rectangle((x-5, 34, x+5, 152), radius=4, fill=f, outline=e, width=2)
+        draw.rounded_rectangle((x-5, 40, x+5, 152), radius=4, fill=f, outline=e, width=2)
         for y in (58, 84, 110, 136):
             draw.line([(x-5, y), (x+5, y)], fill=e, width=2)
-        draw.polygon([(x, 36), (x-11, 24), (x-3, 30)] if x < 64 else [(x, 36), (x+11, 24), (x+3, 30)],
+        draw.polygon([(x, 45), (x-8, 39), (x-3, 42)] if x < 64 else [(x, 45), (x+8, 39), (x+3, 42)],
                      fill="#b2cb6d", outline=e, width=1)
     draw.rounded_rectangle((22, 126, 106, 134), radius=4, fill="#51884a", outline=edge, width=2)
     # tail feathers
@@ -246,23 +309,32 @@ def paint(draw, cell, public_font, man_font):
     number = kind % 9 + 1
     if kind < 9:
         if man_font == public_font:
-            glyph(draw, "一二三四五六七八九"[number-1], (64, 54), 87, man_font, RED if red else INK)
+            glyph(draw, "一二三四五六七八九"[number-1], (64, 54), 68, man_font, RED if red else INK)
             glyph(draw, "萬", (64, 121), 63, public_font, RED)
         else:
-            glyph(draw, str(number), (64, 54), 87, man_font, RED if red else INK)
-            glyph(draw, "만", (64, 121), 63, man_font, RED)
+            glyph(draw, str(number), (64, 54), 87, man_font, RED if red else INK, stroke=1)
+            glyph(draw, "만", (64, 121), 63, man_font, RED, stroke=1)
     elif kind < 18:
-        radius = (43, 24, 18, 20, 18, 19, 15, 15, 14)[number-1]
+        radius = (43, 24, 16, 19, 16, 15, 13, 13, 12)[number-1]
         for index, (x, y) in enumerate(PIN[number-1]):
             tone, core = ("red", False) if red else pin_style(number, index)
-            coin(draw, 64 + 34*x, 85 + (33 if number in (7, 8, 9) else 42)*y, radius, tone, core)
+            coin(draw, x, y, radius, tone, core)
     elif kind < 27:
         if number == 1:
+            # Keep the parrot centered and pull the tall perch tips inside the index margin.
             parrot_one_sou(draw)
+        elif number == 7:
+            # One red sprout crowns two green rows; retain the world-tree leaf silhouette.
+            stalk(draw, 64, 35, 22, red=True, bold=True)
+            for y in (83, 133):
+                for x in (31, 64, 97):
+                    stalk(draw, x, y, 22, bold=True)
+        elif number == 8:
+            eight_sou(draw)
         else:
             for index, (x, y) in enumerate(SOU[number-1]):
-                stalk(draw, 64 + (44 if number == 8 else 33)*x, 85 + (38 if number == 7 else 47)*y,
-                      14 if number == 8 else 21, red or sou_has_red(number, index))
+                size = 16 if number == 9 else 18 if number == 6 else 21
+                stalk(draw, x, y, size, red or sou_has_red(number, index), bold=True)
     if kind < 27:
         corner_number(draw, number, public_font, RED if red else INK)
     if 27 <= kind < 31:
@@ -278,11 +350,12 @@ def paint(draw, cell, public_font, man_font):
 
 
 def build(path, public_font, man_font):
-    width, height = CELL_SIZE
+    width, height = OUTPUT_CELL_SIZE
     atlas = Image.new("RGBA", (COLS * width, 5 * height))
     for index in range(FACE_COUNT):
-        face = Image.new("RGB", CELL_SIZE, IVORY)
-        paint(ImageDraw.Draw(face), index, public_font, man_font)
+        face = Image.new("RGB", tuple(side * RENDER_SCALE for side in CELL_SIZE), IVORY)
+        paint(ScaledDraw(face, RENDER_SCALE), index, public_font, man_font)
+        face = face.resize(OUTPUT_CELL_SIZE, Image.Resampling.LANCZOS)
         atlas.paste(face, (index % COLS * width, index // COLS * height))
     path.parent.mkdir(parents=True, exist_ok=True)
     atlas.save(path, optimize=True)
@@ -291,12 +364,14 @@ def build(path, public_font, man_font):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("public_font", type=Path, help="M PLUS Rounded 1c ExtraBold TTF")
+    parser.add_argument("--hungeul-font", type=Path,
+                        default=CLIENT / "assets-private/fonts/Hungeul_OTF/Hungeul.otf")
     args = parser.parse_args()
     public_font = args.public_font
-    private_font = CLIENT / "assets-private/fonts/Hungeul_OTF/Hungeul.otf"
-    build(CLIENT / "public/tiles/atlas.png", public_font, public_font)
-    if private_font.is_file():
-        build(CLIENT / "assets-private/tiles/atlas.png", public_font, private_font)
+    if not args.hungeul_font.is_file():
+        parser.error("Hungeul font required locally; use --hungeul-font (never distribute the font)")
+    build(CLIENT / "public/tiles/atlas.png", public_font, args.hungeul_font)
+    build(CLIENT / "assets-private/tiles/atlas.png", public_font, args.hungeul_font)
 
 
 if __name__ == "__main__":

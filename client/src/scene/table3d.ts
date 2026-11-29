@@ -6,8 +6,8 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { TileId } from "../protocol/TileId";
 import type { SceneSink, Step } from "./director";
-import { TABLE_CAMERA, type Slot } from "./layout";
-import { drawPanel, type PanelInfo } from "./panel";
+import { cameraFor, lerp, slotPose, TABLE_CAMERA, type Pose, type Slot } from "./layout";
+import { drawPanel, panelTextureSize, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
 import { tileKind } from "../tiles";
@@ -15,6 +15,7 @@ import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
 import { DICE_REST_Y, DiceRig, restingQuaternion, topFaceValue } from "./dice3d";
 import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 import { PRESENTATION_MS, type WinTier } from "./winTier";
+import { reducedMotionOn } from "../ui/settings"; // options window: 움직임 줄이기 (default: device setting)
 
 /**
  * Call-target highlight: one setting for the pale yellow outline and soft light on the newest
@@ -88,6 +89,8 @@ export interface TableScene {
   meshCount(): number;
   /** World position of the mesh with this layout key, or null (for tests and debugging). */
   meshPosition(key: string): { x: number; y: number; z: number } | null;
+  /** Whether the mesh with this layout key is drawn (my own hand is hidden under the DOM hand row). */
+  meshVisible(key: string): boolean;
   /** Riichi light-burst particles currently in the scene (low-spec uses fewer). */
   burstCount(): number;
   /** Win sparks currently in the scene. Low-spec mode keeps this at 0. */
@@ -154,10 +157,7 @@ export function createTableScene(
   );
 }
 
-type Pose = { x: number; y: number; z: number; rx: number; ry: number; s: number };
 type Move = { mesh: Mesh; from: Pose; to: Pose; delay: number };
-
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 class Table3D implements TableScene, SceneSink {
   private scene = new Scene();
@@ -183,6 +183,7 @@ class Table3D implements TableScene, SceneSink {
   private width: number;
   private height: number;
   private frame = 0;
+  private wasHidden = false;
   private disposed = false;
   private sparks: Points<BufferGeometry, PointsMaterial> | null = null;
   private burst: Points<BufferGeometry, PointsMaterial> | null = null;
@@ -222,7 +223,7 @@ class Table3D implements TableScene, SceneSink {
     this.scene.add(this.light);
     this.felt = new Mesh(
       new PlaneGeometry(90, 90),
-      new MeshStandardMaterial({ color: "#143d35", roughness: 0.95 }),
+      new MeshStandardMaterial({ color: "#194a3f", roughness: 0.95 }),
     );
     this.felt.rotation.x = -Math.PI / 2;
     this.felt.receiveShadow = true;
@@ -241,6 +242,8 @@ class Table3D implements TableScene, SceneSink {
     this.camera.position.set(...TABLE_CAMERA.position);
     this.camera.lookAt(...TABLE_CAMERA.lookAt);
     this.setLowSpec(lowSpec);
+    // dev server only: tools/phone-smoke reads wall tile rectangles from here
+    if (import.meta.env.DEV) (globalThis as { __scene3d?: unknown }).__scene3d = this;
     this.allowSettle = true;
     this.resize(this.width, this.height);
     if (autoRun) this.loop();
@@ -266,7 +269,16 @@ class Table3D implements TableScene, SceneSink {
       this.scene.remove(this.felt);
       this.tableModel = models.table;
       models.table.traverse(o => {
-        if ((o as Mesh).isMesh) (o as Mesh).receiveShadow = true;
+        if (!(o as Mesh).isMesh) return;
+        const mesh = o as Mesh;
+        mesh.receiveShadow = true;
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const material of materials) {
+          if (material instanceof MeshStandardMaterial &&
+              (material.name === "table_felt" || material.name === "table_felt_dark")) {
+            material.color.multiplyScalar(1.35);
+          }
+        }
       });
       this.scene.add(models.table);
     }
@@ -287,8 +299,26 @@ class Table3D implements TableScene, SceneSink {
 
   private paintPanel(glow: number): void {
     if (!this.panelInfo) return;
-    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow });
+    const { size } = panelTextureSize(this.panelScreenPx(), this.pixelRatio(), this.lowSpec);
+    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow, size });
     this.panelTexture.needsUpdate = true;
+  }
+
+  private pixelRatio(): number {
+    return this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1);
+  }
+
+  /** Longest projected edge of the score plate, in CSS px (sets the plate texture resolution). */
+  panelScreenPx(): number {
+    const half = 4.8;
+    const corners = [[-half, -half], [half, -half], [half, half], [-half, half]]
+      .map(([x, z]) => this.project(new Vector3(x, 0.1, z)));
+    let longest = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i], b = corners[(i + 1) % 4];
+      longest = Math.max(longest, Math.hypot(a.x - b.x, a.y - b.y));
+    }
+    return longest;
   }
 
   highlightKind(kind: number | null): void {
@@ -325,6 +355,7 @@ class Table3D implements TableScene, SceneSink {
     for (const mesh of this.meshes.values()) mesh.castShadow = !lowSpec;
     this.renderer.setPixelRatio?.(lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
     if (lowSpec) this.clearSparks();
+    this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
   }
 
   resize(width: number, height: number): void {
@@ -334,8 +365,12 @@ class Table3D implements TableScene, SceneSink {
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     // keep the whole table in view on narrow canvases
-    this.camera.fov = this.camera.aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide;
+    const view = cameraFor(this.width, this.height);
+    this.camera.fov = view.fov;
+    this.camera.position.set(...view.position);
+    this.camera.lookAt(...view.lookAt);
     this.camera.updateProjectionMatrix();
+    this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
   }
 
   // ---- layout ----------------------------------------------------------------------------
@@ -367,8 +402,25 @@ class Table3D implements TableScene, SceneSink {
       this.setPose(mesh, this.pose(slot));
       this.styleFace(mesh, slot);
     }
+    this.applyOwnHandVisibility(layout);
     this.applyMark();
     this.applyLatest(1);
+  }
+
+  private ownHandHidden = true;
+
+  /**
+   * My concealed hand and drawn tile are shown by the DOM hand row once the deal has landed, so the 3D copies
+   * are hidden then (they still move, so a discard flies out of the hidden hand). Opponents, melds, rivers and
+   * walls are untouched; the deal itself shows the tiles arriving.
+   */
+  private applyOwnHandVisibility(layout: Map<string, Slot>): void {
+    for (const [key, slot] of layout) {
+      const mesh = this.meshes.get(key);
+      // Only my own standing tiles carry a known face; opponents' hand tiles are face-down (tile === null).
+      const own = slot.tile !== null && (slot.zone === "hand" || slot.zone === "draw");
+      if (mesh) mesh.visible = !(this.ownHandHidden && own);
+    }
   }
 
   /**
@@ -409,12 +461,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   private pose(slot: Slot): Pose {
-    const standing = slot.zone === "hand" || slot.zone === "draw";
-    const rx = standing || slot.zone === "stick" ? 0 : slot.faceUp ? -Math.PI / 2 : Math.PI / 2;
-    return {
-      x: slot.pos[0], y: slot.pos[1], z: slot.pos[2], rx,
-      ry: slot.rotY + (slot.sideways ? Math.PI / 2 : 0), s: slot.scale,
-    };
+    return slotPose(slot);
   }
 
   private setPose(mesh: Mesh, p: Pose): void {
@@ -439,8 +486,10 @@ class Table3D implements TableScene, SceneSink {
     const epoch = this.epoch;
     const alive = () => !this.disposed && epoch === this.epoch;
     const { kind } = step;
+    this.ownHandHidden = kind !== "deal";
     if (kind === "deal") this.applyLayout(step.from);
     const moves = this.plan(step.from, step.to);
+    this.applyOwnHandVisibility(step.to);
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
       ? `t${step.event.Drew.tile}` : null;
 
@@ -515,7 +564,10 @@ class Table3D implements TableScene, SceneSink {
         play("dora");
         break;
     }
-    if (alive()) this.applyLayout(step.to);
+    if (alive()) {
+      this.ownHandHidden = true;
+      this.applyLayout(step.to);
+    }
   }
 
   /**
@@ -529,7 +581,7 @@ class Table3D implements TableScene, SceneSink {
     alive: () => boolean,
   ): Promise<void> {
     // Four meshes move: cheap enough for low-spec too. Only reduced motion skips it.
-    if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (reducedMotionOn()) return;
     const near = ["d12", "d13"].map(k => this.meshes.get(k));
     const far = ["w0", "w1"].map(k => this.meshes.get(k));
     const a = from.get("d13"), b = from.get("w0");
@@ -621,7 +673,7 @@ class Table3D implements TableScene, SceneSink {
 
   private async animateWin(tier: WinTier): Promise<void> {
     this.sfx.play("win", tier);
-    if (tier < 2 || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (tier < 2 || reducedMotionOn()) return;
     const epoch = this.epoch;
     const duration = PRESENTATION_MS[tier];
     const slowMs = tier >= 3 ? 500 : 0;
@@ -756,7 +808,7 @@ class Table3D implements TableScene, SceneSink {
     if (!rolls.length || this.disposed) return;
     const epoch = this.diceEpoch;
     const alive = () => !this.disposed && epoch === this.diceEpoch;
-    const calm = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const calm = reducedMotionOn();
     const rig = (this.diceRig ??= new DiceRig(this.canvas.ownerDocument));
     const run = (ms: number, apply: (k: number) => void, ease: Ease = t => t) => {
       const guard = setTimeout(() => this.diceTweens.finishAll(), ms * 2 + 500);
@@ -873,6 +925,10 @@ class Table3D implements TableScene, SceneSink {
     return mesh ? { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z } : null;
   }
 
+  meshVisible(key: string): boolean {
+    return this.meshes.get(key)?.visible ?? false;
+  }
+
   particleCount(): number {
     return this.sparks?.geometry.getAttribute("position")?.count ?? 0;
   }
@@ -908,19 +964,28 @@ class Table3D implements TableScene, SceneSink {
     this.scene.updateMatrixWorld(true);
     const ndc = new Vector2((x / this.width) * 2 - 1, -(y / this.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hit = this.raycaster.intersectObjects([...this.meshes.values()], false)
+    const hit = this.raycaster.intersectObjects([...this.meshes.values()].filter(m => m.visible), false)
       .find(h => h.object.userData.tile !== null);
     return hit ? (hit.object.userData.tile as TileId) : null;
   }
 
   tick(nowMs: number): void {
-    this.sampleFrame(nowMs);
     this.tweens.update(nowMs);
     this.diceTweens.update(nowMs);
+    if (!this.canvas.isConnected || this.canvas.clientWidth === 0) {
+      this.wasHidden = true;
+      return;
+    }
+    // Let the hand and HUD paint before resuming WebGL after the rotate gate.
+    if (this.wasHidden) {
+      this.wasHidden = false;
+      return;
+    }
+    this.sampleFrame(nowMs);
     const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
     if (this.latestDiscard !== null) this.applyLatest(pulse);
-    if (this.canvas.isConnected) this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
   }
 
   /** Average frame time over the first 3s. Gaps of 250ms or more are tab sleeps, not load. */

@@ -120,6 +120,18 @@ pub struct RoomSettings {
     /// All 11 local yakuman on or off (engine `LocalYakumanSet`). Default on.
     #[serde(default = "default_true")]
     pub local_yakuman: bool,
+    /// Absent in older clients; the room then uses the server's default pace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bot_speed: Option<BotSpeed>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+pub enum BotSpeed {
+    Normal,
+    Fast,
+    Instant,
 }
 
 fn default_true() -> bool {
@@ -141,6 +153,7 @@ impl Default for RoomSettings {
             base_s: 30,
             bonus_s: 10,
             local_yakuman: true,
+            bot_speed: None,
         }
     }
 }
@@ -302,6 +315,20 @@ mod tests {
             serde_json::from_value::<ServerMsg>(value).unwrap(),
             ServerMsg::Room(room)
         );
+    }
+
+    #[test]
+    fn room_settings_accept_old_clients_and_validate_bot_speed() {
+        let old = json!({"base_s": 30, "bonus_s": 10, "local_yakuman": true});
+        let settings: RoomSettings = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(settings, RoomSettings::default());
+        assert_eq!(serde_json::to_value(settings).unwrap(), old);
+        let mut with_speed = old;
+        with_speed["bot_speed"] = json!("fast");
+        let settings: RoomSettings = serde_json::from_value(with_speed.clone()).unwrap();
+        assert_eq!(settings.bot_speed, Some(BotSpeed::Fast));
+        with_speed["bot_speed"] = json!("warp");
+        assert!(serde_json::from_value::<RoomSettings>(with_speed).is_err());
     }
 
     #[test]

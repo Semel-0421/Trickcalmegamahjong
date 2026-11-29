@@ -1,4 +1,3 @@
-import { FAN_NOTICE } from "../notice";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { AppState } from "../state";
 import { lobby } from "./lobby";
@@ -30,8 +29,8 @@ export function render(
   } else if (state.screen === "table" && state.view) {
     main.className = "table-main";
     const screen = tableScreen(state.view, state, send);
-    if (root.querySelector(".table-abilities[open]")) {
-      screen.querySelector(".table-abilities")?.setAttribute("open", "");
+    if (root.querySelector(".ability-codex[open]")) {
+      screen.querySelector(".ability-codex")?.setAttribute("open", "");
     }
     if (ready && !state.handResult) {
       const button = document.createElement("button");
@@ -47,10 +46,13 @@ export function render(
   } else {
     main.textContent = "대국에 연결하는 중…";
   }
-  const footer = document.createElement("footer");
-  footer.textContent = `${FAN_NOTICE} · 엔진 버전 ${version}`;
   const swap = () => {
-    root.replaceChildren(main, footer);
+    root.replaceChildren(main);
+    if (state.screen !== "table") {
+      const footer = document.createElement("footer");
+      footer.textContent = `엔진 버전 ${version}`;
+      root.append(footer);
+    }
     if (state.handResult && ready) {
       const overlay = handOverlay(state.handResult, state, ready);
       main.inert = true;

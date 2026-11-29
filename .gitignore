@@ -10,8 +10,9 @@ Thumbs.db
 __pycache__/
 .superpowers/sdd/**/scratch/
 client/src/wasm/
+.autodeploy/
 
-# Hungeul font: private dev only until Epid permission (05_결정기록 2026-11-19)
+# Hungeul font files stay private. Public builds use the raster atlas only (05_결정기록 2026-11-26).
 client/assets-private/
 
 # BGM dev-only audio (copyrighted sources, see docs/plans/12_bgm-riichi-remix.md)
@@ -19,3 +20,10 @@ client/dev-assets/
 tools/audio/out/
 tools/audio/models/
 tools/audio/.venv/
+
+# .cursor/skills: local junctions to Claude plugin cache (see tools/sync-cursor-skills.ps1)
+.cursor/skills/*
+!.cursor/skills/trickcal-agent-workflow/
+
+# Verification screenshots stay local (58 MB, 265 files untracked 2026-11-28); reports (.md) stay tracked.
+.superpowers/**/*.png

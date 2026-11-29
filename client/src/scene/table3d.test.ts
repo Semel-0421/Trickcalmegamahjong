@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, Texture, Vector3 } from "three";
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture, Vector3 } from "three";
 import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
 import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
@@ -30,7 +30,31 @@ function modelTile(): BoxGeometry {
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
+/** A tile that stays visible in 3D (my own hand is hidden): the first dora indicator. */
+const pickKey = [...layout(dealtView())].find(([, v]) => v.zone === "dora")![0];
+const pickTile = Number(pickKey.slice(1));
+
 describe("table3d", () => {
+  it("lets the HUD paint before resuming a hidden table", () => {
+    const canvas = document.createElement("canvas");
+    const renderer = fakeRenderer();
+    const width = vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(0);
+    document.body.append(canvas);
+    const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false })!;
+    try {
+      scene.tick(0);
+      expect(renderer.renders).toBe(0);
+      width.mockReturnValue(568);
+      scene.tick(16);
+      expect(renderer.renders).toBe(0);
+      scene.tick(32);
+      expect(renderer.renders).toBe(1);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+    }
+  });
+
   it("restores the camera after the tier-four watchdog finishes without frames", async () => {
     vi.useFakeTimers();
     const canvas = document.createElement("canvas");
@@ -96,8 +120,26 @@ describe("table3d", () => {
     await flush();
     expect(scene.usingModels()).toEqual({ tile: true, table: true });
     expect(scene.meshCount()).toBe(136);
-    const p = scene.project(new Vector3(...layout(dealtView()).get("t3")!.pos));
-    expect(scene.pick(p.x, p.y)).toBe(3);
+    const p = scene.project(new Vector3(...layout(dealtView()).get(pickKey)!.pos));
+    expect(scene.pick(p.x, p.y)).toBe(pickTile);
+    scene.dispose();
+  });
+
+  it("brightens the felt while keeping other table materials unchanged", async () => {
+    const table = new Group();
+    const felt = new MeshStandardMaterial({ color: "#204a3d" });
+    felt.name = "table_felt";
+    const wood = new MeshStandardMaterial({ color: "#553311" });
+    wood.name = "table_wood";
+    table.add(new Mesh(new BoxGeometry(1, 1, 1), felt), new Mesh(new BoxGeometry(1, 1, 1), wood));
+    const feltBefore = felt.color.clone();
+    const woodBefore = wood.color.clone();
+    const scene = createTableScene(document.createElement("canvas"), {
+      renderer: fakeRenderer(), lowSpec: true, autoRun: false, models: async () => ({ table }),
+    })!;
+    await flush();
+    expect(felt.color.g).toBeGreaterThan(feltBefore.g);
+    expect(wood.color.equals(woodBefore)).toBe(true);
     scene.dispose();
   });
 
@@ -111,14 +153,28 @@ describe("table3d", () => {
     scene.dispose();
   });
 
+  it("hides my own hand and draw in 3D but keeps opponents, rivers and walls", () => {
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
+    const l = layout(dealtView());
+    scene.snap(l);
+    let own = 0;
+    for (const [key, slot] of l) {
+      const standing = slot.zone === "hand" || slot.zone === "draw";
+      if (standing && slot.tile !== null) { own++; expect(scene.meshVisible(key)).toBe(false); }
+      else expect(scene.meshVisible(key)).toBe(true);
+    }
+    expect(own).toBeGreaterThan(0);
+    scene.dispose();
+  });
+
   it("pick returns tile under ray", () => {
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
     scene.resize(800, 450);
     const l = layout(dealtView());
     scene.snap(l);
-    const slot = l.get("t3")!;
+    const slot = l.get(pickKey)!;
     const p = scene.project(new Vector3(...slot.pos));
-    expect(scene.pick(p.x, p.y)).toBe(3);
+    expect(scene.pick(p.x, p.y)).toBe(pickTile);
     expect(scene.pick(0, 0)).toBeNull();
     scene.dispose();
   });
@@ -184,28 +240,39 @@ describe("table3d", () => {
 
   it("enables low spec when the first 3s average more than 40ms", () => {
     const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
+    const canvas = document.createElement("canvas");
+    const width = vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(0);
+    document.body.append(canvas);
     let auto = 0;
-    const scene = createTableScene(document.createElement("canvas"), {
+    const scene = createTableScene(canvas, {
       renderer, lowSpec: false, autoRun: false, watchPerf: true, onAutoLowSpec: () => { auto += 1; },
     })!;
     scene.tick(0);
-    for (let t = 50; t <= 3000; t += 50) scene.tick(t);
+    scene.tick(3000);
+    expect(auto).toBe(0);
+    width.mockReturnValue(568);
+    for (let t = 3050; t <= 6100; t += 50) scene.tick(t);
     expect(auto).toBe(1);
     expect(renderer.shadowMap.enabled).toBe(false);
-    scene.tick(4000);
+    scene.tick(7000);
     expect(auto).toBe(1);
     scene.dispose();
+    canvas.remove();
   });
 
   it("keeps shadows when the first 3s stay at 40ms or faster", () => {
     const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
-    const scene = createTableScene(document.createElement("canvas"), {
+    const canvas = document.createElement("canvas");
+    vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+    document.body.append(canvas);
+    const scene = createTableScene(canvas, {
       renderer, lowSpec: false, autoRun: false, watchPerf: true,
     })!;
     scene.tick(0);
     for (let t = 40; t <= 3040; t += 40) scene.tick(t);
     expect(renderer.shadowMap.enabled).toBe(true);
     scene.dispose();
+    canvas.remove();
   });
 });
 

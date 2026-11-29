@@ -238,6 +238,7 @@ async fn room_settings_shown_and_validated() {
         base_s: 60,
         bonus_s: 15,
         local_yakuman: false,
+        bot_speed: Some(protocol::BotSpeed::Fast),
     };
     let mut host = Peer::new(&rooms);
     host.session
@@ -259,6 +260,7 @@ async fn room_settings_shown_and_validated() {
                 base_s: 45,
                 bonus_s: 10,
                 local_yakuman: false,
+                bot_speed: None,
             }),
             nickname: "bad".into(),
             length: GameLength::Tonpuu,
@@ -286,6 +288,7 @@ async fn host_updates_room_options_before_start() {
         base_s: 300,
         bonus_s: 5,
         local_yakuman: false,
+        bot_speed: Some(protocol::BotSpeed::Instant),
     };
     guest
         .session

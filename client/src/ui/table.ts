@@ -1,4 +1,4 @@
-import { abilityCard, personalityNames } from "./apostle";
+import { abilityCard } from "./apostle";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
@@ -10,6 +10,7 @@ import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
 import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
+import { Vector3 } from "three";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
@@ -22,9 +23,15 @@ import { hud3d } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
 import { domOverlay } from "./overlay";
 import { profilePortrait, showProfileAbility } from "./profile";
-import { autoActionFor, loadSettings, saveSettings, type QuickSettings } from "./settings";
+import {
+  autoActionFor, currentQuick, liveOptions, liveQuick, loadLowSpec, notifySettings, registerLowSpec, saveLowSpec, subscribeSettings,
+  updateQuick, type QuickSettings,
+} from "./settings";
+import { optionsButton } from "./options";
+
 import { seatName } from "./room";
 
+export { loadLowSpec, saveLowSpec };
 export { meldTiles } from "./meld";
 
 const positions = ["bottom", "right", "top", "left"];
@@ -74,6 +81,9 @@ function seatArea(view: PlayerView, seat: number): HTMLElement {
   else area.append(river, hand);
   return area;
 }
+
+/** Repositions the across seat portrait after the 3D view resizes (set by the latest 3D render). */
+let placeAcross: (() => void) | null = null;
 
 function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement {
   const element = document.createElement("div");
@@ -130,7 +140,8 @@ function getStage(): Stage | null {
   if (stage === undefined) {
     const canvas = document.createElement("canvas");
     canvas.className = "table-canvas";
-    const sfx = new Sfx(() => loadSettings().soundOff);
+    const sfx = new Sfx(() => liveOptions().sfxMuted);
+    sfx.setVolume(liveOptions().sfxVolume / 100);
     const choice = loadLowSpec();
     const scene = createTableScene(canvas, {
       lowSpec: effectiveLowSpec(),
@@ -237,37 +248,8 @@ function debugPresentation(debug: string, view: PlayerView, state: AppState): HT
   return button;
 }
 
-const LOW_SPEC_KEY = "trickcal.lowSpec";
 /** Session override. Null until the player toggles or the frame check decides. */
 let runtimeLowSpec: boolean | null = null;
-
-function settingsStorage(): Storage | undefined {
-  try {
-    return globalThis.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Saved choice: true on, false off, null when the player has not chosen (auto). */
-export function loadLowSpec(storage: Pick<Storage, "getItem"> | undefined = settingsStorage()): boolean | null {
-  try {
-    const raw = storage?.getItem(LOW_SPEC_KEY);
-    if (raw === "1") return true;
-    if (raw === "0") return false;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveLowSpec(on: boolean, storage: Pick<Storage, "setItem"> | undefined = settingsStorage()): void {
-  try {
-    storage?.setItem(LOW_SPEC_KEY, on ? "1" : "0");
-  } catch {
-    // private mode or blocked storage: the toggle still applies to this page
-  }
-}
 
 function effectiveLowSpec(): boolean {
   return runtimeLowSpec ?? loadLowSpec() === true;
@@ -277,42 +259,45 @@ function applyLowSpec(on: boolean, persist: boolean): void {
   runtimeLowSpec = on;
   if (persist) saveLowSpec(on);
   if (stage) stage.scene.setLowSpec(on);
-  document.querySelectorAll<HTMLButtonElement>('[data-setting="lowSpec"]').forEach(button => {
-    button.setAttribute("aria-pressed", String(on));
-  });
+  notifySettings("lowSpec");
 }
 
-function lowSpecButton(): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "quick-toggle";
-  button.dataset.setting = "lowSpec";
-  button.textContent = "저사양 모드";
-  button.title = "그림자와 파티클을 끕니다. 처음 3초가 느리면 자동으로 켜집니다.";
-  button.setAttribute("aria-pressed", String(effectiveLowSpec()));
-  button.addEventListener("click", () => {
-    applyLowSpec(!effectiveLowSpec(), true);
-    button.setAttribute("aria-pressed", String(effectiveLowSpec()));
+registerLowSpec({
+  get: effectiveLowSpec,
+  set: on => applyLowSpec(on, true),
+  reset: () => {
+    runtimeLowSpec = null;
+    stage?.scene.setLowSpec(false);
+  },
+});
+
+/** The table screen is rebuilt on every update; this keeps its quick toggles and the stage in step with the options window. */
+let quickChanged: ((key: string | undefined) => void) | undefined;
+subscribeSettings((change, key) => {
+  stage?.sfx.setVolume(liveOptions().sfxVolume / 100);
+  const quick = liveQuick();
+  document.querySelectorAll<HTMLButtonElement>("[data-setting]").forEach(button => {
+    button.setAttribute("aria-pressed", String(quick[button.dataset.setting as keyof QuickSettings]));
   });
-  return button;
-}
+  if (change === "quick" || change === "reset") quickChanged?.(key);
+});
 
 type QuickLabel = [keyof QuickSettings, string, string];
 const playLabels: QuickLabel[] = [
-  ["autoDiscard", "쯔모기리", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
-  ["noCalls", "후로없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
-  ["autoWin", "자동화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
-  ["autoSort", "자동정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+  ["autoSort", "자동 패 정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
+  ["autoWin", "자동 화료", "서버가 화료 가능한 것으로 판정하면 확인 없이 론이나 쯔모를 합니다"],
+  ["noCalls", "후로 없음", "치·퐁·깡 기회를 자동으로 넘깁니다. 론은 넘기지 않습니다"],
+  ["autoDiscard", "쯔모 버림", "쯔모한 패를 자동으로 버립니다. 화료·리치·깡이 가능하면 멈춥니다"],
+  ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
 ];
 const optionLabels: QuickLabel[] = [
-  ["soundOff", "효과음", "눌린 상태가 효과음 켜짐입니다"],
   ["oneTapDiscard", "한 번 눌러 버리기", "켜면 손패를 한 번만 눌러 버립니다. 끄면 한 번 골라 다시 눌러 버립니다"],
   ["riichiConfirm", "리치 확인", "리치할 패를 고르면 대기패와 후리텐 위험을 보여 주고 한 번 더 확인합니다"],
 ];
 
 /** Toggle row for the quick settings; every change is saved and re-checked against the current hand. */
 function quickBar(
-  settings: QuickSettings, labels: QuickLabel[], group: string, changed: (key: keyof QuickSettings) => void,
+  settings: QuickSettings, labels: QuickLabel[], group: string,
 ): HTMLElement {
   const bar = document.createElement("div");
   bar.className = "quick-settings";
@@ -323,20 +308,29 @@ function quickBar(
     button.type = "button";
     button.className = "quick-toggle";
     button.dataset.setting = key;
-    const sound = key === "soundOff";
     button.textContent = label;
     button.title = help;
-    const pressed = () => sound ? !settings[key] : settings[key];
-    button.setAttribute("aria-pressed", String(pressed()));
+    button.setAttribute("aria-pressed", String(settings[key]));
+    // updateQuick saves, then the subscription above refreshes every toggle and calls `quickChanged`.
     button.addEventListener("click", () => {
-      settings[key] = !settings[key];
-      button.setAttribute("aria-pressed", String(pressed()));
-      saveSettings(settings);
-      changed(key);
+      updateQuick({ [key]: !settings[key] });
+      button.setAttribute("aria-pressed", String(settings[key])); // this bar may not be in the document yet
     });
     bar.append(button);
   }
   return bar;
+}
+
+const SIDEBAR_KEY = "trickcal.sidebar.open";
+
+function sidebarOpen(): boolean {
+  try { return sessionStorage.getItem(SIDEBAR_KEY) === "1"; }
+  catch { return false; }
+}
+
+function setSidebarOpen(open: boolean): void {
+  try { sessionStorage.setItem(SIDEBAR_KEY, open ? "1" : "0"); }
+  catch { /* private mode: the in-memory click still updates this screen */ }
 }
 
 let ownHandOrder: { hand: string; tiles: TileId[] } | undefined;
@@ -349,6 +343,14 @@ const engineWaits: WaitsFn = (tiles, meldCount) => {
     return [];
   }
 };
+
+function engineShanten(tiles: TileId[], meldCount: number): number | undefined {
+  try {
+    return wasm.hand_shanten(Uint8Array.from(tiles), meldCount);
+  } catch {
+    return undefined;
+  }
+}
 
 /** Engine yaku preview; null when the wasm module is stubbed or the reading has no yaku. */
 const enginePreview: PreviewFn = (tiles, melds, win, seatWind, roundWind, riichi, tsumo) => {
@@ -399,7 +401,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   for (let seat = 0; seat < 4; seat++) {
     const row = document.createElement("li");
     row.dataset.seat = String(seat);
-    const wind = tileLabel(27 + relative(seat, view.round[1] - 1));
+    const wind = tileLabel(27 + relative(seat, view.dealer));
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) {
@@ -426,7 +428,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   }
   center.append(round, counts, dora, scores);
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
-  const settings = loadSettings();
+  const settings = currentQuick();
   const mine = state.catalog.find(entry => entry.name === state.room?.seats[view.seat].apostle);
   const preview = (kind: number | null, tiles: number[] | null = null) => {
     const marked = tiles ? new Set(tiles) : null;
@@ -442,14 +444,14 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   const actions = ownActions(view, state.pending, send, gl ? [] : ownMelds, preview, mine && {
     name: mine.ability_name, effect: mine.effect, trigger: mine.trigger,
   }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort), tenpaiDiscards(view, engineWaits),
-  tile => riichiCheck(view, tile, engineWaits));
+  tile => riichiCheck(view, tile, engineWaits, engineShanten));
   // --- M7 ability prompt (Task 6): the choice panel replaces the plain ability buttons ---
   const prompt = abilityPrompt(view, state.pending, send);
   const dropPlainAbility = () => actions.querySelectorAll('[data-action="UseAbility"]').forEach(node => node.remove());
   if (prompt) {
     dropPlainAbility();
     actions.append(prompt);
-    // A hand refresh (e.g. the 자동정리 toggle) redraws the bar; keep the plain button out while the panel is up.
+    // A hand refresh (e.g. the 자동 패 정리 toggle) redraws the bar; keep the plain button out while the panel is up.
     const refresh = actions.refresh;
     actions.refresh = () => {
       refresh();
@@ -469,12 +471,26 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       const status = document.createElement("div");
       status.className = "own-status";
       const profile = wrap.querySelector(".seat-card.me");
-      if (profile) status.append(profile);
+      const turnStatus = document.createElement("div");
+      turnStatus.className = "turn-status";
+      const turnHint = wrap.querySelector<HTMLElement>(".table-hint");
+      if (turnHint) {
+        turnHint.title = turnHint.textContent ?? "";
+        if (turnHint.title.startsWith("내 차례")) turnHint.textContent = "내 차례";
+        if (turnHint.title === "다른 사람의 차례입니다" && actions.querySelector("[data-inspect]")) {
+          turnHint.textContent = "손패 눌러 강 확인";
+        }
+        turnStatus.append(turnHint);
+      }
+      status.append(turnStatus);
       if (state.timer?.acting.includes(view.seat)) {
-        status.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
+        turnStatus.append(clock(state.timer.turn_ms_left[view.seat], state.timer.reserve_ms_left[view.seat], true));
       }
       hand.before(status, row);
       row.append(hand);
+      if (profile) row.append(profile);
+      const abilitySlot = actions.querySelector(".ability-slot");
+      if (abilitySlot) row.append(abilitySlot);
       const waits = currentWaits(view, engineWaits);
       const yaku = waitYaku(view, waits.map(w => w.kind), enginePreview);
       const hans = new Map(yaku.map(w => [w.kind, (w.ron ?? w.tsumo)?.han ?? null] as [number, number | null]));
@@ -491,6 +507,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     rotate.setAttribute("role", "status");
     rotate.textContent = "가로 화면으로 돌려 주세요";
     wrap.append(actions, openMelds, rotate);
+    screen.append(optionsButton({ compact: true }));
     if (!director) feedStage({ view, events: [] }, state);
     screen.classList.toggle("dealing", !dealt());
     let latest: number | null = null;
@@ -507,13 +524,63 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       honba: view.honba,
       sticks: view.deposits / 1_000_000,
       scores: view.scores,
-      winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.round[1] - 1))) as [string, string, string, string],
+      winds: [0, 1, 2, 3].map(seat => tileLabel(27 + relative(seat, view.dealer))) as [string, string, string, string],
       riichi: view.riichi,
-      dealer: view.round[1] - 1,
+      dealer: view.dealer,
       me: view.seat,
       acting: state.timer?.acting ?? [],
     });
     // clicking a tile presses the matching hand button, so riichi mode and pending checks stay in one place
+    // across seat: the free corner between the across river and the right river (CSS gives the fallback spot)
+    // Portraits sit on the wall, outside the rivers. The far seat keeps to the right half so the dora strip stays clear.
+    const seats = {
+      top: wrap.querySelector<HTMLElement>('.seat-card[data-slot="top"]'),
+      left: wrap.querySelector<HTMLElement>('.seat-card[data-slot="left"]'),
+      right: wrap.querySelector<HTMLElement>('.seat-card[data-slot="right"]'),
+    };
+    // My own portrait lives in the hand row, above the ability button (plan 20 task 4), not on the wall.
+    const onWall = (card: HTMLElement | null, at: Vector3, nudge?: (box: { left: number; top: number; size: number }) => void) => {
+      if (!card?.isConnected || gl.canvas.clientWidth <= 0) return;
+      const spot = gl.scene.project(at);
+      const size = card.offsetWidth || 44;
+      const box = { left: spot.x - size / 2, top: spot.y - size / 2, size };
+      nudge?.(box);
+      const w = gl.canvas.clientWidth, h = gl.canvas.clientHeight;
+      card.style.left = `${Math.max(2, Math.min(box.left, w - size - 2))}px`;
+      card.style.top = `${Math.max(2, Math.min(box.top, h - size - 2))}px`;
+      card.style.right = "auto";
+      card.style.translate = "none";
+    };
+    /** Pushes a side portrait outward until it no longer covers any wall tile (the walls slant with the camera). */
+    const clearWall = (box: { left: number; top: number; size: number }, outward: 1 | -1) => {
+      const walls = gl.scene.tileRects().filter(t => t.zone === "wall" || t.zone === "dead");
+      for (let pass = 0; pass < 40; pass++) {
+        const hits = walls.filter(t => t.x < box.left + box.size && t.x + t.width > box.left && t.y < box.top + box.size && t.y + t.height > box.top);
+        if (!hits.length) return;
+        box.left = outward > 0 ? Math.max(...hits.map(t => t.x + t.width)) + 2 : Math.min(...hits.map(t => t.x)) - box.size - 2;
+      }
+    };
+    placeAcross = () => {
+      if (window.matchMedia("(orientation: landscape) and (max-height: 520px)").matches) {
+        for (const card of Object.values(seats)) {
+          if (card) for (const key of ["left", "right", "top", "translate"]) card.style.removeProperty(key);
+        }
+        return;
+      }
+      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; clearWall(box, -1); });
+      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; clearWall(box, 1); });
+      onWall(seats.top, new Vector3(7, 0.5, -13), box => {
+        box.top -= box.size / 2;
+        clearWall(box, 1);
+        const hint = wrap.querySelector<HTMLElement>(".table-hint");
+        if (!hint) return;
+        const base = wrap.getBoundingClientRect(), h = hint.getBoundingClientRect();
+        if (h.right - base.left > box.left && h.left - base.left < box.left + box.size) {
+          box.top = Math.max(box.top, h.bottom - base.top + 4);
+        }
+      });
+    };
+    placeAcross();
     wrap.onpointerdown = () => gl.sfx.resume();
     gl.canvas.onclick = event => {
       const rect = gl.canvas.getBoundingClientRect();
@@ -522,7 +589,11 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     };
     if (typeof ResizeObserver !== "undefined") {
       gl.observer ??= new ResizeObserver(() => {
-        if (gl.canvas.clientWidth > 0) gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
+        requestAnimationFrame(() => {
+          if (stage !== gl || !gl.canvas.clientWidth) return;
+          gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
+          placeAcross?.();
+        });
       });
       gl.observer.disconnect();
       gl.observer.observe(wrap);
@@ -542,41 +613,63 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     // Let the draw show briefly. main.ts rejects actions from an older view.
     scheduled = setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
   };
-  const playBar = quickBar(settings, playLabels, "대국 자동 설정", key => {
+  quickChanged = key => {
     if (key === "autoSort") actions.refresh();
     else autoPlay();
-  });
+  };
+  const playBar = quickBar(settings, playLabels, "대국 자동 설정");
   playBar.classList.add("quick-play");
-  const bar = quickBar(settings, optionLabels, "표시 및 입력 설정", () => {});
-  bar.append(lowSpecButton());
+  const sidebar = document.createElement("aside");
+  sidebar.className = "quick-sidebar";
+  const sidebarToggle = document.createElement("button");
+  sidebarToggle.type = "button";
+  sidebarToggle.dataset.sidebarToggle = "";
+  sidebarToggle.setAttribute("aria-controls", "quick-sidebar-controls");
+  playBar.id = "quick-sidebar-controls";
+  const syncSidebar = () => {
+    const open = sidebarOpen();
+    playBar.hidden = !open;
+    sidebarToggle.setAttribute("aria-expanded", String(open));
+    sidebarToggle.setAttribute("aria-label", open ? "자동 설정 닫기" : "자동 설정 열기");
+    sidebarToggle.textContent = open ? "◀" : "▸";
+  };
+  sidebarToggle.addEventListener("click", () => {
+    setSidebarOpen(!sidebarOpen());
+    syncSidebar();
+  });
+  sidebar.addEventListener("keydown", event => {
+    if (event.key === "Escape" && sidebarOpen()) {
+      setSidebarOpen(false);
+      syncSidebar();
+      sidebarToggle.focus();
+    }
+  });
+  sidebar.append(sidebarToggle, playBar);
+  syncSidebar();
+  (screen.querySelector(".table-stage") ?? screen).append(sidebar);
+  const settingsRow = document.createElement("div");
+  settingsRow.className = "table-settings";
+  const bar = quickBar(settings, optionLabels, "표시 및 입력 설정");
   const menu = document.createElement("details");
   menu.className = "stage-menu";
   const summary = document.createElement("summary");
   summary.textContent = "메뉴";
+  if (state.catalog.length) {
+    const codex = document.createElement("details");
+    codex.className = "ability-codex";
+    const codexSummary = document.createElement("summary");
+    codexSummary.textContent = "사도 능력 도감";
+    codex.append(codexSummary);
+    for (const apostle of state.catalog) codex.append(abilityCard(apostle));
+    bar.append(codex);
+  }
   menu.append(summary, bar);
-  const settingsRow = document.createElement("div");
-  settingsRow.className = "table-settings";
-  settingsRow.append(playBar, menu);
+  settingsRow.append(menu);
+  if (!gl) settingsRow.append(optionsButton({ compact: true }));
   screen.append(settingsRow);
   autoPlay();
   const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));
   if (debug === "draw" || /^win[1-5]$/.test(debug)) screen.append(debugPresentation(debug, view, state));
-  if (state.room?.seats.some(seat => seat.apostle) && state.catalog.length) {
-    const details = document.createElement("details");
-    details.className = "table-abilities panel";
-    const summary = document.createElement("summary");
-    summary.textContent = "참가 사도와 능력";
-    details.append(summary);
-    for (const [seat, info] of state.room.seats.entries()) {
-      const apostle = state.catalog.find(entry => entry.name === info.apostle);
-      if (!apostle) continue;
-      const title = document.createElement("p");
-      const personality = info.personality ? personalityNames[info.personality] : "";
-      title.textContent = `${seatName(state.room, seat)} · ${apostle.name} · ${personality}`;
-      details.append(title, abilityCard(apostle));
-    }
-    screen.append(details);
-  }
   return screen;
 }

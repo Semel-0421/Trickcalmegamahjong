@@ -7,7 +7,7 @@ import type { TileId } from "../protocol/TileId";
 import { abilityPrompt } from "./abilityPrompt";
 
 const fixture: Omit<PlayerView, "legal_actions" | "prompt"> = {
-  seat: 2, my_hand: [8, 4, 0], my_draw: 12, others_hand_sizes: [13, 13, 4, 13],
+  seat: 2, dealer: 0, my_hand: [8, 4, 0], my_draw: 12, others_hand_sizes: [13, 13, 4, 13],
   melds: [[], [], [], []], riichi: [false, true, false, false],
   rivers: [[], [
     { tile: 44, tsumogiri: true, riichi_declare: false, called_by: null },
@@ -186,8 +186,8 @@ test("button_without_legal_action_is_absent", () => {
 });
 
 test("3D table lets the prompt panel take clicks (own-actions ignores pointer events)", async () => {
-  const { readFileSync } = await import("node:fs");
-  const css = readFileSync("src/style.css", "utf8");
+  const { readStyleCss } = await import("../styleSource");
+  const css = readStyleCss();
   expect(css).toMatch(/\.is3d \.own-actions \{[^}]*pointer-events: none/);
   expect(css).toMatch(/\.is3d \.ability-prompt \{ pointer-events: auto; \}/);
 });

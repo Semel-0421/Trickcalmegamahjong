@@ -1,10 +1,12 @@
 """Build engine-wasm and generate JS bindings into client/src/wasm/."""
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
 
 
 def main() -> int:
@@ -26,7 +28,7 @@ def main() -> int:
     steps = [
         ["cargo", "build", "-p", "engine-wasm", "--target", "wasm32-unknown-unknown", "--release"],
         ["wasm-bindgen", "--target", "web", "--out-dir", str(ROOT / "client" / "src" / "wasm"),
-         str(ROOT / "target" / "wasm32-unknown-unknown" / "release" / "engine_wasm.wasm")],
+         str(TARGET / "wasm32-unknown-unknown" / "release" / "engine_wasm.wasm")],
     ]
     for cmd in steps:
         code = subprocess.run(cmd, cwd=ROOT).returncode

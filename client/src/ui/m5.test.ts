@@ -4,6 +4,7 @@ import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { BoardRoom } from "../protocol/BoardRoom";
 import type { RoomInfo } from "../protocol/RoomInfo";
 import { initialState } from "../state";
+import { abilityCard } from "./apostle";
 import { render } from "./render";
 
 const chloe: ApostleInfo = {
@@ -238,7 +239,7 @@ test("practice starts after joining and both pickers update the next lobby avata
 
 test("table_shows_apostle", () => {
   const view: PlayerView = {
-    seat: 0, my_hand: [], my_draw: null, others_hand_sizes: [0, 0, 0, 0],
+    seat: 0, dealer: 0, my_hand: [], my_draw: null, others_hand_sizes: [0, 0, 0, 0],
     melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
     scores: [25000000, 25000000, 25000000, 25000000], dora_indicators: [],
     round: [27, 1], deposits: 0, honba: 0, wall_remaining: 70, wall_break: { seat: 0, stacks: 7 }, legal_actions: [],
@@ -303,4 +304,10 @@ test("joining a room pre-applies the home apostle", async () => {
     vi.unstubAllGlobals();
     vi.doUnmock("../wasm/engine_wasm.js");
   }
+});
+
+test("the V2 card separates passive scoring from the active effect", () => {
+  const card = abilityCard({ ...chloe, kind: "패시브 / 액티브", effect: "패시브: 슌쯔 3개 → +1판 / 액티브: 5순 확률 상승" });
+  expect([...card.querySelectorAll("dt")].map(node => node.textContent)).toEqual(["패시브", "액티브", "발동 시점", "게임당 제한"]);
+  expect(card.querySelector("dd")?.textContent).toBe("슌쯔 3개 → +1판");
 });

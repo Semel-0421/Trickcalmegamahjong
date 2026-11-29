@@ -5,25 +5,30 @@ import type { AppState, HandResult } from "./state";
 import { showToast } from "./toast";
 import { render } from "./ui/render";
 import { feedStage, resetStage } from "./ui/table";
-import { showNoticeModal } from "./ui/notice-modal";
 import { showNicknameModal } from "./ui/nickname-modal";
 import { loadNickname, saveNickname } from "./nickname";
 import { loadApostleChoice } from "./apostleChoice";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
+import { watchRotateGate } from "./rotateGate";
+import { mountFullscreenToggle } from "./fullscreen";
 import "./style.css";
+import "./table-sidebar.css";
+import "./tile-readability.css";
+import "./table-layout-fix.css";
+import "./table-sidebar.css";
+import "./discard-preview.css";
+import "./palette-brighter.css";
 // --- BGM (dev build only, docs/plans/12_bgm-riichi-remix.md) ---
 import { createBgm } from "./audio/bgm";
 const bgm = createBgm();
 // --- end BGM ---
 
 await init();
-// Landscape only on touch devices: ask the browser to lock when it allows it
-// (installed app or fullscreen). Elsewhere the portrait gate in index.html covers the app.
-addEventListener("pointerdown", () => {
-  const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-  orientation?.lock?.("landscape").catch(() => {});
-}, { once: true });
+// Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).
+mountFullscreenToggle(document);
+// Portrait is unsupported: the gate covers every screen on touch devices held in portrait.
+const updateRotateGate = watchRotateGate();
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();
 let state: AppState = { ...initialState, nickname: loadNickname() ?? "", seat: saved?.seat, token: saved?.token };
@@ -140,13 +145,14 @@ function draw(): void {
   const active = offer;
   const screen = state.game && state.handResult ? "table" : state.screen;
   const display: AppState = { ...state, screen, handResult: active?.result };
+  updateRotateGate(screen);
   render(display, app, msg => (msg.type !== "act" || snapshot === state.view) && send(msg),
     engine_version(), back, practice, active ? () => confirmRound(active) : undefined);
 }
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 draw();
-showNoticeModal(() => showNicknameModal(name => {
+showNicknameModal(name => {
   state = { ...state, nickname: name };
   // The lobby is reused across draws, so fill its field directly.
   const field = app.querySelector<HTMLInputElement>('.lobby input[name="nickname"]');
@@ -154,5 +160,5 @@ showNoticeModal(() => showNicknameModal(name => {
     field.value = name;
     field.dispatchEvent(new Event("input"));
   }
-}));
+});
 net.connect(url.href);

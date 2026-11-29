@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dealtView } from "./fixtures";
-import { applyEvent, layout, MY_HAND_SCALE, wallStartSlot } from "./layout";
+import { applyEvent, layout, lerp, MY_HAND_SCALE, slotPose, wallStartSlot, type Slot } from "./layout";
 
 const count = (m: Map<string, unknown>, prefix: string) => [...m.keys()].filter(k => k.startsWith(prefix)).length;
 
@@ -92,6 +92,41 @@ describe("layout", () => {
     expect(l.size).toBe(136);
     expect(l.get("t13")!.zone).toBe("meld");
   });
+
+  it("called tile sits left, middle, or right by who discarded it", () => {
+    const meld = (from: 0 | 1 | 2 | 3, called: number) => ({
+      Pon: { tiles: [called, called + 1, called + 2] as [number, number, number], called, from },
+    });
+    const xs = (from: 0 | 1 | 2 | 3, called: number) => {
+      const view = dealtView({
+        melds: [[meld(from, called)], [], [], []],
+        my_hand: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      });
+      const l = layout(view);
+      return [called, called + 1, called + 2].map(id => l.get(`t${id}`)!.pos[0]);
+    };
+    const left = xs(3, 40);
+    const across = xs(2, 50);
+    const right = xs(1, 60);
+    expect(left[0]).toBeLessThan(Math.min(left[1], left[2]));
+    expect(across[0]).toBeGreaterThan(across[1]);
+    expect(across[0]).toBeLessThan(across[2]);
+    expect(right[0]).toBeGreaterThan(Math.max(right[1], right[2]));
+    expect(layout(dealtView({ melds: [[meld(3, 40)], [], [], []] })).get("t40")!.sideways).toBe(true);
+  });
+
+  it("ankan shows the two end tiles face down", () => {
+    const view = dealtView({
+      melds: [[{ Ankan: { tiles: [70, 71, 72, 73] } }], [], [], []],
+      my_hand: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    });
+    const l = layout(view);
+    const faces = [70, 71, 72, 73]
+      .map(id => l.get(`t${id}`))
+      .sort((a, b) => a!.pos[0] - b!.pos[0])
+      .map(slot => slot!.faceUp);
+    expect(faces).toEqual([false, true, true, false]);
+  });
 });
 
 it("river slots carry the tsumogiri and riichi hints", () => {
@@ -165,5 +200,21 @@ describe("wall break", () => {
       const spots = new Set([...l.values()].filter(s => ["wall", "dead", "dora"].includes(s.zone)).map(s => s.pos.map(v => v.toFixed(2)).join()));
       expect(spots.size).toBe(122 + 14);
     }
+  });
+});
+
+describe("pose math", () => {
+  it("lerp interpolates linearly", () => {
+    expect(lerp(2, 10, 0)).toBe(2);
+    expect(lerp(2, 10, 0.5)).toBe(6);
+    expect(lerp(2, 10, 1)).toBe(10);
+  });
+
+  it("slotPose keeps hand tiles upright and lays river tiles flat", () => {
+    const base = { pos: [1, 2, 3], rotY: 0.5, scale: 1.2, faceUp: true, sideways: false, seat: 0 } as unknown as Slot;
+    expect(slotPose({ ...base, zone: "hand" })).toEqual({ x: 1, y: 2, z: 3, rx: 0, ry: 0.5, s: 1.2 });
+    expect(slotPose({ ...base, zone: "river" }).rx).toBeCloseTo(-Math.PI / 2);
+    expect(slotPose({ ...base, zone: "river", faceUp: false }).rx).toBeCloseTo(Math.PI / 2);
+    expect(slotPose({ ...base, zone: "river", sideways: true }).ry).toBeCloseTo(0.5 + Math.PI / 2);
   });
 });

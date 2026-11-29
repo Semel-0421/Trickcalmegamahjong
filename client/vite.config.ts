@@ -4,12 +4,18 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vitest/config";
 
 const clientRoot = dirname(fileURLToPath(import.meta.url));
+/**
+ * Base for the gitignored assets-private/ and dev-assets/ folders. Deploy worktrees and fresh checkouts
+ * do not have them, so the launchers point this at the main checkout's client dir.
+ */
+const privateRoot = resolve(process.env.TRICKCAL_PRIVATE_CLIENT_DIR || clientRoot);
 
-/** Dev-only. The Hungeul atlas stays out of git and out of the production bundle. */
+/** Local iteration override; public builds and tunnels use the committed Hungeul raster. */
 function privateAtlas(): Plugin {
-  const file = resolve(clientRoot, "assets-private/tiles/atlas.png");
+  const file = resolve(privateRoot, "assets-private/tiles/atlas.png");
   return {
     name: "private-tile-atlas",
+    apply: "serve",
     configureServer(server) {
       server.middlewares.use("/tiles/private-atlas.png", (req, res, next) => {
         if (!existsSync(file)) return next();
@@ -20,9 +26,12 @@ function privateAtlas(): Plugin {
   };
 }
 
-/** Dev-only. Remixed BGM (docs/plans/12_bgm-riichi-remix.md) stays out of git and out of the production bundle. */
+/**
+ * Private/dev remix masters (git-ignored) for local iteration.
+ * Production and tunnels use committed `client/public/audio/bgm/` instead.
+ */
 function devBgm(): Plugin {
-  const dir = resolve(clientRoot, "dev-assets/bgm");
+  const dir = resolve(privateRoot, "dev-assets/bgm");
   const types: Record<string, string> = { ogg: "audio/ogg", json: "application/json" };
   return {
     name: "dev-bgm",
@@ -43,15 +52,19 @@ function devBgm(): Plugin {
 
 const tunnel = process.env.TUNNEL === "1";
 
-export default defineConfig({
-  plugins: tunnel ? [{
-    name: "block-private-atlas",
+/**
+ * Tunnel testers use the public Hungeul raster (plan 17 task 1) and public remix BGM
+ * under `/audio/bgm/`. Raw private folders, fonts, secrets and .git stay blocked.
+ */
+function blockRawPrivatePaths(): Plugin {
+  return {
+    name: "block-raw-private-paths",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         let path: string;
-        try { path = decodeURIComponent((req.url ?? "").split("?")[0]); }
+        try { path = decodeURIComponent((req.url ?? "").split("?")[0]).replace(/\\/g, "/"); }
         catch { res.statusCode = 400; res.end(); return; }
-        if (path.includes("assets-private") || path === "/tiles/private-atlas.png") {
+        if (/private-atlas|assets-private|dev-assets|\.(otf|ttf|woff2?)$|(^|\/)\.env|\.(pem|key)$|(^|\/)\.git(\/|$)/i.test(path)) {
           res.statusCode = 404;
           res.end();
           return;
@@ -59,7 +72,18 @@ export default defineConfig({
         next();
       });
     },
-  }] : [privateAtlas(), devBgm()], // tunnel (public test): no private atlas, no copyrighted BGM
+  };
+}
+
+export default defineConfig({
+  plugins: tunnel ? [blockRawPrivatePaths(), devBgm()] : [privateAtlas(), devBgm()],
   test: { environment: "jsdom" },
-  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com"], fs: { deny: ["**/assets-private/**"] } } : {}), proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
+  // three.js changes far less often than game code: a separate chunk stays cached across deploys.
+  build: {
+    chunkSizeWarningLimit: 700, // the three.js chunk alone is ~626 kB
+    rollupOptions: {
+      output: { manualChunks: (id: string) => (id.includes("node_modules/three/") ? "three" : undefined) },
+    },
+  },
+  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
 });

@@ -1,0 +1,499 @@
+{
+  "base": "http://127.0.0.1:5173",
+  "date": "2026-11-27T12:40:38.716Z",
+  "results": [
+    {
+      "device": "iPhone SE",
+      "browser": "webkit",
+      "runs": {
+        "landscape": {
+          "items": {
+            "A1": {
+              "status": "pass",
+              "note": "nickname modal input 356x45@y132, confirm in view=true; nickname box 112,11 160x44"
+            },
+            "A4": {
+              "status": "pass",
+              "note": "nickname dialog: 2 controls, min 356.4x44.0; apostle picker: 33 controls, min 44.0x44.0; home: 7 controls, min 79.3x44.0; public list: 3 controls, min 57.6x44.0; room: 38 controls, min 44.0x44.0; room settings: 15 controls, min 57.6x44.0"
+            },
+            "A2": {
+              "status": "pass",
+              "note": "confirm 58x44@y244 in view=true, close in view=true, scroll layers=1"
+            },
+            "A3": {
+              "status": "pass",
+              "note": "hero/speech clear of buttons"
+            },
+            "B8": {
+              "status": "info",
+              "note": "dealing phase not observed (too fast or skipped)"
+            },
+            "B10": {
+              "status": "fail",
+              "note": "seat portraits: 4 controls, min 44.0x44.0; not tappable/in view: 봇 3 정보 보기 44x44 (456,3 hit=SUMMARY.)"
+            },
+            "B5": {
+              "status": "pass",
+              "note": "gate on table in portrait=true (\"휴대폰을 가로로 돌려 주세요 이 게임은 가로 화면에서만 플레이할 수 있습\"), app hidden=true, gate gone 4 ms after rotating back (in-page frame 0 ms; limit 500), hand tiles visible=14"
+            },
+            "C16": {
+              "status": "pass",
+              "note": "avg 47.2 fps over 3.0s (no CPU throttle available on webkit); lowSpec pressed=null"
+            },
+            "B9": {
+              "status": "pass",
+              "note": "two-tap mode: first tap selects tile=true; one-tap toggle reachable by touch, pressed=true; later discards are single taps"
+            },
+            "B12": {
+              "status": "pass",
+              "note": "result dialog (real result): 1 controls, min 57.6x44.0; result panel fits viewport=true, scrollable=false, buttons=1; result dialog (synthetic worst case): 1 controls, min 57.6x44.0"
+            },
+            "B6": {
+              "status": "pass",
+              "note": "min hand tile 36.3x50.0px (need 36x50), up to 14 tiles; inside viewport minus insets L0/R0/B0; every tile centre is topmost; 9 taps, 0 blocked"
+            },
+            "P1": {
+              "status": "fail",
+              "note": "portraits: 4 per sample over 12 samples, min side 44.0px, non-square 0, wall-tile overlaps 103 (80 wall tiles seen), fullscreen-toggle overlaps 0, SP label seen 12x bad 12 {\"inView\":true,\"topmost\":false,\"textClipped\":false,\"text\":\"SP 10 · 2회\",\"w\":63.484375}, portrait overlaps with dora/hand/buttons/hint/bar 5 (seat/dora=269px2,[치/퐁/깡/론/통과] seat/dora=269px2,[리치/쯔모/능력/취소] seat/dora=269px2,seat/hand=335px2,seat/bar=1601px2)"
+            },
+            "B7": {
+              "status": "fail",
+              "note": "overlaps: seat/dora=269px2, [치/퐁/깡/론/통과] seat/dora=269px2, [리치/쯔모/능력/취소] seat/dora=269px2, seat/hand=335px2, seat/bar=1601px2"
+            }
+          },
+          "shots": [
+            "iphone-se-landscape-A0-lobby.png",
+            "iphone-se-landscape-A1-nickname-modal.png",
+            "iphone-se-landscape-A1-nickname.png",
+            "iphone-se-landscape-A2-apostle-open.png",
+            "iphone-se-landscape-A2-apostle-picked.png",
+            "iphone-se-landscape-A3-home.png",
+            "iphone-se-landscape-A4-public-rooms.png",
+            "iphone-se-landscape-A4-room.png",
+            "iphone-se-landscape-A4-room-settings.png",
+            "iphone-se-landscape-B-table.png",
+            "iphone-se-landscape-B5-portrait-gate.png",
+            "iphone-se-landscape-B10-UseAbility.png",
+            "iphone-se-landscape-B11-ability.png",
+            "iphone-se-landscape-B9-first-tap.png",
+            "iphone-se-landscape-B9-onetap-setting.png",
+            "iphone-se-landscape-B10-Chi.png",
+            "iphone-se-landscape-B12-result.png",
+            "iphone-se-landscape-B12-result-synthetic.png",
+            "iphone-se-landscape-B-after-play.png"
+          ],
+          "errors": [],
+          "console": [
+            "requestfailed: http://127.0.0.1:5173/node_modules/.vite/deps/three_examples_jsm_geometries_RoundedBoxGeometry__js.j",
+            "requestfailed: http://127.0.0.1:5173/src/ui/options.ts",
+            "requestfailed: http://127.0.0.1:5173/src/scene/layout.ts",
+            "requestfailed: http://127.0.0.1:5173/src/ui/hints.ts",
+            "requestfailed: http://127.0.0.1:5173/src/ui/overlay.ts",
+            "requestfailed: http://127.0.0.1:5173/src/ui/profile.ts",
+            "requestfailed: http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Dl--ppud.js?v=ba06638b",
+            "requestfailed: http://127.0.0.1:5173/src/scene/winTier.ts",
+            "requestfailed: http://127.0.0.1:5173/src/scene/dice3d.ts",
+            "requestfailed: http://127.0.0.1:5173/src/ui/settings.ts",
+            "requestfailed: http://127.0.0.1:5173/src/overlay/winScreen.ts",
+            "requestfailed: http://127.0.0.1:5173/src/apostle-portraits.json?import"
+          ],
+          "viewport": "568x320@2",
+          "controls": {
+            "nickname dialog": {
+              "n": 2,
+              "minW": 356.40625,
+              "minH": 44
+            },
+            "apostle picker": {
+              "n": 33,
+              "minW": 44,
+              "minH": 44
+            },
+            "home": {
+              "n": 7,
+              "minW": 79.328125,
+              "minH": 44
+            },
+            "public list": {
+              "n": 3,
+              "minW": 57.59375,
+              "minH": 44
+            },
+            "room": {
+              "n": 38,
+              "minW": 44,
+              "minH": 44
+            },
+            "room settings": {
+              "n": 15,
+              "minW": 57.59375,
+              "minH": 44
+            },
+            "table toggles/menu": {
+              "n": 7,
+              "minW": 44,
+              "minH": 44
+            },
+            "seat portraits": {
+              "n": 4,
+              "minW": 44,
+              "minH": 44
+            },
+            "table action bar": {
+              "n": 9,
+              "minW": 44,
+              "minH": 44
+            },
+            "result dialog (real result)": {
+              "n": 1,
+              "minW": 57.59375,
+              "minH": 44
+            },
+            "result dialog (synthetic worst case)": {
+              "n": 1,
+              "minW": 57.59375,
+              "minH": 44
+            }
+          },
+          "fps": 47.2,
+          "lowSpec": null,
+          "discards": 7,
+          "sample": {
+            "handMin": {
+              "w": 36.296875,
+              "h": 50
+            },
+            "btnMin": {
+              "w": 44,
+              "h": 44
+            },
+            "handCount": 14
+          },
+          "seconds": 36
+        },
+        "portrait": {
+          "items": {
+            "P1.1": {
+              "status": "pass",
+              "note": "lobby: rotate gate hidden; apostle picker: rotate gate hidden; apostle picker: 33 controls, all tappable=true; home: 7 controls, all tappable=true; room: rotate gate hidden; room: 38 controls, all tappable=true"
+            },
+            "A1": {
+              "status": "pass",
+              "note": "nickname modal input 248x45@y256, confirm in view=true; nickname box 112,21 83x44"
+            },
+            "A4": {
+              "status": "pass",
+              "note": "nickname dialog: 2 controls, min 248.0x44.0; apostle picker: 33 controls, min 44.0x44.0; home: 7 controls, min 87.3x44.0; public list: 3 controls, min 65.6x44.0; room: 38 controls, min 44.0x44.0; room settings: 15 controls, min 58.0x44.0"
+            },
+            "A2": {
+              "status": "pass",
+              "note": "confirm 66x44@y501 in view=true, close in view=true, scroll layers=1"
+            },
+            "A3": {
+              "status": "pass",
+              "note": "hero/speech clear of buttons"
+            },
+            "B5": {
+              "status": "pass",
+              "note": "portrait table: gate covers=true, app hidden=true; after rotating to landscape gate gone in 23 ms (in-page frame 0 ms; limit 500), hand tiles=14, canvas width=566"
+            },
+            "P1.2": {
+              "status": "pass",
+              "note": "gate on table only: covers=true, hides 0 ms after rotation (harness-observed 23 ms)"
+            }
+          },
+          "shots": [
+            "iphone-se-portrait-A0-lobby.png",
+            "iphone-se-portrait-A1-nickname-modal.png",
+            "iphone-se-portrait-A1-nickname.png",
+            "iphone-se-portrait-A2-apostle-open.png",
+            "iphone-se-portrait-A2-apostle-picked.png",
+            "iphone-se-portrait-A3-home.png",
+            "iphone-se-portrait-A4-public-rooms.png",
+            "iphone-se-portrait-A4-room.png",
+            "iphone-se-portrait-A4-room-settings.png",
+            "iphone-se-portrait-B5-gate-on-table.png",
+            "iphone-se-portrait-B5-rotated-to-landscape.png"
+          ],
+          "errors": [],
+          "console": [],
+          "viewport": "320x568@2",
+          "controls": {
+            "nickname dialog": {
+              "n": 2,
+              "minW": 248,
+              "minH": 44
+            },
+            "apostle picker": {
+              "n": 33,
+              "minW": 44,
+              "minH": 44
+            },
+            "home": {
+              "n": 7,
+              "minW": 87.328125,
+              "minH": 44
+            },
+            "public list": {
+              "n": 3,
+              "minW": 65.59375,
+              "minH": 44
+            },
+            "room": {
+              "n": 38,
+              "minW": 44,
+              "minH": 44
+            },
+            "room settings": {
+              "n": 15,
+              "minW": 58,
+              "minH": 44
+            }
+          },
+          "seconds": 11
+        }
+      }
+    },
+    {
+      "device": "Pixel 7",
+      "browser": "chromium",
+      "runs": {
+        "landscape": {
+          "items": {
+            "A1": {
+              "status": "pass",
+              "note": "nickname modal input 356x45@y152, confirm in view=true; nickname box 112,11 160x44"
+            },
+            "A4": {
+              "status": "pass",
+              "note": "nickname dialog: 2 controls, min 356.4x44.0; apostle picker: 33 controls, min 44.0x44.0; home: 7 controls, min 79.2x44.0; public list: 3 controls, min 57.6x44.0; room: 38 controls, min 44.0x44.0; room settings: 15 controls, min 57.6x44.0"
+            },
+            "A2": {
+              "status": "pass",
+              "note": "confirm 58x44@y284 in view=true, close in view=true, scroll layers=1"
+            },
+            "A3": {
+              "status": "pass",
+              "note": "hero/speech clear of buttons"
+            },
+            "B8": {
+              "status": "pass",
+              "note": "dealing seen, hand shown while dealing in 0/8 polls"
+            },
+            "B10": {
+              "status": "pass",
+              "note": "table toggles/menu: 7 controls, min 44.0x44.0; seat portraits: 4 controls, min 44.0x44.0; action bar [치/퐁/깡/론/통과] min 44.0x44.0; action bar [리치/쯔모/능력/취소] min 44.0x44.0; real action buttons seen: min 44.0x44.0px (need >=44); max 3 at once"
+            },
+            "B5": {
+              "status": "pass",
+              "note": "gate on table in portrait=true (\"휴대폰을 가로로 돌려 주세요 이 게임은 가로 화면에서만 플레이할 수 있습\"), app hidden=true, gate gone 20 ms after rotating back (in-page frame 1 ms; limit 500), hand tiles visible=14"
+            },
+            "C16": {
+              "status": "fail",
+              "note": "avg 17.5 fps over 3.0s (CPU 4x throttle); lowSpec pressed=null"
+            },
+            "B9": {
+              "status": "pass",
+              "note": "two-tap mode: first tap selects tile=true; one-tap toggle reachable by touch, pressed=true; later discards are single taps"
+            },
+            "B12": {
+              "status": "pass",
+              "note": "result dialog (real result): 1 controls, min 57.6x44.0; result panel fits viewport=true, scrollable=false, buttons=1; result dialog (synthetic worst case): 1 controls, min 57.6x44.0"
+            },
+            "B6": {
+              "status": "pass",
+              "note": "min hand tile 42.0x56.5px (need 36x50), up to 14 tiles; inside viewport minus insets L0/R0/B0; every tile centre is topmost; 19 taps, 0 blocked"
+            },
+            "P1": {
+              "status": "fail",
+              "note": "portraits: 4 per sample over 26 samples, min side 44.0px, non-square 0, wall-tile overlaps 86 (80 wall tiles seen), fullscreen-toggle overlaps 0, SP label seen 26x bad 26 {\"inView\":true,\"topmost\":false,\"textClipped\":false,\"text\":\"SP 10 · 2회\",\"w\":63.6875}, portrait overlaps with dora/hand/buttons/hint/bar 0"
+            },
+            "B7": {
+              "status": "pass",
+              "note": "no overlap among seat cards/dora/hand/buttons/hint over 26 samples"
+            }
+          },
+          "shots": [
+            "pixel-7-landscape-A0-lobby.png",
+            "pixel-7-landscape-A1-nickname-modal.png",
+            "pixel-7-landscape-A1-nickname.png",
+            "pixel-7-landscape-A2-apostle-open.png",
+            "pixel-7-landscape-A2-apostle-picked.png",
+            "pixel-7-landscape-A3-home.png",
+            "pixel-7-landscape-A4-public-rooms.png",
+            "pixel-7-landscape-A4-room.png",
+            "pixel-7-landscape-A4-room-settings.png",
+            "pixel-7-landscape-B8-deal-0.png",
+            "pixel-7-landscape-B8-deal-1.png",
+            "pixel-7-landscape-B-table.png",
+            "pixel-7-landscape-B5-portrait-gate.png",
+            "pixel-7-landscape-B10-UseAbility.png",
+            "pixel-7-landscape-B11-ability.png",
+            "pixel-7-landscape-B9-first-tap.png",
+            "pixel-7-landscape-B9-onetap-setting.png",
+            "pixel-7-landscape-B10-Chi.png",
+            "pixel-7-landscape-B12-result.png",
+            "pixel-7-landscape-B12-result-synthetic.png",
+            "pixel-7-landscape-B-after-play.png"
+          ],
+          "errors": [],
+          "console": [],
+          "viewport": "863x360@2.625",
+          "controls": {
+            "nickname dialog": {
+              "n": 2,
+              "minW": 356.40625,
+              "minH": 44
+            },
+            "apostle picker": {
+              "n": 33,
+              "minW": 44,
+              "minH": 44
+            },
+            "home": {
+              "n": 7,
+              "minW": 79.1875,
+              "minH": 44
+            },
+            "public list": {
+              "n": 3,
+              "minW": 57.59375,
+              "minH": 44
+            },
+            "room": {
+              "n": 38,
+              "minW": 44,
+              "minH": 44
+            },
+            "room settings": {
+              "n": 15,
+              "minW": 57.59375,
+              "minH": 44
+            },
+            "table toggles/menu": {
+              "n": 7,
+              "minW": 44,
+              "minH": 44
+            },
+            "seat portraits": {
+              "n": 4,
+              "minW": 44,
+              "minH": 44
+            },
+            "table action bar": {
+              "n": 9,
+              "minW": 44,
+              "minH": 44
+            },
+            "result dialog (real result)": {
+              "n": 1,
+              "minW": 57.59375,
+              "minH": 44
+            },
+            "result dialog (synthetic worst case)": {
+              "n": 1,
+              "minW": 57.59375,
+              "minH": 44
+            }
+          },
+          "fps": 17.5,
+          "lowSpec": null,
+          "discards": 17,
+          "sample": {
+            "handMin": {
+              "w": 42.015625,
+              "h": 56.453125
+            },
+            "btnMin": {
+              "w": 44,
+              "h": 44
+            },
+            "handCount": 14
+          },
+          "seconds": 76
+        },
+        "portrait": {
+          "items": {
+            "P1.1": {
+              "status": "pass",
+              "note": "lobby: rotate gate hidden; apostle picker: rotate gate hidden; apostle picker: 33 controls, all tappable=true; home: 7 controls, all tappable=true; room: rotate gate hidden; room: 38 controls, all tappable=true"
+            },
+            "A1": {
+              "status": "pass",
+              "note": "nickname modal input 339x45@y391, confirm in view=true; nickname box 112,44 173x44"
+            },
+            "A4": {
+              "status": "pass",
+              "note": "nickname dialog: 2 controls, min 339.1x44.0; apostle picker: 33 controls, min 44.0x44.0; home: 7 controls, min 87.2x44.0; public list: 3 controls, min 65.6x44.0; room: 38 controls, min 44.0x44.0; room settings: 15 controls, min 58.0x44.0"
+            },
+            "A2": {
+              "status": "pass",
+              "note": "confirm 66x44@y772 in view=true, close in view=true, scroll layers=1"
+            },
+            "A3": {
+              "status": "pass",
+              "note": "hero/speech clear of buttons"
+            },
+            "B5": {
+              "status": "pass",
+              "note": "portrait table: gate covers=true, app hidden=true; after rotating to landscape gate gone in 51 ms (in-page frame 2 ms; limit 500), hand tiles=14, canvas width=837"
+            },
+            "P1.2": {
+              "status": "pass",
+              "note": "gate on table only: covers=true, hides 2 ms after rotation (harness-observed 51 ms)"
+            }
+          },
+          "shots": [
+            "pixel-7-portrait-A0-lobby.png",
+            "pixel-7-portrait-A1-nickname-modal.png",
+            "pixel-7-portrait-A1-nickname.png",
+            "pixel-7-portrait-A2-apostle-open.png",
+            "pixel-7-portrait-A2-apostle-picked.png",
+            "pixel-7-portrait-A3-home.png",
+            "pixel-7-portrait-A4-public-rooms.png",
+            "pixel-7-portrait-A4-room.png",
+            "pixel-7-portrait-A4-room-settings.png",
+            "pixel-7-portrait-B5-gate-on-table.png",
+            "pixel-7-portrait-B5-rotated-to-landscape.png"
+          ],
+          "errors": [],
+          "console": [],
+          "viewport": "412x839@2.625",
+          "controls": {
+            "nickname dialog": {
+              "n": 2,
+              "minW": 339.0625,
+              "minH": 44
+            },
+            "apostle picker": {
+              "n": 33,
+              "minW": 44,
+              "minH": 44
+            },
+            "home": {
+              "n": 7,
+              "minW": 87.1875,
+              "minH": 44
+            },
+            "public list": {
+              "n": 3,
+              "minW": 65.59375,
+              "minH": 44
+            },
+            "room": {
+              "n": 38,
+              "minW": 44,
+              "minH": 44
+            },
+            "room settings": {
+              "n": 15,
+              "minW": 58,
+              "minH": 44
+            }
+          },
+          "seconds": 15
+        }
+      }
+    }
+  ]
+}

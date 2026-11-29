@@ -62,12 +62,27 @@ const MY_HAND_Z = 17.2;
 /** Camera of the table scene, shared with tests that check what stays in view. */
 export const TABLE_CAMERA = {
   position: [0, 40, 29] as [number, number, number],
-  lookAt: [0, 0, 4] as [number, number, number],
-  fovWide: 34,
+  lookAt: [0, 0, 2] as [number, number, number],
+  fovWide: 33,
   fovNarrow: 50,
   /** Below this aspect ratio the narrow (taller) field of view is used. */
   narrowBelow: 1.5,
+  /**
+   * Phone landscape (canvas shorter than `maxHeight` px): a wider field of view and a nearer look-at point
+   * lift the table so my third river row stays above the DOM hand row (plan 20, user decision 2026-11-29).
+   * Tilt = atan(38 / (29 - 3.4)) = 56.0 deg. PC and tablets keep the values above.
+   */
+  phone: { maxHeight: 480, fov: 36, position: [0, 38, 29] as [number, number, number], lookAt: [0, 0, 3.4] as [number, number, number] },
 };
+
+/** Field of view and look-at point for a canvas of this size (phone landscape differs from the rest). */
+export function cameraFor(width: number, height: number): { fov: number; position: [number, number, number]; lookAt: [number, number, number] } {
+  const aspect = width / height;
+  if (height < TABLE_CAMERA.phone.maxHeight && aspect >= TABLE_CAMERA.narrowBelow) {
+    return { fov: TABLE_CAMERA.phone.fov, position: TABLE_CAMERA.phone.position, lookAt: TABLE_CAMERA.phone.lookAt };
+  }
+  return { fov: aspect < TABLE_CAMERA.narrowBelow ? TABLE_CAMERA.fovNarrow : TABLE_CAMERA.fovWide, position: TABLE_CAMERA.position, lookAt: TABLE_CAMERA.lookAt };
+}
 
 type Layout = Map<string, Slot>;
 type Quad<T> = [T, T, T, T];
@@ -150,12 +165,23 @@ export function layout(view: PlayerView, wallBreak: WallBreak | undefined = view
     let cursor = MELD_X0;
     for (const meld of view.melds[seat]) {
       const called = meldCalled(meld);
-      for (const id of meldTiles(meld)) {
-        const sideways = called === id;
-        const w = (sideways ? 1.4 : 1) * MELD_SCALE;
-        out.set(`t${id}`, slot(me, seat, "meld", id, cursor - w / 2, FLAT_Y, MELD_Z, true, { sideways, scale: MELD_SCALE }));
-        cursor -= w;
+      const body = Object.values(meld)[0] as { from?: Seat };
+      // Owner's view, left to right: 상가, then 대면 in the middle, 하가 on the right.
+      // The cursor walks right to left, so the rightmost tile is drawn first.
+      const ltr = meldTiles(meld).filter(id => id !== called);
+      if (called !== null && body.from !== undefined) {
+        const source = (body.from - seat + 4) % 4;
+        ltr.splice(source === 3 ? 0 : source === 2 ? 1 : ltr.length, 0, called);
       }
+      const closed = "Ankan" in meld;
+      ltr.reverse().forEach((id, index) => {
+        const sideways = called === id;
+        const scale = MELD_SCALE * (sideways ? 1.18 : 1);
+        const w = (sideways ? 1.4 : 1) * scale;
+        const faceUp = !(closed && (index === 0 || index === ltr.length - 1));
+        out.set(`t${id}`, slot(me, seat, "meld", id, cursor - w / 2, FLAT_Y + (sideways ? 0.04 : 0), MELD_Z, faceUp, { sideways, scale }));
+        cursor -= w;
+      });
       cursor -= MELD_GAP;
     }
 
@@ -252,6 +278,7 @@ export function applyEvent(view: PlayerView, event: Event): PlayerView {
     v.wall_break = { seat: break_at, stacks: rolls[1][0] + rolls[1][1] };
   } else if ("Dealt" in event) {
     const { dealer, hands, dora_indicator } = event.Dealt;
+    v.dealer = dealer;
     const mine = hands[view.seat];
     const hasDraw = view.seat === dealer;
     v.my_hand = hasDraw ? mine.slice(0, -1) : mine.slice();
@@ -318,4 +345,18 @@ export function applyEvent(view: PlayerView, event: Event): PlayerView {
     v.scores = setQuad(view.scores, seat, view.scores[seat] - 1000);
   }
   return v;
+}
+
+/** Mesh pose derived from a slot: standing tiles stay upright, table tiles lie face up/down. */
+export type Pose = { x: number; y: number; z: number; rx: number; ry: number; s: number };
+
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+export function slotPose(slot: Slot): Pose {
+  const standing = slot.zone === "hand" || slot.zone === "draw";
+  const rx = standing || slot.zone === "stick" ? 0 : slot.faceUp ? -Math.PI / 2 : Math.PI / 2;
+  return {
+    x: slot.pos[0], y: slot.pos[1], z: slot.pos[2], rx,
+    ry: slot.rotY + (slot.sideways ? Math.PI / 2 : 0), s: slot.scale,
+  };
 }

@@ -81,14 +81,80 @@ python tools/dev.py
 
 터미널에서 Ctrl+C를 누르면 두 서버가 함께 종료됩니다.
 
-## ??? ?? ??
+## 공개 배포 패면 (Public release tiles)
 
-Windows?? `winget install --id Cloudflare.cloudflared`? cloudflared? ??? ? ??? ???? ?????.
+공개 빌드는 `client/public/tiles/atlas.png`의 헌글 래스터 패면을 사용합니다(에피드 회신 요약: `docs/design/08_에피드_회신_요약.md`). 폰트 파일은 저장소·배포 번들에 포함하지 않습니다. 재생성은 로컬 폰트가 있는 PC에서 `python tools/tiles/build_faces.py <MPLUSRounded1c-ExtraBold.ttf> --hungeul-font <로컬 Hungeul.otf 경로>`로 실행합니다. `TUNNEL=1`도 공개 래스터를 사용하며 비공개 아틀라스·폰트 경로는 차단합니다.
+
+## 테스트 서버 열기 (비공개 베타)
+
+PC에서 서버를 켜고 Cloudflare Quick Tunnel로 테스터에게 공유합니다. 비용은 들지 않습니다.
+
+1. cloudflared를 설치합니다: `winget install --id Cloudflare.cloudflared`
+2. `tools/dev-tunnel-tray.cmd`를 더블클릭합니다. 창은 뜨지 않고, 작업표시줄 오른쪽 아래(^ 안)에 동그라미 아이콘이 생깁니다.
+3. 아이콘을 우클릭해 **서버 켜기**를 누르고, 초록색이 되면 **접속 링크 복사**로 링크를 테스터에게 보냅니다.
+
+- 아이콘 색: 회색 꺼짐 · 주황 시작 중 · 초록 실행 중 · 빨강 오류 · 검정 관리 프로그램 시작 중
+- 링크는 켤 때마다 바뀝니다. 공개된 곳에 올리지 말고 테스터에게만 보내세요.
+- PC가 켜져 있어야 접속할 수 있습니다.
+- 테스트 모드에서는 동시 접속 32명, 방 8개까지만 허용합니다.
+- 로그는 `%LOCALAPPDATA%\trickcal-admin\logs`에 쌓입니다.
+
+트레이 앱은 관리 프로그램(`tools/admin-daemon`, AI를 쓰지 않는 일반 프로그램)을 자동으로 띄우고, 서버 켜기·끄기는 관리 프로그램이 맡습니다.
+
+### GitHub 자동 반영
+
+관리 프로그램은 **라이브 폴더**(GitHub `main`을 따라가는 별도 체크아웃)를 30초마다 확인합니다. `origin/main`에 새 커밋이 올라오면 자동으로 받아서 반영합니다.
+
+- 클라이언트 코드: 접속 중인 화면에 바로 반영됩니다(새로고침 불필요).
+- 게임 서버·엔진 코드: 서버만 재시작합니다. 링크는 그대로이고, **진행 중인 대국은 끊깁니다.**
+- 패키지 변경: `npm ci` 후 클라이언트를 재시작합니다.
+- 라이브 폴더에 손으로 고친 내용이 있거나, 새 코드에 터널 보안 설정이 빠져 있으면 반영을 멈추고 앱의 "최근 이벤트"에 이유를 표시합니다.
+
+라이브 폴더 설정(최초 1회):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/dev-tunnel.ps1
+git worktree add --detach D:\Trickcalmegamahjong-live origin/main
+Set-Content "$env:LOCALAPPDATA\trickcal-admin\live-root" "D:\Trickcalmegamahjong-live"
 ```
 
-??? ??? ???? ?????? ???? ?????. PC? ?? ??? ?? ??? ??? ??? ????. ????? Ctrl+C? ????.
+설정한 뒤 트레이 앱을 종료했다가 다시 실행하면 적용됩니다. 첫 실행 때는 `npm ci`와 wasm 빌드 때문에 몇 분 걸립니다.
 
-`tools/dev-tunnel-tray.cmd`? ? ? ???? ??? ???? ??, ??, ???, ?? ??, ?? ??? ??? ??? ? ????. ??? ??, ???? ?? ?, ???? ?? ????.
+서버가 안 켜질 때: 트레이 아이콘이 검정이면 관리 프로그램(cargo) 기동 중입니다. 빨강이면 풍선 알림·툴팁에 이유가 나옵니다. `%LOCALAPPDATA%\trickcal-admin\logs`의 `tray.log`, `server.log`, `client.log`, `tunnel.log`를 확인하세요. 이미 트레이가 켜져 있으면 중복 실행되지 않습니다.
+
+## 휴대폰 리모콘 (로컬 PC에서 서버 실행)
+
+게임 서버는 **항상 PC**에서 돌아갑니다. 공개 플레이 주소는 Tailscale Funnel의 `https://<PC이름>.<tailnet>.ts.net` 으로 고정됩니다. 휴대폰 앱은 Tailscale로 켜기/끄기/상태만 조작합니다(리모콘). 서버가 꺼져 있으면 공개 링크로는 닿을 수 없습니다.
+
+### 한 번에 설정
+
+PC에서 (최신 `main` pull 후):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/setup-phone-remote.ps1
+```
+
+스크립트가 Tailscale 로그인·(선택) 라이브 폴더·트레이 기동을 안내합니다.
+
+### 수동 순서
+
+1. PC·휴대폰에 [Tailscale](https://tailscale.com/download) 설치 후 **같은 계정**으로 로그인(개인 무료 플랜).
+2. 휴대폰에 관리자 APK 설치(아래 빌드). "출처를 알 수 없는 앱" 허용이 필요할 수 있습니다.
+3. PC에서 `tools/dev-tunnel-tray.cmd` 실행(또는 위 설정 스크립트).
+4. 트레이 → **휴대폰 연결 (QR)** → 앱 **설정 → QR 스캔**.
+5. 휴대폰 대시보드의 **켜기** = PC에서 게임 서버·Vite·터널 기동. **끄기** = 전부 종료.
+
+Tailscale을 트레이보다 늦게 켜도 관리 프로그램이 주소를 다시 잡습니다. QR 페이지를 새로고침하면 됩니다.
+
+QR에는 접속 토큰이 들어 있으니 다른 사람에게 보여 주지 마세요. 토큰은 `%LOCALAPPDATA%\trickcal-admin\token`에 있고, 이 파일을 지우고 관리 프로그램을 다시 켜면 새 토큰이 만들어집니다(기존 휴대폰 연결은 끊김).
+
+APK 빌드 (JDK 17과 Android SDK 35 필요):
+
+```powershell
+cd admin-app; .\gradlew.bat assembleDebug
+```
+
+결과물: `admin-app/app/build/outputs/apk/debug/app-debug.apk`
+
+## 테스트 서버 자동 배포
+
+라이브 폴더를 설정해 두면 관리 프로그램이 GitHub `main`을 따라 받아 서버·클라이언트를 필요한 만큼만 재시작합니다. 자세한 내용은 위 **GitHub 자동 반영**과 [자동 배포 안내](docs/auto-deploy.md)를 참고하세요.
