@@ -240,6 +240,33 @@ test("ability_button_explains_why_it_is_disabled", () => {
   expect(button.title).toBe("SP가 부족합니다");
 });
 
+test("ability_button_lives_outside_the_action_bar", () => {
+  const view: PlayerView = {
+    seat: 0, dealer: 0, my_hand: [0], my_draw: null, others_hand_sizes: [13, 13, 13, 13],
+    melds: [[], [], [], []], rivers: [[], [], [], []], riichi: [false, false, false, false],
+    dora_indicators: [27], scores: [25_000_000, 25_000_000, 25_000_000, 25_000_000],
+    deposits: 0, honba: 0, round: [27, 1], wall_remaining: 50, wall_break: { seat: 0, stacks: 7 },
+    legal_actions: [], sp: [40, 0, 0, 0], uses_left: [2, null, null, null], effects: [],
+  };
+  const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
+  const state = {
+    ...initialState,
+    room: {
+      code: "TEST", length: "Hanchan" as const, host: 0, started: true, public: false, locked: false, settings: null,
+      seats: [seat, seat, seat, seat],
+    },
+    catalog: [{
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "지움", kind: "후리텐",
+    }],
+  } satisfies typeof initialState;
+  const screen = tableScreen(view, state, vi.fn(() => true));
+  const button = screen.querySelector<HTMLButtonElement>('[data-action="UseAbility"]')!;
+  expect(button.closest(".action-bar")).toBeNull();
+  expect(button.closest(".ability-slot")).not.toBeNull();
+  expect(screen.querySelector(".action-bar [data-action=\"UseAbility\"]")).toBeNull();
+});
+
 test("one_tap_discard_sends_on_the_first_click", () => {
   const { screen, send, tile } = setup([{ Discard: 12 }, { Discard: 0 }]);
   screen.querySelector<HTMLButtonElement>('[data-setting="oneTapDiscard"]')!.click();
