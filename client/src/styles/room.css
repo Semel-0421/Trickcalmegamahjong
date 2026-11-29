@@ -137,7 +137,8 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   pointer-events: auto;
 }
 .is3d .action-bar button {
-  min-width: 4.4rem;
+  min-width: max(4.4rem, 9vw);
+  min-height: max(2.75rem, 6vh);
   padding: .5rem .9rem;
   border: 0;
   border-radius: .4rem;

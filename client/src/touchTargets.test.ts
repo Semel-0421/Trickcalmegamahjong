@@ -20,7 +20,7 @@ test("every control except hand tiles has a 44x44 CSS px minimum", () => {
 test("quick toggles and table action buttons are at least 44px high", () => {
   expect(css).toMatch(/\.quick-settings \.quick-toggle \{ min-height: 44px; \}/);
   const small = css.slice(css.lastIndexOf("@media (max-height: 520px) and (orientation: landscape) {\n  .is3d .own-actions"));
-  expect(small).toMatch(/\.is3d \.action-bar button \{[^}]*min-height: 44px/);
+  expect(small).toMatch(/\.is3d \.action-bar button \{[^}]*min-height: max\(44px, 15vh\)/);
 });
 
 test("ability button sits left of the hand and is at least 44px", () => {

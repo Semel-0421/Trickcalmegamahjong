@@ -89,6 +89,8 @@ export interface TableScene {
   meshCount(): number;
   /** World position of the mesh with this layout key, or null (for tests and debugging). */
   meshPosition(key: string): { x: number; y: number; z: number } | null;
+  /** Whether the mesh with this layout key is drawn (my own hand is hidden under the DOM hand row). */
+  meshVisible(key: string): boolean;
   /** Riichi light-burst particles currently in the scene (low-spec uses fewer). */
   burstCount(): number;
   /** Win sparks currently in the scene. Low-spec mode keeps this at 0. */
@@ -400,8 +402,25 @@ class Table3D implements TableScene, SceneSink {
       this.setPose(mesh, this.pose(slot));
       this.styleFace(mesh, slot);
     }
+    this.applyOwnHandVisibility(layout);
     this.applyMark();
     this.applyLatest(1);
+  }
+
+  private ownHandHidden = true;
+
+  /**
+   * My concealed hand and drawn tile are shown by the DOM hand row once the deal has landed, so the 3D copies
+   * are hidden then (they still move, so a discard flies out of the hidden hand). Opponents, melds, rivers and
+   * walls are untouched; the deal itself shows the tiles arriving.
+   */
+  private applyOwnHandVisibility(layout: Map<string, Slot>): void {
+    for (const [key, slot] of layout) {
+      const mesh = this.meshes.get(key);
+      // Only my own standing tiles carry a known face; opponents' hand tiles are face-down (tile === null).
+      const own = slot.tile !== null && (slot.zone === "hand" || slot.zone === "draw");
+      if (mesh) mesh.visible = !(this.ownHandHidden && own);
+    }
   }
 
   /**
@@ -467,8 +486,10 @@ class Table3D implements TableScene, SceneSink {
     const epoch = this.epoch;
     const alive = () => !this.disposed && epoch === this.epoch;
     const { kind } = step;
+    this.ownHandHidden = kind !== "deal";
     if (kind === "deal") this.applyLayout(step.from);
     const moves = this.plan(step.from, step.to);
+    this.applyOwnHandVisibility(step.to);
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
       ? `t${step.event.Drew.tile}` : null;
 
@@ -543,7 +564,10 @@ class Table3D implements TableScene, SceneSink {
         play("dora");
         break;
     }
-    if (alive()) this.applyLayout(step.to);
+    if (alive()) {
+      this.ownHandHidden = true;
+      this.applyLayout(step.to);
+    }
   }
 
   /**
@@ -901,6 +925,10 @@ class Table3D implements TableScene, SceneSink {
     return mesh ? { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z } : null;
   }
 
+  meshVisible(key: string): boolean {
+    return this.meshes.get(key)?.visible ?? false;
+  }
+
   particleCount(): number {
     return this.sparks?.geometry.getAttribute("position")?.count ?? 0;
   }
@@ -936,7 +964,7 @@ class Table3D implements TableScene, SceneSink {
     this.scene.updateMatrixWorld(true);
     const ndc = new Vector2((x / this.width) * 2 - 1, -(y / this.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hit = this.raycaster.intersectObjects([...this.meshes.values()], false)
+    const hit = this.raycaster.intersectObjects([...this.meshes.values()].filter(m => m.visible), false)
       .find(h => h.object.userData.tile !== null);
     return hit ? (hit.object.userData.tile as TileId) : null;
   }

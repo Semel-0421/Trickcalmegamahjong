@@ -30,6 +30,10 @@ function modelTile(): BoxGeometry {
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
+/** A tile that stays visible in 3D (my own hand is hidden): the first dora indicator. */
+const pickKey = [...layout(dealtView())].find(([, v]) => v.zone === "dora")![0];
+const pickTile = Number(pickKey.slice(1));
+
 describe("table3d", () => {
   it("lets the HUD paint before resuming a hidden table", () => {
     const canvas = document.createElement("canvas");
@@ -116,8 +120,8 @@ describe("table3d", () => {
     await flush();
     expect(scene.usingModels()).toEqual({ tile: true, table: true });
     expect(scene.meshCount()).toBe(136);
-    const p = scene.project(new Vector3(...layout(dealtView()).get("t3")!.pos));
-    expect(scene.pick(p.x, p.y)).toBe(3);
+    const p = scene.project(new Vector3(...layout(dealtView()).get(pickKey)!.pos));
+    expect(scene.pick(p.x, p.y)).toBe(pickTile);
     scene.dispose();
   });
 
@@ -149,14 +153,28 @@ describe("table3d", () => {
     scene.dispose();
   });
 
+  it("hides my own hand and draw in 3D but keeps opponents, rivers and walls", () => {
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
+    const l = layout(dealtView());
+    scene.snap(l);
+    let own = 0;
+    for (const [key, slot] of l) {
+      const standing = slot.zone === "hand" || slot.zone === "draw";
+      if (standing && slot.tile !== null) { own++; expect(scene.meshVisible(key)).toBe(false); }
+      else expect(scene.meshVisible(key)).toBe(true);
+    }
+    expect(own).toBeGreaterThan(0);
+    scene.dispose();
+  });
+
   it("pick returns tile under ray", () => {
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true })!;
     scene.resize(800, 450);
     const l = layout(dealtView());
     scene.snap(l);
-    const slot = l.get("t3")!;
+    const slot = l.get(pickKey)!;
     const p = scene.project(new Vector3(...slot.pos));
-    expect(scene.pick(p.x, p.y)).toBe(3);
+    expect(scene.pick(p.x, p.y)).toBe(pickTile);
     expect(scene.pick(0, 0)).toBeNull();
     scene.dispose();
   });
