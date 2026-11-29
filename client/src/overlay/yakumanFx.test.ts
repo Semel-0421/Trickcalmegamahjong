@@ -57,10 +57,11 @@ describe("resolveYakuman", () => {
     expect(plan.names).toEqual(["다이치세이"]);
     expect(plan.double).toBe(true);
   });
-  it("plays the standard yakuman when an excluded one comes with it", () => {
+  it("picks the presented theme but names the excluded yakuman too, as a double", () => {
     const plan = resolve(["Daisharin", 13], ["Kokushi", 13])!;
     expect(plan.theme.id).toBe("T01");
-    expect(plan.names).toEqual(["코쿠시무소"]);
+    expect(plan.names).toEqual(["코쿠시무소", "다이샤린"]);
+    expect(plan.double).toBe(true);
   });
   it("points a variant at its base theme with its own title", () => {
     expect(resolve(["Kokushi13", 13])).toMatchObject({ names: ["코쿠시무소 13면"], theme: { id: "T01" } });
@@ -189,6 +190,21 @@ describe("playYakuman", () => {
     await vi.advanceTimersByTimeAsync(LEAD_MS + 100);
     expect(document.querySelector<HTMLElement>(".yakuman-pose")?.style.backgroundImage).toContain("poses/diana-prime.webp");
     await vi.advanceTimersByTimeAsync(7000);
+    await done;
+  });
+
+  it("puts the gold band below the face and the winning hand under it", async () => {
+    const css = readFileSync("src/styles/table.css", "utf8");
+    expect(css.split("}").find(b => b.includes(".yakuman-band {"))).toMatch(/top: 66%/);
+    expect(css).toMatch(/\.yakuman-band-hand \.presentation-hand \.tile \{ width: min\(5\.3vh/);
+    vi.useFakeTimers();
+    const done = playYakuman(document.body, plan("T03", false), options(Promise.resolve(null)));
+    await vi.advanceTimersByTimeAsync(10);
+    const stage = fx().querySelector(".yakuman-stage")!;
+    const kids = [...stage.children].map(c => c.className);
+    expect(kids).toEqual(["", "yakuman-band", "yakuman-band-hand"]);
+    expect(stage.querySelectorAll(".yakuman-band-hand .tile")).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(10000);
     await done;
   });
 

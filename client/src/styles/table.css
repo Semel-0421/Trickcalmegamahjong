@@ -442,7 +442,8 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
+  /* below the chest (lower third of the art) so the face stays visible */
+  top: 66%;
   translate: 0 -50%;
   padding: .3em 0;
   background: linear-gradient(90deg, #00000000, #b88a2ee6 18%, #ffd578f2 50%, #b88a2ee6 82%, #00000000);
@@ -452,6 +453,10 @@
   text-shadow: 0 0 .3em #fff3;
   animation: yakuman-band-in .35s ease-out both;
 }
+.yakuman-band-hand { position: absolute; left: 0; right: 0; top: 79%; display: flex; justify-content: center; animation: yakuman-band-in .35s ease-out .15s both; }
+/* winning hand under the band: tiles ~7% of the viewport height, one row <= 90vw */
+.yakuman-band-hand .presentation-hand { flex-wrap: nowrap; max-width: 90vw; gap: .2vh; margin: 0; }
+.yakuman-band-hand .presentation-hand .tile { width: min(5.3vh, 4.8vw); height: auto; aspect-ratio: 3 / 4; flex: none; }
 .yakuman-title {
   position: relative;
   display: flex;
@@ -529,7 +534,7 @@
   .cutin-frame { animation: none; }
   .table-popup { animation-name: cutin-fade; }
   .round-presentation[data-tier="5"]::before { animation: none; opacity: .4; }
-  .yakuman-art, .yakuman-band, .yakuman-title { animation: none; }
+  .yakuman-art, .yakuman-band, .yakuman-band-hand, .yakuman-title { animation: none; }
 }
 
 /* Phones and tablets: the table is landscape only. main.ts sets body[data-rotate-gate="on"]

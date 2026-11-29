@@ -55,9 +55,12 @@ export function resolveYakuman(result: WinResult, nameOf: (yaku: Yaku) => string
   const hits = YAKUMAN.filter(entry => counted.some(([yaku]) => yaku === entry.yaku));
   if (!hits.length) return null;
   const total = counted.reduce((sum, [, han]) => sum + han, 0);
+  // Every yakuman is named (excluded local ones too); presented ones come first and pick the theme.
+  const shown = new Set(hits.map(entry => entry.yaku));
+  const rest = counted.map(([yaku]) => yaku).filter(yaku => !shown.has(yaku));
   return {
     theme: THEMES.find(theme => theme.id === hits[0].theme)!,
-    names: hits.map(entry => nameOf(entry.yaku)),
+    names: [...hits.map(entry => entry.yaku), ...rest].map(nameOf),
     double: total >= 26 || hits.length >= 2,
   };
 }
@@ -154,7 +157,10 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     const band = document.createElement("div");
     band.className = "yakuman-band";
     band.textContent = plan.names.join(" · ");
-    stage.append(options.art(), band);
+    const hand = document.createElement("div");
+    hand.className = "yakuman-band-hand";
+    hand.append(options.hand());
+    stage.append(options.art(), band, hand);
     phaseMs = options.reducedMotion ? POSTER_MS : GENERIC_BAND_MS;
   }
   fx.append(stage);
