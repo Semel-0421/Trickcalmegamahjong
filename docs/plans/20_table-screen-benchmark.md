@@ -14,10 +14,10 @@ Close the gaps found when our table screen was measured against Mahjong Soul, Te
 
 ## Scope
 
-- In: the eight implementation items in `18_테이블화면_벤치마크.md`, in that priority order, plus per-yakuman presentations (Tasks 9a and 9b), on PC (1920×1080) and phone landscape (812×375, plus the existing phone-smoke devices).
+- In: the eight implementation items in `18_테이블화면_벤치마크.md`, in that priority order, plus per-yakuman presentations (Tasks 9a and 9b, **lowest priority, done last**), on PC (1920×1080) and phone landscape (812×375, plus the existing phone-smoke devices).
 - Out: portrait (vertical) layouts. The 2026-11-28 decision stands: every screen is landscape and a touch device held upright shows the rotate notice. Do not add portrait rules.
 - Out: new art. Portraits, cut-in art, result characters and the generic yakuman presentation use the existing `client/public/apostles/` fan art or placeholders. No assets from the original game (`07_2차창작가이드라인.md`, Epid reply item 7).
-- Out: making the yakuman theme clips. The user makes them outside this plan (Antigravity); several casts in `20_역만테마_배정표.md` have no fan art yet (에다, 겨우살이, 디아나 base form, 셰이디(역전), 실라, 엘레나, 벨리타, 다야 base form, 아멜리아). This plan only encodes and plays the clips the user delivers.
+- Out: making the yakuman theme clips. The user will generate them with AI (Antigravity) outside this plan, after everything else (user decision 2026-11-29); several casts in `20_역만테마_배정표.md` have no fan art yet (에다, 겨우살이, 디아나 base form, 셰이디(역전), 실라, 엘레나, 벨리타, 다야 base form, 아멜리아). This plan only encodes and plays the clips the user delivers.
 - Out: cut-in length and skip settings for riichi and ability cut-ins (proposal 5) and the dora/riichi-stick HUD move (proposal 6, already matches). Cut-in length needs gameplay video we do not have; it stays an open item below. Task 9a/9b set only the yakuman length.
 - Out: tile face index digits (proposal 8). Already on by default (2026-11-20 decision).
 
@@ -48,7 +48,7 @@ Numbers are fractions of the viewport, measured from a screenshot with element b
 | P5 | Lobby "빠른 시작" | button width ≥ 15 % of viewport width (now 6.5 %), height ≥ 6 % | keep ≥ 15×14 %, no scroll (`npm run check:no-scroll`) |
 | P6 | Round result layout | table strip visible at the top (30–40 % height), yaku and points on the left (≈ 65–70 % width), the winner's character on the right with the "다음" button **under the character, bottom-right**; yaku text ≥ 3 % of viewport height (≈ 32 px) | same layout; yaku text ≥ 14 CSS px; P1 still holds |
 | P7 | Call buttons | when a call is offered, one button is visually marked as default (the non-pass call; "취소"/Pass stays present) and has keyboard focus | same, buttons ≥ 44×44 px |
-| P8 | Re-capture | screenshots for steps 07 (cut-in at its peak), 09 (final ranking), 10 (back in lobby) and a yakuman win at both sizes | same |
+| P8 | Re-capture | screenshots for steps 07 (cut-in at its peak), 09 (final ranking), 10 (back in lobby) at both sizes (the yakuman capture belongs to T9a) | same |
 | P9 | Yakuman presentation | see Task 9a/9b: every presented yakuman (the 12 standard yakuman and 대칠성) resolves to a theme (its own clip, else the generic one); 국사무쌍 plays its theme clip; every presentation ends with the 3 s title card that shows the real winning hand; yakuman name ≥ 10 % of viewport height; theme clip ≤ 10 s; skip from 3 s jumps to the title card; distinct from tier 4 | same, name ≥ 10 % height, skip by tap, clip ≤ 5 MB |
 
 Always: `python tools/check.py` passes (use `CARGO_TARGET_DIR=D:/trickcal-cargo-target/check` because the play server locks the default target), `cd client && npx vitest run` passes, `cd client && npm run check:no-scroll` passes, `node tools/phone-smoke/smoke.mjs <baseUrl>` passes (44 px targets, hand tile size, overlaps, rotate gate). Never use ports 8787, 5173, 8790 or 3001; run the preview on 5199 (`npx vite --port 5199 --strictPort`) and stop it when done.
@@ -56,22 +56,22 @@ Always: `python tools/check.py` passes (use `CARGO_TARGET_DIR=D:/trickcal-cargo-
 ## Order and dependencies
 
 ```
-T0 capture script ──┬─> T1 result table bug ──> T6 result layout ──> T9a yakuman framework ──> T9b 국사무쌍 clip (needs the user's file)
+T0 capture script ──┬─> T1 result table bug ──> T6 result layout ─┐
                     ├─> T2 hand + camera ──┬─> T3 ability button ──> T4 portraits + gauge
                     │                      └─> T7 default call highlight
-                    ├─> T5 lobby button (independent)
-                    └─> T8 re-capture (last, after T1–T7 and T9a merge; T9b if delivered)
+                    ├─> T5 lobby button (independent)               │
+                    └─> T8 re-capture (after T1–T7 merge) ──────────┴─> T9a yakuman framework ──> T9b theme clips (lowest priority, AI-generated)
 ```
 
 - T0 first: every later task proves its numbers with it.
 - T1 before T6: T6 rewrites the same result panel; fix the bug first so it ships alone.
-- T6 before T9a: both edit `overlay/winScreen.ts`; the yakuman layer plays before the T6 result panel.
-- T9a before T9b: T9b only adds a clip and one registry entry. T9b is blocked until the user's sample file is in hand; T8 does not wait for it.
+- **T9a and T9b are the lowest priority (user decision 2026-11-29)** and start only after T0–T8 are merged. T9a also needs T6 (both edit `overlay/winScreen.ts`; the yakuman layer plays before the T6 result panel).
+- T9a before T9b: T9b only adds clips and registry entries. The clips are AI-generated by the user at the end; T9b starts when they arrive.
 - T2 before T3, T4 and T7: the hand size decides how much room is left bottom-left (ability), at the corners (portraits) and on the right (calls).
 - T3 before T4: the gauge moves next to the portrait and the ability button must not duplicate it.
 - T5 touches only the lobby and can run in parallel with T1–T4 (different files).
 - T7 touches `ui/actions.ts` like T3; run it after T3 merges, not in parallel.
-- T8 runs on master after the others merge.
+- T8 runs on master after T1–T7 merge; it no longer waits for any yakuman work.
 
 ## Tasks
 
@@ -180,7 +180,7 @@ Rules kept:
 - Yakuman reached only with ability han (no 13-han yaku) stays tier 4: there is no counted yakuman (`01_대국규칙.md` §3). Add a `winTier.test.ts` case for this.
 - A bot's or opponent's yakuman plays the same layer for everyone at the table.
 
-Pass (9a): P9 on both sizes using yakuman fixtures (`client/src/scene/fixtures.ts`) for 국사무쌍, one yakuman without a special entry, and a double yakuman; tests cover lookup, an excluded yakuman (e.g. 대차륜, 볼따구) plays no yakuman layer, 대칠성 plays the T05 theme with its own title, an excluded plus a standard yakuman plays the standard one, variant → base theme with its own title, fallback when the clip is slow, no skip before 3 s, skip lands on the title card with the hand, and reduced motion. Pass (9b): the 국사무쌍 fixture plays the encoded clip at both sizes, each file ≤ 5 MB, and the 1 s fallback still works with the network throttled.
+Pass (9a): P9 on both sizes using yakuman fixtures (`client/src/scene/fixtures.ts`) for 국사무쌍, one yakuman without a special entry, and a double yakuman; tests cover lookup, an excluded yakuman (e.g. 대차륜, 볼따구) plays no yakuman layer, 대칠성 plays the T05 theme with its own title, an excluded plus a standard yakuman plays the standard one, variant → base theme with its own title, fallback when the clip is slow, no skip before 3 s, skip lands on the title card with the hand, and reduced motion. T9a also captures its yakuman layer at the peak at both sizes with `capture.py` (moved here from T8). Pass (9b): the 국사무쌍 fixture plays the encoded clip at both sizes, each file ≤ 5 MB, and the 1 s fallback still works with the network throttled.
 
 ### Task 8: Re-capture the missing steps
 
@@ -188,7 +188,6 @@ Where: `tools/screen-capture/capture.py` (extend), output to `.superpowers/sdd/2
 
 - 07 cut-in: capture in sync with the cut-in (wait for the cut-in element to appear, then shoot), not after it fades.
 - 09 final ranking and 10 back to lobby: use the shortest available game length (East-only or the practice length picker) so the run ends in a few minutes.
-- Yakuman: capture the T9a layer (T9b clip if delivered) at its peak from the fixture.
 - Write a short before/after table in the task report comparing `measure.json` with the numbers in `18_테이블화면_벤치마크.md`.
 - 01 opening and 04 game start stay without a competitor comparison (no reference footage); capture ours only.
 
