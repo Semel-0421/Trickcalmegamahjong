@@ -6,9 +6,14 @@ export type ThemeId = "T01" | "T02" | "T03" | "T04" | "T05" | "T06" | "T07" | "T
 export type ThemeClip = { webm: string; mp4: string; poster: string; ms: number };
 export type Theme = { id: ThemeId; cast: string; color: string; clip: ThemeClip | null };
 
+const BASE = import.meta.env.BASE_URL;
+const fxClip = (id: string, ms: number): ThemeClip => ({
+  webm: `${BASE}fx/yakuman/${id}.webm`, mp4: `${BASE}fx/yakuman/${id}.mp4`, poster: `${BASE}fx/yakuman/${id}-poster.webp`, ms,
+});
+
 /** docs/design/20_역만테마_배정표.md. A theme without a clip plays the generic presentation. */
 export const THEMES: readonly Theme[] = [
-  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: null },
+  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 8000) },
   { id: "T02", cast: "이드", color: "#8a6bd1", clip: null },
   { id: "T03", cast: "다야 · 비비 · 실비아", color: "#e9c75a", clip: null },
   { id: "T04", cast: "아야 · 시온 · 우이 · 클로에", color: "#7fc4e8", clip: null },
@@ -55,9 +60,12 @@ export function resolveYakuman(result: WinResult, nameOf: (yaku: Yaku) => string
   const hits = YAKUMAN.filter(entry => counted.some(([yaku]) => yaku === entry.yaku));
   if (!hits.length) return null;
   const total = counted.reduce((sum, [, han]) => sum + han, 0);
+  // Every yakuman is named (excluded local ones too); presented ones come first and pick the theme.
+  const shown = new Set(hits.map(entry => entry.yaku));
+  const rest = counted.map(([yaku]) => yaku).filter(yaku => !shown.has(yaku));
   return {
     theme: THEMES.find(theme => theme.id === hits[0].theme)!,
-    names: hits.map(entry => nameOf(entry.yaku)),
+    names: [...hits.map(entry => entry.yaku), ...rest].map(nameOf),
     double: total >= 26 || hits.length >= 2,
   };
 }
@@ -154,7 +162,10 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     const band = document.createElement("div");
     band.className = "yakuman-band";
     band.textContent = plan.names.join(" · ");
-    stage.append(options.art(), band);
+    const hand = document.createElement("div");
+    hand.className = "yakuman-band-hand";
+    hand.append(options.hand());
+    stage.append(options.art(), band, hand);
     phaseMs = options.reducedMotion ? POSTER_MS : GENERIC_BAND_MS;
   }
   fx.append(stage);

@@ -16,7 +16,9 @@ VIEWPORTS = [
     ("phone", {"width": 812, "height": 375}, {"is_mobile": True, "has_touch": True, "device_scale_factor": 2}),
 ]
 # (label, fixture export). Band peak ~3 s after the event, title card ~5.5 s after.
-CASES = [("daisangen", "daisangenWin"), ("double", "doubleYakumanWin"), ("kokushi13", "kokushiWin"), ("daichisei", "daichiseiWin")]
+CASES = [("daisangen", "daisangenWin"), ("double", "doubleYakumanWin"), ("kokushi13", "kokushiWin"), ("daichisei", "daichiseiWin"), ("double-local", "doubleWithLocalWin")]
+# Cases with a theme clip are shot ~5 s into the clip (stage appears after the 1.4 s lead-in).
+CLIP_CASES = {"kokushi13"}
 
 SETUP_JS = """
 async (fixture) => {
@@ -43,7 +45,7 @@ MEASURE_JS = """
   const names = [...document.querySelectorAll('.yakuman-name')].map(el => ({ text: el.textContent, ...box(el), font_vh: +(parseFloat(getComputedStyle(el).fontSize) / vh).toFixed(3) }));
   return { vw, vh, names, stamp: document.querySelector('.yakuman-stamp')?.textContent ?? null,
     tiles: document.querySelectorAll('.yakuman-title .tile').length, tile: box(document.querySelector('.yakuman-title .tile')), hand: box(document.querySelector('.yakuman-title .presentation-hand')),
-    title: box(document.querySelector('.yakuman-title')), mode: document.querySelector('.yakuman-stage')?.dataset.mode ?? null };
+    bandBox: box(document.querySelector('.yakuman-band')), bandTop_vh: document.querySelector('.yakuman-band') ? +(document.querySelector('.yakuman-band').getBoundingClientRect().top / vh).toFixed(3) : null, bandHand: box(document.querySelector('.yakuman-band-hand .tile')), bandHandRow: box(document.querySelector('.yakuman-band-hand')), title: box(document.querySelector('.yakuman-title')), mode: document.querySelector('.yakuman-stage')?.dataset.mode ?? null };
 }
 """
 
@@ -51,7 +53,7 @@ MEASURE_JS = """
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:5313")
-    ap.add_argument("--out", default=str(ROOT / ".superpowers/sdd/20-table-screen-benchmark/scratch/t9a"))
+    ap.add_argument("--out", default=str(ROOT / ".superpowers/sdd/20-table-screen-benchmark/scratch/t9b"))
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -63,17 +65,19 @@ def main() -> int:
             page = context.new_page()
             for label, fixture in CASES:
                 page.goto(args.base_url)
+                # warm the HTTP cache so the clip is ready inside the 1 s wait (as on a real preloaded page)
+                page.evaluate("Promise.all(['webm','mp4'].map(e => fetch(`/fx/yakuman/T01.${e}`).then(r => r.blob())))")
                 page.wait_for_timeout(800)
                 page.evaluate(SETUP_JS, fixture)
                 page.wait_for_selector(".yakuman-stage", timeout=4000)
-                page.wait_for_timeout(1500)  # band peak: ~3 s after the event
+                page.wait_for_timeout(5000 if label in CLIP_CASES else 1500)  # clip ~5 s in / band peak
                 page.screenshot(path=str(out / f"{label}-band-{vp}.png"))
                 band = page.evaluate(MEASURE_JS)
-                page.wait_for_selector(".yakuman-title", timeout=6000)
+                page.wait_for_selector(".yakuman-title", timeout=12000)
                 page.wait_for_timeout(700)
                 page.screenshot(path=str(out / f"{label}-title-{vp}.png"))
-                report[f"{vp}/{label}"] = {"band": band["mode"], "title": page.evaluate(MEASURE_JS)}
-                page.wait_for_function("window.__ykEnded === true", timeout=6000)
+                report[f"{vp}/{label}"] = {"band": band, "title": page.evaluate(MEASURE_JS)}
+                page.wait_for_function("window.__ykEnded === true", timeout=8000)
             context.close()
         browser.close()
     (out / "yakuman-measure.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")

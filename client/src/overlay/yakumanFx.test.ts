@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
@@ -22,7 +22,7 @@ const resolve = (...yaku: [Yaku, number][]) => resolveYakuman(result(...yaku), y
 const clip: ThemeClip = { webm: "a.webm", mp4: "a.mp4", poster: "a.png", ms: 6000 };
 const plan = (id = "T01", withClip = true): YakumanPlan => {
   const theme = THEMES.find(t => t.id === id)!;
-  return { theme: { ...theme, clip: withClip ? clip : null }, names: ["국사무쌍"], double: false };
+  return { theme: { ...theme, clip: withClip ? clip : null }, names: ["코쿠시무소"], double: false };
 };
 const hand = () => {
   const row = document.createElement("div");
@@ -51,32 +51,36 @@ describe("resolveYakuman", () => {
     expect(resolve(["SevenSisters", 13])).toBeNull();
     expect(resolve(["Riichi", 1])).toBeNull();
   });
-  it("maps 대칠성 to T05 with its own title and a double stamp", () => {
+  it("maps 다이치세이 to T05 with its own title and a double stamp", () => {
     const plan = resolve(["Daichisei", 26])!;
     expect(plan.theme.id).toBe("T05");
-    expect(plan.names).toEqual(["대칠성"]);
+    expect(plan.names).toEqual(["다이치세이"]);
     expect(plan.double).toBe(true);
   });
-  it("plays the standard yakuman when an excluded one comes with it", () => {
+  it("picks the presented theme but names the excluded yakuman too, as a double", () => {
     const plan = resolve(["Daisharin", 13], ["Kokushi", 13])!;
     expect(plan.theme.id).toBe("T01");
-    expect(plan.names).toEqual(["국사무쌍"]);
+    expect(plan.names).toEqual(["코쿠시무소", "다이샤린"]);
+    expect(plan.double).toBe(true);
   });
   it("points a variant at its base theme with its own title", () => {
-    expect(resolve(["Kokushi13", 13])).toMatchObject({ names: ["국사무쌍 13면"], theme: { id: "T01" } });
-    expect(resolve(["SuuankouTanki", 13])).toMatchObject({ names: ["스안커 단기"], theme: { id: "T02" } });
-    expect(resolve(["Daisuushii", 13])).toMatchObject({ names: ["대사희"], theme: { id: "T04" } });
-    expect(resolve(["JunseiChuuren", 13])).toMatchObject({ names: ["순정구련보등"], theme: { id: "T08" } });
+    expect(resolve(["Kokushi13", 13])).toMatchObject({ names: ["코쿠시무소 13면"], theme: { id: "T01" } });
+    expect(resolve(["SuuankouTanki", 13])).toMatchObject({ names: ["스안코 단기"], theme: { id: "T02" } });
+    expect(resolve(["Daisuushii", 13])).toMatchObject({ names: ["다이스시"], theme: { id: "T04" } });
+    expect(resolve(["JunseiChuuren", 13])).toMatchObject({ names: ["준세이 츄렌포토"], theme: { id: "T08" } });
   });
   it("takes the higher theme and lists every name for two yakuman, as a double", () => {
     const plan = resolve(["Tsuuiisou", 13], ["Daisangen", 13])!;
     expect(plan.theme.id).toBe("T03");
-    expect(plan.names).toEqual(["대삼원", "자일색"]);
+    expect(plan.names).toEqual(["다이산겐", "츠이소"]);
     expect(plan.double).toBe(true);
   });
-  it("registers ten themes, none with a clip until 9b", () => {
+  it("registers ten themes, only T01 with a clip so far", () => {
     expect(THEMES.map(t => t.id)).toHaveLength(10);
-    expect(THEMES.every(t => t.clip === null)).toBe(true);
+    expect(THEMES.filter(t => t.clip).map(t => t.id)).toEqual(["T01"]);
+    const t01 = THEMES[0].clip!;
+    expect(t01.ms).toBe(8000);
+    for (const url of [t01.webm, t01.mp4, t01.poster]) expect(statSync(`public/${url.replace(import.meta.env.BASE_URL, "")}`).size).toBeLessThan(5_000_000);
   });
 });
 
@@ -124,7 +128,7 @@ describe("playYakuman", () => {
       else document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
       await vi.advanceTimersByTimeAsync(0);
       expect(fx().dataset.phase).toBe("title");
-      expect(fx().querySelector(".yakuman-name")?.textContent).toBe("국사무쌍");
+      expect(fx().querySelector(".yakuman-name")?.textContent).toBe("코쿠시무소");
       expect(fx().querySelector(".yakuman-stamp")?.textContent).toBe("역만");
       expect(fx().querySelectorAll(".presentation-hand .tile")).toHaveLength(2);
       await vi.advanceTimersByTimeAsync(TITLE_MS);
@@ -166,11 +170,11 @@ describe("playYakuman", () => {
 
   it("stamps 더블 역만 and lists both names", async () => {
     vi.useFakeTimers();
-    const double = { ...plan("T03", false), names: ["대삼원", "자일색"], double: true };
+    const double = { ...plan("T03", false), names: ["다이산겐", "츠이소"], double: true };
     const done = playYakuman(document.body, double, options(Promise.resolve(null)));
     await vi.advanceTimersByTimeAsync(4000);
     expect(fx().querySelector(".yakuman-stamp")?.textContent).toBe("더블 역만");
-    expect([...fx().querySelectorAll(".yakuman-name")].map(n => n.textContent)).toEqual(["대삼원", "자일색"]);
+    expect([...fx().querySelectorAll(".yakuman-name")].map(n => n.textContent)).toEqual(["다이산겐", "츠이소"]);
     await vi.advanceTimersByTimeAsync(TITLE_MS);
     await done;
   });
@@ -189,6 +193,21 @@ describe("playYakuman", () => {
     await vi.advanceTimersByTimeAsync(LEAD_MS + 100);
     expect(document.querySelector<HTMLElement>(".yakuman-pose")?.style.backgroundImage).toContain("poses/diana-prime.webp");
     await vi.advanceTimersByTimeAsync(7000);
+    await done;
+  });
+
+  it("puts the gold band below the face and the winning hand under it", async () => {
+    const css = readFileSync("src/styles/table.css", "utf8");
+    expect(css.split("}").find(b => b.includes(".yakuman-band {"))).toMatch(/top: 66%/);
+    expect(css).toMatch(/\.yakuman-band-hand \.presentation-hand \.tile \{ width: min\(5\.3vh/);
+    vi.useFakeTimers();
+    const done = playYakuman(document.body, plan("T03", false), options(Promise.resolve(null)));
+    await vi.advanceTimersByTimeAsync(10);
+    const stage = fx().querySelector(".yakuman-stage")!;
+    const kids = [...stage.children].map(c => c.className);
+    expect(kids).toEqual(["", "yakuman-band", "yakuman-band-hand"]);
+    expect(stage.querySelectorAll(".yakuman-band-hand .tile")).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(10000);
     await done;
   });
 
@@ -223,18 +242,18 @@ describe("win screen wiring", () => {
     expect(layer.isConnected).toBe(false);
   });
 
-  it("shows 대칠성 with the double stamp and the 국사무쌍 13면 variant title", async () => {
+  it("shows 다이치세이 with the double stamp and the 코쿠시무소 13면 variant title", async () => {
     vi.useFakeTimers();
     const first = run(daichiseiWin);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(document.querySelector(".yakuman-name")?.textContent).toBe("대칠성");
+    expect(document.querySelector(".yakuman-name")?.textContent).toBe("다이치세이");
     expect(document.querySelector(".yakuman-stamp")?.textContent).toBe("더블 역만");
     expect(document.querySelector(".round-presentation")?.getAttribute("data-yakuman")).toBe("T05");
     await vi.advanceTimersByTimeAsync(3000);
     await first.done;
     const second = run(kokushiWin);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(document.querySelector(".yakuman-name")?.textContent).toBe("국사무쌍 13면");
+    expect(document.querySelector(".yakuman-name")?.textContent).toBe("코쿠시무소 13면");
     await vi.advanceTimersByTimeAsync(3000);
     await second.done;
   });
@@ -249,7 +268,7 @@ describe("win screen wiring", () => {
     await done;
   });
 
-  it("keeps today's presentation for an excluded yakuman (대차륜): no layer, old cut-in call, 8 s", async () => {
+  it("keeps today's presentation for an excluded yakuman (다이샤린): no layer, old cut-in call, 8 s", async () => {
     vi.useFakeTimers();
     const { cutIn, done } = run(daisharinWin);
     const layer = document.querySelector<HTMLElement>(".round-presentation")!;
@@ -263,7 +282,36 @@ describe("win screen wiring", () => {
     expect(layer.isConnected).toBe(false);
   });
 
-  it("does not load a clip for a win that has no theme clip (nothing is fetched at all)", () => {
-    expect(THEMES.filter(t => t.clip).length).toBe(0);
+  it("does not load a clip for a win whose theme has none (nothing is fetched at all)", async () => {
+    expect(THEMES.filter(t => t.clip).length).toBe(1);
+    await expect(loadThemeClip(THEMES.find(t => t.id === "T03")!.clip)).resolves.toBeNull();
   });
+
+  it("plays the T01 clip for kokushi, allows skip from 3 s, then the 3 s title card with the real hand", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
+      queueMicrotask(() => this.dispatchEvent(new Event("canplaythrough")));
+    });
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const { done } = run(kokushiWin);
+    const layer = document.querySelector<HTMLElement>(".round-presentation")!;
+    await vi.advanceTimersByTimeAsync(LEAD_MS + 100);
+    expect(layer.querySelector(".yakuman-stage")?.getAttribute("data-mode")).toBe("clip");
+    expect(play).toHaveBeenCalled();
+    const video = layer.querySelector("video")!;
+    expect(video.poster).toContain("fx/yakuman/T01-poster.webp");
+    expect([...video.querySelectorAll("source")].map(x => x.type)).toEqual(["video/webm", "video/mp4"]);
+    await vi.advanceTimersByTimeAsync(SKIP_AFTER_MS - 100);
+    layer.querySelector<HTMLElement>(".yakuman-fx")!.click();
+    expect(layer.querySelector<HTMLElement>(".yakuman-fx")?.dataset.phase).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(100);
+    layer.querySelector<HTMLElement>(".yakuman-fx")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(layer.querySelector<HTMLElement>(".yakuman-fx")?.dataset.phase).toBe("title");
+    expect(layer.querySelectorAll(".yakuman-title .tile").length).toBeGreaterThan(10);
+    await vi.advanceTimersByTimeAsync(TITLE_MS);
+    await done;
+    vi.restoreAllMocks();
+  });
+
 });
