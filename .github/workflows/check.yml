@@ -1,8 +1,7 @@
 name: Check
 
+# Automatic runs are off (user decision 2026-11-30): run it by hand from the Actions tab.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
