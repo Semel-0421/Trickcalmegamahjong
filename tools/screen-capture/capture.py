@@ -1,6 +1,6 @@
 """Capture lobby / in-game / call / result screenshots and measure UI boxes (plan 20 task 0).
 
-Usage: python tools/screen-capture/capture.py [--base-url URL] [--out DIR] [--steps 02,05,06,08]
+Usage: python tools/screen-capture/capture.py [--base-url URL] [--out DIR] [--steps 01,02,...,12]
 Never point this at the always-on public ports (8787, 5173, 8790, 3001); see README.md.
 """
 import argparse
@@ -16,7 +16,11 @@ VIEWPORTS = [
     ("pc", {"width": 1920, "height": 1080}, {}),
     ("phone", {"width": 812, "height": 375}, {"is_mobile": True, "has_touch": True, "device_scale_factor": 2}),
 ]
-STEP_NAMES = {"02": "lobby", "05": "ingame", "06": "call", "08": "result"}
+STEP_NAMES = {
+    "01": "opening", "02": "lobby", "04": "gamestart", "05": "ingame", "06": "call", "07": "cutin",
+    "08": "result", "09": "ranking", "10": "backlobby", "11": "winresult", "12": "river18",
+}
+GAME_STEPS = ("04", "05", "06", "07", "08", "09", "10", "11", "12")
 CALL_ACTIONS = ["Chi", "Pon", "Kan", "Ron", "Tsumo"]
 
 # Runs in the page. Returns viewport-relative boxes (fractions) or null per element.
@@ -99,7 +103,11 @@ STATE_JS = """
   const vis = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
   const q = s => [...document.querySelectorAll(s)].filter(vis);
   return {
-    result: q('.hand-result, .game-over').length > 0,
+    result: q('.hand-result').length > 0,
+    win: q('.hand-result .yaku-lines').length > 0,
+    over: q('.game-over').length > 0,
+    cutin: (q('.table-cutin')[0] || {dataset: {}}).dataset.action || null,
+    river: Math.max(0, ...[...document.querySelectorAll('.river')].map(r => r.children.length)),
     dealing: !!document.querySelector('.table-screen.dealing'),
     actions: q('.action-bar button').map(b => ({ a: b.dataset.action || '', t: b.textContent.trim(), d: b.disabled })),
     tiles: q('.own-hand button.hand-tile:not([disabled]):not([data-inspect])').length,
@@ -136,6 +144,11 @@ def run_viewport(browser, name, size, extra, args, steps, out: Path):
         page.goto(args.base_url, wait_until="domcontentloaded", timeout=60000)
         page.wait_for_selector(".lobby, dialog.nickname-modal[open]", timeout=60000)
         page.wait_for_timeout(1500)
+        if "01" in steps:
+            try:
+                shoot("01")
+            except Exception as e:  # noqa: BLE001
+                skipped["01"] = f"{type(e).__name__}: {e}"
         modal = page.locator("dialog.nickname-modal[open]")
         if modal.count():
             modal.locator("input").fill("capture")
@@ -160,46 +173,82 @@ def run_viewport(browser, name, size, extra, args, steps, out: Path):
         except Exception as e:  # noqa: BLE001
             skipped["02"] = f"{type(e).__name__}: {e}"
 
-    need = [s for s in steps if s in ("05", "06", "08")]
+    need = [s for s in steps if s in GAME_STEPS]
     if not need:
         ctx.close()
         return done, skipped, measure
 
     try:
-        tap(page.locator("[data-practice]"), touch)
-        page.wait_for_timeout(1500)
-        # Without a home-screen apostle the quick start opens a picker: choose the first one that can be confirmed.
-        if page.locator(".practice-picker[open]").count():
-            cards = page.locator(".practice-picker [data-apostle]")
-            for i in range(min(cards.count(), 10)):
-                tap(cards.nth(i), touch)
-                confirm = page.locator(".practice-picker [data-select-apostle]")
-                if confirm.count() and confirm.first.is_enabled():
-                    tap(confirm.first, touch)
-                    break
+        start_east_only_room(page, touch)
         page.wait_for_selector(".table-screen", timeout=40000)
+        if "04" in need:  # first frame of the table, while it is still dealing
+            shoot("04")
+            need = [s for s in need if s != "04"]
         page.wait_for_selector(".table-screen:not(.dealing)", timeout=60000)
     except Exception as e:  # noqa: BLE001
         for s in need:
-            skipped[s] = f"game did not start: {type(e).__name__}"
+            skipped[s] = f"game did not start: {type(e).__name__}: {e}"
         ctx.close()
         return done, skipped, measure
 
     pending = set(need)
     deadline = time.time() + args.game_seconds
     call_deadline = time.time() + args.call_seconds
+    cutin_seen = set()
+    max_river = 0
     while pending and time.time() < deadline:
         try:
             st = page.evaluate(STATE_JS)
         except Exception:  # noqa: BLE001
             page.wait_for_timeout(300)
             continue
+        if st["cutin"]:
+            cutin_seen.add(st["cutin"])
+            if "07" in pending:
+                page.wait_for_timeout(250)  # frame is at full size; clips run 900 ms or longer
+                try:
+                    if page.evaluate("() => !!document.querySelector('.table-cutin')"):
+                        shoot("07")
+                        measure["07"]["cutin_action"] = st["cutin"]
+                        pending.discard("07")
+                except Exception:  # noqa: BLE001
+                    pass
+            continue
+        max_river = max(max_river, st["river"])
+        if "12" in pending and st["river"] >= 18:
+            shoot("12")
+            measure["12"]["max_river"] = st["river"]
+            pending.discard("12")
+        if st["over"]:
+            if "09" in pending:
+                page.wait_for_timeout(800)
+                shoot("09")
+                pending.discard("09")
+            if "10" in pending:
+                try:
+                    tap(page.locator(".game-over button", has_text="로비"), touch, 5000)
+                    page.wait_for_selector(".lobby", timeout=15000)
+                    page.wait_for_timeout(1000)
+                    shoot("10")
+                except Exception as e:  # noqa: BLE001
+                    skipped["10"] = f"{type(e).__name__}: {e}"
+                pending.discard("10")
+            break
         if st["result"]:
-            if "08" in pending:
+            if st["win"] and "11" in pending:
+                page.wait_for_timeout(1500)
+                shoot("11")
+                pending.discard("11")
+            elif "08" in pending:
                 page.wait_for_timeout(1500)
                 shoot("08")
                 pending.discard("08")
-            break
+            try:
+                page.locator(".hand-result > button").click(timeout=1500)
+            except Exception:  # noqa: BLE001
+                pass
+            page.wait_for_timeout(300)
+            continue
         if st["dealing"]:
             page.wait_for_timeout(300)
             continue
@@ -213,14 +262,16 @@ def run_viewport(browser, name, size, extra, args, steps, out: Path):
             page.wait_for_timeout(600)
             shoot("05")
             pending.discard("05")
-        if "06" in pending and "05" not in pending and "08" not in pending and time.time() > call_deadline:
+        if "06" in pending and "05" not in pending and time.time() > call_deadline:
             skipped["06"] = f"no call offered within {args.call_seconds}s"
             pending.discard("06")
         if not pending:
             break
         try:
             win = next((a for a in acts if a["a"] in ("Tsumo", "Ron")), None)
-            if win and "08" in pending:
+            # Once the result screens are captured, stop winning so hands run long enough for step 12.
+            want_win = bool(pending & {"08", "11"}) or "12" not in pending
+            if win and want_win:
                 tap(page.locator(f'.action-bar button[data-action="{win["a"]}"]'), touch, 3000)
             elif st["tiles"] > 0:
                 drawn = page.locator(".own-hand button.hand-tile.drawn-tile:not([disabled])")
@@ -231,20 +282,46 @@ def run_viewport(browser, name, size, extra, args, steps, out: Path):
                 tap(page.locator('.action-bar button[data-action="Pass"]'), touch, 3000)
         except Exception:  # noqa: BLE001
             pass
-        page.wait_for_timeout(250)
+        page.wait_for_timeout(120)
 
     for s in pending:
         skipped.setdefault(s, f"did not appear within {args.game_seconds}s")
+    measure["_cutin_actions_seen"] = sorted(cutin_seen)
+    measure["_max_river_seen"] = max_river
     ctx.close()
     return done, skipped, measure
+
+
+def start_east_only_room(page, touch: bool) -> None:
+    """Create a private room, switch it to East-only (Tonpuu) and start; bots fill the table."""
+    nick = page.locator("#nickname")
+    if nick.count() and not nick.input_value():
+        nick.fill("capture")
+    page.wait_for_function("() => !document.querySelector('[data-create]').disabled", timeout=15000)
+    tap(page.locator("[data-create]"), touch)
+    page.wait_for_selector(".room .apostle-picker", timeout=15000)
+    tap(page.locator("[data-room-settings]"), touch)
+    page.locator('.room-settings-dialog input[name="public"]').evaluate("i => { i.checked = false; }")
+    page.locator('.room-settings-dialog input[name="대국 길이"][value="Tonpuu"]').evaluate("i => { i.checked = true; }")
+    tap(page.locator("[data-room-settings-ok]"), touch)
+    page.wait_for_function("() => document.querySelector('.room-settings')?.textContent.includes('비공개')")
+    page.wait_for_selector(".apostle-grid button[data-apostle]", timeout=15000)
+    buttons = page.locator(".apostle-grid button[data-apostle]")
+    for i in range(buttons.count()):
+        tap(buttons.nth(i), touch)
+        if not page.locator('select[name="personality"]').count():
+            break
+    tap(page.locator(".room [data-select-apostle]:not([disabled])"), touch)
+    tap(page.locator("[data-start]:not([disabled])"), touch, 15000)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:5199")
     ap.add_argument("--out", default=str(ROOT / ".superpowers/sdd/20-table-screen-benchmark/scratch"))
-    ap.add_argument("--steps", default="02,05,06,08")
-    ap.add_argument("--game-seconds", type=int, default=400)
+    ap.add_argument("--steps", default="01,02,04,05,06,07,08,09,10,11,12")
+    ap.add_argument("--game-seconds", type=int, default=900)
+    ap.add_argument("--viewports", default="pc,phone", help="comma list of viewports to run")
     ap.add_argument("--call-seconds", type=int, default=90)
     args = ap.parse_args()
     steps = [s.strip() for s in args.steps.split(",") if s.strip()]
@@ -259,6 +336,8 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         for name, size, extra in VIEWPORTS:
+            if name not in args.viewports.split(","):
+                continue
             done, skipped, measure = run_viewport(browser, name, size, extra, args, steps, out)
             report["viewports"][name] = {"size": size, "captured": done, "skipped": skipped, "steps": measure}
         browser.close()
