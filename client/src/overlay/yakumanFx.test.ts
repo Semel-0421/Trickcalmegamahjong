@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
@@ -75,9 +75,12 @@ describe("resolveYakuman", () => {
     expect(plan.names).toEqual(["다이산겐", "츠이소"]);
     expect(plan.double).toBe(true);
   });
-  it("registers ten themes, none with a clip until 9b", () => {
+  it("registers ten themes, only T01 with a clip so far", () => {
     expect(THEMES.map(t => t.id)).toHaveLength(10);
-    expect(THEMES.every(t => t.clip === null)).toBe(true);
+    expect(THEMES.filter(t => t.clip).map(t => t.id)).toEqual(["T01"]);
+    const t01 = THEMES[0].clip!;
+    expect(t01.ms).toBe(8000);
+    for (const url of [t01.webm, t01.mp4, t01.poster]) expect(statSync(`public/${url.replace(import.meta.env.BASE_URL, "")}`).size).toBeLessThan(5_000_000);
   });
 });
 
@@ -279,7 +282,36 @@ describe("win screen wiring", () => {
     expect(layer.isConnected).toBe(false);
   });
 
-  it("does not load a clip for a win that has no theme clip (nothing is fetched at all)", () => {
-    expect(THEMES.filter(t => t.clip).length).toBe(0);
+  it("does not load a clip for a win whose theme has none (nothing is fetched at all)", async () => {
+    expect(THEMES.filter(t => t.clip).length).toBe(1);
+    await expect(loadThemeClip(THEMES.find(t => t.id === "T03")!.clip)).resolves.toBeNull();
   });
+
+  it("plays the T01 clip for kokushi, allows skip from 3 s, then the 3 s title card with the real hand", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
+      queueMicrotask(() => this.dispatchEvent(new Event("canplaythrough")));
+    });
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const { done } = run(kokushiWin);
+    const layer = document.querySelector<HTMLElement>(".round-presentation")!;
+    await vi.advanceTimersByTimeAsync(LEAD_MS + 100);
+    expect(layer.querySelector(".yakuman-stage")?.getAttribute("data-mode")).toBe("clip");
+    expect(play).toHaveBeenCalled();
+    const video = layer.querySelector("video")!;
+    expect(video.poster).toContain("fx/yakuman/T01-poster.webp");
+    expect([...video.querySelectorAll("source")].map(x => x.type)).toEqual(["video/webm", "video/mp4"]);
+    await vi.advanceTimersByTimeAsync(SKIP_AFTER_MS - 100);
+    layer.querySelector<HTMLElement>(".yakuman-fx")!.click();
+    expect(layer.querySelector<HTMLElement>(".yakuman-fx")?.dataset.phase).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(100);
+    layer.querySelector<HTMLElement>(".yakuman-fx")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(layer.querySelector<HTMLElement>(".yakuman-fx")?.dataset.phase).toBe("title");
+    expect(layer.querySelectorAll(".yakuman-title .tile").length).toBeGreaterThan(10);
+    await vi.advanceTimersByTimeAsync(TITLE_MS);
+    await done;
+    vi.restoreAllMocks();
+  });
+
 });
