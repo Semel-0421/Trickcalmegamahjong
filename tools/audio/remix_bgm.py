@@ -395,6 +395,7 @@ def remix(src: Path, out: Path, preset_name: str, args, role: str = "") -> dict:
         x[e - fade : e] = x[e - fade : e] * (1 - f) + x[s - fade : s] * f
 
     meter = pyln.Meter(SR)
+    meter = pyln.Meter(SR)
     x = pyln.normalize.loudness(x, meter.integrated_loudness(x), args.lufs).astype("float32")
     tp = true_peak_db(x)
     if tp > -1.0:
@@ -444,6 +445,89 @@ MASTER_FILES = {
 }
 
 
+def find_loop(x0, loop_min: float = 0.0):
+    """Loop design (revision 7): loopStart on a downbeat after the intro, loop length a whole number of
+    bars, loopEnd before the outro. Pairs are ranked by how alike the music is around both points
+    (chroma + onset envelope, 2 bars before and 1 bar after), then loopEnd is fine-aligned to the sample
+    by cross-correlation so the beat does not stumble at the jump. Returns (start, end, bpm, match 0..1)."""
+    import librosa
+    import numpy as np
+
+    sr = 22050
+    hop = 256
+    mono = librosa.resample(x0.mean(axis=1), orig_sr=SR, target_sr=sr)
+    total = len(mono) / sr
+    onset = librosa.onset.onset_strength(y=mono, sr=sr, hop_length=hop)
+    tempo, frames = librosa.beat.beat_track(onset_envelope=onset, sr=sr, hop_length=hop, units="frames")
+    bpm = float(np.atleast_1d(tempo)[0])
+    beats = librosa.frames_to_time(frames, sr=sr, hop_length=hop)
+    lo = librosa.onset.onset_strength(y=mono, sr=sr, hop_length=hop, fmax=200)
+    st = lo[np.minimum(frames, len(lo) - 1)]
+    phase = int(np.argmax([st[i::4].mean() if len(st[i::4]) else 0 for i in range(4)]))
+    downs = beats[phase::4]
+    bar = 240.0 / bpm
+    chroma = librosa.feature.chroma_cqt(y=mono, sr=sr, hop_length=hop)
+    fps = sr / hop
+
+    # playable region: skip the trailing fade/outro (frame RMS below -12 dB of the track median)
+    rms = librosa.feature.rms(y=mono, hop_length=hop)[0]
+    loud = np.where(rms > np.median(rms) * 10 ** (-12 / 20))[0]
+    tail = (loud[-1] / fps) if len(loud) else total
+
+    def win(t0: float, t1: float):
+        a, b = int(t0 * fps), int(t1 * fps)
+        if a < 0 or b > chroma.shape[1] or b <= a:
+            return None
+        return chroma[:, a:b], onset[a:b]
+
+    def sim(t_end: float, t_start: float) -> float:
+        score = 0.0
+        for off0, off1, w in ((-2 * bar, 0.0, 0.7), (0.0, bar, 0.3)):
+            A, B = win(t_end + off0, t_end + off1), win(t_start + off0, t_start + off1)
+            if A is None or B is None:
+                if off0 < 0:  # the lead-in must exist on both sides
+                    return -1.0
+                continue  # after loopEnd the file may stop: judge on the lead-in only
+            m = min(A[0].shape[1], B[0].shape[1])
+            ca, cb = A[0][:, :m].ravel(), B[0][:, :m].ravel()
+            c = float(ca @ cb / (np.linalg.norm(ca) * np.linalg.norm(cb) + 1e-9))
+            oa, ob = A[1][:m] - A[1][:m].mean(), B[1][:m] - B[1][:m].mean()
+            o = float(oa @ ob / (np.linalg.norm(oa) * np.linalg.norm(ob) + 1e-9))
+            score += w * (0.6 * c + 0.4 * max(o, 0.0))
+        return score
+
+    starts = [d for d in downs if d >= max(loop_min, 2 * bar)][:16]
+    best = None
+    for s0 in starts:
+        k_max = int((tail - s0) / bar)
+        for k in range(k_max, max(int(k_max * 0.6), 8) - 1, -1):  # >= 60% of the playable part, prefer long loops
+            e0 = s0 + k * bar
+            # snap to the tracked downbeat nearest to the bar-exact end
+            near = downs[np.argmin(np.abs(downs - e0))] if len(downs) else e0
+            if abs(near - e0) < 0.1 * bar:
+                e0 = float(near)
+            score = sim(e0, s0) + 0.3 * (k / max(k_max, 1))
+            if best is None or score > best[0]:
+                best = (score, float(s0), float(e0))
+    if best is None:
+        return 0.0, total, bpm, 0.0
+    score, s0, e0 = best
+
+    # sample-exact alignment of loopEnd: cross-correlate the 1 s before both points, lag within +-40 ms
+    n = len(x0)
+    m0 = x0.mean(axis=1)
+    L, R = int(1.0 * SR), int(0.04 * SR)
+    si, ei = int(round(s0 * SR)), int(round(e0 * SR))
+    ref = m0[si - L : si] if si >= L else None
+    if ref is not None and ei - L - R >= 0 and ei + R <= n:
+        seg = m0[ei - L - R : ei + R]
+        c = np.correlate(seg, ref, mode="valid")
+        norm = np.sqrt(np.convolve(seg ** 2, np.ones(L), mode="valid")) * np.linalg.norm(ref) + 1e-9
+        lag = int(np.argmax(c / norm)) - R
+        ei += lag
+    return s0, ei / SR, bpm, score
+
+
 def master(src: Path, out: Path, preset_name: str, args) -> dict:
     """Mastering only: loop search + loudness + Ogg. No tempo/pitch/EQ/stems/generation/rhythm."""
     import numpy as np
@@ -456,51 +540,18 @@ def master(src: Path, out: Path, preset_name: str, args) -> dict:
     decode_tempo(ffmpeg, src, 1.0, 0.0, wav)
     x0, _ = sf.read(wav, dtype="float32", always_2d=True)
     n = len(x0)
-    beats, bpm, phase = beat_grid(x0)
-    downs = beats[phase::4]
     h = int(0.5 * SR)
-
-    def seam_cost(st: float, en: float) -> float:
-        si, ei = int(st * SR), int(en * SR)
-        if ei - h < 0 or si + h > n or ei > n:
-            return 1e9
-        a, b = x0[ei - h : ei].mean(axis=1), x0[si : si + h].mean(axis=1)
-        lvl = abs(20 * np.log10(max(np.max(np.abs(a)), 1e-9) / max(np.max(np.abs(b)), 1e-9)))
-        fa, fb = np.abs(np.fft.rfft(a)), np.abs(np.fft.rfft(b))
-        spec = 1 - float(fa @ fb / (np.linalg.norm(fa) * np.linalg.norm(fb) + 1e-9))
-        return lvl + 10 * spec
-
     total = n / SR
-    starts = [d for d in downs if d >= args.loop_min][:6] or [0.0]
-    if args.loop_min <= 0 and 0.0 not in starts:
-        starts = [0.0] + starts
-    # ends: bar lines in the last half of the track (widened from 30%), preferring ones near the end
-    ends = [d for d in downs if d >= total * 0.5]
-    min_loop = min(30.0, total * 0.5)
-    cands = [(seam_cost(st, en) + 0.15 * (total - en), float(st), float(en))
-             for st in starts for en in ends if en - st >= min_loop]
-    whole = (seam_cost(0.0, total) - 1.0, 0.0, total)  # the whole file wins ties: longest possible loop
-    cands.sort()
-    if whole[0] < 3.0:
-        cands.insert(0, whole)
-    else:
-        cands.append(whole)
+    loop_start, loop_end, bpm, score = find_loop(x0, args.loop_min)
+    s, e = int(round(loop_start * SR)), int(round(loop_end * SR))
+    x = x0[:e].copy()
+    # baked equal-power crossfade, one beat long: the end of the loop blends into the audio that leads
+    # into loopStart, so the jump lands on exactly what would have followed
+    fade = min(int(60.0 / bpm * SR), s)
+    if fade > 0:
+        t = np.linspace(0, np.pi / 2, fade, dtype="float32")[:, None]
+        x[e - fade : e] = x[e - fade : e] * np.cos(t) + x0[s - fade : s] * np.sin(t)
     meter = pyln.Meter(SR)
-    best = None
-    for _, loop_start, loop_end in cands[:12]:
-        s, e = int(loop_start * SR), min(int(round(loop_end * SR)), n)
-        x = x0[:e].copy()
-        fade = int(args.xfade_ms / 1000 * SR)
-        if s >= fade:
-            f = np.linspace(0, 1, fade, dtype="float32")[:, None]
-            x[e - fade : e] = x[e - fade : e] * (1 - f) + x[s - fade : s] * f
-        a, b = x[e - h : e], x[s : s + h]
-        jump = abs(20 * np.log10(max(np.max(np.abs(a)), 1e-9) / max(np.max(np.abs(b)), 1e-9)))
-        if best is None or jump < best[0]:
-            best = (jump, loop_start, loop_end, s, e, x)
-        if jump < 3.0:
-            break
-    _, loop_start, loop_end, s, e, x = best
     x = pyln.normalize.loudness(x, meter.integrated_loudness(x), args.lufs).astype("float32")
     tp = true_peak_db(x)
     if tp > -1.0:
@@ -520,7 +571,8 @@ def master(src: Path, out: Path, preset_name: str, args) -> dict:
         "loopStart": round(loop_start, 4), "loopEnd": round(loop_end, 4), "lufs": round(lufs, 2),
         "truePeakDb": round(tp, 2), "seamPeakJumpDb": round(float(seam_jump_db), 2),
         "seamSampleJump": round(sample_jump, 4), "origMix": 0, "prompt": None, "features": {},
-        "masterOnly": True, "fileSeconds": round(total, 3),
+        "masterOnly": True, "fileSeconds": round(total, 3), "loopBars": round((loop_end - loop_start) * bpm / 240, 2),
+        "loopMatch": round(score, 3),
     }
     out.with_suffix(".json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     return info
