@@ -14,26 +14,6 @@ type Picker = "ability" | "riichi" | "Chi" | "Pon" | "Kan";
 /** Survives the table DOM being rebuilt on every server update. */
 let picker: Picker | null = null;
 
-/** My SP bar and remaining uses, drawn beside the ability button. */
-export function abilityMeter(view: PlayerView): HTMLElement {
-  const sp = view.sp[view.seat];
-  const uses = view.uses_left[view.seat];
-  const meter = document.createElement("span");
-  meter.className = "ability-meter";
-  const bar = document.createElement("progress");
-  bar.className = "sp-bar";
-  bar.max = SP_MAX;
-  bar.value = sp;
-  bar.setAttribute("aria-hidden", "true");
-  const text = document.createElement("span");
-  text.className = "ability-meter-text";
-  text.textContent = uses === null ? `SP ${sp}` : `SP ${sp} · ${uses}회`;
-  meter.title = uses === null ? `SP ${sp}/${SP_MAX}` : `SP ${sp}/${SP_MAX} · 남은 능력 ${uses}회`;
-  meter.setAttribute("aria-label", meter.title);
-  meter.append(bar, text);
-  return meter;
-}
-
 export function closeActionPicker(): void {
   picker = null;
 }
@@ -156,7 +136,7 @@ export function ownActions(
       const width = riverCount.offsetWidth;
       const ideal = tile.left + (tile.width - width) / 2;
       const bubble = riverCount.getBoundingClientRect();
-      const blocked = Array.from(section.querySelectorAll(".seat-nickname, .turn-status, .action-bar button, .ability-slot button, .ability-meter"))
+      const blocked = Array.from(section.querySelectorAll(".seat-card.me, .turn-status, .action-bar button, .ability-slot button"))
         .map(node => node.getBoundingClientRect())
         .filter(rect => rect.width && rect.bottom > bubble.top && rect.top < bubble.bottom);
       const candidates = [ideal, ...blocked.flatMap(rect => [rect.left - width - 4, rect.right + 4])]
@@ -364,7 +344,6 @@ export function ownActions(
       disabled.title = blocked;
       abilitySlot.append(disabled);
     }
-    if (ability) bar.append(abilityMeter(view));
     for (const [action, label] of [["Tsumo", "쯔모"], ["Ron", "론"]] as const) {
       if (legal.includes(action)) bar.append(button(action, label, () => submit(action)));
     }

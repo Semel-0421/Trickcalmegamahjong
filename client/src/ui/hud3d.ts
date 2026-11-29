@@ -18,6 +18,24 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return node;
 }
 
+/**
+ * SP bar and remaining uses on a seat card. Reads only `sp` and `uses_left`, which `PlayerView` carries
+ * for every seat (public), never the hand or any hidden ability state.
+ */
+export function seatGauge(view: PlayerView, seat: number): HTMLElement {
+  const sp = view.sp[seat];
+  const uses = view.uses_left[seat];
+  const gauge = el("span", "seat-gauge");
+  const fill = el("i", "seat-gauge-fill");
+  fill.style.width = `${Math.max(0, Math.min(100, (sp / SP_MAX) * 100))}%`;
+  gauge.dataset.sp = String(sp);
+  gauge.append(fill);
+  if (uses !== null) gauge.append(el("b", "seat-gauge-uses", `${uses}`));
+  gauge.title = uses === null ? `SP ${sp}/${SP_MAX}` : `SP ${sp}/${SP_MAX} · 남은 능력 ${uses}회`;
+  gauge.setAttribute("aria-hidden", "true");
+  return gauge;
+}
+
 /** One line telling the player what is expected now. */
 export function hintText(view: PlayerView): string {
   const legal = view.legal_actions;
@@ -113,6 +131,7 @@ export function hud3d(
     if (view.riichi[seat]) card.classList.add("riichi");
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     card.append(apostle ? profilePortrait(apostle, state.profiles.motions[seat]) : el("span", "seat-empty"));
+    if (apostle) card.append(seatGauge(view, seat));
     const nickname = seatName(state.room, seat);
     const label = el("span", "seat-nickname", nickname);
     label.setAttribute("aria-hidden", "true");
@@ -121,7 +140,10 @@ export function hud3d(
     const name = nickname + (seat === view.seat ? " (나)" : "");
     card.tabIndex = 0;
     card.setAttribute("role", "button");
-    card.setAttribute("aria-label", `${name} 정보 보기`);
+    const sp = view.sp[seat];
+    const uses = view.uses_left[seat];
+    const gaugeText = apostle ? ` SP ${sp}${uses === null ? "" : ` · 남은 능력 ${uses}회`}` : "";
+    card.setAttribute("aria-label", `${name} 정보 보기${gaugeText}`);
     bindSeatInfo(card, name, apostle);
     if (state.timer?.acting.includes(seat)) {
       card.classList.add("acting");

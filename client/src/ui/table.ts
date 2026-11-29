@@ -471,7 +471,6 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       const status = document.createElement("div");
       status.className = "own-status";
       const profile = wrap.querySelector(".seat-card.me");
-      if (profile) status.append(profile);
       const turnStatus = document.createElement("div");
       turnStatus.className = "turn-status";
       const turnHint = wrap.querySelector<HTMLElement>(".table-hint");
@@ -489,6 +488,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       }
       hand.before(status, row);
       row.append(hand);
+      if (profile) row.append(profile);
       const abilitySlot = actions.querySelector(".ability-slot");
       if (abilitySlot) row.append(abilitySlot);
       const waits = currentWaits(view, engineWaits);
@@ -537,9 +537,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       top: wrap.querySelector<HTMLElement>('.seat-card[data-slot="top"]'),
       left: wrap.querySelector<HTMLElement>('.seat-card[data-slot="left"]'),
       right: wrap.querySelector<HTMLElement>('.seat-card[data-slot="right"]'),
-      bottom: wrap.querySelector<HTMLElement>('.seat-card[data-slot="bottom"]'),
     };
-    if (seats.bottom) wrap.append(seats.bottom);
+    // My own portrait lives in the hand row, above the ability button (plan 20 task 4), not on the wall.
     const onWall = (card: HTMLElement | null, at: Vector3, nudge?: (box: { left: number; top: number; size: number }) => void) => {
       if (!card?.isConnected || gl.canvas.clientWidth <= 0) return;
       const spot = gl.scene.project(at);
@@ -552,6 +551,15 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       card.style.right = "auto";
       card.style.translate = "none";
     };
+    /** Pushes a side portrait outward until it no longer covers any wall tile (the walls slant with the camera). */
+    const clearWall = (box: { left: number; top: number; size: number }, outward: 1 | -1) => {
+      const walls = gl.scene.tileRects().filter(t => t.zone === "wall" || t.zone === "dead");
+      for (let pass = 0; pass < 40; pass++) {
+        const hits = walls.filter(t => t.x < box.left + box.size && t.x + t.width > box.left && t.y < box.top + box.size && t.y + t.height > box.top);
+        if (!hits.length) return;
+        box.left = outward > 0 ? Math.max(...hits.map(t => t.x + t.width)) + 2 : Math.min(...hits.map(t => t.x)) - box.size - 2;
+      }
+    };
     placeAcross = () => {
       if (window.matchMedia("(orientation: landscape) and (max-height: 520px)").matches) {
         for (const card of Object.values(seats)) {
@@ -559,23 +567,17 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
         }
         return;
       }
-      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; });
-      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; });
+      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; clearWall(box, -1); });
+      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; clearWall(box, 1); });
       onWall(seats.top, new Vector3(7, 0.5, -13), box => {
         box.top -= box.size / 2;
+        clearWall(box, 1);
         const hint = wrap.querySelector<HTMLElement>(".table-hint");
         if (!hint) return;
         const base = wrap.getBoundingClientRect(), h = hint.getBoundingClientRect();
         if (h.right - base.left > box.left && h.left - base.left < box.left + box.size) {
           box.top = Math.max(box.top, h.bottom - base.top + 4);
         }
-      });
-      onWall(seats.bottom, new Vector3(8, 0.5, 13), box => {
-        const hand = wrap.querySelector(".own-hand");
-        if (!hand) return;
-        const base = wrap.getBoundingClientRect();
-        const top = hand.getBoundingClientRect().top - base.top;
-        box.top = Math.min(box.top, top - box.size - 4);
       });
     };
     placeAcross();

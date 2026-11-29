@@ -86,7 +86,7 @@
   .table-screen.is3d { --quick-play-height: 0px; }
   .table-screen.is3d .quick-sidebar .quick-play { min-height: 0; }
   .table-stage .seat-card[data-slot="left"] { top: 36%; left: 2px; translate: none; }
-  .table-stage .seat-card[data-slot="right"] { top: 36%; right: 2px; translate: none; }
+  .table-stage .seat-card[data-slot="right"] { top: 28%; right: 2px; translate: none; }
   .table-stage .seat-card[data-slot="top"] { top: 4px; left: auto; right: 22%; translate: none; }
   .table-stage .seat-card[data-slot="bottom"] { top: auto; bottom: 25%; left: auto; right: 4px; translate: none; }
   .table-stage .seat-card[data-slot="bottom"] .seat-nickname { left: auto; right: 0; }
@@ -119,8 +119,7 @@
   }
 }
 
-.is3d .action-bar button[data-action="UseAbility"][disabled][title],
-.is3d .action-bar:not(:has(button[data-action="UseAbility"]:enabled)) .ability-meter {
+.is3d .action-bar button[data-action="UseAbility"][disabled][title] {
   display: none;
 }
 .is3d .action-bar:not(:has(button:enabled, .discard-preview, .riichi-confirm)) {
