@@ -122,13 +122,21 @@ fn checkout_detached(root: &Path, rev: &str) -> Result<(), String> {
 
 /// Installs what a fresh checkout needs before its first start.
 pub fn prepare(root: &Path) -> Result<(), String> {
-    if !root.join("client/node_modules").exists() {
+    // A half-finished install leaves node_modules without the vite binary, and every start
+    // then fails with "client exited (exit code: 1)". Check the binary, not the folder.
+    if !client_deps_ready(root) {
         run(&root.join("client"), npm(), &["ci"])?;
     }
     if !root.join("client/src/wasm").exists() {
         run_python(root, &["tools/build_wasm.py"])?;
     }
     Ok(())
+}
+
+/// True when `client/node_modules` holds the vite launcher npm needs.
+pub fn client_deps_ready(root: &Path) -> bool {
+    let bin = root.join("client/node_modules/.bin");
+    bin.join(if cfg!(windows) { "vite.cmd" } else { "vite" }).exists()
 }
 
 /// The served code must keep the tunnel-mode guards (private atlas blocked, host allow-list).
@@ -254,5 +262,21 @@ mod tests {
     fn lockfile_change_reinstalls_client() {
         let p = plan(&["client/package-lock.json"]);
         assert!(p.npm_ci && p.restart_client && !p.restart_server);
+    }
+}
+
+#[cfg(test)]
+mod deps_tests {
+    use super::client_deps_ready;
+
+    #[test]
+    fn node_modules_without_vite_is_not_ready() {
+        let root = std::env::temp_dir().join(format!("trickcal-deps-{}", std::process::id()));
+        let bin = root.join("client/node_modules/.bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        assert!(!client_deps_ready(&root));
+        std::fs::write(bin.join(if cfg!(windows) { "vite.cmd" } else { "vite" }), "").unwrap();
+        assert!(client_deps_ready(&root));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

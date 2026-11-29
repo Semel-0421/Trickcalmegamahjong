@@ -360,6 +360,14 @@ impl Stack {
                 return;
             }
         }
+        // Repair a broken client install before launching (see deploy::client_deps_ready).
+        if !crate::deploy::client_deps_ready(&self.root) {
+            self.log_event("repair", "client packages missing; running npm ci").await;
+            let root = self.root.clone();
+            if let Ok(Err(e)) = tokio::task::spawn_blocking(move || crate::deploy::prepare(&root)).await {
+                self.log_event("error", e).await;
+            }
+        }
         // Probe Tailscale off the request thread and before taking the state lock.
         let mode = tokio::task::spawn_blocking(select_tunnel_mode)
             .await
