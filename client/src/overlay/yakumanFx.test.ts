@@ -244,6 +244,8 @@ describe("win screen wiring", () => {
 
   it("shows 다이치세이 with the double stamp and the 코쿠시무소 13면 variant title", async () => {
     vi.useFakeTimers();
+    // jsdom never loads images; force the video path so T01 does not wait out the hybrid preload.
+    history.replaceState(null, "", "/?yakumanMode=video");
     const first = run(daichiseiWin);
     await vi.advanceTimersByTimeAsync(5000);
     expect(document.querySelector(".yakuman-name")?.textContent).toBe("다이치세이");
@@ -256,6 +258,7 @@ describe("win screen wiring", () => {
     expect(document.querySelector(".yakuman-name")?.textContent).toBe("코쿠시무소 13면");
     await vi.advanceTimersByTimeAsync(3000);
     await second.done;
+    history.replaceState(null, "", "/");
   });
 
   it("shows both names for a double yakuman", async () => {

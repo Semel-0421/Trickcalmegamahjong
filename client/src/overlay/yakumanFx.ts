@@ -1,10 +1,12 @@
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
+import { loadShots, playShots, shotTimeline, yakumanMode, type LoadedShots, type Shot, type ShotPalette } from "./yakumanShots";
 
 export type ThemeId = "T01" | "T02" | "T03" | "T04" | "T05" | "T06" | "T07" | "T08" | "T09" | "T10";
 /** A themed clip. Muted, 10 s at most; files live under public/fx/yakuman/ (added with the clip in task 9b). */
 export type ThemeClip = { webm: string; mp4: string; poster: string; ms: number };
-export type Theme = { id: ThemeId; cast: string; color: string; clip: ThemeClip | null };
+/** `shots` is the hybrid (still image + 2D effects) variant; when present and loaded it plays instead of the clip. */
+export type Theme = { id: ThemeId; cast: string; color: string; clip: ThemeClip | null; shots?: readonly Shot[]; palette?: ShotPalette };
 
 const BASE = import.meta.env.BASE_URL;
 const fxClip = (id: string, ms: number): ThemeClip => ({
@@ -13,7 +15,11 @@ const fxClip = (id: string, ms: number): ThemeClip => ({
 
 /** docs/design/20_역만테마_배정표.md. A theme without a clip plays the generic presentation. */
 export const THEMES: readonly Theme[] = [
-  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 8000) },
+  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 8000), palette: { main: "#f2b33d", sub: "#c8321e" }, shots: [
+    { img: "T01-A", ms: 2000, pan: { from: [0, 0, 1.0], to: [-0.03, 0, 1.1] }, particles: "embers" },
+    { img: "T01-B", ms: 1600, pan: { from: [0, 0, 1.0], to: [0, 0, 1.15] }, glow: [{ at: [0.5, 0.42], color: "sub" }], particles: "embers", transitionIn: "flash" },
+    { img: "T01-C", ms: 1400, panMs: 450, pan: { from: [0, 0, 1.4], to: [0, 0, 1.0] }, particles: "debris", shake: "hard", transitionIn: "invert" },
+  ] },
   { id: "T02", cast: "이드", color: "#8a6bd1", clip: null },
   { id: "T03", cast: "다야 · 비비 · 실비아", color: "#e9c75a", clip: null },
   { id: "T04", cast: "아야 · 시온 · 우이 · 클로에", color: "#7fc4e8", clip: null },
@@ -73,6 +79,11 @@ export function resolveYakuman(result: WinResult, nameOf: (yaku: Yaku) => string
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 /** Starts loading a clip when the win event arrives; null if it is not ready within CLIP_WAIT_MS. */
+/** Hybrid counterpart of loadThemeClip: null in video mode, without shots, or if images are not ready in time. */
+export function loadThemeShots(theme: Theme, search?: string): Promise<LoadedShots | null> {
+  return yakumanMode(search) === "hybrid" ? loadShots(theme.shots, BASE) : Promise.resolve(null);
+}
+
 export function loadThemeClip(clip: ThemeClip | null): Promise<HTMLVideoElement | null> {
   if (!clip) return Promise.resolve(null);
   const video = document.createElement("video");
@@ -99,6 +110,8 @@ export function loadThemeClip(clip: ThemeClip | null): Promise<HTMLVideoElement 
 export type FxOptions = {
   /** Resolves with the ready clip, or null for the generic presentation. */
   clip: Promise<HTMLVideoElement | null>;
+  /** Preloaded hybrid shots (loadThemeShots); wins over the clip when ready. */
+  hybrid?: Promise<LoadedShots | null>;
   /** Winner's art for the generic band. */
   art: () => HTMLElement;
   /** The real winning hand for the title card. */
@@ -135,7 +148,8 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
   fx.dataset.theme = plan.theme.id;
   fx.style.setProperty("--yakuman-color", plan.theme.color);
   host.append(fx);
-  const video = options.reducedMotion ? null : await options.clip;
+  const loaded = options.reducedMotion || !plan.theme.shots ? null : await options.hybrid;
+  const video = options.reducedMotion || loaded ? null : await options.clip;
   const clip = plan.theme.clip;
   let skip: () => void = () => {};
   const skipSignal = new Promise<void>(resolve => { skip = resolve; });
@@ -143,7 +157,13 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
   const stage = document.createElement("div");
   stage.className = "yakuman-stage";
   let phaseMs: number;
-  if (clip && video) {
+  let stopShots = () => {};
+  if (loaded && plan.theme.shots) {
+    stage.dataset.mode = "hybrid";
+    const shots = playShots(stage, plan.theme.shots, loaded, plan.theme.palette ?? { main: plan.theme.color, sub: plan.theme.color });
+    stopShots = shots.stop;
+    phaseMs = shotTimeline(plan.theme.shots).total;
+  } else if (clip && video) {
     stage.dataset.mode = "clip";
     video.className = "yakuman-clip";
     stage.append(video);
@@ -169,7 +189,7 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     phaseMs = options.reducedMotion ? POSTER_MS : GENERIC_BAND_MS;
   }
   fx.append(stage);
-  const skippable = stage.dataset.mode === "clip";
+  const skippable = stage.dataset.mode === "clip" || stage.dataset.mode === "hybrid";
   const trySkip = () => { if (Date.now() - started >= SKIP_AFTER_MS) skip(); };
   const onKey = (event: KeyboardEvent) => { if (event.key === "Enter") trySkip(); };
   if (skippable) {
@@ -181,6 +201,7 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     await Promise.race([wait(phaseMs), skipSignal]);
   } finally {
     document.removeEventListener("keydown", onKey);
+    stopShots();
   }
   fx.replaceChildren(titleCard(plan, options.hand()));
   fx.dataset.phase = "title";
