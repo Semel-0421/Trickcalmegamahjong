@@ -489,6 +489,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       }
       hand.before(status, row);
       row.append(hand);
+      const abilitySlot = actions.querySelector(".ability-slot");
+      if (abilitySlot) row.append(abilitySlot);
       const waits = currentWaits(view, engineWaits);
       const yaku = waitYaku(view, waits.map(w => w.kind), enginePreview);
       const hans = new Map(yaku.map(w => [w.kind, (w.ron ?? w.tsumo)?.han ?? null] as [number, number | null]));

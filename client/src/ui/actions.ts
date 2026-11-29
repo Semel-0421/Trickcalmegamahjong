@@ -130,7 +130,10 @@ export function ownActions(
   const bar = document.createElement("div");
   bar.className = "action-bar";
   bar.setAttribute("aria-label", "가능한 행동");
-  section.append(hand, bar);
+  /** Active-ability button, drawn left of the hand (plan 20 task 3); not part of the action bar. */
+  const abilitySlot = document.createElement("div");
+  abilitySlot.className = "ability-slot";
+  section.append(hand, bar, abilitySlot);
 
   const legal = view.legal_actions;
   let chosen: number | null = null;
@@ -153,7 +156,7 @@ export function ownActions(
       const width = riverCount.offsetWidth;
       const ideal = tile.left + (tile.width - width) / 2;
       const bubble = riverCount.getBoundingClientRect();
-      const blocked = Array.from(section.querySelectorAll(".seat-nickname, .turn-status, .action-bar button, .ability-meter"))
+      const blocked = Array.from(section.querySelectorAll(".seat-nickname, .turn-status, .action-bar button, .ability-slot button, .ability-meter"))
         .map(node => node.getBoundingClientRect())
         .filter(rect => rect.width && rect.bottom > bubble.top && rect.top < bubble.bottom);
       const candidates = [ideal, ...blocked.flatMap(rect => [rect.left - width - 4, rect.right + 4])]
@@ -195,7 +198,7 @@ export function ownActions(
     control.dataset.action = key;
     control.textContent = label;
     control.disabled = pending;
-    control.addEventListener("click", () => { if (!pending && bar.contains(control)) onClick(); });
+    control.addEventListener("click", () => { if (!pending && section.contains(control)) onClick(); });
     return control;
   };
 
@@ -308,6 +311,7 @@ export function ownActions(
       hand.querySelector<HTMLButtonElement>(`button[data-tile="${focusedTile}"]`)?.focus({ preventScroll: true });
     }
     bar.replaceChildren();
+    abilitySlot.replaceChildren();
     const uses = abilities();
     if (picker === "ability" || picker === "riichi" || picker === "Chi" || picker === "Pon" || picker === "Kan") {
       const options = picker === "ability" ? uses
@@ -350,7 +354,7 @@ export function ownActions(
     const blocked = abilityBlockReason(view, ability);
     if (uses.length > 0) {
       const label = ability?.name || "능력";
-      bar.append(button("UseAbility", label, () => {
+      abilitySlot.append(button("UseAbility", label, () => {
         if (!needsPick && uses.length === 1) submit(uses[0]);
         else { picker = "ability"; render(); }
       }));
@@ -358,7 +362,7 @@ export function ownActions(
       const disabled = button("UseAbility", ability?.name || "능력", () => undefined);
       disabled.disabled = true;
       disabled.title = blocked;
-      bar.append(disabled);
+      abilitySlot.append(disabled);
     }
     if (ability) bar.append(abilityMeter(view));
     for (const [action, label] of [["Tsumo", "쯔모"], ["Ron", "론"]] as const) {

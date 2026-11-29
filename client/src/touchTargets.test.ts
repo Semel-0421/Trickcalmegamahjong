@@ -23,6 +23,22 @@ test("quick toggles and table action buttons are at least 44px high", () => {
   expect(small).toMatch(/\.is3d \.action-bar button \{[^}]*min-height: 44px/);
 });
 
+test("ability button sits left of the hand and is at least 44px", () => {
+  const rule = css.slice(css.indexOf(".is3d .ability-slot button {"));
+  const body = rule.slice(0, rule.indexOf("}"));
+  expect(body).toMatch(/min-width:\s*44px/);
+  expect(body).toMatch(/min-height:\s*44px/);
+  expect(css).toMatch(/\.is3d \.ability-slot \{[^}]*right: 100%/);
+});
+
+test("the ability button never narrows the hand row", () => {
+  // Small landscape: the hand margins stay the original gutter; narrow phones put the button above the hand instead.
+  expect(css).toContain("left: max(var(--hand-gutter), env(safe-area-inset-left, 0px));");
+  expect(css).toContain("right: max(var(--hand-gutter), env(safe-area-inset-right, 0px));");
+  const narrow = css.slice(css.indexOf("(max-width: 780px) {"));
+  expect(narrow.slice(0, narrow.indexOf("\n}"))).toMatch(/\.is3d \.ability-slot \{[^}]*bottom: 100%/);
+});
+
 test("hand tiles keep at least 36x50 and the hand row is wide enough for 14 of them", () => {
   expect(css).toMatch(/\.is3d \.hand-tile \{[^}]*min-width: 36px; min-height: 50px;/);
   // 14 tiles at 36px + 13 gaps of 1px + the .42rem drawn-tile gap, plus slack: 540px.

@@ -487,3 +487,57 @@
   .rotate-phone { animation: none; transform: rotate(-90deg); }
 }
 
+
+/* Ability button: bottom-left, in the hand row, left of the first tile (plan 20 task 3). */
+.ability-slot { display: none; }
+.is3d .ability-slot {
+  display: flex;
+  position: absolute;
+  right: 100%;
+  bottom: 0;
+  margin-right: 6px;
+  width: clamp(44px, 9vw, 11vw);
+  height: clamp(44px, 9vh, 6rem);
+  pointer-events: auto;
+  z-index: 3;
+}
+.is3d .ability-slot:empty { display: none; }
+.is3d .ability-slot button {
+  flex: 1 1 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: .2rem .35rem;
+  border: 0;
+  border-radius: .5rem;
+  background: #e0b44a;
+  color: #231a05;
+  font: 700 clamp(.7rem, 1.1vw, 1rem) system-ui, sans-serif;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.is3d .ability-slot button:disabled { background: #31443e; color: #c9d3cf; cursor: not-allowed; }
+.is3d .ability-slot button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.table-screen.dealing .ability-slot { visibility: hidden; pointer-events: none; }
+@media (min-width: 1100px) and (min-height: 700px) {
+  .is3d .ability-slot { width: 10vw; margin-right: 8px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .is3d .ability-slot {
+    width: max(44px, calc(10vw - 8px - env(safe-area-inset-left, 0px)));
+    height: clamp(44px, 14vh, 3.6rem);
+    margin-right: 6px;
+  }
+}
+/* Narrow phones: the hand row margin is under 44 px + gap, and the hand must not be narrowed, so the button sits above the hand's left edge. */
+@media (max-height: 480px) and (orientation: landscape) and (max-width: 780px) {
+  .is3d .ability-slot {
+    right: auto;
+    left: 36px; /* clears the quick-sidebar toggle (x 1-45) */
+    bottom: 100%;
+    margin: 0 0 4px;
+    width: 44px;
+    height: 44px;
+  }
+}
+
