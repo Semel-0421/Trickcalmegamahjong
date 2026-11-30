@@ -13,6 +13,8 @@ engine = { path = "../engine" }
 bot = { path = "../bot" }
 rand = "0.10.4"
 sha2 = { version = "0.11.1", default-features = false }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+hmac = "0.13.0"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

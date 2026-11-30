@@ -4,6 +4,7 @@ mod apostle;
 mod board;
 pub mod code;
 pub mod config;
+pub mod db;
 mod play;
 mod room;
 pub mod rooms;
