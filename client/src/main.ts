@@ -12,6 +12,7 @@ import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
 import { watchRotateGate } from "./rotateGate";
 import { mountFullscreenToggle } from "./fullscreen";
+import { playOpening } from "./opening";
 import "./style.css";
 import "./table-sidebar.css";
 import "./tile-readability.css";
@@ -25,6 +26,7 @@ const bgm = createBgm();
 // --- end BGM ---
 
 await init();
+await playOpening();
 // Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).
 mountFullscreenToggle(document);
 // Portrait is unsupported: the gate covers every screen on touch devices held in portrait.
