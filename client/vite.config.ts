@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vitest/config";
@@ -50,42 +50,6 @@ function devBgm(): Plugin {
   };
 }
 
-/** Private opening video (git-ignored), dev server only. Supports Range requests. */
-function devOpening(): Plugin {
-  const file = resolve(privateRoot, "dev-assets/opening/opening.mp4");
-  return {
-    name: "dev-opening",
-    apply: "serve",
-    configureServer(server) {
-      server.middlewares.use("/dev-opening/opening.mp4", (req, res, next) => {
-        if (!existsSync(file)) return next();
-        const size = statSync(file).size;
-        res.setHeader("Content-Type", "video/mp4");
-        res.setHeader("Accept-Ranges", "bytes");
-        const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
-        if (!m || (!m[1] && !m[2])) {
-          res.setHeader("Content-Length", size);
-          if (req.method === "HEAD") return res.end();
-          createReadStream(file).pipe(res);
-          return;
-        }
-        let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
-        const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-        if (start > end) {
-          res.statusCode = 416;
-          res.setHeader("Content-Range", `bytes */${size}`);
-          return res.end();
-        }
-        res.statusCode = 206;
-        res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
-        res.setHeader("Content-Length", end - start + 1);
-        if (req.method === "HEAD") return res.end();
-        createReadStream(file, { start, end }).pipe(res);
-      });
-    },
-  };
-}
-
 const tunnel = process.env.TUNNEL === "1";
 
 /**
@@ -112,7 +76,7 @@ function blockRawPrivatePaths(): Plugin {
 }
 
 export default defineConfig({
-  plugins: tunnel ? [blockRawPrivatePaths(), devBgm()] : [privateAtlas(), devBgm(), devOpening()],
+  plugins: tunnel ? [blockRawPrivatePaths(), devBgm()] : [privateAtlas(), devBgm()],
   test: { environment: "jsdom" },
   // three.js changes far less often than game code: a separate chunk stays cached across deploys.
   build: {

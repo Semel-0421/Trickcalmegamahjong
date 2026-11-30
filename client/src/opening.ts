@@ -1,7 +1,7 @@
 import "./styles/opening.css";
 
-/** Plays the private opening video once, if the dev server serves it. Resolves when done or absent. */
-export async function playOpening(doc: Document = document, src = "/dev-opening/opening.mp4"): Promise<void> {
+/** Plays the opening video once per page load (client/public/opening/). Resolves when done or absent. */
+export async function playOpening(doc: Document = document, src = "/opening/opening.mp4"): Promise<void> {
   try {
     const res = await fetch(src, { method: "HEAD" });
     if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("video/")) return;
