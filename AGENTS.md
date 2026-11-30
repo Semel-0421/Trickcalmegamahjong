@@ -38,6 +38,13 @@ Every plan starts with this header:
 
 The always-on play server owns ports 8787 (game server), 5173 (client) and 8790 (admin daemon) on the test PC; Uptime Kuma (`D:/uptime-kuma`, 127.0.0.1 only) owns 3001. Agents must not start their own dev servers, `vite preview` or test servers on these ports: use another port (e.g. `--port 5199 --strictPort`) and stop it when done. A stray process on 5173 took the public play URL down on 2026-11-29.
 
+### Admin daemon data (`%LOCALAPPDATA%\trickcal-admin`)
+
+Agent shells started by the Claude desktop app (an MSIX package) see a virtualized `%LOCALAPPDATA%`: writes land in `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\` and shadow the real files. On 2026-11-30 a stale virtual `token` from 2026-11-23 made an agent hand the user a wrong pairing token.
+- Never read the pairing token or daemon logs from that folder. Get the pairing payload from the running daemon: `GET http://127.0.0.1:8790/pair` (the QR encodes `{url, urls, token}`), logs from `GET /logs?proc=<name>`.
+- Never create files there, and never start the tray or `admin-daemon` from an agent shell: a daemon started inside the package would use its own token and log folder. Ask the user to start it, or launch it outside the package (`Invoke-CimMethod Win32_Process -MethodName Create`).
+- If `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Local\trickcal-admin` exists again, move it out of the way.
+
 ### Helpers (subagents)
 
 - The Planner may call a Helper on its own judgment for a small, fully specified task (search, summary, mechanical edit, test run).
