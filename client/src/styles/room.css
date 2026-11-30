@@ -203,27 +203,14 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .result-tiles .tile-face { width: 2.15rem; }
 .result-tiles .meld { margin-inline-start: .35rem; }
 .winning-tile { outline: 2px solid #a74523; border-radius: .2rem; margin-inline: .22rem; }
-/* Result sequence (docs/design/27 6b): hand row, separated winning tile with ツモ/ロン, yaku slide-in, stamp. */
+/* Result (docs/design/27 6b): total + stamp on top, then hand row with the separated winning tile (ツモ/ロン), yaku. */
 .result-hand-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: .4rem 1.1rem; }
 .result-hand-row .result-tiles { margin-block: .4rem; }
 .result-win { display: flex; flex-direction: column; align-items: center; gap: .1rem; }
 .result-win > span:first-child { font-weight: 700; font-size: .85rem; color: #a74523; }
 .result-win .tile { width: 2.15rem; height: auto; margin-inline: 0; }
-.yaku-lines li { transition: opacity .25s ease-out, transform .25s ease-out; }
-.yaku-lines li.seq-hidden { opacity: 0; transform: translateX(1.5rem); }
-.result-stamp { display: inline-block; margin: -1.2rem 0 -1.2rem .4rem; vertical-align: middle; font-weight: 900; font-size: 1.6rem; color: #c1531b; transition: opacity .1s; }
-.result-stamp.seq-hidden { opacity: 0; }
+.result-stamp { display: inline-block; margin: -1.2rem 0 -1.2rem .4rem; vertical-align: middle; font-weight: 900; font-size: 1.6rem; color: #c1531b; }
 .result-stamp canvas { display: block; width: clamp(9rem, 26dvh, 16rem); height: auto; }
-.result-glow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.hand-result.result-shake { animation: result-shake .3s linear; }
-@keyframes result-shake {
-  0%, 100% { translate: 0 0; }
-  20% { translate: -6px 3px; }
-  40% { translate: 5px -4px; }
-  60% { translate: -4px -2px; }
-  80% { translate: 3px 2px; }
-}
-@media (prefers-reduced-motion: reduce) { .yaku-lines li { transition: none; } }
 .yaku-lines { display: grid; grid-template-columns: 1fr; margin: .4rem 0; padding-left: 1.2rem; font-size: max(14px, 3dvh); line-height: 1.3; }
 .result-header h2 { margin: 0 0 .2rem; }
 .result-total { margin: .35rem 0; font-weight: 700; }

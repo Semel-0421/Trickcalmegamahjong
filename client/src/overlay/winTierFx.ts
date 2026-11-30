@@ -219,34 +219,3 @@ export function playWinTierFx(o: PlayOptions): FxRun {
   frameId = requestAnimationFrame(tick);
   return { done, skip: end };
 }
-
-/** Repeats the t1 'back' layer on `canvas`, following `target`'s rect every frame. Returns stop(). */
-export function loopGlow(canvas: HTMLCanvasElement, target: HTMLElement, tiers: LoadedFxTier, factor = 0.5): () => void {
-  const layer = tiers.def.layers.find(l => l.id === "back");
-  const image = layer && tiers.images.get(layer.sheet);
-  const ctx = canvas.getContext("2d");
-  if (!layer || !image || !ctx) return () => {};
-  let id = 0;
-  let stopped = false;
-  const start = performance.now();
-  const tick = (now: number) => {
-    if (stopped || !canvas.isConnected) return;
-    const host = canvas.getBoundingClientRect();
-    const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
-    if (canvas.width !== Math.round(host.width * dpr)) {
-      canvas.width = Math.round(host.width * dpr);
-      canvas.height = Math.round(host.height * dpr);
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, host.width, host.height);
-    const r = target.getBoundingClientRect();
-    const f = layerFrame({ ...layer, start: 0 }, (now - start) / 1000, true);
-    if (f !== null && r.width > 0) {
-      drawLayer(ctx, image, { ...layer, scale: (layer.scale ?? 8) * factor }, f,
-        { x: r.left - host.left + r.width / 2, y: r.top - host.top + r.height / 2, w: r.width });
-    }
-    id = requestAnimationFrame(tick);
-  };
-  id = requestAnimationFrame(tick);
-  return () => { stopped = true; cancelAnimationFrame(id); };
-}

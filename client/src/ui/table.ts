@@ -130,12 +130,23 @@ let mySeat = 0;
 let director: Director | undefined;
 let presentationDone: ((event: Event) => void) | undefined;
 let seated: Pick<AppState, "room" | "catalog"> | undefined;
+/** Screen rect of another seat's winning tile: the ron discard in its river, or the drawn tile of a tsumo. */
+function locateWinTile(seat: number, tile: number, tsumo: boolean): DOMRect | null {
+  if (!stage) return null;
+  const rects = stage.scene.tileRects();
+  const hit = tsumo
+    ? rects.find(t => t.zone === "draw" && t.seat === seat)
+    : rects.find(t => t.zone === "river" && t.tile === tile) ?? rects.find(t => t.tile === tile && t.zone !== "hand");
+  if (!hit) return null;
+  const canvas = stage.canvas.getBoundingClientRect();
+  return new DOMRect(canvas.left + hit.x, canvas.top + hit.y, hit.width, hit.height);
+}
 const overlayHost = () => document.querySelector<HTMLElement>(".table-stage, .table-screen .board");
 const overlay = domOverlay(overlayHost, seat => {
   const name = seated?.room?.seats[seat].apostle;
   if (!name) return undefined;
   return { name, ability: seated?.catalog.find(entry => entry.name === name)?.ability_name };
-}, () => mySeat, seat => seatName(seated?.room, seat));
+}, () => mySeat, seat => seatName(seated?.room, seat), locateWinTile);
 const domScene: SceneSink = { snap() {}, async animate() {}, setSpeed() {}, flush() {} };
 
 /** The 3D scene lives outside the screen DOM, which render() rebuilds on every update. */
