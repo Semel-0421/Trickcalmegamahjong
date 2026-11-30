@@ -21,6 +21,7 @@ struct Args {
     apostles: ApostleMode,
     quest: bool,
     seconds: Option<f64>,
+    focus: Option<String>,
 }
 
 fn parse() -> Result<Args, String> {
@@ -36,6 +37,7 @@ fn parse() -> Result<Args, String> {
         fold: None,
         defend: None,
         apostles: ApostleMode::None,
+        focus: None,
         quest: false,
         seconds: None,
     };
@@ -72,6 +74,7 @@ fn parse() -> Result<Args, String> {
                 a.seconds = Some(n);
             }
             "--json" => a.json = Some(value()?),
+            "--focus" => a.focus = Some(value()?),
             "--apostles" => {
                 a.apostles = match value()?.as_str() {
                     "none" => ApostleMode::None,
@@ -267,6 +270,7 @@ fn main() -> ExitCode {
     }
     config.apostle_mode = args.apostles;
     config.quest = args.quest;
+    config.focus = args.focus.clone();
     config.profile = std::array::from_fn(|seat| match args.profile.as_str() {
         "weak" => BotProfile::weak(),
         // seats 0 and 2 standard, seats 1 and 3 weak

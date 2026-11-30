@@ -66,6 +66,8 @@ pub struct SimConfig {
     pub apostle_mode: ApostleMode,
     /// Collect the per-seat quest-condition statistics.
     pub quest: bool,
+    /// Put this apostle in one seat of every game (seat = seed % 4), for balance runs.
+    pub focus: Option<String>,
 }
 
 impl SimConfig {
@@ -80,6 +82,7 @@ impl SimConfig {
             fault: None,
             apostle_mode: ApostleMode::None,
             quest: false,
+            focus: None,
         }
     }
 }
@@ -177,7 +180,14 @@ fn play(config: &SimConfig, seed: u64) -> Outcome {
             engine::rules::AbilityVersion::V1
         },
     };
-    let apostles = apostles_for(seed, config.apostle_mode);
+    let mut apostles = apostles_for(seed, config.apostle_mode);
+    if let Some(name) = &config.focus {
+        let seat = (seed % 4) as usize;
+        apostles[seat] = Some(SeatApostle {
+            apostle: name.clone(),
+            personality: personality_at(seed, seat as u8),
+        });
+    }
     let mut game = Game::new_with_apostles(rules, seed.into(), apostles);
     let mut stats = GameStats::default();
     stats.record(game.opening_events());
