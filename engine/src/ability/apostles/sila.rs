@@ -1,8 +1,6 @@
-//! 실라 — a souzu honitsu or chinitsu tsumo gains +2 han.
+//! 실라 — a tsumo with 6+ souzu tiles gains +2 han (balance 2026-11-30).
 
-use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
-use crate::yaku::Yaku;
 
 pub(super) static SILA: &dyn Ability = &Sila;
 
@@ -17,10 +15,12 @@ impl Ability for Sila {
         let Some(snap) = &ctx.snap else {
             return Vec::new();
         };
-        let sou = cond::only_suit(&snap.tiles) == Some(crate::tile::Suit::Sou);
-        let itsu =
-            cond::has_yaku(&snap.yaku, Yaku::Honitsu) || cond::has_yaku(&snap.yaku, Yaku::Chinitsu);
-        if snap.tsumo && sou && itsu {
+        let sou = snap
+            .tiles
+            .iter()
+            .filter(|t| t.kind().suit() == Some(crate::tile::Suit::Sou))
+            .count();
+        if snap.tsumo && sou >= 6 {
             vec![Effect::AddHan(2)]
         } else {
             Vec::new()

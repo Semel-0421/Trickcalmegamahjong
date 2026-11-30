@@ -56,7 +56,7 @@ pub(super) fn effect_target(effect: &Effect) -> Option<Seat> {
         Effect::ChangeSp { seat, .. } | Effect::NullifyNext { seat } => Some(*seat),
         Effect::Immunity
         | Effect::ClearDebuffs
-        | Effect::RiichiWithoutDeposit
+        | Effect::RiichiDepositRefund { .. }
         | Effect::HiddenRiichi
         | Effect::AllowChiFromAny
         | Effect::FuritenAgainstLeader

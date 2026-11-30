@@ -57,7 +57,7 @@ push to main (admin-app/ changed)
 3. Daemon: `/app/version`, `/app/apk` routes + tests.
 4. App: update check, banner, settings info.
 5. App: download, verify, PackageInstaller install + tests.
-6. README + report in `.superpowers/sdd/21_admin-app-self-update/`.
+6. README + report in `.superpowers/sdd/23_admin-app-self-update/`.
 
 ## Done when
 1. `cargo test -p admin-daemon` and `gradlew testDebugUnitTest assembleDebug` pass.

@@ -1,4 +1,4 @@
-//! 마고 — a tsumo gains +1 han per open call, up to 3.
+//! 마고 — a win gains +1 han per open call, up to 3 (ron too since balance 2026-11-30).
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -12,11 +12,11 @@ impl Ability for Mago {
     }
 
     fn on_score(&self, ctx: &AbilityCtx) -> Vec<Effect> {
-        let Some(snap) = &ctx.snap else {
+        if ctx.snap.is_none() {
             return Vec::new();
-        };
+        }
         let calls = ctx.melds.iter().filter(|m| m.is_open()).count() as u32;
-        if snap.tsumo && calls > 0 {
+        if calls > 0 {
             vec![Effect::AddHan(calls.min(3))]
         } else {
             Vec::new()

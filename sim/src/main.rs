@@ -19,6 +19,9 @@ struct Args {
     fold: Option<f32>,
     defend: Option<bool>,
     apostles: ApostleMode,
+    quest: bool,
+    seconds: Option<f64>,
+    focus: Option<String>,
 }
 
 fn parse() -> Result<Args, String> {
@@ -34,6 +37,9 @@ fn parse() -> Result<Args, String> {
         fold: None,
         defend: None,
         apostles: ApostleMode::None,
+        focus: None,
+        quest: false,
+        seconds: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -59,7 +65,16 @@ fn parse() -> Result<Args, String> {
                     return Err(format!("--profile: unknown value {}", a.profile));
                 }
             }
+            "--quest-stats" => a.quest = true,
+            "--seconds" => {
+                let n: f64 = value()?.parse().map_err(|e| format!("--seconds: {e}"))?;
+                if n <= 0.0 {
+                    return Err("--seconds must be positive".into());
+                }
+                a.seconds = Some(n);
+            }
             "--json" => a.json = Some(value()?),
+            "--focus" => a.focus = Some(value()?),
             "--apostles" => {
                 a.apostles = match value()?.as_str() {
                     "none" => ApostleMode::None,
@@ -132,6 +147,26 @@ fn print_summary(r: &SimReport, secs: f64, p_value: f64) {
     for (name, n) in yaku.iter().take(15) {
         println!("  {name:<20} {n}");
     }
+    if !r.quest.is_empty() {
+        println!(
+            "퀘스트 조건 (자리-판 {}, 자리-국 {}): 조건, 달성 자리-판, p(판), 95% 구간, 국당, 기대 판수",
+            r.quest_seat_games, r.quest_seat_hands
+        );
+        let mut rows: Vec<_> = r.quest.iter().collect();
+        rows.sort_by(|a, b| b.1.p_game.total_cmp(&a.1.p_game).then(a.0.cmp(b.0)));
+        for (name, q) in rows {
+            println!(
+                "  {name:<28} {:>9} {:>8.4}% [{:.4}%, {:.4}%] {:>9.5}% {}",
+                q.seat_games_hit,
+                100.0 * q.p_game,
+                100.0 * q.ci95[0],
+                100.0 * q.ci95[1],
+                100.0 * q.per_hand,
+                q.expected_games
+                    .map_or("-".to_string(), |g| format!("{g:.1}")),
+            );
+        }
+    }
     if !r.ability_uses.is_empty() {
         println!("능력 발동 횟수:");
         let mut uses: Vec<_> = r.ability_uses.iter().collect();
@@ -174,6 +209,44 @@ fn print_summary(r: &SimReport, secs: f64, p_value: f64) {
     }
 }
 
+fn write_json(path: &str, report: &SimReport) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(report).map_err(|e| format!("serialize: {e}"))?;
+    std::fs::write(path, text).map_err(|e| format!("cannot write {path}: {e}"))
+}
+
+/// Keep running batches (seeds continue, never repeat) until `budget` seconds have passed.
+fn run_timed(base: &SimConfig, budget: f64, started: Instant, json: Option<&str>) -> SimReport {
+    const BATCH: u32 = 2_000;
+    const PARTIAL_EVERY: f64 = 300.0;
+    let mut total = SimReport::default();
+    let mut seed = base.first_seed;
+    let mut last_partial = 0.0;
+    loop {
+        let mut config = base.clone();
+        config.games = BATCH;
+        config.first_seed = seed;
+        total.merge(&run(&config));
+        seed += u64::from(BATCH);
+        let elapsed = started.elapsed().as_secs_f64();
+        eprintln!(
+            "batch done: {} games, {:.0} games/sec, {elapsed:.0}s",
+            total.games,
+            f64::from(total.games) / elapsed.max(1e-9)
+        );
+        if elapsed >= budget {
+            return total;
+        }
+        if let Some(path) = json
+            && elapsed - last_partial >= PARTIAL_EVERY
+        {
+            last_partial = elapsed;
+            if let Err(e) = write_json(path, &total) {
+                eprintln!("partial write failed: {e}");
+            }
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args = match parse() {
         Ok(a) => a,
@@ -196,6 +269,8 @@ fn main() -> ExitCode {
         standard.defend = d;
     }
     config.apostle_mode = args.apostles;
+    config.quest = args.quest;
+    config.focus = args.focus.clone();
     config.profile = std::array::from_fn(|seat| match args.profile.as_str() {
         "weak" => BotProfile::weak(),
         // seats 0 and 2 standard, seats 1 and 3 weak
@@ -203,23 +278,18 @@ fn main() -> ExitCode {
         _ => standard.clone(),
     });
     let started = Instant::now();
-    let report = run(&config);
+    let report = match args.seconds {
+        None => run(&config),
+        Some(budget) => run_timed(&config, budget, started, args.json.as_deref()),
+    };
     let secs = started.elapsed().as_secs_f64();
     let p_value = wall_uniformity(args.walls, args.seed);
     print_summary(&report, secs, p_value);
-    if let Some(path) = &args.json {
-        match serde_json::to_string_pretty(&report) {
-            Ok(text) => {
-                if let Err(e) = std::fs::write(path, text) {
-                    eprintln!("cannot write {path}: {e}");
-                    return ExitCode::from(2);
-                }
-            }
-            Err(e) => {
-                eprintln!("cannot serialize report: {e}");
-                return ExitCode::from(2);
-            }
-        }
+    if let Some(path) = &args.json
+        && let Err(e) = write_json(path, &report)
+    {
+        eprintln!("{e}");
+        return ExitCode::from(2);
     }
     if report.errors.is_empty() {
         ExitCode::SUCCESS

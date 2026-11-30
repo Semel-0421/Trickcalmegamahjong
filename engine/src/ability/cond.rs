@@ -221,6 +221,21 @@ pub fn one_suit(hand: &[TileId], melds: &[Meld]) -> bool {
     only_suit(&tiles).is_some()
 }
 
+/// Tiles of the most common suit in the hand and melds (honors not counted).
+pub fn max_suit_count(hand: &[TileId], melds: &[Meld]) -> usize {
+    let mut n = [0usize; 3];
+    let all = hand
+        .iter()
+        .copied()
+        .chain(melds.iter().flat_map(|m| m.tiles().to_vec()));
+    for tile in all {
+        if let Some(suit) = tile.kind().suit() {
+            n[suit as usize] += 1;
+        }
+    }
+    n.into_iter().max().unwrap_or(0)
+}
+
 /// The single suited suit among these tiles, if there is exactly one.
 pub fn only_suit(tiles: &[TileId]) -> Option<Suit> {
     let mut suit = None;

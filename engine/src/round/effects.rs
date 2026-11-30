@@ -329,9 +329,9 @@ impl Round {
                     .filter(|name| copyable(name));
                 self.mods.copy_uses[i] = u8::from(self.mods.copy_from[i].is_some());
             }
-            Effect::RiichiWithoutDeposit => {
-                self.scores[i] += consts::RIICHI_DEPOSIT;
-                self.deposits -= consts::RIICHI_DEPOSIT;
+            Effect::RiichiDepositRefund { refund } => {
+                self.scores[i] += refund;
+                self.deposits -= refund;
             }
             Effect::HiddenRiichi => self.mods.hidden_riichi[i] = true,
             Effect::ForbidCalls { seat, draws } => {

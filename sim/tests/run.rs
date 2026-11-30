@@ -168,3 +168,84 @@ fn random_all_is_deterministic_and_covers_many_apostles() {
     assert_eq!(seat_games, 48);
     assert!(a.apostle_stats.len() > 10);
 }
+
+#[test]
+fn wilson_interval_known_values() {
+    let [lo, hi] = sim::wilson95(0, 0);
+    assert_eq!((lo, hi), (0.0, 1.0));
+    // 50 of 100: classic Wilson 95% interval is about [0.4038, 0.5962]
+    let [lo, hi] = sim::wilson95(50, 100);
+    assert!(
+        (lo - 0.4038).abs() < 1e-3 && (hi - 0.5962).abs() < 1e-3,
+        "{lo} {hi}"
+    );
+    // zero hits: lower bound 0, upper bound positive; all hits: upper bound 1
+    let [lo, hi] = sim::wilson95(0, 100);
+    assert_eq!(lo, 0.0);
+    assert!(hi > 0.03 && hi < 0.04, "{hi}");
+    let [lo, hi] = sim::wilson95(100, 100);
+    assert!(lo > 0.96 && lo < 0.97);
+    assert_eq!(hi, 1.0);
+}
+
+fn quest_cfg(games: u32, seed: u64) -> SimConfig {
+    let mut c = SimConfig::new(games, seed, GameLength::Tonpuu);
+    c.quest = true;
+    c
+}
+
+#[test]
+fn merge_matches_single_run() {
+    let whole = run(&quest_cfg(20, 1));
+    let mut merged = run(&quest_cfg(12, 1));
+    merged.merge(&run(&quest_cfg(8, 13)));
+    assert_eq!(merged.games, whole.games);
+    assert_eq!(merged.hands, whole.hands);
+    assert_eq!(merged.wins, whole.wins);
+    assert_eq!(merged.yaku_counts, whole.yaku_counts);
+    assert_eq!(merged.han_histogram, whole.han_histogram);
+    assert_eq!(merged.rank_counts, whole.rank_counts);
+    assert_eq!(merged.max_han, whole.max_han);
+    assert_eq!(merged.max_han_seed, whole.max_han_seed);
+    assert_eq!(merged.quest_seat_games, whole.quest_seat_games);
+    assert_eq!(merged.quest_seat_hands, whole.quest_seat_hands);
+    assert_eq!(merged.quest, whole.quest);
+    for s in 0..4 {
+        assert!((merged.avg_placement_points[s] - whole.avg_placement_points[s]).abs() < 1e-6);
+    }
+    assert!((merged.riichi_rate - whole.riichi_rate).abs() < 1e-12);
+}
+
+#[test]
+fn quest_stats_small_run() {
+    let r = run(&quest_cfg(20, 1));
+    assert_eq!(r.quest_seat_games, 80);
+    assert_eq!(r.quest_seat_hands, 4 * r.hands);
+    assert!(!r.quest.is_empty());
+    for (name, q) in &r.quest {
+        assert!((0.0..=1.0).contains(&q.p_game), "{name}: {}", q.p_game);
+        assert!(q.ci95[0] <= q.p_game && q.p_game <= q.ci95[1], "{name}");
+        assert!(q.seat_games_hit <= q.occurrences, "{name}");
+    }
+    let q = |k: &str| r.quest[k].seat_games_hit;
+    assert!(q("win") >= q("win_tsumo"));
+    assert!(q("win") >= q("win_ron"));
+    assert_eq!(r.quest["win"].occurrences, r.wins);
+    assert_eq!(r.quest["win_tsumo"].occurrences, r.tsumo_wins);
+    assert_eq!(r.quest["win_ron"].occurrences, r.ron_wins);
+    assert_eq!(q("finish_1st"), 20);
+    // quest is off by default
+    assert!(run(&cfg(3)).quest.is_empty());
+}
+
+/// 로니·샤샤 once kept offering a use on an immune leader (riichi 비비(신성)); the use did nothing
+/// and the bot repeated it until the action cap. These seeds hit that in random-all mode.
+#[test]
+fn no_op_ability_use_is_never_offered() {
+    for seed in [22553u64, 41838, 50942, 57098, 226086, 269589, 445011] {
+        let mut c = SimConfig::new(1, seed, GameLength::Tonpuu);
+        c.apostle_mode = ApostleMode::RandomAll;
+        let r = run(&c);
+        assert!(r.errors.is_empty(), "seed {seed}: {:?}", r.errors);
+    }
+}

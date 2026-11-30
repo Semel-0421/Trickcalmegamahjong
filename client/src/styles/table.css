@@ -286,15 +286,7 @@
     background: #0d1f1bf2;
   }
   .stage-menu[open] .quick-toggle { color: var(--paper); background: transparent; }
-  .stage-menu .ability-codex { flex-basis: 100%; color: var(--paper); }
-  .stage-menu .ability-codex summary {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    min-width: 44px;
-  }
-  .stage-menu .ability-codex[open] { max-height: 46dvh; overflow: auto; }
+  .stage-menu .codex-button { flex-basis: 100%; min-height: 44px; margin: 0; }
   .stage-menu[open] .quick-toggle[aria-pressed="true"] { background: #245547; }
 }
 

@@ -231,13 +231,11 @@ fn pon_from(a: &mut Alloc, k: &str, from: u8) -> Meld {
 }
 
 #[test]
-fn tig_hero_second_call_from_the_same_seat_boosts_that_seats_draws() {
+fn tig_hero_first_call_from_an_opponent_boosts_that_seats_draws() {
     let (mut r, mut a) = fresh([IDLE, IDLE, IDLE, IDLE], "9s1z2z3z", 0);
     r.test_arm([None, None, Some("티그(영웅)"), None], 100);
     r.pending_call = Some((CallKind::Pon, Some(Seat(1))));
     r.melds[2].push(pon_from(&mut a, "8p", 1));
-    assert!(!ability_fired(&r.try_fire(Seat(2), Hook::Call), Seat(2), "티그(영웅)"));
-    r.melds[2].push(pon_from(&mut a, "9p", 1));
     let ev = r.try_fire(Seat(2), Hook::Call);
     assert!(ability_fired(&ev, Seat(2), "티그(영웅)"));
     assert_eq!(r.mods.odds[2][0].drawer, Seat(1));
@@ -246,14 +244,16 @@ fn tig_hero_second_call_from_the_same_seat_boosts_that_seats_draws() {
 }
 
 #[test]
-fn tig_hero_calls_from_two_different_seats_do_not_fire() {
+fn tig_hero_calls_from_two_different_seats_fire_on_the_latest_seat() {
     let (mut r, mut a) = fresh([IDLE, IDLE, IDLE, IDLE], "9s1z2z3z", 0);
     r.test_arm([None, None, Some("티그(영웅)"), None], 100);
     r.pending_call = Some((CallKind::Pon, Some(Seat(1))));
     r.melds[2].push(pon_from(&mut a, "8p", 0));
     r.melds[2].push(pon_from(&mut a, "9p", 1));
-    assert!(r.try_fire(Seat(2), Hook::Call).is_empty());
-    assert_eq!(r.ability[2].sp, 100);
+    let ev = r.try_fire(Seat(2), Hook::Call);
+    assert!(ability_fired(&ev, Seat(2), "티그(영웅)"));
+    assert_eq!(r.mods.odds[2][0].drawer, Seat(1));
+    assert_eq!(r.mods.mark[2], Some(Seat(1)));
 }
 
 #[test]

@@ -34,6 +34,11 @@ Every plan starts with this header:
 
 `.superpowers/sdd/<plan>/task-N-report.md` is tracked in git and committed with its task, so remote sessions can read it. Only `.superpowers/sdd/**/scratch/` is ignored.
 
+### Branches: master = development, main = release
+
+- `master` is the development branch. Finished work is merged into `master` (after the user's yes) and pushed.
+- `main` is the release branch. The always-on play server and auto-deploy follow `main`, so it changes only when the user asks for a release: one `master` → `main` PR, plus release notes in `docs/releases/`. Do not sync `main` after every merge (user decision 2026-11-30).
+
 ### Reserved ports (play server)
 
 The always-on play server owns ports 8787 (game server), 5173 (client) and 8790 (admin daemon) on the test PC; Uptime Kuma (`D:/uptime-kuma`, 127.0.0.1 only) owns 3001. Agents must not start their own dev servers, `vite preview` or test servers on these ports: use another port (e.g. `--port 5199 --strictPort`) and stop it when done. A stray process on 5173 took the public play URL down on 2026-11-29.

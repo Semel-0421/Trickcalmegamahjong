@@ -1,6 +1,5 @@
-//! 미로 — dealing in from a one-suit tenpai pays half.
+//! 미로 — dealing in from tenpai pays half (one-suit condition dropped, balance 2026-11-30).
 
-use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
 pub(super) static MIRO: &dyn Ability = &Miro;
@@ -13,7 +12,7 @@ impl Ability for Miro {
     }
 
     fn on_deal_in(&self, ctx: &AbilityCtx) -> Vec<Effect> {
-        if ctx.tenpai && cond::one_suit(&ctx.hand, &ctx.melds) {
+        if ctx.tenpai {
             vec![Effect::HalvePayment]
         } else {
             Vec::new()

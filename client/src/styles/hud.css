@@ -84,7 +84,8 @@
 .public-dialog .board-list { max-height: 50dvh; overflow: auto; display: grid; gap: .3rem; padding: 0; list-style: none; }
 .public-dialog .board-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .public-dialog .home-join { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .6rem; }
-.room-settings-button { position: fixed; right: 1rem; bottom: 1rem; z-index: 5; min-height: 48px; padding: .4rem 1.1rem; }
+/* Above the footer strip, so it never covers the fullscreen toggle at the bottom-right. */
+.room-settings-button { position: fixed; right: 1rem; bottom: calc(44px + .75rem + env(safe-area-inset-bottom, 0px)); z-index: 5; min-height: 48px; padding: .4rem 1.1rem; }
 .room-settings-dialog { width: min(30rem, calc(100% - 1.5rem)); color: var(--ink); }
 .room-settings-dialog form { display: grid; gap: .6rem; }
 .room-settings-dialog legend { font-size: .8rem; margin-bottom: .2rem; }
@@ -205,20 +206,26 @@ label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
 
 /* The toggle lives in the footer strip at the bottom-right, so it never sits on a room, lobby or table control.
    The footer reserves the room for it. 44 px keeps it a valid touch target. */
+:root { --fs-toggle-w: 7.5rem; }
 .fullscreen-toggle {
   position: fixed;
   z-index: 10;
   bottom: env(safe-area-inset-bottom, 0px);
   right: max(.4rem, env(safe-area-inset-right));
-  display: grid;
-  place-items: center;
-  width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-width: 44px;
+  max-width: var(--fs-toggle-w);
   height: 44px;
-  padding: 0;
-  border-radius: 50% !important;
+  padding: 0 .8rem;
+  border-radius: 999px !important;
+  white-space: nowrap;
+  font-size: .85rem;
 }
-footer { min-height: 44px; padding-block: .5rem; padding-inline: 1rem calc(44px + 1rem); line-height: 1.7; }
-.fullscreen-toggle svg { width: 1.2rem; height: 1.2rem; }
+footer { min-height: 44px; padding-block: .5rem; padding-inline: 1rem calc(var(--fs-toggle-w) + 1rem); line-height: 1.7; }
+.fullscreen-toggle svg { width: 1.2rem; height: 1.2rem; flex: none; }
 
 /* One screen, no page scroll. Only lists that can truly grow scroll inside their own panel. */
 .scroll-region, .apostle-grid, .home-board, .board-list, .hand-result-content, .game-over-table, .room-seats {

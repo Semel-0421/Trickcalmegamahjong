@@ -17,6 +17,11 @@ export function portraitFile(name: string): string | undefined {
   return portraitFiles.get(name);
 }
 
+/** Whether an apostle can be chosen yet: only apostles with a portrait are implemented. Used by the picker and the codex. */
+export function isSelectableApostle(apostle: ApostleInfo): boolean {
+  return portraitFiles.has(apostle.name);
+}
+
 export function portrait(apostle: ApostleInfo, labelled = false): HTMLElement {
   const mark = document.createElement("span");
   mark.className = "apostle-portrait";
@@ -92,7 +97,7 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
   const filters = picker.querySelector(".race-filters")!;
   const grid = picker.querySelector(".apostle-grid")!;
   const selection = picker.querySelector(".apostle-selection")!;
-  const playable = catalog.filter(apostle => portraitFiles.has(apostle.name))
+  const playable = catalog.filter(isSelectableApostle)
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const count = picker.querySelector(".apostle-count")!;
   let race = "";
