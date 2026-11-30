@@ -218,3 +218,12 @@ describe("pose math", () => {
     expect(slotPose({ ...base, zone: "river", sideways: true }).ry).toBeCloseTo(0.5 + Math.PI / 2);
   });
 });
+
+describe("riichi sideways follows a called declaration tile", () => {
+  const rt = (tile: number, riichi_declare: boolean, called_by: number | null) => ({ tile, tsumogiri: false, riichi_declare, called_by });
+  it("moves the sideways slot to the next discard", () => {
+    const l = layout(dealtView({ rivers: [[rt(120, true, 1), rt(121, false, null), rt(122, false, null)], [], [], []] }));
+    expect(l.get("t121")).toMatchObject({ sideways: true, riichiMark: true });
+    expect(l.get("t122")!.sideways).toBe(false);
+  });
+});

@@ -5,6 +5,7 @@ import type { RiverTile } from "../protocol/RiverTile";
 import type { Seat } from "../protocol/Seat";
 import type { TileId } from "../protocol/TileId";
 import { tileKind } from "../tiles";
+import { sidewaysFlags } from "./riverSideways";
 
 export type Zone = "wall" | "hand" | "draw" | "river" | "meld" | "dora" | "dead" | "stick";
 
@@ -187,16 +188,19 @@ export function layout(view: PlayerView, wallBreak: WallBreak | undefined = view
 
     // river: called tiles moved to a meld. Each row is packed from the left,
     // so a sideways riichi tile takes its real length and the next tile starts at its edge.
-    const river: RiverTile[] = view.rivers[seat].filter(r => r.called_by === null);
+    const flags = sidewaysFlags(view.rivers[seat]);
+    const river: Array<RiverTile & { side: boolean }> = view.rivers[seat]
+      .map((r, i) => ({ ...r, side: flags[i] }))
+      .filter(r => r.called_by === null);
     for (let row = 0; row < Math.min(RIVER_ROWS, Math.ceil(river.length / 6)); row++) {
       const tiles = river.slice(row * 6, row === RIVER_ROWS - 1 ? undefined : row * 6 + 6);
       let x = -(6 * RIVER_SCALE) / 2;
       for (const r of tiles) {
-        const w = (r.riichi_declare ? 1.4 : 1) * RIVER_SCALE;
+        const w = (r.side ? 1.4 : 1) * RIVER_SCALE;
         out.set(
           `t${r.tile}`,
           slot(me, seat, "river", r.tile, x + w / 2, FLAT_Y, RIVER_Z + row * RIVER_ROW, true,
-            { sideways: r.riichi_declare, dim: r.tsumogiri, riichiMark: r.riichi_declare, scale: RIVER_SCALE }),
+            { sideways: r.side, dim: r.tsumogiri, riichiMark: r.side, scale: RIVER_SCALE }),
         );
         x += w + RIVER_GAP;
       }

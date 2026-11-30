@@ -14,6 +14,7 @@ import { Vector3 } from "three";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
+import { sidewaysFlags } from "../scene/riverSideways";
 import * as wasm from "../wasm/engine_wasm.js";
 import {
   currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, waitYaku, yakuSummary, type PreviewFn, type WaitsFn,
@@ -45,14 +46,15 @@ function seatArea(view: PlayerView, seat: number): HTMLElement {
   const river = document.createElement("div");
   river.className = "river";
   river.setAttribute("aria-label", "버림패");
-  for (const entry of view.rivers[seat]) {
+  const sideways = sidewaysFlags(view.rivers[seat]);
+  for (const [index, entry] of view.rivers[seat].entries()) {
     const faceBack = entry.face_down === true;
     const item = document.createElement("span");
     item.dataset.tile = String(entry.tile);
     item.append(tileSvg(faceBack ? 0 : entry.tile, {
       back: faceBack,
       dim: entry.tsumogiri,
-      sideways: entry.riichi_declare,
+      sideways: sideways[index],
     }));
     if (faceBack) item.classList.add("river-face-down");
     if (entry.called_by !== null) {
@@ -507,6 +509,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     rotate.setAttribute("role", "status");
     rotate.textContent = "가로 화면으로 돌려 주세요";
     wrap.append(actions, openMelds, rotate);
+    // Own floating panel: the narrow own-actions column hid the choices behind the dora panel and profile card.
+    if (prompt) wrap.append(prompt);
     screen.append(optionsButton({ compact: true }));
     if (!director) feedStage({ view, events: [] }, state);
     screen.classList.toggle("dealing", !dealt());
