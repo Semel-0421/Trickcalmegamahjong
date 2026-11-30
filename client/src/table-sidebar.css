@@ -152,7 +152,8 @@
 .own-actions { position: relative; }
 .is3d .own-actions { position: absolute; }
 @media (orientation: landscape) and (max-height: 520px) {
-  body:has(.table-screen.is3d) .fullscreen-toggle { top: 4px; bottom: auto; left: 136px; right: auto; }
+  body:has(.table-screen.is3d) .fullscreen-toggle { top: 4px; bottom: auto; left: 136px; right: auto; padding: 0; width: 44px; }
+  body:has(.table-screen.is3d) .fullscreen-toggle .fs-label { display: none; }
 }
 
 .hand-row > .river-count:not(:empty) {
