@@ -1,4 +1,4 @@
-//! 레비 — a menzen ron before the dealer's second discard gains +3 han.
+//! 레비 — a menzen win within her first nine draws gains +2 han (balance 2026-12-01).
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -15,8 +15,8 @@ impl Ability for Rebi {
         let Some(snap) = &ctx.snap else {
             return Vec::new();
         };
-        if !snap.tsumo && snap.menzen && snap.first_round {
-            vec![Effect::AddHan(3)]
+        if snap.menzen && ctx.draws <= 9 {
+            vec![Effect::AddHan(2)]
         } else {
             Vec::new()
         }

@@ -1,4 +1,4 @@
-//! 밍스 — a ron after three or more calls gains +2 han.
+//! 밍스 — a ron after one or more calls gains +2 han (balance 2026-12-01).
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -16,7 +16,7 @@ impl Ability for Mings {
             return Vec::new();
         };
         let calls = ctx.melds.iter().filter(|m| m.is_open()).count();
-        if !snap.tsumo && calls >= 3 {
+        if !snap.tsumo && calls >= 1 {
             vec![Effect::AddHan(2)]
         } else {
             Vec::new()

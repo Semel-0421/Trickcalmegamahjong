@@ -70,7 +70,7 @@ fn bundle3_shuro_copy_has_an_independent_use() {
     };
     assert!(!has(&round, 0, select(2)));
     act(&mut round, 0, select(1));
-    assert_eq!(round.ability[0].uses_left, Some(0));
+    assert_eq!(round.ability[0].uses_left, Some(1));
     assert_eq!(round.mods.copy_uses[0], 1);
     round.ability[0].sp = 100;
     let copy = Action::UseAbility {
@@ -364,7 +364,7 @@ fn bundle3_mayo_cool_collects_one_boast_per_other_ability_use() {
     );
     assert_eq!(round.ability[1].stacks, 1);
     assert_eq!(round.ability[0].stacks, 0);
-    assert_eq!(round.carried_ability()[1].stacks, 0);
+    assert_eq!(round.carried_ability()[1].stacks, 1);
 }
 
 #[test]

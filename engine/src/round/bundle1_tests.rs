@@ -86,6 +86,10 @@ fn dealer_second_discard(r: &mut Round) {
     r.discards[0] = 1;
 }
 
+fn winner1_ten_draws(r: &mut Round) {
+    r.draws[1] = 10;
+}
+
 fn payer_riichi(r: &mut Round) {
     r.riichi[0] = true;
 }
@@ -174,10 +178,6 @@ fn w3_two(r: &mut Round) {
 
 fn w1_three(r: &mut Round) {
     r.melds[1] = vec![chi_at(0, 0), chi_at(3, 0), chi_at(15, 0)];
-}
-
-fn w1_two_chi_only(r: &mut Round) {
-    r.melds[1] = vec![chi_at(9, 0), chi_at(18, 0)];
 }
 
 fn w1_pons(r: &mut Round) {
@@ -550,11 +550,11 @@ pair!(
     1,
     w1_three,
     nop,
-    [IDLE9, OPEN7, IDLE, IDLE],
+    [IDLE9, HAKU, IDLE, IDLE],
     SHORT,
     "9s",
     1,
-    w1_two_chi_only,
+    nop,
     nop
 );
 pair!(
@@ -904,7 +904,7 @@ pair!(
     rebi_condition_not_met,
     "레비",
     1,
-    3,
+    2,
     [IDLE9, HAKU, IDLE, IDLE],
     SHORT,
     "9s",
@@ -915,7 +915,7 @@ pair!(
     SHORT,
     "9s",
     1,
-    dealer_second_discard,
+    winner1_ten_draws,
     nop
 );
 pair!(
@@ -1508,22 +1508,23 @@ fn sari_other_discards_stay_inside_until_the_dealer_throws_again() {
 }
 
 #[test]
-fn rebi_other_discards_stay_inside_until_the_dealer_throws_again() {
-    let run = |on: bool| {
-        let (mut r, _) = fresh([IDLE, HAKU, IDLE9, IDLE], "1z2z3z", 0);
-        no_dora(&mut r);
-        r.draws[1] = 1;
-        if on {
-            r.test_arm([None, Some("레비"), None, None], 100);
-        }
-        discard_drawn(&mut r);
-        discard_drawn(&mut r);
-        discard_kind(&mut r, 2, "9s");
-        take_ron(&mut r, 1)
-    };
-    let with = han_of(&run(true));
-    let plain = han_of(&run(false));
-    assert_eq!(with, plain + 3);
+fn rebi_nine_draws_still_fires_and_an_open_hand_does_not() {
+    let nine = |r: &mut Round| r.draws[1] = 9;
+    score_ron(RonCase {
+        apostle: "레비",
+        seat: 1,
+        hands: [IDLE9, HAKU, IDLE, IDLE],
+        live: SHORT,
+        win: "9s",
+        winner: 1,
+        prep: nine,
+        mid: nop,
+        delta: 2,
+        fired: true,
+        sp_start: 100,
+        sp_after: 0,
+    });
+    miss("레비", [IDLE9, OPEN7, IDLE, IDLE], SHORT, "9s", w1_two);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1962,10 +1963,8 @@ fn roni_condition_met() {
     );
     assert!(ability_fired(&ev, Seat(0), "로니"));
     assert_eq!(r.ability[0].sp, 0);
-    until_draws(&mut r, 1, 3, &mut ev);
-    assert!(!ability_fired(&ev, Seat(1), "test-reactive"));
     until_draws(&mut r, 1, 4, &mut ev);
-    assert!(ability_fired(&ev, Seat(1), "test-reactive"));
+    assert!(!ability_fired(&ev, Seat(1), "test-reactive"));
 }
 
 #[test]

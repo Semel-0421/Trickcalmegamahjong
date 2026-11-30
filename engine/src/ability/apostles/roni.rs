@@ -8,6 +8,9 @@ pub(super) static RONI: &dyn Ability = &Roni;
 
 struct Roni;
 
+/// "이번 국 내내": longer than any round's draws (balance 2026-12-01, was 3).
+const SEAL_DRAWS: u8 = 30;
+
 impl Ability for Roni {
     fn name(&self) -> &'static str {
         "수사 종결"
@@ -33,7 +36,7 @@ impl Ability for Roni {
         if target == Some(leader) && leader != ctx.seat {
             vec![Effect::Seal {
                 seat: leader,
-                draws: 3,
+                draws: SEAL_DRAWS,
             }]
         } else {
             Vec::new()

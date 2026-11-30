@@ -45,6 +45,8 @@ pub fn should_use(meta: &AbilityMeta, ctx: &AbilityContext) -> bool {
         AbilityKind::Seal | AbilityKind::Disrupt | AbilityKind::Info | AbilityKind::Delay => {
             ctx.threat >= 0.6
         }
+        // 아멜리아(R41) also arms +1 han, so she uses it as soon as it is offered (menzen tenpai).
+        AbilityKind::Release if meta.apostle == "아멜리아(R41)" => true,
         AbilityKind::Relax | AbilityKind::Furiten | AbilityKind::Release => ctx.cannot_win_without,
         _ => ctx.rounds_left <= 2,
     }

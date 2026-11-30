@@ -1,4 +1,4 @@
-//! 디아나 — last place gains +1 han per open call, up to 3.
+//! 디아나 — from 3rd or 4th place, +1 han per open call, up to 3 (balance 2026-12-01).
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -16,7 +16,7 @@ impl Ability for Diana {
             return Vec::new();
         };
         let calls = ctx.melds.iter().filter(|m| m.is_open()).count() as u32;
-        if ctx.rank == 4 && calls > 0 {
+        if ctx.rank >= 3 && calls > 0 {
             vec![Effect::AddHan(calls.min(3))]
         } else {
             Vec::new()
