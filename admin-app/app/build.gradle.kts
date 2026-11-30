@@ -4,6 +4,17 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+/** Commits touching admin-app/: grows with every change, so builds never need a manual bump. */
+fun gitVersionCode(): Int =
+    (findProperty("appVersionCode") as String?)?.toIntOrNull()
+        ?: runCatching {
+            ProcessBuilder("git", "rev-list", "--count", "HEAD", "--", ".")
+                .directory(rootDir).redirectErrorStream(true).start()
+                .inputStream.bufferedReader().readText().trim().toInt()
+        }.getOrDefault(1)
+
+val appVersionCode = gitVersionCode()
+
 android {
     namespace = "dev.trickcal.admin"
     compileSdk = 35
@@ -11,10 +22,10 @@ android {
         applicationId = "dev.trickcal.admin"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.3"
+        versionCode = appVersionCode
+        versionName = "0.1.$appVersionCode"
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

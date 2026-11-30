@@ -6,7 +6,8 @@
 //! - client/package-lock.json: `npm ci`, then restart the client
 //! - engine / engine-wasm: rebuild the wasm, then restart the client
 //! - Rust crates or Cargo files: restart the server (`cargo run` rebuilds it)
-use crate::procs::Stack;
+//! - admin-app: rebuild the phone app APK in the background (served at /app/apk)
+use crate::{apk, procs::Stack};
 use std::{path::Path, process::Command, sync::Arc, time::Duration};
 
 #[derive(Debug, Default, PartialEq)]
@@ -15,6 +16,7 @@ pub struct Plan {
     pub build_wasm: bool,
     pub restart_client: bool,
     pub restart_server: bool,
+    pub build_apk: bool,
 }
 
 /// What a set of changed paths requires.
@@ -38,6 +40,9 @@ pub fn plan(changed: &[&str]) -> Plan {
             .any(|d| f.starts_with(d));
         if rust || f == "Cargo.toml" || f == "Cargo.lock" {
             p.restart_server = true;
+        }
+        if f.starts_with("admin-app/") {
+            p.build_apk = true;
         }
     }
     p
@@ -185,7 +190,7 @@ fn step(root: &Path, branch: &str) -> Result<Option<(String, Plan)>, String> {
     Ok(Some((subject, p)))
 }
 
-pub async fn watch(stack: Arc<Stack>, branch: String, interval: Duration) {
+pub async fn watch(stack: Arc<Stack>, app: apk::Builder, branch: String, interval: Duration) {
     let root = stack.root().to_path_buf();
     let mut last_error: Option<String> = None;
     loop {
@@ -199,6 +204,9 @@ pub async fn watch(stack: Arc<Stack>, branch: String, interval: Duration) {
             Ok(Some((subject, p))) => {
                 last_error = None;
                 stack.log_event("deploy", subject).await;
+                if p.build_apk {
+                    spawn_apk_build(stack.clone(), app.clone());
+                }
                 if stack.is_live().await {
                     if p.restart_server {
                         stack.restart_proc("server").await;
@@ -219,6 +227,22 @@ pub async fn watch(stack: Arc<Stack>, branch: String, interval: Duration) {
         }
         tokio::time::sleep(interval).await;
     }
+}
+
+/// Builds the phone app in the background and logs the outcome.
+pub fn spawn_apk_build(stack: Arc<Stack>, app: apk::Builder) {
+    tokio::spawn(async move {
+        stack.log_event("app-build", "휴대폰 앱 빌드 시작").await;
+        match app.build().await {
+            Some(Ok(m)) => {
+                stack
+                    .log_event("app-build", format!("휴대폰 앱 {} 준비됨", m.version_name))
+                    .await
+            }
+            Some(Err(e)) => stack.log_event("app-build-error", e).await,
+            None => {}
+        }
+    });
 }
 
 /// Current commit of the live checkout, for /status.
@@ -254,6 +278,17 @@ mod tests {
                 build_wasm: true,
                 restart_client: true,
                 restart_server: true,
+                ..Plan::default()
+            }
+        );
+    }
+
+    #[test]
+    fn admin_app_change_builds_apk_only() {
+        assert_eq!(
+            plan(&["admin-app/app/build.gradle.kts"]),
+            Plan {
+                build_apk: true,
                 ..Plan::default()
             }
         );

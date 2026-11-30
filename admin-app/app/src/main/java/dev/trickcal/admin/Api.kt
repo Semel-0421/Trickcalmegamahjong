@@ -120,19 +120,55 @@ class Api(pairing: Pairing, private val onUrlsChanged: (List<String>) -> Unit = 
     }
 
     /** Tries the last-good url first, then the rest, on connection failures only. */
-    private suspend fun call(method: String, path: String): String = withContext(Dispatchers.IO) {
+    private suspend fun <T> withUrls(block: (String) -> T): T = withContext(Dispatchers.IO) {
         val order = urls
         for (base in order) {
             try {
-                val text = callOne(base, method, path)
+                val result = block(base)
                 if (base != order.first()) setUrls(listOf(base) + order.filter { it != base })
-                return@withContext text
+                return@withContext result
             } catch (e: ConnectException) {
             } catch (e: SocketTimeoutException) {
             } catch (e: UnknownHostException) {
             }
         }
         throw ApiError("PC에 연결할 수 없습니다. 휴대폰과 PC 모두 Tailscale이 켜져 있는지 확인하세요.")
+    }
+
+    private suspend fun call(method: String, path: String): String = withUrls { callOne(it, method, path) }
+
+    /** Latest phone app build on the PC. */
+    suspend fun appVersion(): AppUpdate = AppUpdate.parse(JSONObject(call("GET", "/app/version")))
+
+    /** Downloads the APK into [dest]; [onProgress] gets bytes read so far. */
+    suspend fun downloadApk(dest: java.io.File, onProgress: (Long) -> Unit) = withUrls { base ->
+        val c = URL("$base/app/apk").openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 4_000
+            c.readTimeout = 30_000
+            c.setRequestProperty("Authorization", "Bearer $token")
+            when (val code = c.responseCode) {
+                200 -> {}
+                401 -> throw ApiError("인증 실패: QR로 다시 연결하세요")
+                404 -> throw ApiError("PC에 빌드된 앱이 없습니다")
+                else -> throw ApiError("오류 $code")
+            }
+            c.inputStream.use { input ->
+                dest.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        total += n
+                        onProgress(total)
+                    }
+                }
+            }
+        } finally {
+            c.disconnect()
+        }
     }
 
     private fun setUrls(new: List<String>) {
