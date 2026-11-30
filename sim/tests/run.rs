@@ -237,3 +237,15 @@ fn quest_stats_small_run() {
     // quest is off by default
     assert!(run(&cfg(3)).quest.is_empty());
 }
+
+/// 로니·샤샤 once kept offering a use on an immune leader (riichi 비비(신성)); the use did nothing
+/// and the bot repeated it until the action cap. These seeds hit that in random-all mode.
+#[test]
+fn no_op_ability_use_is_never_offered() {
+    for seed in [22553u64, 41838, 50942, 57098, 226086, 269589, 445011] {
+        let mut c = SimConfig::new(1, seed, GameLength::Tonpuu);
+        c.apostle_mode = ApostleMode::RandomAll;
+        let r = run(&c);
+        assert!(r.errors.is_empty(), "seed {seed}: {:?}", r.errors);
+    }
+}
