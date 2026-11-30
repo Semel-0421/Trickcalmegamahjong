@@ -200,6 +200,22 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
   return layer;
 }
 
+/** Where the winner's winning tile sits on the table: right end of the own hand, else a spot on that seat's side. */
+function winTileRect(winner: Seat, me: Seat, stage: HTMLElement): DOMRect | null {
+  const rect = stage.getBoundingClientRect();
+  if (winner === me) {
+    const tiles = stage.querySelectorAll(".own-hand .hand-tile");
+    const last = tiles[tiles.length - 1] ?? stage.querySelector(".own-hand");
+    const r = last?.getBoundingClientRect();
+    if (r && r.width > 0) return tiles.length ? r : new DOMRect(r.right - r.height * 0.7, r.top, r.height * 0.7, r.height);
+    return new DOMRect(rect.left + rect.width * 0.6, rect.bottom - rect.height * 0.12, rect.width / 24, rect.height / 8);
+  }
+  const side = (winner - me + 4) % 4;
+  const [fx, fy] = [[0.5, 0.85], [0.85, 0.5], [0.5, 0.2], [0.15, 0.5]][side];
+  const w = rect.width / 24;
+  return new DOMRect(rect.left + rect.width * fx - w / 2, rect.top + rect.height * fy - w * 0.7, w, w * 1.4);
+}
+
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 function handRow(ids: number[], title = ""): HTMLDivElement {
@@ -288,7 +304,7 @@ export function makeWinScreen(
     const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
     const fxRun = fx && tiers
       ? playWinTierFx({
-        host: layer, tile: layer.querySelector(".winning-tile")?.getBoundingClientRect() ?? null, plan: fx, tiers,
+        host: layer, tile: win && stage ? winTileRect(win.winner, mySeat(), stage) : null, plan: fx, tiers,
         lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
       })
       : null;

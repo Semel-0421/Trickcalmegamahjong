@@ -109,6 +109,32 @@ export function drawLayer(
   ctx.globalCompositeOperation = "source-over";
 }
 
+/** Union of every layer's frame, relative to the tile centre (the anchor point). */
+export function fxBounds(layers: FxLayer[], tileW: number, minWidth: number): { l: number; t: number; r: number; b: number } {
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  for (const layer of layers) {
+    const [ax, ay] = layer.anchor ?? [0.5, 0.7];
+    const dw = Math.max(tileW * (layer.scale ?? 8), minWidth);
+    const dh = (dw * layer.h) / layer.w;
+    l = Math.min(l, -dw * ax); r = Math.max(r, dw * (1 - ax));
+    t = Math.min(t, -dh * ay); b = Math.max(b, dh * (1 - ay));
+  }
+  return layers.length ? { l, t, r, b } : { l: 0, t: 0, r: 0, b: 0 };
+}
+
+/** Shifts the anchor so the whole union frame (stamp included) stays inside width x height; centres it when larger. */
+export function clampAnchor(
+  x: number, y: number, bounds: { l: number; t: number; r: number; b: number }, width: number, height: number,
+): { x: number; y: number } {
+  const fit = (p: number, lo: number, hi: number, size: number) => {
+    if (hi - lo >= size) return size / 2 - (lo + hi) / 2 - p;
+    if (p + lo < 0) return -(p + lo);
+    if (p + hi > size) return size - (p + hi);
+    return 0;
+  };
+  return { x: x + fit(x, bounds.l, bounds.r, width), y: y + fit(y, bounds.t, bounds.b, height) };
+}
+
 export interface PlayOptions {
   host: HTMLElement;
   /** Winning tile in viewport coordinates; null centres the effect on the host. */
@@ -141,6 +167,11 @@ export function playWinTierFx(o: PlayOptions): FxRun {
   const tile = o.tile
     ? { x: o.tile.left - hostRect.left + o.tile.width / 2, y: o.tile.top - hostRect.top + o.tile.height / 2, w: o.tile.width }
     : { x: width / 2, y: height * 0.6, w: width / 20 };
+  if (o.tile) {
+    const shifted = clampAnchor(tile.x, tile.y, fxBounds(layers, tile.w, Math.min(width, height * 1.2) * 0.28), width, height);
+    tile.x = shifted.x;
+    tile.y = shifted.y;
+  }
   const dims = o.plan.tier === "t3" || o.plan.tier === "t4";
   const total = def.duration;
   const originalTransform = o.host.style.transform;

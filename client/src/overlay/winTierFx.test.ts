@@ -51,3 +51,17 @@ test("ends by itself after the duration", async () => {
   await run.done;
   expect(host.querySelector("canvas")).toBeNull();
 });
+
+test("clampAnchor keeps the whole frame (stamp above the tile) inside the viewport", async () => {
+  const { clampAnchor, fxBounds } = await import("./winTierFx");
+  const layer: FxLayer = { id: "stamp", sheet: "s", frames: 1, cols: 1, fps: 1, blend: "normal", start: 0, w: 512, h: 512, anchor: [0.5, 0.7], scale: 8 };
+  const b = fxBounds([layer], 50, 0);
+  expect([b.l, b.t, b.r, b.b].map(Math.round)).toEqual([-200, -280, 200, 120]);
+  // Tile near the top-right corner: shifted down-left until the frame fits.
+  const c = clampAnchor(780, 40, b, 800, 600);
+  expect(c.x + b.r).toBeLessThanOrEqual(800);
+  expect(c.y + b.t).toBeGreaterThanOrEqual(0);
+  // Already inside: untouched. Larger than the viewport: centred.
+  expect(clampAnchor(400, 350, b, 800, 600)).toEqual({ x: 400, y: 350 });
+  expect(clampAnchor(10, 10, b, 300, 300)).toEqual({ x: 150, y: 230 });
+});

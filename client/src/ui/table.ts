@@ -6,6 +6,7 @@ import type { TileId } from "../protocol/TileId";
 import type { AppState } from "../state";
 import { clipActions, DAYA, preloadClips } from "../overlay/clips";
 import { clipLabels } from "../overlay/cutin";
+import { buildResultDialog } from "../overlay/winScreen";
 import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
 import { winEvent } from "../scene/fixtures";
@@ -245,7 +246,13 @@ function debugPresentation(debug: string, view: PlayerView, state: AppState): HT
       }
     }
     getStage()?.sfx.resume();
-    feedStage({ view, events: [event] }, state);
+    // The real flow opens the result dialog (yaku lines, count-up, stamp) when the presentation ends; do the same here.
+    const onPresentationDone = (done: Event) => {
+      if (done !== event || !("Win" in done) || document.querySelector(".result-layer")) return;
+      const dialog = buildResultDialog({ event: done, before: view.scores, after: done.Win.scores_after }, state as AppState, () => dialog.remove());
+      document.body.append(dialog);
+    };
+    feedStage({ view, events: [event] }, state, { onPresentationDone });
   };
   return button;
 }

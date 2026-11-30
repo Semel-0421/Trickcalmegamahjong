@@ -65,3 +65,12 @@ test("the sequence ends by itself with the stamp shown", async () => {
   expect(layer.querySelector(".result-stamp")?.classList.contains("seq-hidden")).toBe(false);
   expect(layer.querySelector(".hand-result")?.classList.contains("result-shake")).toBe(false);
 });
+
+test("buildResultDialog starts the sequence: lines hidden right after start, then revealed", () => {
+  vi.useFakeTimers();
+  const { layer } = dialog(5);
+  vi.advanceTimersByTime(1);
+  expect(layer.querySelectorAll(".yaku-lines li.seq-hidden").length).toBeGreaterThan(0);
+  vi.advanceTimersByTime(5000);
+  expect(layer.querySelectorAll(".yaku-lines li.seq-hidden")).toHaveLength(0);
+});
