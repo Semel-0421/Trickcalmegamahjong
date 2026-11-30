@@ -6,6 +6,7 @@
 //! - <Tailscale IPv4>:8790, Bearer token: for the Android app. Never exposed through the tunnel.
 #![forbid(unsafe_code)]
 
+mod apk;
 mod deploy;
 mod ports;
 mod procs;
@@ -33,6 +34,8 @@ struct App {
     remote_url: Arc<RwLock<Option<String>>>,
     /// Addresses the phone may use, MagicDNS name first (it survives Tailscale IP changes).
     remote_urls: Arc<RwLock<Vec<String>>>,
+    /// Phone app builds served at /app/version and /app/apk.
+    apk: apk::Builder,
 }
 
 /// The PC's MagicDNS name (`pc.tailnet.ts.net`, no trailing dot) from `tailscale status --json`.
@@ -137,7 +140,9 @@ fn router(app: App, local: bool) -> Router {
         .route("/stop", post(stop))
         .route("/restart", post(restart))
         .route("/logs", get(logs))
-        .route("/events", get(events));
+        .route("/events", get(events))
+        .route("/app/version", get(app_version))
+        .route("/app/apk", get(app_apk));
     if local {
         r = r.route("/pair", get(pair));
     } else {
@@ -235,6 +240,37 @@ async fn pair(State(app): State<App>) -> Response {
     .into_response()
 }
 
+async fn app_version(State(app): State<App>) -> Json<serde_json::Value> {
+    Json(app.apk.status_json().await)
+}
+
+async fn app_apk(State(app): State<App>) -> Response {
+    let Some(meta) = app.apk.meta() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::fs::read(app.apk.apk_path()).await {
+        Ok(bytes) => (
+            [
+                (
+                    header::CONTENT_TYPE,
+                    "application/vnd.android.package-archive".to_owned(),
+                ),
+                (header::ETAG, format!("\"{}\"", meta.sha256)),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!(
+                        "attachment; filename=\"trickcal-admin-{}.apk\"",
+                        meta.version_name
+                    ),
+                ),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 /// When Tailscale comes online after the tray started, bind the phone-remote listener.
 async fn serve_phone_remote(app: App) {
     loop {
@@ -308,10 +344,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .clone()
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
     let app = App {
-        stack: Arc::new(Stack::new(root, dir.join("logs"))),
+        stack: Arc::new(Stack::new(root.clone(), dir.join("logs"))),
         token: Arc::new(token),
         remote_url: Arc::new(RwLock::new(None)),
         remote_urls: Arc::new(RwLock::new(Vec::new())),
+        apk: apk::Builder::new(root, dir.join("apk")),
     };
     tokio::spawn(app.stack.clone().watch());
     tokio::spawn(serve_phone_remote(app.clone()));
@@ -323,13 +360,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.stack.root().display()
         );
         let (stack, prep_root) = (app.stack.clone(), app.stack.root().to_path_buf());
+        let builder = app.apk.clone();
+        if builder.is_stale() {
+            deploy::spawn_apk_build(stack.clone(), builder.clone());
+        }
         tokio::spawn(async move {
             if let Ok(Err(e)) =
                 tokio::task::spawn_blocking(move || deploy::prepare(&prep_root)).await
             {
                 stack.log_event("deploy-error", e).await;
             }
-            deploy::watch(stack, branch, std::time::Duration::from_secs(30)).await;
+            deploy::watch(stack, builder, branch, std::time::Duration::from_secs(30)).await;
         });
     }
 
@@ -362,8 +403,9 @@ mod tests {
     fn test_app() -> App {
         let tmp = std::env::temp_dir().join("trickcal-admin-test");
         App {
-            stack: Arc::new(Stack::new(tmp.clone(), tmp)),
+            stack: Arc::new(Stack::new(tmp.clone(), tmp.clone())),
             token: Arc::new("t".repeat(40)),
+            apk: apk::Builder::new(tmp.clone(), tmp.join("apk-none")),
             remote_url: Arc::new(RwLock::new(Some("http://100.64.0.1:8790".into()))),
             remote_urls: Arc::new(RwLock::new(vec![
                 "http://pc.tail.ts.net:8790".into(),
@@ -381,6 +423,26 @@ mod tests {
             .await
             .unwrap()
             .status()
+    }
+
+    #[tokio::test]
+    async fn app_update_routes_need_token_and_report_missing_apk() {
+        let app = test_app();
+        for path in ["/app/version", "/app/apk"] {
+            assert_eq!(
+                call(router(app.clone(), false), path, None).await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        let good = format!("Bearer {}", app.token);
+        assert_eq!(
+            call(router(app.clone(), false), "/app/version", Some(&good)).await,
+            StatusCode::OK
+        );
+        assert_eq!(
+            call(router(app, false), "/app/apk", Some(&good)).await,
+            StatusCode::NOT_FOUND
+        );
     }
 
     #[tokio::test]

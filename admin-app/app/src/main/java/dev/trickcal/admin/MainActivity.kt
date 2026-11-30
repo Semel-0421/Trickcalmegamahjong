@@ -73,12 +73,11 @@ fun AdminApp() {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             val p = pairing
+            val api = remember(p) { p?.let { Api(it) { urls -> saveUrls(ctx, urls) } } }
             when {
-                tab == 2 || p == null -> SettingsScreen(p) { new -> savePairing(ctx, new); pairing = new; if (new != null) tab = 0 }
-                else -> {
-                    val api = remember(p) { Api(p) { urls -> saveUrls(ctx, urls) } }
-                    if (tab == 0) Dashboard(api) else LogsScreen(api)
-                }
+                tab == 2 || api == null -> SettingsScreen(p, api) { new -> savePairing(ctx, new); pairing = new; if (new != null) tab = 0 }
+                tab == 0 -> Dashboard(api)
+                else -> LogsScreen(api)
             }
         }
     }
@@ -111,6 +110,7 @@ private fun Dashboard(api: Api) {
     LaunchedEffect(api) { while (true) { refresh(); delay(5_000) } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        UpdatePanel(api, showWhenCurrent = false)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val s = status
         val (label, color) = when (s?.state) {
@@ -161,6 +161,7 @@ private fun Dashboard(api: Api) {
             val fmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.KOREA)
             events.take(15).forEach { Text("${fmt.format(Date(it.at * 1000))}  ${it.kind}  ${it.detail}", fontSize = 12.sp) }
         } }
+        Text("앱 버전 ${Updater.installedName()}", fontSize = 12.sp, color = Color.Gray)
     }
 }
 
@@ -187,11 +188,13 @@ private fun LogsScreen(api: Api) {
 }
 
 @Composable
-private fun SettingsScreen(current: Pairing?, onChange: (Pairing?) -> Unit) {
+private fun SettingsScreen(current: Pairing?, api: Api?, onChange: (Pairing?) -> Unit) {
     val ctx = LocalContext.current
     var manual by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.Start) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.Start) {
+        Text("앱 버전 ${Updater.installedName()}", style = MaterialTheme.typography.titleLarge)
+        if (api != null) UpdatePanel(api, showWhenCurrent = true)
         Text("PC 연결", style = MaterialTheme.typography.titleLarge)
         Text(if (current == null) "연결되지 않음" else "연결됨: ${current.url}")
         Text("서버는 PC에서만 실행됩니다. 이 앱은 리모콘입니다.\n1. 휴대폰과 PC에 Tailscale을 켜고 같은 계정으로 로그인\n2. PC 트레이 → '휴대폰 연결 (QR)'\n3. 아래 버튼으로 QR 스캔", fontSize = 14.sp)
@@ -210,6 +213,72 @@ private fun SettingsScreen(current: Pairing?, onChange: (Pairing?) -> Unit) {
         }) { Text("붙여넣은 내용으로 연결") }
         if (current != null) OutlinedButton(onClick = { onChange(null) }) { Text("연결 해제") }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** Version whose popup was already shown (or dismissed) in this app process. */
+private var popupShownFor by mutableStateOf<Long?>(null)
+
+/** Offers the PC's newer app build and installs it. Checks once when shown, or on demand. */
+@Composable
+private fun UpdatePanel(api: Api, showWhenCurrent: Boolean) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var update by remember(api) { mutableStateOf<AppUpdate?>(null) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    suspend fun check() {
+        message = null
+        update = try { api.appVersion() } catch (e: Exception) { message = e.message; null }
+    }
+    LaunchedEffect(api) { check() }
+    val u = update
+    val newer = u?.isNewerThan(Updater.installedCode()) == true
+    fun startUpdate(target: AppUpdate) {
+        if (!Updater.canInstall(ctx)) {
+            message = "'이 출처의 앱 설치 허용'을 켠 뒤 다시 눌러 주세요"
+            Updater.openInstallPermission(ctx)
+            return
+        }
+        scope.launch {
+            message = null
+            progress = 0f
+            try {
+                val file = Updater.download(ctx, api, target) { progress = it }
+                Updater.install(ctx, file)
+            } catch (e: Exception) {
+                message = e.message ?: "업데이트 실패"
+            }
+            progress = null
+        }
+    }
+    // Popup once per new version while the app runs; the banner stays for later.
+    if (newer && u != null && !showWhenCurrent && popupShownFor != u.versionCode) {
+        AlertDialog(
+            onDismissRequest = { popupShownFor = u.versionCode },
+            title = { Text("새 버전이 있습니다") },
+            text = { Text("${u.versionName} (현재 ${Updater.installedName()})\n지금 업데이트할까요?") },
+            confirmButton = { TextButton(onClick = { popupShownFor = u.versionCode; startUpdate(u) }) { Text("업데이트") } },
+            dismissButton = { TextButton(onClick = { popupShownFor = u.versionCode }) { Text("나중에") } },
+        )
+    }
+    if (!newer && !showWhenCurrent) return
+    Card(colors = if (newer) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors()) {
+        Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when {
+                newer -> Text("새 버전 ${u?.versionName} (현재 ${Updater.installedName()})", fontWeight = FontWeight.Bold)
+                u?.versionName != null -> Text("최신 버전입니다 (PC 빌드 ${u.versionName})")
+                u != null -> Text("PC에 빌드된 앱이 아직 없습니다")
+            }
+            if (u?.building == true) Text("PC에서 새 버전을 빌드하는 중…", fontSize = 13.sp)
+            u?.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+            progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+            message?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (newer && u != null) Button(enabled = progress == null, onClick = { startUpdate(u) }) { Text("업데이트") }
+                OutlinedButton(enabled = progress == null, onClick = { scope.launch { check() } }) { Text("업데이트 확인") }
+            }
+        }
     }
 }
 
