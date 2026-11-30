@@ -362,9 +362,12 @@ impl Stack {
         }
         // Repair a broken client install before launching (see deploy::client_deps_ready).
         if !crate::deploy::client_deps_ready(&self.root) {
-            self.log_event("repair", "client packages missing; running npm ci").await;
+            self.log_event("repair", "client packages missing; running npm ci")
+                .await;
             let root = self.root.clone();
-            if let Ok(Err(e)) = tokio::task::spawn_blocking(move || crate::deploy::prepare(&root)).await {
+            if let Ok(Err(e)) =
+                tokio::task::spawn_blocking(move || crate::deploy::prepare(&root)).await
+            {
                 self.log_event("error", e).await;
             }
         }

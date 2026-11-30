@@ -136,7 +136,8 @@ pub fn prepare(root: &Path) -> Result<(), String> {
 /// True when `client/node_modules` holds the vite launcher npm needs.
 pub fn client_deps_ready(root: &Path) -> bool {
     let bin = root.join("client/node_modules/.bin");
-    bin.join(if cfg!(windows) { "vite.cmd" } else { "vite" }).exists()
+    bin.join(if cfg!(windows) { "vite.cmd" } else { "vite" })
+        .exists()
 }
 
 /// The served code must keep the tunnel-mode guards (private atlas blocked, host allow-list).
@@ -275,7 +276,11 @@ mod deps_tests {
         let bin = root.join("client/node_modules/.bin");
         std::fs::create_dir_all(&bin).unwrap();
         assert!(!client_deps_ready(&root));
-        std::fs::write(bin.join(if cfg!(windows) { "vite.cmd" } else { "vite" }), "").unwrap();
+        std::fs::write(
+            bin.join(if cfg!(windows) { "vite.cmd" } else { "vite" }),
+            "",
+        )
+        .unwrap();
         assert!(client_deps_ready(&root));
         let _ = std::fs::remove_dir_all(&root);
     }
