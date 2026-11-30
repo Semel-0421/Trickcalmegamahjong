@@ -154,7 +154,7 @@ class Api(pairing: Pairing, private val onUrlsChanged: (List<String>) -> Unit = 
             } catch (e: UnknownHostException) {
             }
         }
-        throw ApiError("PC에 연결할 수 없습니다. 휴대폰과 PC 모두 Tailscale이 켜져 있는지 확인하세요.")
+        throw ApiError("PC에 연결할 수 없습니다. 휴대폰과 PC 모두 Tailscale이 켜져 있는지 확인하세요. 켜져 있는데도 안 되면 휴대폰 Tailscale을 껐다 켜 보세요.")
     }
 
     private suspend fun call(method: String, path: String): String = withUrls { callOne(it, method, path) }
