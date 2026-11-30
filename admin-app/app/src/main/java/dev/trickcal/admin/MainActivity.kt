@@ -161,6 +161,7 @@ private fun Dashboard(api: Api) {
             val fmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.KOREA)
             events.take(15).forEach { Text("${fmt.format(Date(it.at * 1000))}  ${it.kind}  ${it.detail}", fontSize = 12.sp) }
         } }
+        Text("앱 버전 ${Updater.installedName()}", fontSize = 12.sp, color = Color.Gray)
     }
 }
 
