@@ -4,6 +4,8 @@ mod apostle;
 mod board;
 pub mod code;
 pub mod config;
+#[cfg(any(test, feature = "dev-deal"))]
+mod dev_deal;
 mod play;
 mod room;
 pub mod rooms;

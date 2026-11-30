@@ -99,7 +99,7 @@ impl Game {
         seed: GameSeed,
         apostles: [Option<SeatApostle>; 4],
     ) -> Game {
-        Self::build(rules, seed, apostles, None)
+        Self::build(rules, seed, apostles, None, None)
     }
 
     /// The dice decide the first dealer; the opening events start with `DiceRolled`.
@@ -109,7 +109,19 @@ impl Game {
         apostles: [Option<SeatApostle>; 4],
         dice: DiceRoll,
     ) -> Game {
-        Self::build(rules, seed, apostles, Some(dice))
+        Self::build(rules, seed, apostles, Some(dice), None)
+    }
+
+    /// Like [`Game::new_with_dice`] with a prepared first-hand wall (dev rigging and tests).
+    /// Later hands are shuffled from the seed as usual.
+    pub fn new_with_wall(
+        rules: Rules,
+        seed: GameSeed,
+        apostles: [Option<SeatApostle>; 4],
+        dice: DiceRoll,
+        wall: Wall,
+    ) -> Game {
+        Self::build(rules, seed, apostles, Some(dice), Some(wall))
     }
 
     fn build(
@@ -117,13 +129,14 @@ impl Game {
         seed: GameSeed,
         apostles: [Option<SeatApostle>; 4],
         dice: Option<DiceRoll>,
+        wall: Option<Wall>,
     ) -> Game {
         let first_dealer = dice.map_or(Seat(0), |d| d.dealer);
         let wall_break = dice.map_or_else(
             || hand_wall_break(&seed, 0, first_dealer).1,
             |d| d.wall_break(),
         );
-        let wall = Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 0));
+        let wall = wall.unwrap_or_else(|| Wall::shuffled(&mut round_rng(&seed, STREAM_WALL, 0)));
         let wall_notation = wall.notation();
         let (round, opening) = Round::new_from(
             rules,

@@ -1,6 +1,6 @@
 //! The wall: 122 live tiles, a 14-tile dead wall, dora indicators.
 
-use crate::tile::TileId;
+use crate::tile::{TileId, TileKind};
 use rand::seq::SliceRandom;
 use rand_chacha::ChaCha20Rng;
 use sha2::{Digest, Sha256};
@@ -27,8 +27,26 @@ pub struct Wall {
 
 impl Wall {
     pub fn shuffled(rng: &mut ChaCha20Rng) -> Wall {
-        let mut tiles: Vec<TileId> = (0..136u8).map(TileId).collect();
-        tiles.shuffle(rng);
+        Self::with_front(rng, &[])
+    }
+
+    /// A shuffled wall whose first live tiles have the given kinds, in order (dev/test
+    /// rigging). Each kind takes the lowest unused copy; the rest stays shuffled.
+    /// Panics when a kind is requested more than four times.
+    pub fn with_front(rng: &mut ChaCha20Rng, front: &[TileKind]) -> Wall {
+        let mut pool: Vec<TileId> = (0..136u8).map(TileId).collect();
+        let mut tiles: Vec<TileId> = front
+            .iter()
+            .map(|kind| {
+                let at = pool
+                    .iter()
+                    .position(|t| t.kind() == *kind)
+                    .expect("at most four copies of a kind");
+                pool.remove(at)
+            })
+            .collect();
+        pool.shuffle(rng);
+        tiles.extend(pool);
         let live: VecDeque<TileId> = tiles[..LIVE_WALL_SIZE].iter().copied().collect();
         let dead = &tiles[LIVE_WALL_SIZE..];
         Wall {
