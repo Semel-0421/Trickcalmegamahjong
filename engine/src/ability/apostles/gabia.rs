@@ -1,4 +1,4 @@
-//! Gabia — a one-suit deal-in (honors allowed) is reduced by 3 han.
+//! Gabia — a deal-in with 6+ tiles of one suit is reduced by 2 han (balance 2026-11-30).
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
@@ -13,8 +13,8 @@ impl Ability for Gabia {
     }
 
     fn on_deal_in(&self, ctx: &AbilityCtx) -> Vec<Effect> {
-        if cond::one_suit(&ctx.hand, &ctx.melds) {
-            vec![Effect::ReducePaymentHan(3)]
+        if cond::max_suit_count(&ctx.hand, &ctx.melds) >= 6 {
+            vec![Effect::ReducePaymentHan(2)]
         } else {
             Vec::new()
         }

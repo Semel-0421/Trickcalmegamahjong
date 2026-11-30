@@ -1,4 +1,4 @@
-//! Amelia — chankan is scored as 4 han.
+//! Amelia — a ron gains +1 han; chankan is scored as 4 han instead (balance 2026-11-30).
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 use crate::yaku::Yaku;
@@ -18,6 +18,8 @@ impl Ability for Amelia {
         };
         if snap.yaku.iter().any(|(y, _)| *y == Yaku::Chankan) {
             vec![Effect::ReplaceYakuHan(Yaku::Chankan, 4)]
+        } else if !snap.tsumo {
+            vec![Effect::AddHan(1)]
         } else {
             Vec::new()
         }

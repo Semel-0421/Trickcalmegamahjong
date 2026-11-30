@@ -1,4 +1,4 @@
-//! 하이디 — tsumo when exactly one other wait tile is unseen gains +3 han.
+//! 하이디 — tsumo with at most two wait tiles unseen gains +2 han (balance 2026-11-30).
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -15,8 +15,8 @@ impl Ability for Haidi {
         let Some(snap) = &ctx.snap else {
             return Vec::new();
         };
-        if snap.tsumo && snap.unseen_waits == 1 {
-            vec![Effect::AddHan(3)]
+        if snap.tsumo && (1..=2).contains(&snap.unseen_waits) {
+            vec![Effect::AddHan(2)]
         } else {
             Vec::new()
         }

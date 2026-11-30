@@ -3,7 +3,9 @@ use engine::event::Event;
 use engine::game::GameResult;
 use engine::hand::Meld;
 use engine::seed::{GameSeed, STREAM_WALL, round_rng};
+use engine::tile::Seat;
 use engine::wall::Wall;
+use engine::win::WinResult;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -50,6 +52,179 @@ pub struct SimReport {
     pub ability_uses: BTreeMap<String, u64>,
     /// Per-apostle totals over the seats that held the apostle (empty without apostles).
     pub apostle_stats: BTreeMap<String, ApostleStats>,
+    /// Quest-condition statistics (`--quest-stats`); empty otherwise.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quest: BTreeMap<String, QuestStat>,
+    /// Seat-games behind `quest` (4 per completed game).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub quest_seat_games: u64,
+    /// Seat-hands behind `quest` (4 per hand).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub quest_seat_hands: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// One quest condition over all seat-games.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct QuestStat {
+    /// Seat-games in which the condition happened at least once.
+    pub seat_games_hit: u64,
+    /// Total occurrences (per win, per draw, or 1 per seat-game for game-level conditions).
+    pub occurrences: u64,
+    pub p_game: f64,
+    /// Wilson 95% interval of `p_game`.
+    pub ci95: [f64; 2],
+    pub per_hand: f64,
+    /// `1 / p_game`; `None` when never observed.
+    pub expected_games: Option<f64>,
+}
+
+/// Wilson score interval (95%) of `hits` successes in `n` trials.
+pub fn wilson95(hits: u64, n: u64) -> [f64; 2] {
+    if n == 0 {
+        return [0.0, 1.0];
+    }
+    let z = 1.959_963_984_540_054_f64;
+    let n = n as f64;
+    let p = hits as f64 / n;
+    let z2 = z * z;
+    let denom = 1.0 + z2 / n;
+    let centre = (p + z2 / (2.0 * n)) / denom;
+    let half = z * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt() / denom;
+    let lo = if hits == 0 {
+        0.0
+    } else {
+        (centre - half).max(0.0)
+    };
+    let hi = if p == 1.0 {
+        1.0
+    } else {
+        (centre + half).min(1.0)
+    };
+    [lo, hi]
+}
+
+const QUEST_FIXED: &[&str] = &[
+    "win",
+    "win_tsumo",
+    "win_ron",
+    "win_menzen",
+    "win_open",
+    "win_riichi",
+    "ron_off_leader",
+    "win_while_last",
+    "win_while_leader",
+    "win_after_3_calls",
+    "win_han_ge_5",
+    "win_han_ge_6",
+    "win_han_ge_8",
+    "win_han_ge_11",
+    "win_han_ge_13",
+    "win_dora_ge_3",
+    "finish_1st",
+    "finish_1st_no_dealin",
+    "finish_not_4th",
+    "no_dealin_game",
+    "riichi_count_ge_3",
+    "calls_ge_5",
+    "ability_used",
+    "ability_used_ge_3",
+    "tenpai_at_draw",
+];
+
+impl SimReport {
+    /// Recompute the derived rates of every quest condition from the raw counts.
+    pub fn finalize_quest(&mut self) {
+        if self.quest_seat_games == 0 {
+            return;
+        }
+        for name in QUEST_FIXED {
+            self.quest.entry((*name).to_string()).or_default();
+        }
+        let (n, h) = (self.quest_seat_games, self.quest_seat_hands);
+        for q in self.quest.values_mut() {
+            q.p_game = q.seat_games_hit as f64 / n as f64;
+            q.ci95 = wilson95(q.seat_games_hit, n);
+            q.per_hand = if h == 0 {
+                0.0
+            } else {
+                q.occurrences as f64 / h as f64
+            };
+            q.expected_games = (q.seat_games_hit > 0).then(|| n as f64 / q.seat_games_hit as f64);
+        }
+    }
+
+    /// Add another report's counts into this one. Integer fields are summed exactly; the
+    /// rates are weighted by their denominators; `max_han` keeps the maximum (with its seed).
+    pub fn merge(&mut self, o: &SimReport) {
+        let (c1, c2) = (f64::from(self.completed), f64::from(o.completed));
+        let (h1, h2) = (self.hands as f64, o.hands as f64);
+        let wavg = |a: f64, w1: f64, b: f64, w2: f64| {
+            if w1 + w2 > 0.0 {
+                (a * w1 + b * w2) / (w1 + w2)
+            } else {
+                0.0
+            }
+        };
+        for s in 0..4 {
+            self.avg_placement_points[s] = wavg(
+                self.avg_placement_points[s],
+                c1,
+                o.avg_placement_points[s],
+                c2,
+            );
+            self.deal_ins_by_seat[s] += o.deal_ins_by_seat[s];
+            self.wins_by_seat[s] += o.wins_by_seat[s];
+            for k in 0..4 {
+                self.rank_counts[s][k] += o.rank_counts[s][k];
+            }
+        }
+        self.riichi_rate = wavg(self.riichi_rate, h1, o.riichi_rate, h2);
+        self.call_rate = wavg(self.call_rate, h1, o.call_rate, h2);
+        self.games += o.games;
+        self.completed += o.completed;
+        self.errors.extend(o.errors.iter().cloned());
+        self.hands += o.hands;
+        self.wins += o.wins;
+        self.tsumo_wins += o.tsumo_wins;
+        self.ron_wins += o.ron_wins;
+        self.draws += o.draws;
+        for (k, v) in &o.han_histogram {
+            *self.han_histogram.entry(*k).or_default() += v;
+        }
+        for (k, v) in &o.yaku_counts {
+            *self.yaku_counts.entry(k.clone()).or_default() += v;
+        }
+        for (k, v) in &o.ability_uses {
+            *self.ability_uses.entry(k.clone()).or_default() += v;
+        }
+        self.yakuman_count += o.yakuman_count;
+        if o.max_han > self.max_han {
+            self.max_han = o.max_han;
+            self.max_han_seed = o.max_han_seed;
+        }
+        for (k, a) in &o.apostle_stats {
+            let t = self.apostle_stats.entry(k.clone()).or_default();
+            t.games += a.games;
+            t.hands += a.hands;
+            t.uses += a.uses;
+            t.wins += a.wins;
+            t.han_added += a.han_added;
+            t.placement_points += a.placement_points;
+            t.rank_sum += a.rank_sum;
+        }
+        for (k, q) in &o.quest {
+            let t = self.quest.entry(k.clone()).or_default();
+            t.seat_games_hit += q.seat_games_hit;
+            t.occurrences += q.occurrences;
+        }
+        self.quest_seat_games += o.quest_seat_games;
+        self.quest_seat_hands += o.quest_seat_hands;
+        self.finalize_quest();
+    }
 }
 
 /// Totals for one apostle over every seat-game it played.
@@ -88,6 +263,11 @@ pub(crate) struct GameStats {
     ability_uses: BTreeMap<String, u64>,
     uses_by_seat: [u64; 4],
     han_added_by_seat: [i64; 4],
+    // quest tracking
+    quest: [BTreeMap<String, u64>; 4],
+    calls_hand: [u32; 4],
+    calls_game: [u32; 4],
+    riichi_game: [u32; 4],
 }
 
 impl GameStats {
@@ -96,18 +276,27 @@ impl GameStats {
             match e {
                 Event::Discarded {
                     seat, riichi: true, ..
-                } => self.riichi_flag[seat.0 as usize] = true,
+                } => {
+                    self.riichi_flag[seat.0 as usize] = true;
+                    self.riichi_game[seat.0 as usize] += 1;
+                }
                 Event::Called { seat, meld } => {
                     if !matches!(meld, Meld::Ankan { .. }) {
                         self.call_flag[seat.0 as usize] = true;
+                        self.calls_hand[seat.0 as usize] += 1;
+                        self.calls_game[seat.0 as usize] += 1;
                     }
                 }
                 Event::Win {
                     winner,
                     from,
                     result,
+                    melds,
+                    deltas,
+                    scores_after,
                     ..
                 } => {
+                    self.record_win_quest(*winner, *from, result, melds, deltas, scores_after);
                     self.wins += 1;
                     self.wins_by_seat[winner.0 as usize] += 1;
                     let shown: u32 = result.yaku.iter().map(|&(_, h)| h).sum::<u32>()
@@ -131,7 +320,12 @@ impl GameStats {
                     }
                     self.end_hand();
                 }
-                Event::Draw { .. } => {
+                Event::Draw { tenpai, .. } => {
+                    for (seat, &t) in tenpai.iter().enumerate() {
+                        if t {
+                            self.bump(seat, "tenpai_at_draw", 1);
+                        }
+                    }
                     self.draws += 1;
                     self.end_hand();
                 }
@@ -144,7 +338,86 @@ impl GameStats {
         }
     }
 
+    fn bump(&mut self, seat: usize, key: &str, n: u64) {
+        *self.quest[seat].entry(key.to_string()).or_default() += n;
+    }
+
+    fn record_win_quest(
+        &mut self,
+        winner: Seat,
+        from: Option<Seat>,
+        result: &WinResult,
+        melds: &[Meld],
+        deltas: &[i64; 4],
+        scores_after: &[i64; 4],
+    ) {
+        let w = winner.0 as usize;
+        let before: [i64; 4] = std::array::from_fn(|i| scores_after[i] - deltas[i]);
+        // Rank before the payment; ties go to the lower seat index.
+        let rank = |i: usize| {
+            1 + (0..4)
+                .filter(|&j| before[j] > before[i] || (before[j] == before[i] && j < i))
+                .count()
+        };
+        let open = melds.iter().any(|m| !matches!(m, Meld::Ankan { .. }));
+        let mut hit: Vec<String> = vec!["win".into()];
+        let mut add = |c: bool, k: String| {
+            if c {
+                hit.push(k);
+            }
+        };
+        add(from.is_none(), "win_tsumo".into());
+        add(from.is_some(), "win_ron".into());
+        add(!open, "win_menzen".into());
+        add(open, "win_open".into());
+        add(self.riichi_flag[w], "win_riichi".into());
+        add(
+            from.is_some_and(|f| rank(f.0 as usize) == 1),
+            "ron_off_leader".into(),
+        );
+        add(rank(w) == 4, "win_while_last".into());
+        add(rank(w) == 1, "win_while_leader".into());
+        add(self.calls_hand[w] >= 3, "win_after_3_calls".into());
+        for n in [5u32, 6, 8, 11, 13] {
+            add(result.han >= n, format!("win_han_ge_{n}"));
+        }
+        // dora tiles: dora + red fives + ura dora
+        add(
+            result.dora + result.red + result.ura >= 3,
+            "win_dora_ge_3".into(),
+        );
+        for (y, _) in &result.yaku {
+            add(true, format!("yaku:{y:?}"));
+        }
+        for k in hit {
+            self.bump(w, &k, 1);
+        }
+    }
+
+    /// Per-seat quest counters of the finished game; `rank` is the final placement (1-4).
+    pub(crate) fn quest_seat(&self, seat: usize, rank: u8) -> BTreeMap<String, u64> {
+        let mut m = self.quest[seat].clone();
+        let mut put = |c: bool, k: &str| {
+            if c {
+                m.insert(k.to_string(), 1);
+            }
+        };
+        let no_dealin = self.deal_ins_by_seat[seat] == 0;
+        put(rank == 1, "finish_1st");
+        put(rank == 1 && no_dealin, "finish_1st_no_dealin");
+        put(rank <= 3, "finish_not_4th");
+        put(no_dealin, "no_dealin_game");
+        put(self.riichi_game[seat] >= 3, "riichi_count_ge_3");
+        put(self.calls_game[seat] >= 5, "calls_ge_5");
+        put(self.uses_by_seat[seat] >= 3, "ability_used_ge_3");
+        if self.uses_by_seat[seat] > 0 {
+            m.insert("ability_used".into(), self.uses_by_seat[seat]);
+        }
+        m
+    }
+
     fn end_hand(&mut self) {
+        self.calls_hand = [0; 4];
         self.hands += 1;
         self.riichi_hands += self.riichi_flag.iter().filter(|&&f| f).count() as u64;
         self.call_hands += self.call_flag.iter().filter(|&&f| f).count() as u64;
@@ -160,9 +433,17 @@ pub(crate) struct Accumulator {
     placement_sum: [f64; 4],
     riichi_hands: u64,
     call_hands: u64,
+    pub(crate) quest: bool,
 }
 
 impl Accumulator {
+    pub(crate) fn new(quest: bool) -> Self {
+        Accumulator {
+            quest,
+            ..Accumulator::default()
+        }
+    }
+
     pub(crate) fn add_ok(
         &mut self,
         seed: u64,
@@ -183,6 +464,13 @@ impl Accumulator {
             r.deal_ins_by_seat[s] += stats.deal_ins_by_seat[s];
             r.wins_by_seat[s] += stats.wins_by_seat[s];
             r.rank_counts[s][result.ranks[s] as usize - 1] += 1;
+            if self.quest {
+                for (k, n) in stats.quest_seat(s, result.ranks[s]) {
+                    let q = r.quest.entry(k).or_default();
+                    q.seat_games_hit += 1;
+                    q.occurrences += n;
+                }
+            }
             self.placement_sum[s] += result.placement_points[s];
             if let Some(name) = &names[s] {
                 let a = r.apostle_stats.entry(name.clone()).or_default();
@@ -194,6 +482,10 @@ impl Accumulator {
                 a.placement_points += result.placement_points[s];
                 a.rank_sum += u64::from(result.ranks[s]);
             }
+        }
+        if self.quest {
+            r.quest_seat_games += 4;
+            r.quest_seat_hands += 4 * stats.hands;
         }
         for (h, n) in stats.han_histogram {
             *r.han_histogram.entry(h).or_default() += n;
@@ -229,6 +521,7 @@ impl Accumulator {
             r.riichi_rate = self.riichi_hands as f64 / (4 * r.hands) as f64;
             r.call_rate = self.call_hands as f64 / (4 * r.hands) as f64;
         }
+        r.finalize_quest();
         self.report
     }
 }

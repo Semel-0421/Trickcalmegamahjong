@@ -1,4 +1,4 @@
-//! 쵸피 — a ron with two or more pons gains +2 han.
+//! 쵸피 — a ron gains +1 han per pon, up to 2 (balance 2026-11-30).
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 use crate::hand::Meld;
@@ -21,8 +21,8 @@ impl Ability for Chopi {
             .iter()
             .filter(|m| matches!(m, Meld::Pon { .. }))
             .count();
-        if !snap.tsumo && pons >= 2 {
-            vec![Effect::AddHan(2)]
+        if !snap.tsumo && pons >= 1 {
+            vec![Effect::AddHan(pons.min(2) as u32)]
         } else {
             Vec::new()
         }

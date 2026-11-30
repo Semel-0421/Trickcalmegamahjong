@@ -285,8 +285,8 @@ impl Round {
                 self.apply_effect(
                     other,
                     Effect::GainStack {
-                        cap: 5,
-                        persist: false,
+                        cap: 3,
+                        persist: true,
                     },
                 );
             }

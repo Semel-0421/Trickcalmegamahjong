@@ -70,7 +70,7 @@ fn bundle3_shuro_copy_has_an_independent_use() {
     };
     assert!(!has(&round, 0, select(2)));
     act(&mut round, 0, select(1));
-    assert_eq!(round.ability[0].uses_left, Some(0));
+    assert_eq!(round.ability[0].uses_left, Some(1));
     assert_eq!(round.mods.copy_uses[0], 1);
     round.ability[0].sp = 100;
     let copy = Action::UseAbility {
@@ -129,7 +129,7 @@ fn bundle3_hidden_riichi_locks_the_hand_but_stays_private() {
 }
 
 #[test]
-fn bundle3_posher_refunds_the_accepted_riichi_deposit() {
+fn bundle3_posher_riichi_pays_only_100k() {
     let (mut round, _) = fresh([IDLE; 4], SHORT, 0);
     round.test_arm([Some("포셔"), None, None, None], 100);
     let before = round.scores[0];
@@ -139,8 +139,8 @@ fn bundle3_posher_refunds_the_accepted_riichi_deposit() {
         Seat(0),
         "포셔"
     ));
-    assert_eq!(round.scores[0], before);
-    assert_eq!(round.deposits, 0);
+    assert_eq!(round.scores[0], before - 100_000);
+    assert_eq!(round.deposits, 100_000);
 }
 
 #[test]
@@ -364,7 +364,7 @@ fn bundle3_mayo_cool_collects_one_boast_per_other_ability_use() {
     );
     assert_eq!(round.ability[1].stacks, 1);
     assert_eq!(round.ability[0].stacks, 0);
-    assert_eq!(round.carried_ability()[1].stacks, 0);
+    assert_eq!(round.carried_ability()[1].stacks, 1);
 }
 
 #[test]

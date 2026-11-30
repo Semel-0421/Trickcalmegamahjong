@@ -282,7 +282,31 @@ impl Round {
         let Some(opt) = ability.active_option(&self.ability_ctx(seat)) else {
             return Vec::new();
         };
-        expand_use(opt)
+        self.effective_uses(seat, name, ability, expand_use(opt))
+    }
+
+    /// Drops uses whose effects would all be filtered away (e.g. an immune target). Such a use
+    /// spends nothing and changes nothing, so offering it lets a bot repeat it forever.
+    fn effective_uses(
+        &self,
+        seat: Seat,
+        name: &str,
+        ability: &dyn crate::ability::Ability,
+        actions: Vec<Action>,
+    ) -> Vec<Action> {
+        if matches!(name, "바롱" | "셰이디(역전)") {
+            return actions;
+        }
+        let ctx = self.ability_ctx(seat);
+        actions
+            .into_iter()
+            .filter(|action| match action {
+                Action::UseAbility { target, choice } => !self
+                    .applicable_effects(seat, ability.on_use(&ctx, *target, *choice))
+                    .is_empty(),
+                _ => true,
+            })
+            .collect()
     }
 
     /// Conditions only the round can judge (it sees the other seats' rivers).
@@ -344,8 +368,13 @@ impl Round {
         if !self.round_allows(seat, name) {
             return Vec::new();
         }
-        implementation(name)
-            .and_then(|ability| ability.active_option(&self.ability_ctx(seat)))
-            .map_or_else(Vec::new, expand_use)
+        let Some(ability) = implementation(name) else {
+            return Vec::new();
+        };
+        ability
+            .active_option(&self.ability_ctx(seat))
+            .map_or_else(Vec::new, |opt| {
+                self.effective_uses(seat, name, ability, expand_use(opt))
+            })
     }
 }

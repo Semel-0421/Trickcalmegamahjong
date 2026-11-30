@@ -3,7 +3,9 @@
 
 mod stats;
 
-pub use stats::{ApostleStats, ErrorKind, GameError, SimReport, wall_uniformity};
+pub use stats::{
+    ApostleStats, ErrorKind, GameError, QuestStat, SimReport, wall_uniformity, wilson95,
+};
 
 use bot::BotProfile;
 use engine::ability::{Personality, SeatApostle};
@@ -62,6 +64,10 @@ pub struct SimConfig {
     pub profile: [BotProfile; 4],
     pub fault: Option<Fault>,
     pub apostle_mode: ApostleMode,
+    /// Collect the per-seat quest-condition statistics.
+    pub quest: bool,
+    /// Put this apostle in one seat of every game (seat = seed % 4), for balance runs.
+    pub focus: Option<String>,
 }
 
 impl SimConfig {
@@ -75,6 +81,8 @@ impl SimConfig {
             profile: std::array::from_fn(|_| BotProfile::standard()),
             fault: None,
             apostle_mode: ApostleMode::None,
+            quest: false,
+            focus: None,
         }
     }
 }
@@ -172,7 +180,14 @@ fn play(config: &SimConfig, seed: u64) -> Outcome {
             engine::rules::AbilityVersion::V1
         },
     };
-    let apostles = apostles_for(seed, config.apostle_mode);
+    let mut apostles = apostles_for(seed, config.apostle_mode);
+    if let Some(name) = &config.focus {
+        let seat = (seed % 4) as usize;
+        apostles[seat] = Some(SeatApostle {
+            apostle: name.clone(),
+            personality: personality_at(seed, seat as u8),
+        });
+    }
     let mut game = Game::new_with_apostles(rules, seed.into(), apostles);
     let mut stats = GameStats::default();
     stats.record(game.opening_events());
@@ -257,7 +272,7 @@ pub fn run(config: &SimConfig) -> SimReport {
             }
         });
     }
-    let mut acc = Accumulator::default();
+    let mut acc = Accumulator::new(config.quest);
     for (i, outcome) in slots.into_inner().expect("slots").into_iter().enumerate() {
         let seed = config.first_seed + i as u64;
         match outcome.expect("every game ran") {

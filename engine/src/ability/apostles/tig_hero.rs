@@ -1,4 +1,4 @@
-//! 티그(영웅) — the second call from the same opponent makes that opponent likelier to draw
+//! 티그(영웅) — a call from an opponent (one is enough since balance 2026-12-01) makes that opponent likelier to draw
 //! her winning tile for three of her draws. A ron from that opponent gains +2 han, +4 when
 //! the payer holds 5,000,000 points or fewer.
 
@@ -17,7 +17,7 @@ impl Ability for TigHero {
         let Some(from) = ctx.called_from else {
             return Vec::new();
         };
-        if !ctx.call.is_some_and(CallKind::claims_discard) || ctx.calls_from[from.0 as usize] < 2 {
+        if !ctx.call.is_some_and(CallKind::claims_discard) || ctx.calls_from[from.0 as usize] < 1 {
             return Vec::new();
         }
         vec![

@@ -323,10 +323,14 @@ fn pick_use(view: &PlayerView, options: Vec<&Action>, meta: &AbilityMeta) -> Opt
     }
     let pick = if RIVER_TILE_PICK.contains(&meta.apostle.as_str()) {
         let pool = river_pool(view);
-        let candidates: Vec<(u8, TileId)> = choices
+        let mut candidates: Vec<(u8, TileId)> = choices
             .iter()
             .filter_map(|&c| pool.get(usize::from(c)).map(|&t| (c, t)))
             .collect();
+        // 시온 replaces her next draw: a tile that does not cut shanten only wastes that draw.
+        if meta.apostle == "시온 더 다크불릿" {
+            candidates.retain(|&(_, tile)| loaded_tile_improves(view, tile));
+        }
         best_by_shanten(view, &candidates)?
     } else {
         choices[0]
@@ -350,6 +354,27 @@ fn best_by_shanten(view: &PlayerView, candidates: &[(u8, TileId)]) -> Option<u8>
         })
         .min_by_key(|&(sh, choice)| (sh, choice))
         .map(|(_, choice)| choice)
+}
+
+/// Whether drawing `tile` next lowers shanten. With a drawn tile in hand (14), one tile leaves
+/// first, so the test is a swap; with 13 it is a plain add.
+fn loaded_tile_improves(view: &PlayerView, tile: TileId) -> bool {
+    let meld_len = view.melds[view.seat.0 as usize].len();
+    let base = closed_counts(view);
+    let now = shanten(&base, meld_len);
+    let k = tile.kind().0 as usize;
+    if base.iter().map(|&n| usize::from(n)).sum::<usize>() % 3 == 2 {
+        (0..34).filter(|&d| base[d] > 0 && d != k).any(|d| {
+            let mut c = base;
+            c[d] -= 1;
+            c[k] += 1;
+            shanten(&c, meld_len) < now
+        })
+    } else {
+        let mut c = base;
+        c[k] += 1;
+        shanten(&c, meld_len) < now
+    }
 }
 
 /// Index of the wall tile with the lowest shanten after drawing it.
