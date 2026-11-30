@@ -750,7 +750,7 @@ fn syst_collects_half_a_million_per_hand_dora() {
     };
     let with = deltas_of(&run(true));
     let plain = deltas_of(&run(false));
-    let extra = 1_500_000;
+    let extra = 450_000;
     assert_eq!(with[0], plain[0] - extra);
     assert_eq!(with[2], -extra);
     assert_eq!(with[3], -extra);

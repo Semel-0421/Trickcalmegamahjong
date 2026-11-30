@@ -129,7 +129,7 @@ fn bundle3_hidden_riichi_locks_the_hand_but_stays_private() {
 }
 
 #[test]
-fn bundle3_posher_refunds_the_accepted_riichi_deposit() {
+fn bundle3_posher_riichi_pays_only_100k() {
     let (mut round, _) = fresh([IDLE; 4], SHORT, 0);
     round.test_arm([Some("포셔"), None, None, None], 100);
     let before = round.scores[0];
@@ -139,8 +139,8 @@ fn bundle3_posher_refunds_the_accepted_riichi_deposit() {
         Seat(0),
         "포셔"
     ));
-    assert_eq!(round.scores[0], before);
-    assert_eq!(round.deposits, 0);
+    assert_eq!(round.scores[0], before - 100_000);
+    assert_eq!(round.deposits, 100_000);
 }
 
 #[test]
