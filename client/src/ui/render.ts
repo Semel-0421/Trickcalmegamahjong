@@ -29,9 +29,6 @@ export function render(
   } else if (state.screen === "table" && state.view) {
     main.className = "table-main";
     const screen = tableScreen(state.view, state, send);
-    if (root.querySelector(".ability-codex[open]")) {
-      screen.querySelector(".ability-codex")?.setAttribute("open", "");
-    }
     if (ready && !state.handResult) {
       const button = document.createElement("button");
       button.type = "button";
