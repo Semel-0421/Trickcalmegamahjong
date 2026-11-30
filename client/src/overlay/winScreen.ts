@@ -185,10 +185,10 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
 }
 
 /** Screen rect of another seat's winning tile on the table (ron discard / tsumo draw); null when it cannot be found. */
-export type WinTileLocator = (seat: Seat, tile: number, tsumo: boolean) => DOMRect | null;
+export type WinTileLocator = (winner: Seat, from: Seat | null) => DOMRect | null;
 
 /** Where the winner's winning tile sits: right end of the own hand, else the located tile, else a spot on that seat's side. */
-function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, tile: number, tsumo: boolean, locate?: WinTileLocator): DOMRect | null {
+function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, from: Seat | null, locate?: WinTileLocator): DOMRect | null {
   const rect = stage.getBoundingClientRect();
   if (winner === me) {
     const tiles = stage.querySelectorAll(".own-hand .hand-tile");
@@ -197,7 +197,7 @@ function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, tile: number, t
     if (r && r.width > 0) return tiles.length ? r : new DOMRect(r.right - r.height * 0.7, r.top, r.height * 0.7, r.height);
     return new DOMRect(rect.left + rect.width * 0.6, rect.bottom - rect.height * 0.12, rect.width / 24, rect.height / 8);
   }
-  const found = locate?.(winner, tile, tsumo);
+  const found = locate?.(winner, from);
   if (found && found.width > 0) return found;
   const side = (winner - me + 4) % 4;
   const [fx, fy] = [[0.5, 0.85], [0.85, 0.5], [0.5, 0.2], [0.15, 0.5]][side];
@@ -294,7 +294,7 @@ export function makeWinScreen(
     const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
     const fxRun = fx && tiers
       ? playWinTierFx({
-        host: layer, tile: win && stage ? winTileRect(win.winner, mySeat(), stage, win.win_tile, tsumo, locateWinTile) : null, plan: fx, tiers,
+        host: layer, tile: win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, locateWinTile) : null, plan: fx, tiers,
         lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
       })
       : null;

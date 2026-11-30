@@ -16,6 +16,7 @@ import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
 import { sidewaysFlags } from "../scene/riverSideways";
+import { drawSlotAnchor, lastDiscardAnchor, projectAnchor } from "../scene/tableCoords";
 import * as wasm from "../wasm/engine_wasm.js";
 import {
   currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, waitYaku, yakuSummary, type PreviewFn, type WaitsFn,
@@ -129,15 +130,14 @@ let stage: Stage | null | undefined; // undefined: WebGL not tried yet; null: un
 let mySeat = 0;
 let director: Director | undefined;
 let presentationDone: ((event: Event) => void) | undefined;
+let lastView: PlayerView | undefined;
 let seated: Pick<AppState, "room" | "catalog"> | undefined;
-/** Screen rect of another seat's winning tile: the ron discard in its river, or the drawn tile of a tsumo. */
-function locateWinTile(seat: number, tile: number, tsumo: boolean): DOMRect | null {
-  if (!stage) return null;
-  const rects = stage.scene.tileRects();
-  const hit = tsumo
-    ? rects.find(t => t.zone === "draw" && t.seat === seat)
-    : rects.find(t => t.zone === "river" && t.tile === tile) ?? rects.find(t => t.tile === tile && t.zone !== "hand");
-  if (!hit) return null;
+/** Screen rect of another seat's winning tile, from table coordinates (scene/tableCoords): ron = the discarder's newest discard, tsumo = the winner's draw slot. */
+function locateWinTile(winner: number, from: number | null): DOMRect | null {
+  if (!stage || !lastView) return null;
+  const anchor = from === null ? drawSlotAnchor(lastView, winner) : lastDiscardAnchor(lastView, from);
+  if (!anchor) return null;
+  const hit = projectAnchor(anchor, world => stage!.scene.project(world));
   const canvas = stage.canvas.getBoundingClientRect();
   return new DOMRect(canvas.left + hit.x, canvas.top + hit.y, hit.width, hit.height);
 }
@@ -179,6 +179,7 @@ export function feedStage(
   options: { reconnect?: boolean; onPresentationDone?: (event: Event) => void } = {},
 ): void {
   seated = state;
+  lastView = update.view;
   mySeat = update.view.seat;
   void preloadClips(state.room?.seats.map(seat => seat.apostle) ?? []);
   if (options.onPresentationDone) presentationDone = options.onPresentationDone;
@@ -196,6 +197,7 @@ export function resetStage(): void {
   director = undefined;
   presentationDone = undefined;
   seated = undefined;
+  lastView = undefined;
   closeActionPicker();
   ownHandOrder = undefined;
   stage?.scene.snap(new Map());

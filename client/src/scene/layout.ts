@@ -88,7 +88,7 @@ export function cameraFor(width: number, height: number): { fov: number; positio
 type Layout = Map<string, Slot>;
 type Quad<T> = [T, T, T, T];
 
-function place(me: Seat, seat: Seat, x: number, y: number, z: number, rel = (seat - me + 4) % 4) {
+export function place(me: Seat, seat: Seat, x: number, y: number, z: number, rel = (seat - me + 4) % 4) {
   const [px, pz] = rel === 0 ? [x, z] : rel === 1 ? [z, -x] : rel === 2 ? [-x, -z] : [-z, x];
   return { pos: [px, y, pz] as [number, number, number], rotY: (rel * Math.PI) / 2 };
 }
@@ -139,6 +139,39 @@ function wallSlot(me: Seat, ring: number, start: number, tile: TileId | null, zo
   return slot(me, me, zone, tile, 8 - col, FLAT_Y + layer * 0.7, WALL_Z, faceUp, { rel: (4 - side) % 4 });
 }
 
+export type RiverPlacement = { x: number; z: number; row: number; col: number; side: boolean };
+
+/**
+ * Seat-local placement of every river entry (index-aligned with `river`; null for a called tile, which moved to
+ * a meld). Called tiles are skipped, so the column count only advances for tiles still lying in the river.
+ * Rows of 6, packed from the left (a sideways riichi tile takes 1.4 width); the last row keeps extending.
+ */
+export function riverPlacements(river: readonly RiverTile[]): Array<RiverPlacement | null> {
+  const flags = sidewaysFlags(river);
+  const out: Array<RiverPlacement | null> = river.map(() => null);
+  const kept = river.map((r, i) => ({ r, i })).filter(({ r }) => r.called_by === null);
+  for (let row = 0; row < Math.min(RIVER_ROWS, Math.ceil(kept.length / 6)); row++) {
+    const tiles = kept.slice(row * 6, row === RIVER_ROWS - 1 ? undefined : row * 6 + 6);
+    let x = -(6 * RIVER_SCALE) / 2;
+    tiles.forEach(({ i }, col) => {
+      const side = flags[i];
+      const w = (side ? 1.4 : 1) * RIVER_SCALE;
+      out[i] = { x: x + w / 2, z: RIVER_Z + row * RIVER_ROW, row, col, side };
+      x += w + RIVER_GAP;
+    });
+  }
+  return out;
+}
+
+/** Seat-local position of the standing draw tile (right of the hand) for a hand of `handSize` tiles, mine or not. */
+export function drawPlacement(handSize: number, mine: boolean): { x: number; y: number; z: number; scale: number } {
+  if (mine) {
+    const k = MY_HAND_SCALE;
+    return { x: (HAND_X0 + handSize + 0.5) * k, y: STAND_Y * k, z: MY_HAND_Z, scale: k };
+  }
+  return { x: HAND_X0 + (handSize % 3 === 2 ? handSize - 1 : handSize) + 0.5, y: STAND_Y, z: HAND_Z, scale: 1 };
+}
+
 export function layout(view: PlayerView, wallBreak: WallBreak | undefined = view.wall_break): Layout {
   const me = view.seat;
   const start = wallStartSlot(me, wallBreak);
@@ -186,25 +219,16 @@ export function layout(view: PlayerView, wallBreak: WallBreak | undefined = view
       cursor -= MELD_GAP;
     }
 
-    // river: called tiles moved to a meld. Each row is packed from the left,
-    // so a sideways riichi tile takes its real length and the next tile starts at its edge.
-    const flags = sidewaysFlags(view.rivers[seat]);
-    const river: Array<RiverTile & { side: boolean }> = view.rivers[seat]
-      .map((r, i) => ({ ...r, side: flags[i] }))
-      .filter(r => r.called_by === null);
-    for (let row = 0; row < Math.min(RIVER_ROWS, Math.ceil(river.length / 6)); row++) {
-      const tiles = river.slice(row * 6, row === RIVER_ROWS - 1 ? undefined : row * 6 + 6);
-      let x = -(6 * RIVER_SCALE) / 2;
-      for (const r of tiles) {
-        const w = (r.side ? 1.4 : 1) * RIVER_SCALE;
-        out.set(
-          `t${r.tile}`,
-          slot(me, seat, "river", r.tile, x + w / 2, FLAT_Y, RIVER_Z + row * RIVER_ROW, true,
-            { sideways: r.side, dim: r.tsumogiri, riichiMark: r.side, scale: RIVER_SCALE }),
-        );
-        x += w + RIVER_GAP;
-      }
-    }
+    // river: placements come from `riverPlacements`, shared with scene/tableCoords.ts.
+    const river = view.rivers[seat];
+    riverPlacements(river).forEach((p, i) => {
+      if (!p) return;
+      out.set(
+        `t${river[i].tile}`,
+        slot(me, seat, "river", river[i].tile, p.x, FLAT_Y, p.z, true,
+          { sideways: p.side, dim: river[i].tsumogiri, riichiMark: p.side, scale: RIVER_SCALE }),
+      );
+    });
 
     // exactly one 3D riichi stick lies in front of the declarer's river, beside the center panel
     if (view.riichi[seat]) out.set(`s${seat}`, slot(me, seat, "stick", null, 0, 0.22, STICK_Z, true, { scale: STICK_SCALE }));
@@ -217,10 +241,8 @@ export function layout(view: PlayerView, wallBreak: WallBreak | undefined = view
         out.set(`t${id}`, slot(me, seat, "hand", id, (HAND_X0 + i) * k, STAND_Y * k, MY_HAND_Z, true, { scale: k }));
       });
       if (view.my_draw !== null) {
-        out.set(
-          `t${view.my_draw}`,
-          slot(me, seat, "draw", view.my_draw, (HAND_X0 + hand.length + 0.5) * k, STAND_Y * k, MY_HAND_Z, true, { scale: k }),
-        );
+        const d = drawPlacement(hand.length, true);
+        out.set(`t${view.my_draw}`, slot(me, seat, "draw", view.my_draw, d.x, d.y, d.z, true, { scale: d.scale }));
       }
     } else {
       const n = view.others_hand_sizes[seat];
