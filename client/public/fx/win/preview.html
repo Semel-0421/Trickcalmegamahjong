@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>win fx preview</title>
+<style>body{margin:0;background:#111;color:#ddd;font:14px sans-serif;text-align:center}canvas{display:block;margin:8px auto;max-width:100%}button{margin:4px;padding:8px 14px;font-size:15px}</style>
+<div><button data-t="t1">T1 만관</button><button data-t="t2">T2 하네만</button><button data-t="t2b">T2 배만</button><button data-t="t3">T3 삼배만</button><button data-t="t4">T4 역만</button> <label><input type="checkbox" id="loop"> 반복</label></div>
+<div>패를 클릭하면 그 패가 화료패가 돼요</div>
+<canvas id="c" width="1024" height="576"></canvas>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d');let M,imgs={},run=null;
+const TW=50,TH=70,ROWY=470,tiles=[...Array(14)].map((_,i)=>({x:130+i*54+(i===13?20:0),y:ROWY}));let win=13;
+fetch('manifest.json').then(r=>r.json()).then(m=>{M=m;for(const t in m)for(const l of m[t].layers){const i=new Image();i.src=l.sheet;imgs[l.sheet]=i}});
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>play(b.dataset.t));
+c.onclick=e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)*1024/r.width,y=(e.clientY-r.top)*576/r.height;tiles.forEach((t,i)=>{if(x>t.x&&x<t.x+TW&&y>t.y&&y<t.y+TH)win=i})};
+function play(k){const tier=k==='t2b'?'t2':k,T=M[tier];const layers=T.layers.filter(l=>!l.variant||(k==='t2b'?l.variant==='baiman':l.variant==='haneman'));run={T,tier,layers,t0:performance.now()}}
+function draw(now){requestAnimationFrame(draw);g.globalCompositeOperation='source-over';g.fillStyle='#1d3b2f';g.fillRect(0,0,1024,576);
+ const t=run?(now-run.t0)/1000:0;
+ if(run&&(run.tier==='t3'||run.tier==='t4')){g.fillStyle=`rgba(0,0,0,${Math.min(t/0.3,1)*0.5})`;g.fillRect(0,0,1024,576)}
+ tiles.forEach((p,i)=>{g.fillStyle=i===win?'#fff8e6':'#efe6d2';g.fillRect(p.x,p.y,TW,TH);g.strokeStyle='#2a6b52';g.lineWidth=3;g.strokeRect(p.x,p.y,TW,TH)});
+ if(!run)return;const {T,tier,layers}=run;
+ if(t>T.duration+0.6){if(document.getElementById('loop').checked)run.t0=now;else{run=null;return}}
+ g.save();if(T.shake&&T.shake.power&&t>T.shake.start&&t<T.shake.start+0.4){const p=T.shake.power*12;g.translate((Math.random()-.5)*p,(Math.random()-.5)*p)}
+ const w=tiles[win],cx=w.x+TW/2,cy=w.y+TH/2;
+ for(const l of layers){const lt=t-l.start;if(lt<0)continue;const f=Math.floor(lt*l.fps),st=l.id.startsWith('stamp');if(f>=l.frames&&!st)continue;const fi=Math.min(f,l.frames-1);
+  const im=imgs[l.sheet];if(!im.complete)continue;const a=l.anchor||[.5,.7],s=l.scale||8,dw=TW*s,dh=dw*l.h/l.w;
+  g.globalCompositeOperation=l.blend==='add'?'lighter':'source-over';
+  g.drawImage(im,(fi%l.cols)*l.w,Math.floor(fi/l.cols)*l.h,l.w,l.h,cx-dw*a[0],cy-dh*a[1],dw,dh)}
+ g.restore();g.globalCompositeOperation='source-over';g.fillStyle='#fff';g.font='13px monospace';g.fillText(tier+' '+t.toFixed(2)+'s',40,20)}
+requestAnimationFrame(draw);
+</script>
