@@ -6,6 +6,7 @@ import type { ClipAction } from "../overlay/clips";
 import type { BreakDiceInfo, DiceInfo } from "../overlay/dice";
 import { applyEvent, layout as layoutAt, type Slot } from "./layout";
 import { drawTier, winTier, type WinTier } from "./winTier";
+import { highestWinFx, winFxPlan, type WinFxPlan } from "./winFxTier";
 
 type Layout = Map<string, Slot>;
 
@@ -17,7 +18,7 @@ export type Step =
       to: Layout;
       abilityNotice?: AbilityNotice;
     }
-  | { kind: "win" | "draw-end"; event: Event; tier: WinTier; index: number }
+  | { kind: "win" | "draw-end"; event: Event; tier: WinTier; index: number; /** Tile-anchored effect; only the highest win of an update (double ron) carries one. */ fx?: WinFxPlan }
   | { kind: "dice"; event: Event; /** The undealt wall, put on the table under the dice. */ preview?: Layout };
 
 /** `setSpeed` and `flush` are additions to the plan's interface: the Director needs them for catch-up. */
@@ -35,7 +36,7 @@ export interface SceneSink {
 export interface OverlaySink {
   cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier, clip?: ClipAction, notice?: AbilityNotice, yakumanLayer?: boolean): Promise<void>;
   callPopup(seat: Seat, text: "치" | "퐁" | "깡"): Promise<void>;
-  winScreen(event: Event, tier: WinTier, index: number): Promise<void>;
+  winScreen(event: Event, tier: WinTier, index: number, fx?: WinFxPlan): Promise<void>;
   /** First-dealer dice before the first deal. */
   dice?(dice: DiceInfo, mySeat: Seat): Promise<void>;
   /** The dealer's wall-break dice before a later deal. */
@@ -147,6 +148,8 @@ export class Director {
     const items: Item[] = [];
     const abilityExpires = Date.now() + ABILITY_NOTICE_MS;
     let winIndex = 0;
+    const wins = update.events.flatMap(e => ("Win" in e ? [e.Win.result] : []));
+    const fxWin = highestWinFx(wins);
     update.events.forEach((event, i) => {
       const isLast = i === update.events.length - 1;
       if (isDiceEvent(event)) {
@@ -155,7 +158,8 @@ export class Director {
         return;
       }
       if ("Win" in event) {
-        items.push({ step: { kind: "win", event, tier: winTier(event.Win.result), index: winIndex++ }, final: false });
+        const fx = winIndex === fxWin ? winFxPlan(event.Win.result) ?? undefined : undefined;
+        items.push({ step: { kind: "win", event, tier: winTier(event.Win.result), index: winIndex++, fx }, final: false });
         return;
       }
       if ("Draw" in event) {
@@ -283,7 +287,7 @@ export class Director {
       return;
     }
     if (step.kind === "win" || step.kind === "draw-end") {
-      await Promise.all([this.sink.animate(step), this.overlay.winScreen(step.event, step.tier, step.index)]);
+      await Promise.all([this.sink.animate(step), this.overlay.winScreen(step.event, step.tier, step.index, step.fx)]);
       return;
     }
     const scene = step.kind === "ability" ? Promise.resolve() : this.sink.animate(step);
