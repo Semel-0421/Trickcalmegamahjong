@@ -17,15 +17,20 @@ impl Ability for Roni {
         if cond::body_count(&ctx.hand, &ctx.melds) < 2 {
             return None;
         }
+        let leader = cond::leader(ctx.scores, ctx.first_dealer);
+        // "1위 플레이어" means an opponent: leading herself, she has no target.
+        if leader == ctx.seat {
+            return None;
+        }
         Some(UseOption {
-            targets: vec![cond::leader(ctx.scores, ctx.first_dealer)],
+            targets: vec![leader],
             choices: Vec::new(),
         })
     }
 
     fn on_use(&self, ctx: &AbilityCtx, target: Option<Seat>, _choice: Option<u8>) -> Vec<Effect> {
         let leader = cond::leader(ctx.scores, ctx.first_dealer);
-        if target == Some(leader) {
+        if target == Some(leader) && leader != ctx.seat {
             vec![Effect::Seal {
                 seat: leader,
                 draws: 3,
