@@ -254,9 +254,8 @@ mod tests {
 
     #[test]
     fn legacy_single_url() {
-        let env = |k: &str| {
-            (k == "TRICKCAL_PUBLIC_URL").then(|| "https://old.example.com/".to_string())
-        };
+        let env =
+            |k: &str| (k == "TRICKCAL_PUBLIC_URL").then(|| "https://old.example.com/".to_string());
         let s = Secrets::parse("", env).unwrap();
         assert_eq!(s.public_urls, ["https://old.example.com"]);
         let s = Secrets::parse("TRICKCAL_PUBLIC_URLS=https://new.example.com", env).unwrap();

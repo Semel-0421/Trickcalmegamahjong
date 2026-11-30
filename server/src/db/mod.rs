@@ -10,6 +10,23 @@ use std::{
 
 const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_init.sql")];
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub id: i64,
+    pub nickname: Option<String>,
+    pub games: i64,
+    pub firsts: i64,
+    pub rank_sum: i64,
+}
+
+fn optional<T>(r: rusqlite::Result<T>) -> rusqlite::Result<Option<T>> {
+    match r {
+        Ok(v) => Ok(Some(v)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 pub struct Db {
     conn: Connection,
 }
@@ -101,6 +118,62 @@ impl Db {
 
     pub fn delete_user(&self, id: i64) -> rusqlite::Result<bool> {
         Ok(self.conn.execute("DELETE FROM users WHERE id = ?1", [id])? > 0)
+    }
+
+    pub fn create_session(
+        &self,
+        token_hash: &[u8],
+        user_id: i64,
+        expires_at: i64,
+    ) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?1, ?2, ?3)",
+            params![token_hash, user_id, expires_at],
+        )?;
+        Ok(())
+    }
+
+    /// `(user_id, expires_at)` for a session token hash, expired or not.
+    pub fn session(&self, token_hash: &[u8]) -> rusqlite::Result<Option<(i64, i64)>> {
+        optional(self.conn.query_row(
+            "SELECT user_id, expires_at FROM sessions WHERE token_hash = ?1",
+            [token_hash],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        ))
+    }
+
+    pub fn delete_session(&self, token_hash: &[u8]) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM sessions WHERE token_hash = ?1", [token_hash])?;
+        Ok(())
+    }
+
+    pub fn set_nickname(&self, user_id: i64, nickname: &str) -> rusqlite::Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE users SET nickname = ?2 WHERE id = ?1",
+            params![user_id, nickname],
+        )? > 0)
+    }
+
+    pub fn profile(&self, user_id: i64) -> rusqlite::Result<Option<Profile>> {
+        optional(self.conn.query_row(
+            "SELECT u.id, u.nickname, s.games, s.firsts, s.rank_sum FROM users u              JOIN stats s ON s.user_id = u.id WHERE u.id = ?1",
+            [user_id],
+            |r| {
+                Ok(Profile {
+                    id: r.get(0)?,
+                    nickname: r.get(1)?,
+                    games: r.get(2)?,
+                    firsts: r.get(3)?,
+                    rank_sum: r.get(4)?,
+                })
+            },
+        ))
+    }
+
+    pub fn user_count(&self) -> rusqlite::Result<i64> {
+        self.conn
+            .query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
     }
 }
 

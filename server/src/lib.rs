@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod apostle;
+pub mod auth;
 mod board;
 pub mod code;
 pub mod config;
@@ -18,7 +19,7 @@ use axum::{
     },
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use protocol::ClientMsg;
 use std::{
@@ -33,6 +34,7 @@ use std::{
 pub struct AppState {
     pub config: config::Config,
     pub rooms: rooms::Rooms,
+    pub auth: Option<Arc<auth::Auth>>,
     connections: Arc<AtomicUsize>,
     started: Instant,
 }
@@ -47,9 +49,16 @@ impl AppState {
         Self {
             rooms: rooms::Rooms::new(config.timer).with_max_rooms(config.max_rooms),
             config,
+            auth: None,
             connections: Arc::default(),
             started: Instant::now(),
         }
+    }
+
+    /// Enable social login and the `/me` routes.
+    pub fn with_auth(mut self, auth: auth::Auth) -> Self {
+        self.auth = Some(Arc::new(auth));
+        self
     }
 }
 
@@ -58,6 +67,12 @@ pub fn app(state: AppState) -> axum::Router {
         .route("/health", get(|| async { "ok" }))
         .route("/ws", get(upgrade))
         .route("/admin/stats", get(stats))
+        .route("/auth/providers", get(auth::providers))
+        .route("/auth/{provider}/start", get(auth::start))
+        .route("/auth/{provider}/callback", get(auth::callback))
+        .route("/auth/logout", post(auth::logout))
+        .route("/me", get(auth::me).delete(auth::delete_me))
+        .route("/me/nickname", post(auth::set_nickname))
         .with_state(state)
 }
 
