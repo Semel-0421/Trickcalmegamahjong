@@ -3,7 +3,9 @@
 
 mod stats;
 
-pub use stats::{ApostleStats, ErrorKind, GameError, SimReport, wall_uniformity};
+pub use stats::{
+    ApostleStats, ErrorKind, GameError, QuestStat, SimReport, wall_uniformity, wilson95,
+};
 
 use bot::BotProfile;
 use engine::ability::{Personality, SeatApostle};
@@ -62,6 +64,8 @@ pub struct SimConfig {
     pub profile: [BotProfile; 4],
     pub fault: Option<Fault>,
     pub apostle_mode: ApostleMode,
+    /// Collect the per-seat quest-condition statistics.
+    pub quest: bool,
 }
 
 impl SimConfig {
@@ -75,6 +79,7 @@ impl SimConfig {
             profile: std::array::from_fn(|_| BotProfile::standard()),
             fault: None,
             apostle_mode: ApostleMode::None,
+            quest: false,
         }
     }
 }
@@ -257,7 +262,7 @@ pub fn run(config: &SimConfig) -> SimReport {
             }
         });
     }
-    let mut acc = Accumulator::default();
+    let mut acc = Accumulator::new(config.quest);
     for (i, outcome) in slots.into_inner().expect("slots").into_iter().enumerate() {
         let seed = config.first_seed + i as u64;
         match outcome.expect("every game ran") {
