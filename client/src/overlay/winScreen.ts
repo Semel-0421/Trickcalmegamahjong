@@ -142,10 +142,10 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
     const lines = document.createElement("ul");
     lines.className = "yaku-lines";
     for (const [yaku, han] of win.result.yaku) lines.append(text("li", `${yakuName(yaku)} ${han}판`));
-    lines.append(
-      text("li", `도라 ${win.result.dora}판`), text("li", `적도라 ${win.result.red}판`),
-      text("li", `뒷도라 ${win.result.ura}판`), text("li", `본장 ${win.result.honba_han}판`),
-    );
+    const extras: [string, number][] = [
+      ["도라", win.result.dora], ["적도라", win.result.red], ["뒷도라", win.result.ura], ["본장", win.result.honba_han],
+    ];
+    for (const [name, n] of extras) if (n > 0) lines.append(text("li", `${name} ${n}판`));
     const total = document.createElement("p");
     total.className = "result-total";
     const han = text("span", String(win.result.han));
@@ -158,7 +158,7 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
     total.append(han, `판 ${win.result.fu}부 · 획득 `, points, "점");
     content.append(hand, lines, total);
     fxPlan = winFxPlan(win.result);
-    if (fxPlan) content.append(resultStamp(fxPlan));
+    if (fxPlan) total.append(resultStamp(fxPlan));
   } else if ("Draw" in event) {
     const hands = document.createElement("div");
     hands.className = "result-hand";

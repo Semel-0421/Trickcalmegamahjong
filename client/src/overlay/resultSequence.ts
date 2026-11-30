@@ -24,7 +24,7 @@ export interface ResultSequence {
 
 /** The stamp box: text label always (accessible and the fallback), a canvas on top when the sheet is loaded. */
 export function resultStamp(plan: WinFxPlan): HTMLElement {
-  const stamp = document.createElement("div");
+  const stamp = document.createElement("span");
   stamp.className = "result-stamp";
   stamp.setAttribute("role", "img");
   const label = winFxLabel(plan);
