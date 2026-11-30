@@ -11,6 +11,7 @@ dependencies = [
  "qrcode",
  "rand 0.10.4",
  "serde_json",
+ "sha2",
  "sysinfo",
  "tokio",
  "tower",
