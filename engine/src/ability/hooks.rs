@@ -341,7 +341,9 @@ pub enum Effect {
         from: Seat,
     },
     /// Give back the riichi deposit just taken.
-    RiichiDepositRefund { refund: i64 },
+    RiichiDepositRefund {
+        refund: i64,
+    },
     /// Score as riichi. No ippatsu, no ura, and the public riichi flag stays off.
     HiddenRiichi,
     ForbidCalls {

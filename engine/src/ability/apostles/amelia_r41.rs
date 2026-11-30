@@ -19,9 +19,6 @@ impl Ability for AmeliaR41 {
         if !cond::menzen_can_discard_tenpai(&ctx.hand, &ctx.melds) {
             return None;
         }
-        if ctx.sealed_draws == 0 && ctx.han_down == 0 {
-            return None;
-        }
         Some(UseOption {
             targets: Vec::new(),
             choices: Vec::new(),
@@ -29,10 +26,19 @@ impl Ability for AmeliaR41 {
     }
 
     fn on_use(&self, ctx: &AbilityCtx, _target: Option<Seat>, _choice: Option<u8>) -> Vec<Effect> {
-        if ctx.sealed_draws == 0 && ctx.han_down == 0 {
-            Vec::new()
+        let mut effects = vec![Effect::ArmScore { mark: None }];
+        if ctx.sealed_draws > 0 || ctx.han_down > 0 {
+            effects.insert(0, Effect::ClearDebuffs);
+        }
+        effects
+    }
+
+    /// Balance 2026-11-30: usable without a debuff, and a win this round gains +1 han.
+    fn on_score(&self, ctx: &AbilityCtx) -> Vec<Effect> {
+        if ctx.snap.is_some() {
+            vec![Effect::AddHan(1)]
         } else {
-            vec![Effect::ClearDebuffs]
+            Vec::new()
         }
     }
 }

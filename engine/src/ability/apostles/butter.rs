@@ -1,4 +1,5 @@
-//! Butter — open yaku that lose han are scored at their closed value.
+//! Butter — open yaku that lose han are scored at their closed value, and an open win
+//! gains +1 han (balance 2026-11-30).
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
@@ -27,6 +28,7 @@ impl Ability for Butter {
                 effects.push(Effect::ReplaceYakuHan(*yaku, closed));
             }
         }
+        effects.push(Effect::AddHan(1));
         effects
     }
 }

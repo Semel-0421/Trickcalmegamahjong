@@ -1,7 +1,6 @@
 //! 마요(멋짐) — one boast per other ability use, max 5, cleared at round end.
-//! A body-family win adds that many han and spends the stack.
+//! Any win adds that many han, at most 3 (balance 2026-11-30).
 
-use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
 pub(super) static MAYO_COOL: &dyn Ability = &MayoCool;
@@ -14,12 +13,8 @@ impl Ability for MayoCool {
     }
 
     fn on_score(&self, ctx: &AbilityCtx) -> Vec<Effect> {
-        let body = ctx
-            .snap
-            .as_ref()
-            .is_some_and(|snap| cond::has_body_yaku(&snap.yaku));
-        if body && ctx.stacks > 0 {
-            vec![Effect::ScoreStacks]
+        if ctx.snap.is_some() && ctx.stacks > 0 {
+            vec![Effect::AddHan(u32::from(ctx.stacks.min(3)))]
         } else {
             Vec::new()
         }

@@ -1,6 +1,5 @@
-//! 쥬비 — bee stacks add han on a one-suit win and reset each round.
+//! 쥬비 — bee stacks add han (max 2) on any win and reset each round (balance 2026-11-30).
 
-use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
 pub(super) static JUBI: &dyn Ability = &Jubi;
@@ -13,18 +12,10 @@ impl Ability for Jubi {
     }
 
     fn on_score(&self, ctx: &AbilityCtx) -> Vec<Effect> {
-        if ctx.stacks > 0 && winning_one_suit(ctx) {
-            vec![Effect::ScoreStacks]
+        if ctx.stacks > 0 {
+            vec![Effect::AddHan(u32::from(ctx.stacks.min(2)))]
         } else {
             Vec::new()
         }
     }
-}
-
-fn winning_one_suit(ctx: &AbilityCtx) -> bool {
-    let mut tiles = ctx.hand.clone();
-    if let Some(tile) = ctx.tile {
-        tiles.push(tile);
-    }
-    cond::one_suit(&tiles, &ctx.melds)
 }

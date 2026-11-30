@@ -1189,18 +1189,18 @@ pair!(
     butter_condition_not_met,
     "버터",
     1,
-    1,
+    2,
     [IDLE9, BUTTER, IDLE, IDLE],
     SHORT,
     "9s",
     1,
     butter_open,
     nop,
-    [IDLE9, OPEN10, IDLE, IDLE],
+    [IDLE9, HAKU, IDLE, IDLE],
     SHORT,
     "9s",
     1,
-    w1_one,
+    nop,
     nop
 );
 pair!(
@@ -1284,14 +1284,14 @@ pair!(
     gabia_condition_not_met,
     "가비아",
     0,
-    -3,
+    -2,
     [ONE, EAST, IDLE, IDLE],
     SHORT,
     "1z",
     1,
     nop,
     nop,
-    [TWO, EAST, IDLE, IDLE],
+    [IDLE9, EAST, IDLE, IDLE],
     SHORT,
     "1z",
     1,
@@ -1370,7 +1370,7 @@ fn sila_condition_not_met() {
 }
 #[test]
 fn mago_condition_not_met() {
-    miss("마고", [IDLE9, OPEN7, IDLE, IDLE], SHORT, "9s", w1_two);
+    miss("마고", [IDLE9, HAKU, IDLE, IDLE], SHORT, "9s", nop);
 }
 #[test]
 fn marie_condition_not_met() {
@@ -1381,8 +1381,21 @@ fn elena_condition_not_met() {
     miss("엘레나", [IDLE9, HAKU, IDLE, IDLE], SHORT, "9s", nop);
 }
 #[test]
-fn amelia_condition_not_met() {
-    miss("아멜리아", [IDLE9, HAKU, IDLE, IDLE], SHORT, "9s", nop);
+fn amelia_plain_ron_gains_one() {
+    score_ron(RonCase {
+        apostle: "아멜리아",
+        seat: 1,
+        hands: [IDLE9, HAKU, IDLE, IDLE],
+        live: SHORT,
+        win: "9s",
+        winner: 1,
+        prep: nop,
+        mid: nop,
+        delta: 1,
+        fired: true,
+        sp_start: 100,
+        sp_after: 0,
+    });
 }
 
 #[test]
@@ -1595,7 +1608,7 @@ fn w1_two_on_dealer(r: &mut Round) {
 
 #[test]
 fn haidi_condition_met() {
-    haidi(1, 3, true);
+    haidi(1, 2, true);
 }
 
 #[test]

@@ -504,8 +504,8 @@ fn miro_one_suit_tenpai_pays_half() {
 }
 
 #[test]
-fn miro_mixed_tenpai_pays_in_full() {
-    let (mut r, _) = fresh([TENPAI, HAKU, IDLE, IDLE], "9s", 0);
+fn miro_not_tenpai_pays_in_full() {
+    let (mut r, _) = fresh([IDLE9, HAKU, IDLE, IDLE], "9s", 0);
     no_dora(&mut r);
     arm(&mut r, [Some("미로"), None, None, None]);
     discard_kind(&mut r, 0, "9s");

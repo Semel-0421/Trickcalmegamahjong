@@ -1,5 +1,6 @@
 //! 아이리스 — marks the best-ranked opponent with 정령 꼬임 for this hand: that seat cannot
-//! call for one draw (감전), and a ron off that seat adds 2 han.
+//! call for one draw (감전), and when she wins this hand that seat pays 2 extra han of its
+//! share (ron off it or tsumo; balance 2026-11-30).
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect, UseOption};
@@ -45,8 +46,11 @@ impl Ability for Iris {
         let Some(snap) = &ctx.snap else {
             return Vec::new();
         };
-        if !snap.tsumo && snap.payer.is_some() && snap.payer == ctx.mark {
-            vec![Effect::AddHan(2)]
+        let Some(mark) = ctx.mark else {
+            return Vec::new();
+        };
+        if snap.tsumo || snap.payer == Some(mark) {
+            vec![Effect::ExtraPayerHan { seat: mark, han: 2 }]
         } else {
             Vec::new()
         }
@@ -204,22 +208,38 @@ mod tests {
             snap: Some(snap(false, Some(Seat(3)))),
             ..iris_ctx()
         };
-        assert_eq!(Iris.on_score(&c), vec![Effect::AddHan(2)]);
+        assert_eq!(
+            Iris.on_score(&c),
+            vec![Effect::ExtraPayerHan {
+                seat: Seat(3),
+                han: 2
+            }]
+        );
     }
 
     #[test]
-    fn ron_off_another_seat_or_tsumo_adds_nothing() {
+    fn tsumo_makes_the_mark_pay_two_more_han() {
+        let tsumo = AbilityCtx {
+            mark: Some(Seat(3)),
+            snap: Some(snap(true, None)),
+            ..iris_ctx()
+        };
+        assert_eq!(
+            Iris.on_score(&tsumo),
+            vec![Effect::ExtraPayerHan {
+                seat: Seat(3),
+                han: 2
+            }]
+        );
+    }
+
+    #[test]
+    fn ron_off_another_seat_adds_nothing() {
         let other = AbilityCtx {
             mark: Some(Seat(3)),
             snap: Some(snap(false, Some(Seat(0)))),
             ..iris_ctx()
         };
         assert!(Iris.on_score(&other).is_empty());
-        let tsumo = AbilityCtx {
-            mark: Some(Seat(3)),
-            snap: Some(snap(true, None)),
-            ..iris_ctx()
-        };
-        assert!(Iris.on_score(&tsumo).is_empty());
     }
 }
