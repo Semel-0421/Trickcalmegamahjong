@@ -5,7 +5,7 @@ import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
 import { artFor } from "./art";
 import { portraitFile } from "../ui/apostle";
-import { LEAD_MS, loadThemeClip, playYakuman, resolveYakuman } from "./yakumanFx";
+import { LEAD_MS, loadThemeClip, loadThemeShots, playYakuman, resolveYakuman } from "./yakumanFx";
 import type { AppState, HandResult } from "../state";
 import { tileFace } from "../tiles";
 import { meldTiles } from "../ui/meld";
@@ -203,7 +203,9 @@ export function makeWinScreen(
     const tsumo = win?.from === null;
     const plan = win && tier === 5 ? resolveYakuman(win.result, yakuName) : null;
     // Start loading the theme clip as soon as the yakuman win arrives (never at page load).
-    const clip = plan ? loadThemeClip(plan.theme.clip) : null;
+    const hybrid = plan ? loadThemeShots(plan.theme) : null;
+    // Video is the fallback when hybrid images are not ready (or video mode is forced).
+    const clip = plan ? hybrid!.then(shots => shots ? null : loadThemeClip(plan.theme.clip)) : null;
     const layer = document.createElement("section");
     layer.className = "round-presentation";
     layer.dataset.tier = String(tier);
@@ -245,6 +247,7 @@ export function makeWinScreen(
       const duration = plan && stage && win
         ? wait(LEAD_MS).then(() => playYakuman(layer, plan, {
           clip: clip!,
+          hybrid: hybrid!,
           reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
           art: () => yakumanArt(win.winner, apostleOf(win.winner)),
           hand: () => {
