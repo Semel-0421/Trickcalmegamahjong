@@ -216,6 +216,9 @@ private fun SettingsScreen(current: Pairing?, api: Api?, onChange: (Pairing?) ->
     }
 }
 
+/** Version whose popup was already shown (or dismissed) in this app process. */
+private var popupShownFor by mutableStateOf<Long?>(null)
+
 /** Offers the PC's newer app build and installs it. Checks once when shown, or on demand. */
 @Composable
 private fun UpdatePanel(api: Api, showWhenCurrent: Boolean) {
@@ -231,6 +234,34 @@ private fun UpdatePanel(api: Api, showWhenCurrent: Boolean) {
     LaunchedEffect(api) { check() }
     val u = update
     val newer = u?.isNewerThan(Updater.installedCode()) == true
+    fun startUpdate(target: AppUpdate) {
+        if (!Updater.canInstall(ctx)) {
+            message = "'이 출처의 앱 설치 허용'을 켠 뒤 다시 눌러 주세요"
+            Updater.openInstallPermission(ctx)
+            return
+        }
+        scope.launch {
+            message = null
+            progress = 0f
+            try {
+                val file = Updater.download(ctx, api, target) { progress = it }
+                Updater.install(ctx, file)
+            } catch (e: Exception) {
+                message = e.message ?: "업데이트 실패"
+            }
+            progress = null
+        }
+    }
+    // Popup once per new version while the app runs; the banner stays for later.
+    if (newer && u != null && !showWhenCurrent && popupShownFor != u.versionCode) {
+        AlertDialog(
+            onDismissRequest = { popupShownFor = u.versionCode },
+            title = { Text("새 버전이 있습니다") },
+            text = { Text("${u.versionName} (현재 ${Updater.installedName()})\n지금 업데이트할까요?") },
+            confirmButton = { TextButton(onClick = { popupShownFor = u.versionCode; startUpdate(u) }) { Text("업데이트") } },
+            dismissButton = { TextButton(onClick = { popupShownFor = u.versionCode }) { Text("나중에") } },
+        )
+    }
     if (!newer && !showWhenCurrent) return
     Card(colors = if (newer) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors()) {
         Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -244,24 +275,7 @@ private fun UpdatePanel(api: Api, showWhenCurrent: Boolean) {
             progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (newer && u != null) Button(enabled = progress == null, onClick = {
-                    if (!Updater.canInstall(ctx)) {
-                        message = "'이 출처의 앱 설치 허용'을 켠 뒤 다시 눌러 주세요"
-                        Updater.openInstallPermission(ctx)
-                        return@Button
-                    }
-                    scope.launch {
-                        message = null
-                        progress = 0f
-                        try {
-                            val file = Updater.download(ctx, api, u) { progress = it }
-                            Updater.install(ctx, file)
-                        } catch (e: Exception) {
-                            message = e.message ?: "업데이트 실패"
-                        }
-                        progress = null
-                    }
-                }) { Text("업데이트") }
+                if (newer && u != null) Button(enabled = progress == null, onClick = { startUpdate(u) }) { Text("업데이트") }
                 OutlinedButton(enabled = progress == null, onClick = { scope.launch { check() } }) { Text("업데이트 확인") }
             }
         }
