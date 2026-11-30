@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 const t01 = THEMES.find(t => t.id === "T01")!;
-const plan = (): YakumanPlan => ({ theme: t01, names: ["코쿠시무소"], double: false });
+const plan = (): YakumanPlan => ({ theme: t01, names: ["국사무쌍"], double: false });
 const hand = () => document.createElement("div");
 const fx = () => document.querySelector<HTMLElement>(".yakuman-fx")!;
 const images = () => t01.shots!.map(() => new Image());
