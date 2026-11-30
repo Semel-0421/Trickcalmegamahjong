@@ -1,4 +1,4 @@
-import { abilityCard } from "./apostle";
+import { codexButton } from "./codex/codexDialog";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
@@ -659,13 +659,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   const summary = document.createElement("summary");
   summary.textContent = "메뉴";
   if (state.catalog.length) {
-    const codex = document.createElement("details");
-    codex.className = "ability-codex";
-    const codexSummary = document.createElement("summary");
-    codexSummary.textContent = "사도 능력 도감";
-    codex.append(codexSummary);
-    for (const apostle of state.catalog) codex.append(abilityCard(apostle));
-    bar.append(codex);
+    bar.append(codexButton("apostles", () => state.catalog));
   }
   menu.append(summary, bar);
   settingsRow.append(menu);

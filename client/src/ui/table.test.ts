@@ -5,6 +5,7 @@ import type { PlayerView } from "../protocol/PlayerView";
 import { initialState, reduce } from "../state";
 import { dealtEvent } from "../scene/fixtures";
 import { closeOptions } from "./options";
+import { closeCodex } from "./codex/codexDialog";
 import { ownActions } from "./actions";
 import { feedStage, loadLowSpec, resetStage, saveLowSpec, tableScreen } from "./table";
 
@@ -535,7 +536,7 @@ test("table_shows_correct_dealer_and_winds_when_dealer_is_not_seat_zero", () => 
   expect(scoreRows[1].textContent).toContain("북");
 });
 
-test("apostle ability codex lives in the menu", () => {
+test("도감 button in the menu opens the apostle tab", () => {
   const { view } = setup();
   const seat = { nickname: "P", kind: "human", apostle: "레테", personality: "cool" } as const;
   const state = {
@@ -553,7 +554,10 @@ test("apostle ability codex lives in the menu", () => {
   const screen = tableScreen(view, state, vi.fn(() => true));
   expect(screen.querySelector(".table-abilities")).toBeNull();
   expect(screen.textContent).not.toContain("참가 사도와 능력");
-  const codex = screen.querySelector(".stage-menu .ability-codex");
-  expect(codex?.querySelector("summary")?.textContent).toBe("사도 능력 도감");
-  expect(codex?.textContent).toContain("기습 플래시 팡");
+  const button = screen.querySelector<HTMLButtonElement>(".stage-menu [data-open-codex]");
+  expect(button?.textContent).toBe("도감");
+  button!.click();
+  expect(document.querySelector(".codex-tab[aria-selected='true']")?.textContent).toBe("사도 도감");
+  expect(document.querySelector(".codex-body")?.textContent).toContain("기습 플래시 팡");
+  closeCodex();
 });

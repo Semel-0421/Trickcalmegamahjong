@@ -6,6 +6,7 @@ import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import { optionsButton } from "./options";
+import { codexButton, setCodexCatalog } from "./codex/codexDialog";
 import { BOT_SPEED_LABELS, liveOptions } from "./settings";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
 import { apostleLine, linesFor, nextLine } from "../lines";
@@ -103,7 +104,7 @@ export function lobby(
     avatar.replaceChildren(image);
   };
   setAvatar(chosen?.apostle ?? lastApostle);
-  screen.querySelector(".home-options")!.append(optionsButton());
+  screen.querySelector(".home-options")!.append(codexButton("yaku"), optionsButton());
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
@@ -313,6 +314,7 @@ export function lobby(
 
   function refresh(rooms: BoardRoom[], apostles: ApostleInfo[]): void {
     catalog = apostles;
+    setCodexCatalog(apostles);
     openRooms = rooms;
     if (!featured && !chosen) {
       // Implemented apostles: a portrait and written home lines (21 in the client data).
