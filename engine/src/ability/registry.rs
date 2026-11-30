@@ -177,7 +177,7 @@ mod every_row_tests {
     #[test]
     fn every_csv_row_has_an_implementation() {
         let rows = meta::all_abilities();
-        assert_eq!(rows.len(), 137);
+        assert_eq!(rows.len(), 138);
         let missing: Vec<&str> = rows
             .iter()
             .filter(|r| implementation(&r.apostle).is_none())

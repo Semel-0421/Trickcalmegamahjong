@@ -81,9 +81,9 @@ mod tests {
     }
 
     #[test]
-    fn parses_137_abilities() {
+    fn parses_138_abilities() {
         let all = all_abilities();
-        assert_eq!(all.len(), 137);
+        assert_eq!(all.len(), 138);
         let first = &all[0];
         assert_eq!(first.race, "요정");
         assert_eq!(first.apostle, "클로에");

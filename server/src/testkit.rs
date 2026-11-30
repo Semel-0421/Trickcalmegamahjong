@@ -761,11 +761,11 @@ async fn until(
 }
 
 #[tokio::test]
-async fn catalog_has_137() {
+async fn catalog_has_138() {
     let rooms = Rooms::new(TimerConfig::default());
     let (mut peers, _) = lobby(&rooms, 1).await;
     let msg = until(&mut peers[0], |msg| msg["type"] == "catalog").await;
-    assert_eq!(msg["apostles"].as_array().unwrap().len(), 137);
+    assert_eq!(msg["apostles"].as_array().unwrap().len(), 138);
 }
 
 #[tokio::test]

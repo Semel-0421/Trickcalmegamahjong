@@ -53,6 +53,7 @@ mod ide;
 mod ide_rehab;
 mod ifrit;
 mod inkl;
+mod iris;
 mod jade;
 pub(super) mod joan;
 mod jubi;
@@ -273,6 +274,7 @@ pub(super) fn by_name(name: &str) -> Option<&'static dyn Ability> {
         "림(혼돈)" => Some(rim_chaos::RIM_CHAOS),
         "티그" => Some(tig::TIG),
         "프리클" => Some(prickle::PRICKLE),
+        "아이리스" => Some(iris::IRIS),
         "죠안" => Some(joan::JOAN),
         "란" => Some(ran::RAN),
         "에르핀(왕도)" => Some(erpin_royal::ERPIN_ROYAL),
