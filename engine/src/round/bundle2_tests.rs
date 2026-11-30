@@ -738,7 +738,7 @@ fn alice_scratch_charges_the_marked_discarder() {
 }
 
 #[test]
-fn syst_collects_half_a_million_per_hand_dora() {
+fn syst_ron_makes_the_discarder_pay_up_to_three_more_han() {
     let run = |on: bool| {
         let (mut r, _) = fresh([IDLE9, HAKU, IDLE, IDLE], "1z", 0);
         haku_dora(&mut r);
@@ -750,11 +750,11 @@ fn syst_collects_half_a_million_per_hand_dora() {
     };
     let with = deltas_of(&run(true));
     let plain = deltas_of(&run(false));
-    let extra = 450_000;
-    assert_eq!(with[0], plain[0] - extra);
-    assert_eq!(with[2], -extra);
-    assert_eq!(with[3], -extra);
-    assert_eq!(with[1], plain[1] + extra * 3);
+    // Three haku dora: the discarder pays three more han (8x), nobody else pays.
+    assert!((with[0] - plain[0] * 8).abs() < 1_000, "{with:?} vs {plain:?}");
+    assert_eq!(with[2], 0);
+    assert_eq!(with[3], 0);
+    assert_eq!(with[1], -with[0]);
     assert!(ability_fired(&run(true), Seat(1), "시스트"));
 }
 
