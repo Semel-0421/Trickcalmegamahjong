@@ -14,7 +14,7 @@
 | M6 | **완료** (2026-11-19, Cursor, master 머지 `9d3cd79`, `.superpowers/sdd/07_m6-ability-core/`) |
 | M7 | **완료** (`.superpowers/sdd/11_m7-all-abilities/` task 1–8, 무작위 사도 2,000판 오류 0) |
 | M8 | **목록만** — [13_m8-balance](13_m8-balance.ko.md). 시범 21명 v2 파일럿은 별도 브랜치·미병합 |
-| M9 | **미착수** — 세부 플랜 없음. **자산 게이트(플랜 17) 해제됨.** 남은 선행: D4(호스팅·로그인) |
+| M9 | **계획 확정** — [21_m9-login](21_m9-login.ko.md)(소셜 로그인·계정 저장, 2026-12-01 재검토). 남은 사용자 준비: Google·카카오·R2 등록 |
 | ui-3d-table | **완료** (작업 0–9·8a, `.superpowers/sdd/ui-3d-table/`) |
 
 ## 구조
