@@ -536,8 +536,21 @@ impl Room {
         #[cfg(test)]
         let seed = self.seed.unwrap_or(seed);
         let local_yakuman = self.info.settings.is_none_or(|s| s.local_yakuman);
-        #[cfg(not(test))]
+        #[cfg(all(not(test), not(feature = "dev-deal")))]
         let play = Play::new(self.info.length, seed, choices.clone(), local_yakuman)?;
+        // Dev builds only: TRICKCAL_DEV_DEAL=ron|ron_self rigs the first hand (see dev_deal.rs).
+        #[cfg(all(not(test), feature = "dev-deal"))]
+        let play = match crate::dev_deal::from_env(&seed) {
+            Some(deal) => Play::new_rigged(
+                self.info.length,
+                seed,
+                choices.clone(),
+                local_yakuman,
+                deal.dice,
+                deal.wall,
+            )?,
+            None => Play::new(self.info.length, seed, choices.clone(), local_yakuman)?,
+        };
         // Seeded test rooms keep the host as dealer so scripted tests stay stable.
         #[cfg(test)]
         let play = match self.seed {

@@ -98,7 +98,7 @@ export interface TableScene {
   /** Canvas pixel position of a world point (for tests and debugging). */
   project(world: Vector3): { x: number; y: number };
   /** Canvas-pixel bounding boxes of every tile with its zone and seat (layout checks). */
-  tileRects(): { zone: string; seat: number; x: number; y: number; width: number; height: number }[];
+  tileRects(): { zone: string; seat: number; tile: TileId | null; x: number; y: number; width: number; height: number }[];
   /** Rolls the dice in the table's center, one entry per roll (see Table3D.rollDice). */
   rollDice(rolls: [number, number][]): Promise<void>;
   /** The dice and result label currently on the table (for tests and debugging). */
@@ -933,8 +933,8 @@ class Table3D implements TableScene, SceneSink {
     return this.sparks?.geometry.getAttribute("position")?.count ?? 0;
   }
 
-  tileRects(): { zone: string; seat: number; x: number; y: number; width: number; height: number }[] {
-    const out: { zone: string; seat: number; x: number; y: number; width: number; height: number }[] = [];
+  tileRects(): { zone: string; seat: number; tile: TileId | null; x: number; y: number; width: number; height: number }[] {
+    const out: { zone: string; seat: number; tile: TileId | null; x: number; y: number; width: number; height: number }[] = [];
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
@@ -948,7 +948,7 @@ class Table3D implements TableScene, SceneSink {
         const p = this.project(new Vector3(cx, cy, cz).applyMatrix4(mesh.matrixWorld));
         x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
       }
-      out.push({ zone: slot.zone, seat: slot.seat, x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+      out.push({ zone: slot.zone, seat: slot.seat, tile: slot.tile, x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
     }
     return out;
   }

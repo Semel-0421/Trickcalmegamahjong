@@ -44,8 +44,10 @@ class FakeOverlay implements OverlaySink {
   }
   async cutIn() {}
   async callPopup() {}
-  async winScreen(_e: Event, _tier: number, index: number) {
+  fx: (string | undefined)[] = [];
+  async winScreen(_e: Event, _tier: number, index: number, fx?: { tier: string }) {
     this.wins.push([_tier, index]);
+    this.fx.push(fx?.tier);
   }
 }
 
@@ -237,6 +239,19 @@ describe("director", () => {
     director.push({ view, events: [winEvent(1)] });
     await director.idle();
     expect(done).toBe(2);
+  });
+
+  it("double ron plays the tile effect only for the higher win", async () => {
+    const { overlay, director } = setup();
+    const view = dealtView();
+    director.push({ view, events: [] });
+    const high = winEvent(2);
+    if ("Win" in high) high.Win.result.han = 12;
+    const low = winEvent(0);
+    if ("Win" in low) low.Win.result.han = 5;
+    director.push({ view, events: [low, high] });
+    await director.idle();
+    expect(overlay.fx).toEqual([undefined, "t3"]);
   });
 
   it("deal animates from an empty table to the dealt layout", async () => {

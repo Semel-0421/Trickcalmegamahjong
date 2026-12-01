@@ -3,6 +3,10 @@ import type { Yaku } from "../protocol/Yaku";
 import type { OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
+import { winFxPlan } from "../scene/winFxTier";
+import { lowSpecOn } from "../ui/settings";
+import { playWinTierFx, preloadWinFx, resolveWinFx } from "./winTierFx";
+import { resultStamp } from "./resultStamp";
 import { artFor } from "./art";
 import { portraitFile } from "../ui/apostle";
 import { LEAD_MS, loadThemeClip, loadThemeShots, playYakuman, resolveYakuman } from "./yakumanFx";
@@ -107,16 +111,24 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
   if (win && win.from !== null) header.append(text("p", `방총 · ${name(win.from)}`));
   const content = document.createElement("div");
   content.className = "hand-result-content";
-  content.append(header);
   const settled = win ?? ("Draw" in event ? event.Draw : undefined);
   if (win) {
     const hand = document.createElement("div");
     hand.className = "result-hand";
-    const tiles = tileRow(win.hand);
+    // Hand row, then the winning tile set apart with its ツモ/ロン label (docs/design/27 6b).
+    const winAt = win.hand.lastIndexOf(win.win_tile);
+    const tiles = tileRow(winAt >= 0 ? win.hand.filter((_, i) => i !== winAt) : win.hand);
     tiles.classList.add("winning-hand");
-    tiles.querySelectorAll(".tile")[win.hand.indexOf(win.win_tile)]?.classList.add("winning-tile");
     tiles.append(...win.melds.map(meld => meldTiles(meld, win.winner)));
-    hand.append(tiles);
+    const winTile = document.createElement("div");
+    winTile.className = "result-win";
+    const winFace = tileFace(win.win_tile);
+    winFace.classList.add("winning-tile");
+    winTile.append(text("span", win.from === null ? "ツモ" : "ロン"), winFace);
+    const handRow = document.createElement("div");
+    handRow.className = "result-hand-row";
+    handRow.append(tiles, winTile);
+    hand.append(handRow);
     const dora = tileRow(state.view?.dora_indicators ?? []);
     dora.prepend("도라 표시패 ");
     hand.append(dora);
@@ -128,13 +140,16 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
     const lines = document.createElement("ul");
     lines.className = "yaku-lines";
     for (const [yaku, han] of win.result.yaku) lines.append(text("li", `${yakuName(yaku)} ${han}판`));
-    lines.append(
-      text("li", `도라 ${win.result.dora}판`), text("li", `적도라 ${win.result.red}판`),
-      text("li", `뒷도라 ${win.result.ura}판`), text("li", `본장 ${win.result.honba_han}판`),
-    );
+    const extras: [string, number][] = [
+      ["도라", win.result.dora], ["적도라", win.result.red], ["뒷도라", win.result.ura], ["본장", win.result.honba_han],
+    ];
+    for (const [name, n] of extras) if (n > 0) lines.append(text("li", `${name} ${n}판`));
+    // Total line and tier stamp sit at the very top, above the hand row.
     const total = text("p", `${win.result.han}판 ${win.result.fu}부 · 획득 ${win.deltas[win.winner].toLocaleString("ko-KR")}점`);
     total.className = "result-total";
-    content.append(hand, lines, total);
+    const fxPlan = winFxPlan(win.result);
+    if (fxPlan) total.append(resultStamp(fxPlan));
+    content.append(total, header, hand, lines);
   } else if ("Draw" in event) {
     const hands = document.createElement("div");
     hands.className = "result-hand";
@@ -146,7 +161,7 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
       hands.append(row);
     });
     if (!hands.hasChildNodes()) hands.append(text("p", "텐파이 없음"));
-    content.append(hands);
+    content.append(header, hands);
   }
   if (settled) content.append(scoreTable(state, name, settled.deltas, settled.scores_after));
   const button = text("button", "다음");
@@ -157,7 +172,37 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
   panel.append(button);
   panel.classList.toggle("has-character", Boolean(win));
   layer.append(panel);
+  if (win) {
+    // Tap anywhere outside the button to continue; the button keeps working as before.
+    let advanced = false;
+    layer.addEventListener("click", e => {
+      if (advanced || (e.target as Element).closest("button")) return;
+      advanced = true;
+      next();
+    });
+  }
   return layer;
+}
+
+/** Screen rect of another seat's winning tile on the table (ron discard / tsumo draw); null when it cannot be found. */
+export type WinTileLocator = (winner: Seat, from: Seat | null) => DOMRect | null;
+
+/** Where the winner's winning tile sits: right end of the own hand, else the located tile, else a spot on that seat's side. */
+function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, from: Seat | null, locate?: WinTileLocator): DOMRect | null {
+  const rect = stage.getBoundingClientRect();
+  if (winner === me) {
+    const tiles = stage.querySelectorAll(".own-hand .hand-tile");
+    const last = tiles[tiles.length - 1] ?? stage.querySelector(".own-hand");
+    const r = last?.getBoundingClientRect();
+    if (r && r.width > 0) return tiles.length ? r : new DOMRect(r.right - r.height * 0.7, r.top, r.height * 0.7, r.height);
+    return new DOMRect(rect.left + rect.width * 0.6, rect.bottom - rect.height * 0.12, rect.width / 24, rect.height / 8);
+  }
+  const found = locate?.(winner, from);
+  if (found && found.width > 0) return found;
+  const side = (winner - me + 4) % 4;
+  const [fx, fy] = [[0.5, 0.85], [0.85, 0.5], [0.5, 0.2], [0.15, 0.5]][side];
+  const w = rect.width / 24;
+  return new DOMRect(rect.left + rect.width * fx - w / 2, rect.top + rect.height * fy - w * 0.7, w, w * 1.4);
 }
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -196,8 +241,10 @@ export function makeWinScreen(
   mySeat: () => Seat,
   nameFor: (seat: Seat) => string = seat => `${seat + 1}번 자리`,
   apostleOf: (seat: Seat) => string | undefined = () => undefined,
+  locateWinTile?: WinTileLocator,
 ): OverlaySink["winScreen"] {
-  return async (event, tier) => {
+  preloadWinFx();
+  return async (event, tier, _index, fx) => {
     if (!("Win" in event) && !("Draw" in event)) return;
     const win = "Win" in event ? event.Win : undefined;
     const tsumo = win?.from === null;
@@ -243,9 +290,17 @@ export function makeWinScreen(
       });
       document.body.append(layer);
     }
+    // Tile-anchored effect (docs/design/27 6a); a yakuman scene follows it, anything else runs alongside.
+    const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
+    const fxRun = fx && tiers
+      ? playWinTierFx({
+        host: layer, tile: win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, locateWinTile) : null, plan: fx, tiers,
+        lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+      })
+      : null;
     try {
       const duration = plan && stage && win
-        ? wait(LEAD_MS).then(() => playYakuman(layer, plan, {
+        ? (fxRun?.done ?? Promise.resolve()).then(() => wait(LEAD_MS)).then(() => playYakuman(layer, plan, {
           clip: clip!,
           hybrid: hybrid!,
           reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
@@ -270,6 +325,7 @@ export function makeWinScreen(
         await duration;
       }
     } finally {
+      fxRun?.skip();
       layer.remove();
     }
   };
