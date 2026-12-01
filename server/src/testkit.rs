@@ -1048,3 +1048,143 @@ async fn debounce_coalesces_changes() {
     assert_eq!(reply[0]["code"], second);
     assert_eq!(reply[1]["code"], first);
 }
+
+#[tokio::test]
+async fn finished_game_updates_only_logged_in_humans() {
+    use crate::{db::Db, rooms::User};
+    use std::sync::{Arc, Mutex};
+
+    let dir = std::env::temp_dir().join(format!("trickcal-stats-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = Arc::new(Mutex::new(Db::open(&dir.join("t.db")).unwrap()));
+    let key = b"test-hmac-key-0123456789abcdef!!";
+    let (a, b) = {
+        let mut db = db.lock().unwrap();
+        let a = db.find_or_create_user("google", "a", key).unwrap();
+        let b = db.find_or_create_user("kakao", "b", key).unwrap();
+        db.set_nickname(b, "계정닉").unwrap();
+        (a, b)
+    };
+    let rooms = Rooms::with_seed(TimerConfig::default(), GameSeed::from(1)).with_stats(db.clone());
+    let users = [
+        Some(User {
+            id: a,
+            nickname: None,
+        }),
+        Some(User {
+            id: b,
+            nickname: Some("계정닉".into()),
+        }),
+        None,
+        None,
+    ];
+    let mut peers = Vec::new();
+    let mut code = String::new();
+    let mut seat_names = Vec::new();
+    for (i, user) in users.into_iter().enumerate() {
+        let (session, rx) = Session::new(rooms.clone());
+        let mut peer = Peer {
+            session: session.with_user(user),
+            rx,
+        };
+        let apostle = Some(protocol::ApostleChoice {
+            apostle: "클로에".into(),
+            personality: None,
+        });
+        if i == 0 {
+            peer.session
+                .send(ClientMsg::CreateRoom {
+                    settings: None,
+                    nickname: "host".into(),
+                    length: GameLength::Tonpuu,
+                    public: false,
+                    apostle,
+                })
+                .await;
+        } else {
+            peer.session
+                .send(ClientMsg::JoinRoom {
+                    code: code.clone(),
+                    nickname: "guest".into(),
+                })
+                .await;
+        }
+        let ServerMsg::Joined { code: c, room, .. } = peer.next().await else {
+            panic!("joined")
+        };
+        code = c;
+        seat_names.push(room.seats[i].nickname.clone());
+        if i > 0 {
+            let choice = ClientMsg::ChooseApostle {
+                apostle: "클로에".into(),
+                personality: None,
+            };
+            peer.session.send(choice).await;
+        }
+        peers.push(peer);
+    }
+    assert_eq!(seat_names[0].as_deref(), Some("host"));
+    assert_eq!(seat_names[1].as_deref(), Some("계정닉"));
+    assert_eq!(seat_names[2].as_deref(), Some("guest"));
+    peers[0].session.send(ClientMsg::StartGame).await;
+
+    let drivers: Vec<_> = peers
+        .into_iter()
+        .map(|mut peer| {
+            tokio::spawn(async move {
+                loop {
+                    let msg = tokio::time::timeout(Duration::from_secs(20), peer.rx.recv())
+                        .await
+                        .expect("game should keep moving")
+                        .expect("room should remain alive");
+                    match msg {
+                        ServerMsg::Update { view, events, .. } => {
+                            if events
+                                .iter()
+                                .any(|e| matches!(e, Event::Win { .. } | Event::Draw { .. }))
+                            {
+                                peer.session.send(ClientMsg::NextRound).await;
+                            } else if !view.legal_actions.is_empty() {
+                                let action = choose(&view, &BotProfile::standard());
+                                peer.session.send(ClientMsg::Act { action }).await;
+                            }
+                        }
+                        ServerMsg::GameOver { result, .. } => return (peer, result),
+                        _ => {}
+                    }
+                }
+            })
+        })
+        .collect();
+    let mut result = None;
+    let mut keep = Vec::new();
+    for d in drivers {
+        let (peer, r) = d.await.unwrap();
+        result = Some(r);
+        keep.push(peer);
+    }
+    let ranks = result.unwrap().ranks;
+
+    let want = |i: usize| (1, i64::from(ranks[i] == 1), i64::from(ranks[i]));
+    let mut done = false;
+    for _ in 0..100 {
+        let (pa, pb) = {
+            let db = db.lock().unwrap();
+            (
+                db.profile(a).unwrap().unwrap(),
+                db.profile(b).unwrap().unwrap(),
+            )
+        };
+        if pa.games == 1 && pb.games == 1 {
+            assert_eq!((pa.games, pa.firsts, pa.rank_sum), want(0));
+            assert_eq!((pb.games, pb.firsts, pb.rank_sum), want(1));
+            done = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(done, "stats were not recorded");
+    assert_eq!(db.lock().unwrap().user_count().unwrap(), 2);
+    drop(keep);
+}

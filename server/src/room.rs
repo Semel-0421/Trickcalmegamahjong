@@ -4,6 +4,7 @@ use crate::play::{Delivery, Play};
 use crate::timer::Clocks;
 use crate::{
     config::TimerConfig,
+    db::Db,
     rooms::{Outbox, Registry, error},
 };
 use bot::{BotProfile, choose_with};
@@ -14,7 +15,10 @@ use rand::{
     SeedableRng, TryRng,
     rngs::{StdRng, SysRng},
 };
-use std::{sync::Weak, time::Duration};
+use std::{
+    sync::{Arc, Mutex, Weak},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
@@ -27,7 +31,7 @@ enum Command {
     Closed(Seat, Outbox),
     Reconnect(String, Outbox, oneshot::Sender<Result<Seat, ErrorCode>>),
     Join {
-        nickname: String,
+        player: (String, Option<i64>),
         out: Outbox,
         reply: oneshot::Sender<Result<Seat, ErrorCode>>,
     },
@@ -43,14 +47,14 @@ impl RoomHandle {
         self.tx.is_closed()
     }
 
-    pub(crate) async fn join(&self, nickname: String, out: Outbox) -> Result<Seat, ErrorCode> {
+    pub(crate) async fn join(
+        &self,
+        player: (String, Option<i64>),
+        out: Outbox,
+    ) -> Result<Seat, ErrorCode> {
         let (reply, rx) = oneshot::channel();
         self.tx
-            .send(Command::Join {
-                nickname,
-                out,
-                reply,
-            })
+            .send(Command::Join { player, out, reply })
             .await
             .map_err(|_| ErrorCode::RoomNotFound)?;
         rx.await.map_err(|_| ErrorCode::RoomNotFound)?
@@ -81,6 +85,8 @@ impl RoomHandle {
 struct Player {
     token: String,
     out: Option<Outbox>,
+    /// Logged-in account; its stats are updated when the game ends.
+    user_id: Option<i64>,
 }
 
 struct Room {
@@ -97,6 +103,7 @@ struct Room {
     /// When the next paced bot action is due.
     bot_deadline: Option<Instant>,
     ready: [bool; 4],
+    stats: Option<Arc<Mutex<Db>>>,
     tx: mpsc::WeakSender<Command>,
     disconnected_deadline: Option<Instant>,
     game_over_deadline: Option<tokio::time::Instant>,
@@ -122,11 +129,11 @@ pub(crate) fn spawn_room(
         Option<SeatApostle>,
         Option<RoomSettings>,
     ),
-    host: String,
+    host: (String, Option<i64>),
     out: Outbox,
     timer: TimerConfig,
     #[cfg(test)] seed: Option<GameSeed>,
-    (registry, lobby): (Weak<Registry>, Option<Lobby>),
+    (registry, lobby, stats): (Weak<Registry>, Option<Lobby>, Option<Arc<Mutex<Db>>>),
 ) -> Result<RoomHandle, ErrorCode> {
     let token = hex(&random_bytes::<16>()?);
     let (tx, mut rx) = mpsc::channel(64);
@@ -157,6 +164,7 @@ pub(crate) fn spawn_room(
         result_deadline: None,
         bot_deadline: None,
         ready: [false; 4],
+        stats,
         tx: tx.downgrade(),
         disconnected_deadline: None,
         game_over_deadline: None,
@@ -202,12 +210,8 @@ pub(crate) fn spawn_room(
             }
             idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
             match command {
-                Command::Join {
-                    nickname,
-                    out,
-                    reply,
-                } => {
-                    let result = room.join(nickname, out);
+                Command::Join { player, out, reply } => {
+                    let result = room.join(player, out);
                     let _ = reply.send(result);
                 }
                 Command::Closed(seat, out) => room.disconnect(seat, &out),
@@ -260,7 +264,7 @@ impl Room {
     fn add(
         &mut self,
         seat: Seat,
-        nickname: String,
+        (nickname, user_id): (String, Option<i64>),
         out: Outbox,
         token: String,
         apostle: Option<SeatApostle>,
@@ -277,6 +281,7 @@ impl Room {
         self.players[i] = Some(Player {
             token,
             out: Some(out),
+            user_id,
         });
         self.update_board();
         let token = self.players[i].as_ref().expect("just joined").token.clone();
@@ -363,7 +368,7 @@ impl Room {
         Ok(seat)
     }
 
-    fn join(&mut self, nickname: String, out: Outbox) -> Result<Seat, ErrorCode> {
+    fn join(&mut self, player: (String, Option<i64>), out: Outbox) -> Result<Seat, ErrorCode> {
         if self.info.started {
             return Err(ErrorCode::AlreadyStarted);
         }
@@ -375,7 +380,7 @@ impl Room {
             .ok_or(ErrorCode::RoomFull)?;
         let token = hex(&random_bytes::<16>()?);
         let seat = Seat(index as u8);
-        self.add(seat, nickname, out, token, None);
+        self.add(seat, player, out, token, None);
         Ok(seat)
     }
 
@@ -471,7 +476,8 @@ impl Room {
             ) {
                 self.wall_history.push(msg.clone());
             }
-            if matches!(msg, ServerMsg::GameOver { .. }) {
+            if let ServerMsg::GameOver { result, .. } = &msg {
+                self.record_stats(result.ranks);
                 self.game_over_deadline =
                     Some(tokio::time::Instant::now() + Duration::from_secs(5 * 60));
             }
@@ -481,6 +487,30 @@ impl Room {
                 self.broadcast(msg);
             }
         }
+    }
+
+    /// Update the stats of logged-in players still in a human seat. Guests and bots
+    /// have no account. The write runs off the room actor; failures are only logged.
+    fn record_stats(&self, ranks: [u8; 4]) {
+        let Some(stats) = self.stats.clone() else {
+            return;
+        };
+        let results: Vec<(i64, u8)> = (0..4)
+            .filter(|&i| self.info.seats[i].kind != SeatKind::Bot)
+            .filter_map(|i| Some((self.players[i].as_ref()?.user_id?, ranks[i])))
+            .collect();
+        if results.is_empty() {
+            return;
+        }
+        let played_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        tokio::task::spawn_blocking(move || {
+            let db = stats.lock().unwrap_or_else(|e| e.into_inner());
+            if let Err(e) = db.record_game(&results, played_at) {
+                eprintln!("stats: failed to record game: {e}");
+            }
+        });
     }
 
     fn start(&mut self) -> Result<(), ErrorCode> {

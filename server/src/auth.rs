@@ -308,6 +308,18 @@ impl Auth {
     }
 }
 
+/// The logged-in user (id and account nickname) behind a request's session cookie.
+pub(crate) async fn identify(auth: Arc<Auth>, headers: HeaderMap) -> Option<crate::rooms::User> {
+    tokio::task::spawn_blocking(move || {
+        let id = auth.current_user(&headers)?;
+        let nickname = auth.db().profile(id).ok()??.nickname;
+        Some(crate::rooms::User { id, nickname })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 pub async fn providers(State(state): State<AppState>) -> Response {
     let Some(auth) = &state.auth else {
         return bad(StatusCode::NOT_FOUND);

@@ -171,6 +171,19 @@ impl Db {
         ))
     }
 
+    /// Add one finished game for each `(user_id, rank)` in a single transaction.
+    pub fn record_game(&self, results: &[(i64, u8)], played_at: i64) -> rusqlite::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for &(user_id, rank) in results {
+            tx.execute(
+                "UPDATE stats SET games = games + 1, firsts = firsts + ?2, \
+                 rank_sum = rank_sum + ?3, last_played_at = ?4 WHERE user_id = ?1",
+                params![user_id, i64::from(rank == 1), i64::from(rank), played_at],
+            )?;
+        }
+        tx.commit()
+    }
+
     pub fn user_count(&self) -> rusqlite::Result<i64> {
         self.conn
             .query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))

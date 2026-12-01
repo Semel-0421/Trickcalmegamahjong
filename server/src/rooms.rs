@@ -3,6 +3,7 @@ use crate::{
     board::Lobby,
     code::new_code,
     config::TimerConfig,
+    db::Db,
     room::{RoomHandle, spawn_room},
 };
 use engine::{rules::GameLength, tile::Seat};
@@ -16,6 +17,13 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 use tokio::sync::{mpsc, watch};
+
+/// A logged-in account attached to a connection.
+#[derive(Clone, Debug)]
+pub struct User {
+    pub id: i64,
+    pub nickname: Option<String>,
+}
 
 pub(crate) type Registry = Mutex<HashMap<String, RoomHandle>>;
 #[derive(Clone)]
@@ -65,6 +73,7 @@ pub struct Rooms {
     lobby: Arc<OnceLock<Lobby>>,
     timer: TimerConfig,
     max_rooms: Option<usize>,
+    stats: Option<Arc<Mutex<Db>>>,
     #[cfg(test)]
     seed: Option<engine::seed::GameSeed>,
 }
@@ -76,6 +85,7 @@ impl Rooms {
             lobby: Arc::default(),
             timer,
             max_rooms: None,
+            stats: None,
             #[cfg(test)]
             seed: None,
         }
@@ -91,6 +101,12 @@ impl Rooms {
 
     pub fn with_max_rooms(mut self, max_rooms: Option<usize>) -> Self {
         self.max_rooms = max_rooms;
+        self
+    }
+
+    /// Record finished games of logged-in players into this database.
+    pub fn with_stats(mut self, db: Arc<Mutex<Db>>) -> Self {
+        self.stats = Some(db);
         self
     }
 
@@ -110,7 +126,7 @@ impl Rooms {
 
     fn create(
         &self,
-        nickname: String,
+        (nickname, user_id): (String, Option<i64>),
         length: GameLength,
         public: bool,
         apostle: Option<ApostleChoice>,
@@ -138,12 +154,16 @@ impl Rooms {
         let handle = spawn_room(
             code.clone(),
             (length, public, apostle, settings),
-            nickname,
+            (nickname, user_id),
             out,
             timer,
             #[cfg(test)]
             self.seed,
-            (Arc::downgrade(&self.registry), Some(self.lobby().clone())),
+            (
+                Arc::downgrade(&self.registry),
+                Some(self.lobby().clone()),
+                self.stats.clone(),
+            ),
         )?;
         registry.insert(code, handle.clone());
         Ok((handle, Seat(0)))
@@ -163,6 +183,7 @@ impl Rooms {
 pub struct Session {
     rooms: Rooms,
     out: Outbox,
+    user: Option<User>,
     joined: Option<(RoomHandle, Seat)>,
     subscribed: bool,
     pub(crate) shutdown: watch::Receiver<bool>,
@@ -188,12 +209,27 @@ impl Session {
                     tx: out,
                     shutdown: shutdown_tx,
                 },
+                user: None,
                 joined: None,
                 subscribed: false,
                 shutdown,
             },
             rx,
         )
+    }
+
+    /// Attach the logged-in account of this connection, if any.
+    pub fn with_user(mut self, user: Option<User>) -> Self {
+        self.user = user;
+        self
+    }
+
+    /// The seat name (the account nickname wins) and account id for this connection.
+    fn identity(&self, client_nickname: String) -> (String, Option<i64>) {
+        match &self.user {
+            Some(u) => (u.nickname.clone().unwrap_or(client_nickname), Some(u.id)),
+            None => (client_nickname, None),
+        }
     }
 
     pub async fn send(&mut self, msg: ClientMsg) {
@@ -233,7 +269,7 @@ impl Session {
                 if self.joined.is_some() {
                     return Err(ErrorCode::BadMessage);
                 }
-                let nickname = nickname_checked(nickname)?;
+                let nickname = self.identity(nickname_checked(nickname)?);
                 self.joined = Some(self.rooms.create(
                     nickname,
                     length,
@@ -247,7 +283,7 @@ impl Session {
                 if self.joined.is_some() {
                     return Err(ErrorCode::BadMessage);
                 }
-                let nickname = nickname_checked(nickname)?;
+                let nickname = self.identity(nickname_checked(nickname)?);
                 let room = self.rooms.get(&code)?;
                 let seat = room.join(nickname, self.out.clone()).await?;
                 self.joined = Some((room, seat));

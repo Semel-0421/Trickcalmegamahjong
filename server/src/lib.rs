@@ -17,7 +17,7 @@ use axum::{
         State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -57,6 +57,7 @@ impl AppState {
 
     /// Enable social login and the `/me` routes.
     pub fn with_auth(mut self, auth: auth::Auth) -> Self {
+        self.rooms = self.rooms.with_stats(auth.db.clone());
         self.auth = Some(Arc::new(auth));
         self
     }
@@ -98,22 +99,31 @@ impl Drop for Slot {
     }
 }
 
-async fn upgrade(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
+async fn upgrade(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
     let count = state.connections.fetch_add(1, Ordering::Relaxed) + 1;
     let slot = Slot(state.connections.clone());
     if state.config.max_connections.is_some_and(|max| count > max) {
         return (StatusCode::SERVICE_UNAVAILABLE, "server full").into_response();
     }
+    let user = match state.auth.clone() {
+        Some(auth) => auth::identify(auth, headers).await,
+        None => None,
+    };
     ws.max_message_size(16 * 1024)
         .max_frame_size(16 * 1024)
         .on_upgrade(move |ws| async move {
             let _slot = slot;
-            socket(ws, state.rooms).await
+            socket(ws, state.rooms, user).await
         })
 }
 
-async fn socket(mut ws: WebSocket, rooms: rooms::Rooms) {
-    let (mut session, mut outgoing) = rooms::Session::new(rooms);
+async fn socket(mut ws: WebSocket, rooms: rooms::Rooms, user: Option<rooms::User>) {
+    let (session, mut outgoing) = rooms::Session::new(rooms);
+    let mut session = session.with_user(user);
     let _ = rooms::run_until_closed(session.shutdown.clone(), async {
     loop {
         tokio::select! {
