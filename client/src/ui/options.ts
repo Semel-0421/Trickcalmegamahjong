@@ -5,6 +5,7 @@ import {
 } from "./settings";
 import type { BotSpeed } from "../protocol/BotSpeed";
 import { BGM_CREDIT_KO } from "../audio/bgm";
+import { accountSettingsSection } from "./account";
 
 /**
  * In-game options window (설정): sound, play toggles, screen, reset.
@@ -209,7 +210,7 @@ export function openOptions(opener: Element | null = document.activeElement): HT
 
   const body = document.createElement("div");
   body.className = "options-body";
-  body.append(sound, play, screen, other);
+  body.append(sound, play, screen, other, accountSettingsSection(() => closeOptions()));
   frame.append(head, body);
   dialog.append(frame);
 

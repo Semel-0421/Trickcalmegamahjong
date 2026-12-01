@@ -1,0 +1,31 @@
+/* Optional social login (home account area, nickname/privacy dialogs). */
+.home-account { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; }
+.account-panel {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .35rem .5rem;
+  padding: .3rem .6rem; border-radius: 1.2rem; background: var(--paper); box-shadow: 0 6px 18px rgba(32, 51, 43, .16);
+  color: var(--ink); max-width: 100%;
+}
+.account-name { font-size: .95rem; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-stats { font-size: .78rem; color: #4e5f56; }
+.account-panel button, .account-login {
+  min-height: 44px; min-width: 44px; padding: .2rem .8rem; border-radius: 999px; font-size: .85rem; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+}
+.account-login { text-decoration: none; border: 1px solid #245547; background: #fffcf4; color: #245547; }
+.account-login.login-kakao { background: #fee500; border-color: #c9b500; color: #2b2300; }
+.account-panel .privacy-link { background: transparent; border: 0; color: #4e5f56; text-decoration: underline; font-weight: 400; box-shadow: none; }
+.account-dialog { width: min(26rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow-y: auto; color: var(--ink); }
+.account-dialog::backdrop { background: rgb(20 31 25 / 62%); }
+.account-dialog h2 { margin: 0 0 .4rem; font-size: 1.15rem; }
+.account-dialog h3 { margin: .7rem 0 .2rem; font-size: .95rem; }
+.account-dialog p { margin: .2rem 0; font-size: .9rem; line-height: 1.45; }
+.account-list { margin: 0; padding-left: 1.2rem; font-size: .9rem; line-height: 1.5; }
+.account-form { display: grid; gap: .5rem; }
+.account-form input { font-size: 1rem; padding: .5rem .6rem; }
+.account-form .form-help { min-height: 1.2em; margin: 0; }
+.account-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .7rem; }
+.account-actions button { min-height: 44px; min-width: 5.5rem; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .home-top { gap: .4rem .6rem; }
+  .account-stats { display: none; }
+}

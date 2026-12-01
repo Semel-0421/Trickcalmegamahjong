@@ -51,6 +51,9 @@ function devBgm(): Plugin {
 }
 
 const tunnel = process.env.TUNNEL === "1";
+const wsTarget = process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787";
+/** Login and account routes go to the same host as /ws, over http(s). */
+const httpTarget = wsTarget.replace(/^ws/, "http");
 
 /**
  * Tunnel testers use the public Hungeul raster (plan 17 task 1) and public remix BGM
@@ -85,5 +88,5 @@ export default defineConfig({
       output: { manualChunks: (id: string) => (id.includes("node_modules/three/") ? "three" : undefined) },
     },
   },
-  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
+  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: wsTarget, ws: true }, "/auth": { target: httpTarget }, "/me": { target: httpTarget } } },
 });

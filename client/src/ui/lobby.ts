@@ -9,6 +9,9 @@ import { optionsButton } from "./options";
 import { codexButton, setCodexCatalog } from "./codex/codexDialog";
 import { BOT_SPEED_LABELS, liveOptions } from "./settings";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
+import { accountPanel } from "./account";
+import { currentMe, onAccountChange } from "../account";
+import { loadNickname } from "../nickname";
 import { apostleLine, linesFor, nextLine } from "../lines";
 
 /** Timer choices offered at room creation (plan 12 task 4). Default 30 + 10. */
@@ -48,6 +51,7 @@ export function lobby(
       </div>
       <h1 class="home-title">트릭컬 메가 마작</h1>
       <div class="home-options"></div>
+      <div class="home-account"></div>
     </header>
     <div class="home-hero" role="button" tabindex="0" aria-label="캐릭터를 눌러 대사 바꾸기" data-hero>
       <img class="home-apostle" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="352" height="352">
@@ -105,6 +109,7 @@ export function lobby(
   };
   setAvatar(chosen?.apostle ?? lastApostle);
   screen.querySelector(".home-options")!.append(codexButton("yaku"), optionsButton());
+  screen.querySelector(".home-account")!.append(accountPanel());
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
@@ -201,6 +206,23 @@ export function lobby(
     }
   };
   nickname.addEventListener("input", validate);
+  // Logged in: the account nickname is used and locked here; logging out restores the guest name.
+  let seenInLobby = false;
+  let locked = false;
+  const applyAccount = () => {
+    const account = currentMe();
+    const wasLocked = locked;
+    locked = Boolean(account?.nickname);
+    nickname.readOnly = locked;
+    if (account?.nickname) nickname.value = account.nickname;
+    else if (wasLocked) nickname.value = loadNickname() ?? "";
+    validate();
+  };
+  onAccountChange(applyAccount, () => {
+    seenInLobby ||= screen.isConnected;
+    return !seenInLobby || screen.isConnected;
+  });
+  applyAccount();
   code.addEventListener("input", () => {
     code.value = code.value.toUpperCase().slice(0, 6);
     validate();

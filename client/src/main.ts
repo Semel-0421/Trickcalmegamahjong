@@ -7,6 +7,8 @@ import { render } from "./ui/render";
 import { feedStage, resetStage } from "./ui/table";
 import { showNicknameModal } from "./ui/nickname-modal";
 import { loadNickname, saveNickname } from "./nickname";
+import { currentMe, onAccountChange, refreshAccount } from "./account";
+import { openNicknameDialog } from "./ui/account";
 import { loadApostleChoice } from "./apostleChoice";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
@@ -25,15 +27,17 @@ import { createBgm } from "./audio/bgm";
 const bgm = createBgm();
 // --- end BGM ---
 
+const accountReady = refreshAccount();
 await init();
 await playOpening();
+await accountReady;
 // Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).
 mountFullscreenToggle(document);
 // Portrait is unsupported: the gate covers every screen on touch devices held in portrait.
 const updateRotateGate = watchRotateGate();
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();
-let state: AppState = { ...initialState, nickname: loadNickname() ?? "", seat: saved?.seat, token: saved?.token };
+let state: AppState = { ...initialState, nickname: currentMe()?.nickname ?? loadNickname() ?? "", seat: saved?.seat, token: saved?.token };
 let incoming = Promise.resolve();
 let connection = 0;
 let autoStart = false;
@@ -95,7 +99,7 @@ function send(msg: ClientMsg): boolean {
     return false;
   }
   if (msg.type === "act") state = { ...state, pending: true };
-  if (msg.type === "create_room" || msg.type === "join_room") saveNickname(msg.nickname);
+  if ((msg.type === "create_room" || msg.type === "join_room") && !currentMe()) saveNickname(msg.nickname);
   if (msg.type === "join_room") joining = true;
   if (msg.type === "choose_apostle") state = { ...state, lastApostle: msg.apostle };
   if (msg.type === "create_room" && msg.apostle) state = { ...state, lastApostle: msg.apostle.apostle };
@@ -154,13 +158,25 @@ function draw(): void {
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 draw();
-showNicknameModal(name => {
-  state = { ...state, nickname: name };
-  // The lobby is reused across draws, so fill its field directly.
-  const field = app.querySelector<HTMLInputElement>('.lobby input[name="nickname"]');
-  if (field && !field.value.trim()) {
-    field.value = name;
-    field.dispatchEvent(new Event("input"));
-  }
-});
+function askGuestNickname(): void {
+  showNicknameModal(name => {
+    state = { ...state, nickname: name };
+    // The lobby is reused across draws, so fill its field directly.
+    const field = app.querySelector<HTMLInputElement>('.lobby input[name="nickname"]');
+    if (field && !field.value.trim()) {
+      field.value = name;
+      field.dispatchEvent(new Event("input"));
+    }
+  });
+}
+// A logged-in account's nickname replaces the guest name; keep game state in step (the lobby field follows itself).
+onAccountChange(() => {
+  const account = currentMe();
+  state = { ...state, nickname: account?.nickname ?? loadNickname() ?? "" };
+  if (account && account.nickname === null) openNicknameDialog(true);
+  else if (!account) askGuestNickname();
+}, () => true);
+const account = currentMe();
+if (!account) askGuestNickname();
+else if (account.nickname === null) openNicknameDialog(true);
 net.connect(url.href);
