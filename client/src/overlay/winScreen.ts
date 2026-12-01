@@ -13,17 +13,17 @@ import { profilePortrait, showProfileAbility } from "../ui/profile";
 import { seatName } from "../ui/room";
 
 const yakuNames: Record<Yaku, string> = {
-  Riichi: "리치", DoubleRiichi: "더블 리치", Ippatsu: "잇파츠", MenzenTsumo: "멘젠 쯔모", Haitei: "하이테이", Houtei: "호테이",
-  Rinshan: "린샨카이호", Chankan: "창깡", Pinfu: "핑후", Tanyao: "탕야오", Iipeikou: "이페코", YakuhaiSeatWind: "역패 지카제",
-  YakuhaiRoundWind: "역패 바카제", Haku: "역패 하쿠", Hatsu: "역패 하츠", Chun: "역패 츈", Chiitoitsu: "치또이츠",
-  SanshokuDoujun: "산쇼쿠 도준", Ittsu: "잇키츠칸", Chanta: "찬타", SanshokuDoukou: "산쇼쿠 도코", Sanankou: "산안코",
-  Sankantsu: "산깡쯔", Toitoi: "또이또이", Shousangen: "쇼산겐", Honroutou: "혼로토", Honitsu: "혼이츠", Junchan: "준찬",
-  Ryanpeikou: "량페코", Chinitsu: "친이츠", Kokushi: "코쿠시무소", Kokushi13: "코쿠시무소 13면", Suuankou: "스안코",
-  SuuankouTanki: "스안코 단기", Daisangen: "다이산겐", Shousuushii: "쇼스시", Daisuushii: "다이스시", Tsuuiisou: "츠이소",
-  Chinroutou: "친로토", Ryuuiisou: "류이소", Chuuren: "츄렌포토", JunseiChuuren: "준세이 츄렌포토", Suukantsu: "스깡쯔",
-  Tenhou: "텐호", Chiihou: "치호", Renhou: "렌호", SekijouSannen: "세키조산넨", Daisharin: "다이샤린", Daichikurin: "다이치쿠린",
-  Daisuurin: "다이스린", Benikujaku: "베니쿠자쿠", Hyakumangoku: "햐쿠만고쿠", Kinmonkyou: "킨몬쿄", Suurenkou: "스렌코",
-  Kokuiisou: "코쿠이소", Daichisei: "다이치세이", SevenSisters: "일곱 자매", WorldTreeEldr: "세계수 엘드르", Bolttagu: "볼따구",
+  Riichi: "리치", DoubleRiichi: "더블 리치", Ippatsu: "일발", MenzenTsumo: "멘젠쯔모", Haitei: "해저로월", Houtei: "하저로어",
+  Rinshan: "영상개화", Chankan: "창깡", Pinfu: "핑후", Tanyao: "탕야오", Iipeikou: "이페코", YakuhaiSeatWind: "자풍패",
+  YakuhaiRoundWind: "장풍패", Haku: "역패 백", Hatsu: "역패 발", Chun: "역패 중", Chiitoitsu: "치또이츠",
+  SanshokuDoujun: "삼색동순", Ittsu: "일기통관", Chanta: "찬타", SanshokuDoukou: "삼색동각", Sanankou: "산안커",
+  Sankantsu: "산깡쯔", Toitoi: "또이또이", Shousangen: "소삼원", Honroutou: "혼노두", Honitsu: "혼일색", Junchan: "준찬타",
+  Ryanpeikou: "량페코", Chinitsu: "청일색", Kokushi: "국사무쌍", Kokushi13: "국사무쌍 13면", Suuankou: "스안커",
+  SuuankouTanki: "스안커 단기", Daisangen: "대삼원", Shousuushii: "소사희", Daisuushii: "대사희", Tsuuiisou: "자일색",
+  Chinroutou: "청노두", Ryuuiisou: "녹일색", Chuuren: "구련보등", JunseiChuuren: "순정구련보등", Suukantsu: "스깡쯔",
+  Tenhou: "천화", Chiihou: "지화", Renhou: "인화", SekijouSannen: "석상삼년", Daisharin: "대차륜", Daichikurin: "대죽림",
+  Daisuurin: "대수린", Benikujaku: "홍공작", Hyakumangoku: "백만석", Kinmonkyou: "금문교", Suurenkou: "사연각",
+  Kokuiisou: "흑일색", Daichisei: "대칠성", SevenSisters: "일곱 자매", WorldTreeEldr: "세계수 엘드르", Bolttagu: "볼따구",
   CultLeaderAdvent: "교주님 강림",
 };
 
