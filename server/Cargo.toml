@@ -12,6 +12,7 @@ dev-deal = []
 axum = { version = "0.8.9", features = ["ws"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
 protocol = { path = "../protocol" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.154"
 engine = { path = "../engine" }
 bot = { path = "../bot" }

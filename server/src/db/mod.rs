@@ -7,9 +7,12 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub mod progress;
+
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("migrations/0001_accounts.sql")),
     (2, include_str!("migrations/0002_progress.sql")),
+    (3, include_str!("migrations/0003_outside_match.sql")),
 ];
 
 #[derive(Debug)]
@@ -284,15 +287,16 @@ mod tests {
     #[test]
     fn migrations_are_idempotent() {
         let path = tmp_db("db-mig");
+        let expected = MIGRATIONS.len() as i64;
         let v = Db::open(&path, KEY).unwrap().schema_version().unwrap();
-        assert_eq!(v, 2);
+        assert_eq!(v, expected);
         let db = Db::open(&path, KEY).unwrap();
-        assert_eq!(db.schema_version().unwrap(), 2);
+        assert_eq!(db.schema_version().unwrap(), expected);
         let rows: i64 = db
             .conn
             .query_row("SELECT COUNT(*) FROM schema_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(rows, 2);
+        assert_eq!(rows, expected);
     }
 
     #[test]

@@ -1,0 +1,47 @@
+{
+  "ranks": [
+    { "id": 0, "name": "사도", "promo_points": 100, "start_points": 0, "bot_allowed": true, "demote_allowed": false },
+    { "id": 1, "name": "이품사도", "promo_points": 200, "start_points": 50, "bot_allowed": false, "demote_allowed": true },
+    { "id": 2, "name": "삼품사도", "promo_points": 300, "start_points": 50, "bot_allowed": false, "demote_allowed": true },
+    { "id": 3, "name": "사제", "promo_points": 400, "start_points": 50, "bot_allowed": false, "demote_allowed": true },
+    { "id": 4, "name": "사제장", "promo_points": 500, "start_points": 50, "bot_allowed": false, "demote_allowed": true },
+    { "id": 5, "name": "교주", "promo_points": null, "start_points": 50, "bot_allowed": false, "demote_allowed": true }
+  ],
+  "rank_deltas": [30, 10, -10, -30],
+  "gold": {
+    "by_rank": [100, 70, 50, 30],
+    "bot_daily_game_cap": 10
+  },
+  "daily_missions": {
+    "per_mission_gold": 30,
+    "all_clear_gold": 100,
+    "all_clear_stickers": 1,
+    "items": [
+      { "id": "play_game", "label": "대국 1판 완주", "target": 1 },
+      { "id": "win_hand", "label": "화료 1회", "target": 1 },
+      { "id": "ability_or_riichi", "label": "능력 또는 리치 1회 사용", "target": 1 }
+    ]
+  },
+  "apostle_unlock_stickers": {
+    "3": 3,
+    "2": 10,
+    "1": 40
+  },
+  "shop": [
+    { "id": "back_gold_coin", "slot": "tile_back", "name": "황금 골디 패 뒷면", "currency": "gold", "price": 300, "value": "#c9962c" },
+    { "id": "back_royal_plum", "slot": "tile_back", "name": "왕국 자두 패 뒷면", "currency": "gold", "price": 300, "value": "#6b3a6e" },
+    { "id": "back_forest_moss", "slot": "tile_back", "name": "세계수 이끼 패 뒷면", "currency": "gold", "price": 300, "value": "#2f6b4f" },
+    { "id": "back_crepe_pink", "slot": "tile_back", "name": "크레페 딸기 패 뒷면", "currency": "stickers", "price": 2, "value": "#c85b7a" },
+
+    { "id": "mat_worldtree", "slot": "table_mat", "name": "세계수 숲 매트", "currency": "gold", "price": 400, "value": "#1b4d3a" },
+    { "id": "mat_midnight", "slot": "table_mat", "name": "별밤 엘리아스 매트", "currency": "gold", "price": 400, "value": "#1b2b4a" },
+    { "id": "mat_crimson", "slot": "table_mat", "name": "왕도 융단 매트", "currency": "gold", "price": 400, "value": "#59202b" },
+    { "id": "mat_crepe_cream", "slot": "table_mat", "name": "크레페 크림 매트", "currency": "stickers", "price": 3, "value": "#4a3b2c" },
+
+    { "id": "title_cheek_pinch", "slot": "title", "name": "볼따구 수집가", "currency": "gold", "price": 200, "value": "볼따구 수집가" },
+    { "id": "title_riichi_lover", "slot": "title", "name": "리치 애호가", "currency": "gold", "price": 200, "value": "리치 애호가" },
+    { "id": "title_worldtree_guard", "slot": "title", "name": "세계수 수호자", "currency": "gold", "price": 350, "value": "세계수 수호자" },
+    { "id": "title_crepe_favorite", "slot": "title", "name": "크레페의 애제자", "currency": "stickers", "price": 2, "value": "크레페의 애제자" },
+    { "id": "title_elias_master", "slot": "title", "name": "엘리아스 대마작사", "currency": "stickers", "price": 5, "value": "엘리아스 대마작사" }
+  ]
+}

@@ -2,6 +2,7 @@ use crate::apostle::{SeatApostle, catalog};
 use crate::auth::SharedDb;
 use crate::board::Lobby;
 use crate::play::{Delivery, Play};
+use crate::progression::MatchTracker;
 use crate::timer::Clocks;
 use crate::{
     config::TimerConfig,
@@ -108,6 +109,7 @@ struct Room {
     tx: mpsc::WeakSender<Command>,
     disconnected_deadline: Option<Instant>,
     game_over_deadline: Option<tokio::time::Instant>,
+    tracker: MatchTracker,
 }
 
 pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], ErrorCode> {
@@ -170,6 +172,7 @@ pub(crate) fn spawn_room(
         tx: tx.downgrade(),
         disconnected_deadline: None,
         game_over_deadline: None,
+        tracker: MatchTracker::default(),
     };
     room.add(Seat(0), host, out, token, apostle);
     let mut idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
@@ -474,9 +477,14 @@ impl Room {
             }),
             now,
         );
+        let mut observed_update = false;
         for (seat, mut msg) in messages {
-            if let ServerMsg::Update { timer, .. } = &mut msg {
+            if let ServerMsg::Update { timer, events, .. } = &mut msg {
                 **timer = self.clocks.info(now);
+                if !observed_update {
+                    self.tracker.observe_events(events);
+                    observed_update = true;
+                }
             }
             if matches!(
                 msg,
@@ -497,16 +505,35 @@ impl Room {
         }
     }
 
-    /// Writes the final rank of every logged-in seat; guests and bots have no account.
+    /// Writes the final rank and outside-match progression of every logged-in seat; guests and bots have no account.
     fn record_results(&self, ranks: [u8; 4]) {
         let Some(db) = &self.db else { return };
         let Ok(db) = db.lock() else { return };
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        for (user, rank) in self.users.iter().zip(ranks) {
+        let economy = crate::economy::shared();
+        let has_bots = self.info.seats.iter().any(|s| s.kind != SeatKind::Human);
+        for (seat_idx, (user, rank)) in self.users.iter().zip(ranks).enumerate() {
             if let Some(user) = user {
-                let _ = db.record_game(*user, rank, now);
+                // Disconnected human seats are settled as 4th place (design doc 29 §6).
+                let effective_rank = if self.players[seat_idx].is_none() {
+                    4
+                } else {
+                    rank
+                };
+                let _ = db.record_game(*user, effective_rank, now);
+                let missions = self.tracker.mission_deltas(seat_idx);
+                let quests = self.tracker.quest_deltas(seat_idx, economy);
+                let _ = db.settle_match_progress(
+                    *user,
+                    economy,
+                    effective_rank,
+                    has_bots,
+                    &missions,
+                    &quests,
+                    now,
+                );
             }
         }
     }

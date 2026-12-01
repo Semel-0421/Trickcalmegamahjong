@@ -202,7 +202,11 @@ fn origin_ok(auth: &Auth, headers: &HeaderMap) -> bool {
     }
 }
 
-fn guard(state: &AppState, headers: &HeaderMap, method: &Method) -> Result<Auth, StatusCode> {
+pub(crate) fn guard(
+    state: &AppState,
+    headers: &HeaderMap,
+    method: &Method,
+) -> Result<Auth, StatusCode> {
     let auth = state.auth.clone().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     if method != Method::GET && !origin_ok(&auth, headers) {
         return Err(StatusCode::FORBIDDEN);

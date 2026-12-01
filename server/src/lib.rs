@@ -8,7 +8,9 @@ pub mod config;
 pub mod db;
 #[cfg(any(test, feature = "dev-deal"))]
 mod dev_deal;
+pub mod economy;
 mod play;
+pub mod progression;
 mod room;
 pub mod rooms;
 pub mod secrets;
@@ -38,6 +40,7 @@ pub struct AppState {
     pub rooms: rooms::Rooms,
     /// None when the database could not be opened: guest play only.
     pub auth: Option<auth::Auth>,
+    pub economy: Arc<economy::Economy>,
     connections: Arc<AtomicUsize>,
     started: Instant,
 }
@@ -53,6 +56,7 @@ impl AppState {
             rooms: rooms::Rooms::new(config.timer).with_max_rooms(config.max_rooms),
             config,
             auth: None,
+            economy: Arc::new(economy::shared().clone()),
             connections: Arc::default(),
             started: Instant::now(),
         }
@@ -74,6 +78,7 @@ pub fn app(state: AppState) -> axum::Router {
         .route("/ws", get(upgrade))
         .route("/admin/stats", get(stats))
         .merge(auth::routes())
+        .merge(progression::routes())
         .with_state(state)
 }
 
