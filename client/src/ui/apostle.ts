@@ -1,4 +1,5 @@
 import portraitManifest from "../apostle-portraits.json";
+import { isApostleUnlocked } from "../progression";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { Personality } from "../protocol/Personality";
@@ -17,9 +18,9 @@ export function portraitFile(name: string): string | undefined {
   return portraitFiles.get(name);
 }
 
-/** Whether an apostle can be chosen yet: only apostles with a portrait are implemented. Used by the picker and the codex. */
+/** Whether an apostle can be chosen yet: starter fan-art apostles or unlocked via quest/stickers (Plan 25). */
 export function isSelectableApostle(apostle: ApostleInfo): boolean {
-  return portraitFiles.has(apostle.name);
+  return portraitFiles.has(apostle.name) || isApostleUnlocked(apostle.name);
 }
 
 export function portrait(apostle: ApostleInfo, labelled = false): HTMLElement {

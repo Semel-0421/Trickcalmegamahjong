@@ -215,3 +215,21 @@ main:has(> .lobby) { padding: 0; }
   .account-summary { max-width: 9rem; font-size: .7rem; }
   .account-link { font-size: .7rem; padding: 0 .2rem; }
 }
+
+/* Outside-match progression modals (Plan 25) */
+.progression-dialog { max-width: min(92vw, 34rem); width: 100%; max-height: 86vh; overflow-y: auto; }
+.progression-balances { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .9rem; margin: 0 0 .6rem; }
+.currency-ico { width: 1.05em; height: 1.05em; vertical-align: -0.15em; flex: none; }
+.mission-list, .shop-list, .unlock-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .4rem; max-height: 46vh; overflow-y: auto; }
+.mission-row, .shop-row, .unlock-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .45rem .6rem; border-radius: .45rem; background: #ffffff0e; }
+.mission-row.is-done { background: #3c8c5c2e; }
+.shop-tabs { display: flex; gap: .35rem; margin-bottom: .5rem; }
+.shop-tab { min-height: 44px; padding: .3rem .75rem; }
+.shop-tab.is-active { outline: 2px solid #f0bd43; }
+.shop-swatch { width: 1.6rem; height: 1.6rem; border-radius: .35rem; border: 1px solid #ffffff40; flex: none; }
+.shop-title-preview { padding: .15rem .45rem; border-radius: .3rem; background: #f0bd4326; color: #ffe7a3; font-size: .8rem; }
+.shop-name { flex: 1; }
+.unlock-search { width: 100%; box-sizing: border-box; margin-bottom: .45rem; padding: .4rem .6rem; }
+.unlock-meta { flex: 1; min-width: 0; }
+.unlock-desc { font-size: .82rem; opacity: .82; }
+.unlock-done { color: #7ae59b; font-weight: 700; font-size: .85rem; }

@@ -2,6 +2,8 @@ import {
   changeNickname, fetchProviders, getAccount, logout, LOGIN_PATHS, needsNickname, PRIVACY_PATH, statsSummary,
   subscribeAccount, type Account, type Providers,
 } from "../account";
+import { getProgress, refreshProgress, setProgress, subscribeProgress, type FullProgress } from "../progression";
+import { openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
 import { validNickname } from "../nickname";
 
 let promptedFirstLogin = false;
@@ -100,23 +102,32 @@ export function accountPanel(): HTMLElement {
   const root = document.createElement("div");
   root.className = "home-account";
   let providers: Providers = { google: false, kakao: false };
-  const render = (account: Account | null) => {
+  const render = (account: Account | null, progress: FullProgress | null = getProgress()) => {
     const nodes: HTMLElement[] = [];
     if (account) {
       const info = document.createElement("span");
       info.className = "account-summary";
-      info.textContent = [account.nickname, statsSummary(account.stats)].filter(Boolean).join(" · ");
-      const menu = document.createElement("button");
-      menu.type = "button";
-      menu.className = "account-button";
-      menu.dataset.accountMenu = "";
-      menu.setAttribute("aria-haspopup", "dialog");
-      menu.textContent = "계정";
-      menu.addEventListener("click", () => {
+      const rankPart = progress ? `[${progress.rank_name}]` : null;
+      const currencyPart = progress ? `${progress.gold}G · 스티커 ${progress.stickers}` : null;
+      info.textContent = [rankPart, account.nickname, statsSummary(account.stats), currencyPart].filter(Boolean).join(" · ");
+      const mkBtn = (label: string, attr: string, onClick: () => void) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "account-button";
+        b.dataset[attr] = "";
+        b.setAttribute("aria-haspopup", "dialog");
+        b.textContent = label;
+        b.addEventListener("click", onClick);
+        return b;
+      };
+      const missionsBtn = mkBtn("임무", "missionsMenu", () => openMissionsDialog());
+      const shopBtn = mkBtn("상점", "shopMenu", () => openShopDialog());
+      const unlockBtn = mkBtn("해금", "unlockMenu", () => openUnlockDialog());
+      const menu = mkBtn("계정", "accountMenu", () => {
         const latest = getAccount();
         if (latest) openDialog(accountDialog(latest));
       });
-      nodes.push(info, menu);
+      nodes.push(info, missionsBtn, shopBtn, unlockBtn, menu);
     } else {
       for (const [key, label] of [["google", "Google로 로그인"], ["kakao", "카카오로 로그인"]] as const) {
         if (!providers[key]) continue;
@@ -142,16 +153,24 @@ export function accountPanel(): HTMLElement {
     promptedFirstLogin = true;
     openDialog(nicknameDialog("닉네임을 정해 주세요", "", true));
   };
-  render(getAccount());
+  render(getAccount(), getProgress());
   maybePrompt(getAccount());
+  if (getAccount()) void refreshProgress();
   let seen = false;
   const unsubscribe = subscribeAccount(account => {
     seen ||= root.isConnected;
-    if (seen && !root.isConnected) { unsubscribe(); return; }
-    render(account);
+    if (seen && !root.isConnected) { unsubscribe(); unsubProg(); return; }
+    if (account) void refreshProgress();
+    else setProgress(null);
+    render(account, getProgress());
     maybePrompt(account);
   });
-  void fetchProviders().then(found => { providers = found; render(getAccount()); });
+  const unsubProg = subscribeProgress(progress => {
+    seen ||= root.isConnected;
+    if (seen && !root.isConnected) { unsubscribe(); unsubProg(); return; }
+    render(getAccount(), progress);
+  });
+  void fetchProviders().then(found => { providers = found; render(getAccount(), getProgress()); });
   return root;
 }
 
