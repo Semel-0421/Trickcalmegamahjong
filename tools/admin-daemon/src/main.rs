@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod apk;
+mod backup;
 mod deploy;
 mod ports;
 mod procs;
@@ -36,6 +37,8 @@ struct App {
     remote_urls: Arc<RwLock<Vec<String>>>,
     /// Phone app builds served at /app/version and /app/apk.
     apk: apk::Builder,
+    /// Encrypted R2 backups of the login database.
+    backup: Arc<backup::Backup>,
 }
 
 /// The PC's MagicDNS name (`pc.tailnet.ts.net`, no trailing dot) from `tailscale status --json`.
@@ -174,6 +177,9 @@ async fn status(State(app): State<App>) -> Json<serde_json::Value> {
     s["commit"] = app.stack.cached_commit().into();
     s["phone_remote"] = app.remote_url.read().await.clone().into();
     s["remote_urls"] = app.remote_urls.read().await.clone().into();
+    if let (Some(dst), Some(src)) = (s.as_object_mut(), app.backup.status_json().as_object()) {
+        dst.extend(src.clone());
+    }
     Json(s)
 }
 async fn start(State(app): State<App>) -> Json<serde_json::Value> {
@@ -182,10 +188,12 @@ async fn start(State(app): State<App>) -> Json<serde_json::Value> {
 }
 async fn stop(State(app): State<App>) -> Json<serde_json::Value> {
     app.stack.stop("stopped by admin").await;
+    app.backup.run_once().await;
     Json(app.stack.status().await)
 }
 async fn restart(State(app): State<App>) -> Json<serde_json::Value> {
     app.stack.stop("restarting").await;
+    app.backup.run_once().await;
     app.stack.start().await;
     Json(app.stack.status().await)
 }
@@ -327,6 +335,20 @@ async fn serve_phone_remote(app: App) {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = data_dir();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("restore-db") {
+        // `admin-daemon restore-db [--file name] [--to path]`; see tools/restore-db.ps1.
+        return match backup::restore_cli(&dir, &args[1..]).await {
+            Ok(msg) => {
+                println!("{msg}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("restore-db failed: {e}");
+                std::process::exit(1);
+            }
+        };
+    }
     std::fs::create_dir_all(dir.join("logs"))?;
     let token = load_or_create_token(&dir)?;
     // The live checkout follows GitHub; set it with TRICKCAL_ROOT or %LOCALAPPDATA%/trickcal-admin/live-root.
@@ -349,8 +371,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         remote_url: Arc::new(RwLock::new(None)),
         remote_urls: Arc::new(RwLock::new(Vec::new())),
         apk: apk::Builder::new(root, dir.join("apk")),
+        backup: backup::Backup::from_admin_dir(&dir),
     };
     tokio::spawn(app.stack.clone().watch());
+    tokio::spawn(app.backup.clone().run_forever());
     tokio::spawn(serve_phone_remote(app.clone()));
     if live.is_some() {
         // Prefer main (auto-deploy target). Override with TRICKCAL_DEPLOY_BRANCH when needed.
@@ -392,6 +416,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("phone remote: waiting for Tailscale (same account on PC and phone)");
     axum::serve(local, router(app.clone(), true)).await?;
     app.stack.stop("daemon exit").await;
+    app.backup.run_once().await;
     Ok(())
 }
 
@@ -406,6 +431,7 @@ mod tests {
             stack: Arc::new(Stack::new(tmp.clone(), tmp.clone())),
             token: Arc::new("t".repeat(40)),
             apk: apk::Builder::new(tmp.clone(), tmp.join("apk-none")),
+            backup: backup::Backup::new(&tmp.join("no-admin"), None),
             remote_url: Arc::new(RwLock::new(Some("http://100.64.0.1:8790".into()))),
             remote_urls: Arc::new(RwLock::new(vec![
                 "http://pc.tail.ts.net:8790".into(),
@@ -521,6 +547,14 @@ mod tests {
         let s = status(State(app)).await.0;
         assert_eq!(s["remote_urls"][0], "http://pc.tail.ts.net:8790");
         assert_eq!(s["remote_urls"][1], "http://100.64.0.1:8790");
+    }
+
+    #[tokio::test]
+    async fn status_has_backup_fields() {
+        let s = status(State(test_app())).await.0;
+        assert_eq!(s["backup_enabled"], false);
+        assert!(s["last_backup_at"].is_null());
+        assert!(s["last_backup_error"].is_null());
     }
 
     #[test]
