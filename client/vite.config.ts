@@ -80,7 +80,7 @@ function blockRawPrivatePaths(): Plugin {
 
 export default defineConfig({
   plugins: tunnel ? [blockRawPrivatePaths(), devBgm()] : [privateAtlas(), devBgm()],
-  test: { environment: "jsdom" },
+  test: { environment: "jsdom", setupFiles: ["./src/test-setup.ts"] },
   // three.js changes far less often than game code: a separate chunk stays cached across deploys.
   build: {
     chunkSizeWarningLimit: 700, // the three.js chunk alone is ~626 kB
