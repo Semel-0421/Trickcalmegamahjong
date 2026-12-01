@@ -7,6 +7,7 @@ import { render } from "./ui/render";
 import { feedStage, resetStage } from "./ui/table";
 import { showNicknameModal } from "./ui/nickname-modal";
 import { loadNickname, saveNickname } from "./nickname";
+import { refreshAccount } from "./account";
 import { loadApostleChoice } from "./apostleChoice";
 import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
@@ -33,7 +34,9 @@ mountFullscreenToggle(document);
 const updateRotateGate = watchRotateGate();
 const app = document.querySelector<HTMLDivElement>("#app")!;
 const saved = savedSession();
-let state: AppState = { ...initialState, nickname: loadNickname() ?? "", seat: saved?.seat, token: saved?.token };
+// Optional login: a logged-in account's nickname replaces the guest one (plan 21 task 5).
+const account = await refreshAccount();
+let state: AppState = { ...initialState, nickname: account?.nickname ?? loadNickname() ?? "", seat: saved?.seat, token: saved?.token };
 let incoming = Promise.resolve();
 let connection = 0;
 let autoStart = false;
@@ -154,7 +157,7 @@ function draw(): void {
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 draw();
-showNicknameModal(name => {
+if (!account) showNicknameModal(name => {
   state = { ...state, nickname: name };
   // The lobby is reused across draws, so fill its field directly.
   const field = app.querySelector<HTMLInputElement>('.lobby input[name="nickname"]');

@@ -6,6 +6,9 @@ import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import { optionsButton } from "./options";
+import { accountPanel } from "./account";
+import { getAccount, subscribeAccount } from "../account";
+import { loadNickname } from "../nickname";
 import { codexButton, setCodexCatalog } from "./codex/codexDialog";
 import { BOT_SPEED_LABELS, liveOptions } from "./settings";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
@@ -105,6 +108,7 @@ export function lobby(
   };
   setAvatar(chosen?.apostle ?? lastApostle);
   screen.querySelector(".home-options")!.append(codexButton("yaku"), optionsButton());
+  screen.querySelector(".home-top")!.insertBefore(accountPanel(), screen.querySelector(".home-options"));
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
@@ -159,6 +163,23 @@ export function lobby(
     return speed ? { ...DEFAULT_SETTINGS, bot_speed: speed } : { ...DEFAULT_SETTINGS };
   };
   nickname.value = name;
+  // A logged-in account supplies the nickname; logging out restores the saved guest name.
+  const useAccountName = () => {
+    const account = getAccount();
+    nickname.readOnly = account !== null;
+    nickname.title = account ? "계정 닉네임입니다. 계정 메뉴에서 바꿀 수 있습니다." : "";
+    if (account) nickname.value = account.nickname;
+    else if (nickname.readOnly === false && lastAccountName !== null) nickname.value = loadNickname() ?? "";
+    lastAccountName = account?.nickname ?? null;
+    nickname.dispatchEvent(new Event("input"));
+  };
+  let lastAccountName: string | null = null;
+  let attached = false;
+  const unsubscribeAccount = subscribeAccount(() => {
+    attached ||= screen.isConnected;
+    if (attached && !screen.isConnected) { unsubscribeAccount(); return; }
+    useAccountName();
+  });
   const closePublic = () => {
     publicDialog.close?.();
     publicDialog.removeAttribute("open");
@@ -350,5 +371,6 @@ export function lobby(
   practiceButton.setAttribute("aria-expanded", "false");
   practiceButton.setAttribute("aria-haspopup", "dialog");
   refresh([], []);
+  if (getAccount()) useAccountName();
   return Object.assign(screen, { refresh });
 }

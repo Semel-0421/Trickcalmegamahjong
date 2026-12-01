@@ -5,6 +5,7 @@ import {
 } from "./settings";
 import type { BotSpeed } from "../protocol/BotSpeed";
 import { BGM_CREDIT_KO } from "../audio/bgm";
+import { deleteAccount, getAccount, PRIVACY_PATH } from "../account";
 
 /**
  * In-game options window (설정): sound, play toggles, screen, reset.
@@ -205,7 +206,54 @@ export function openOptions(opener: Element | null = document.activeElement): HT
   status.setAttribute("role", "status");
   const notice = document.createElement("p");
   notice.textContent = FULL_FAN_NOTICE;
-  const other = section("기타", reset, confirm, status, notice);
+  const privacy = document.createElement("a");
+  privacy.className = "opt-action opt-link";
+  privacy.href = PRIVACY_PATH;
+  privacy.target = "_blank";
+  privacy.rel = "noopener";
+  privacy.dataset.privacyLink = "";
+  privacy.textContent = "개인정보 처리 안내";
+  const other = section("기타", reset, confirm, status, privacy, notice);
+
+  // 계정 삭제: only for a logged-in account. Asks first, then DELETE /me removes everything on the server.
+  if (getAccount()) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "opt-action opt-danger";
+    remove.dataset.deleteAccount = "";
+    remove.textContent = "계정 삭제";
+    const sure = document.createElement("div");
+    sure.className = "opt-confirm";
+    sure.hidden = true;
+    sure.setAttribute("role", "group");
+    sure.setAttribute("aria-label", "계정 삭제 확인");
+    const warn = document.createElement("p");
+    warn.textContent = "계정과 전적이 모두 삭제되고 되돌릴 수 없습니다. 삭제할까요?";
+    const doDelete = document.createElement("button");
+    doDelete.type = "button";
+    doDelete.className = "opt-action opt-danger";
+    doDelete.dataset.confirmDeleteAccount = "";
+    doDelete.textContent = "삭제하기";
+    const keep = document.createElement("button");
+    keep.type = "button";
+    keep.className = "opt-action";
+    keep.textContent = "취소";
+    sure.append(warn, doDelete, keep);
+    remove.addEventListener("click", () => { remove.hidden = true; sure.hidden = false; keep.focus(); });
+    keep.addEventListener("click", () => { sure.hidden = true; remove.hidden = false; remove.focus(); });
+    doDelete.addEventListener("click", async () => {
+      doDelete.disabled = true;
+      if (await deleteAccount()) {
+        remove.remove();
+        sure.remove();
+        status.textContent = "계정을 삭제했습니다.";
+      } else {
+        doDelete.disabled = false;
+        status.textContent = "계정을 삭제하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+      }
+    });
+    other.append(remove, sure);
+  }
 
   const body = document.createElement("div");
   body.className = "options-body";
