@@ -8,6 +8,7 @@ use engine::{
     rules::{AbilityConfig, GameLength, LocalYakumanSet, Rules},
     seed::GameSeed,
     tile::Seat,
+    wall::Wall,
 };
 use protocol::{ErrorCode, ServerMsg};
 use sha2::{Digest, Sha256};
@@ -66,6 +67,30 @@ impl Play {
         local_yakuman: bool,
         dice: DiceRoll,
     ) -> Result<Self, ErrorCode> {
+        Self::build(length, seed, apostles, local_yakuman, dice, None)
+    }
+
+    /// Dev/test rigging: the first hand is dealt from `wall`.
+    #[cfg(any(test, feature = "dev-deal"))]
+    pub fn new_rigged(
+        length: GameLength,
+        seed: GameSeed,
+        apostles: [SeatApostle; 4],
+        local_yakuman: bool,
+        dice: DiceRoll,
+        wall: Wall,
+    ) -> Result<Self, ErrorCode> {
+        Self::build(length, seed, apostles, local_yakuman, dice, Some(wall))
+    }
+
+    fn build(
+        length: GameLength,
+        seed: GameSeed,
+        apostles: [SeatApostle; 4],
+        local_yakuman: bool,
+        dice: DiceRoll,
+        wall: Option<Wall>,
+    ) -> Result<Self, ErrorCode> {
         let salt = random_bytes()?;
         let rules = Rules {
             length,
@@ -75,8 +100,12 @@ impl Play {
             ability_version: engine::rules::AbilityVersion::V2,
         };
         let engine_apostles = std::array::from_fn(|i| Some(to_engine_seat(&apostles[i])));
+        let game = match wall {
+            Some(wall) => Game::new_with_wall(rules, seed, engine_apostles, dice, wall),
+            None => Game::new_with_dice(rules, seed, engine_apostles, dice),
+        };
         Ok(Self {
-            game: Game::new_with_dice(rules, seed, engine_apostles, dice),
+            game,
             seed,
             salt,
             apostles,

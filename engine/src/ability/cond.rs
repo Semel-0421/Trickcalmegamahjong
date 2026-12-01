@@ -101,7 +101,7 @@ pub fn closed_han(yaku: Yaku) -> Option<u32> {
         Yaku::SanshokuDoujun | Yaku::Ittsu | Yaku::Chanta => Some(2),
         Yaku::Honitsu | Yaku::Junchan => Some(3),
         Yaku::Chinitsu => Some(6),
-        Yaku::CultLeaderAdvent => Some(5),
+        Yaku::CultLeaderAdvent => Some(6),
         _ => None,
     }
 }

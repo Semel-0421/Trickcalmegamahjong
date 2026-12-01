@@ -3,6 +3,10 @@ import type { Yaku } from "../protocol/Yaku";
 import type { OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
+import { winFxPlan } from "../scene/winFxTier";
+import { lowSpecOn } from "../ui/settings";
+import { playWinTierFx, preloadWinFx, resolveWinFx } from "./winTierFx";
+import { resultStamp } from "./resultStamp";
 import { artFor } from "./art";
 import { portraitFile } from "../ui/apostle";
 import { LEAD_MS, loadThemeClip, loadThemeShots, playYakuman, resolveYakuman } from "./yakumanFx";
@@ -13,17 +17,17 @@ import { profilePortrait, showProfileAbility } from "../ui/profile";
 import { seatName } from "../ui/room";
 
 const yakuNames: Record<Yaku, string> = {
-  Riichi: "리치", DoubleRiichi: "더블 리치", Ippatsu: "잇파츠", MenzenTsumo: "멘젠 쯔모", Haitei: "하이테이", Houtei: "호테이",
-  Rinshan: "린샨카이호", Chankan: "창깡", Pinfu: "핑후", Tanyao: "탕야오", Iipeikou: "이페코", YakuhaiSeatWind: "역패 지카제",
-  YakuhaiRoundWind: "역패 바카제", Haku: "역패 하쿠", Hatsu: "역패 하츠", Chun: "역패 츈", Chiitoitsu: "치또이츠",
-  SanshokuDoujun: "산쇼쿠 도준", Ittsu: "잇키츠칸", Chanta: "찬타", SanshokuDoukou: "산쇼쿠 도코", Sanankou: "산안코",
-  Sankantsu: "산깡쯔", Toitoi: "또이또이", Shousangen: "쇼산겐", Honroutou: "혼로토", Honitsu: "혼이츠", Junchan: "준찬",
-  Ryanpeikou: "량페코", Chinitsu: "친이츠", Kokushi: "코쿠시무소", Kokushi13: "코쿠시무소 13면", Suuankou: "스안코",
-  SuuankouTanki: "스안코 단기", Daisangen: "다이산겐", Shousuushii: "쇼스시", Daisuushii: "다이스시", Tsuuiisou: "츠이소",
-  Chinroutou: "친로토", Ryuuiisou: "류이소", Chuuren: "츄렌포토", JunseiChuuren: "준세이 츄렌포토", Suukantsu: "스깡쯔",
-  Tenhou: "텐호", Chiihou: "치호", Renhou: "렌호", SekijouSannen: "세키조산넨", Daisharin: "다이샤린", Daichikurin: "다이치쿠린",
-  Daisuurin: "다이스린", Benikujaku: "베니쿠자쿠", Hyakumangoku: "햐쿠만고쿠", Kinmonkyou: "킨몬쿄", Suurenkou: "스렌코",
-  Kokuiisou: "코쿠이소", Daichisei: "다이치세이", SevenSisters: "일곱 자매", WorldTreeEldr: "세계수 엘드르", Bolttagu: "볼따구",
+  Riichi: "리치", DoubleRiichi: "더블 리치", Ippatsu: "일발", MenzenTsumo: "멘젠쯔모", Haitei: "해저로월", Houtei: "하저로어",
+  Rinshan: "영상개화", Chankan: "창깡", Pinfu: "핑후", Tanyao: "탕야오", Iipeikou: "이페코", YakuhaiSeatWind: "자풍패",
+  YakuhaiRoundWind: "장풍패", Haku: "역패 백", Hatsu: "역패 발", Chun: "역패 중", Chiitoitsu: "치또이츠",
+  SanshokuDoujun: "삼색동순", Ittsu: "일기통관", Chanta: "찬타", SanshokuDoukou: "삼색동각", Sanankou: "산안커",
+  Sankantsu: "산깡쯔", Toitoi: "또이또이", Shousangen: "소삼원", Honroutou: "혼노두", Honitsu: "혼일색", Junchan: "준찬타",
+  Ryanpeikou: "량페코", Chinitsu: "청일색", Kokushi: "국사무쌍", Kokushi13: "국사무쌍 13면", Suuankou: "스안커",
+  SuuankouTanki: "스안커 단기", Daisangen: "대삼원", Shousuushii: "소사희", Daisuushii: "대사희", Tsuuiisou: "자일색",
+  Chinroutou: "청노두", Ryuuiisou: "녹일색", Chuuren: "구련보등", JunseiChuuren: "순정구련보등", Suukantsu: "스깡쯔",
+  Tenhou: "천화", Chiihou: "지화", Renhou: "인화", SekijouSannen: "석상삼년", Daisharin: "대차륜", Daichikurin: "대죽림",
+  Daisuurin: "대수린", Benikujaku: "홍공작", Hyakumangoku: "백만석", Kinmonkyou: "금문교", Suurenkou: "사연각",
+  Kokuiisou: "흑일색", Daichisei: "대칠성", SevenSisters: "일곱 자매", WorldTreeEldr: "세계수 엘드르", Bolttagu: "볼따구",
   CultLeaderAdvent: "교주님 강림",
 };
 
@@ -107,16 +111,24 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
   if (win && win.from !== null) header.append(text("p", `방총 · ${name(win.from)}`));
   const content = document.createElement("div");
   content.className = "hand-result-content";
-  content.append(header);
   const settled = win ?? ("Draw" in event ? event.Draw : undefined);
   if (win) {
     const hand = document.createElement("div");
     hand.className = "result-hand";
-    const tiles = tileRow(win.hand);
+    // Hand row, then the winning tile set apart with its ツモ/ロン label (docs/design/27 6b).
+    const winAt = win.hand.lastIndexOf(win.win_tile);
+    const tiles = tileRow(winAt >= 0 ? win.hand.filter((_, i) => i !== winAt) : win.hand);
     tiles.classList.add("winning-hand");
-    tiles.querySelectorAll(".tile")[win.hand.indexOf(win.win_tile)]?.classList.add("winning-tile");
     tiles.append(...win.melds.map(meld => meldTiles(meld, win.winner)));
-    hand.append(tiles);
+    const winTile = document.createElement("div");
+    winTile.className = "result-win";
+    const winFace = tileFace(win.win_tile);
+    winFace.classList.add("winning-tile");
+    winTile.append(text("span", win.from === null ? "ツモ" : "ロン"), winFace);
+    const handRow = document.createElement("div");
+    handRow.className = "result-hand-row";
+    handRow.append(tiles, winTile);
+    hand.append(handRow);
     const dora = tileRow(state.view?.dora_indicators ?? []);
     dora.prepend("도라 표시패 ");
     hand.append(dora);
@@ -128,13 +140,16 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
     const lines = document.createElement("ul");
     lines.className = "yaku-lines";
     for (const [yaku, han] of win.result.yaku) lines.append(text("li", `${yakuName(yaku)} ${han}판`));
-    lines.append(
-      text("li", `도라 ${win.result.dora}판`), text("li", `적도라 ${win.result.red}판`),
-      text("li", `뒷도라 ${win.result.ura}판`), text("li", `본장 ${win.result.honba_han}판`),
-    );
+    const extras: [string, number][] = [
+      ["도라", win.result.dora], ["적도라", win.result.red], ["뒷도라", win.result.ura], ["본장", win.result.honba_han],
+    ];
+    for (const [name, n] of extras) if (n > 0) lines.append(text("li", `${name} ${n}판`));
+    // Total line and tier stamp sit at the very top, above the hand row.
     const total = text("p", `${win.result.han}판 ${win.result.fu}부 · 획득 ${win.deltas[win.winner].toLocaleString("ko-KR")}점`);
     total.className = "result-total";
-    content.append(hand, lines, total);
+    const fxPlan = winFxPlan(win.result);
+    if (fxPlan) total.append(resultStamp(fxPlan));
+    content.append(total, header, hand, lines);
   } else if ("Draw" in event) {
     const hands = document.createElement("div");
     hands.className = "result-hand";
@@ -146,7 +161,7 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
       hands.append(row);
     });
     if (!hands.hasChildNodes()) hands.append(text("p", "텐파이 없음"));
-    content.append(hands);
+    content.append(header, hands);
   }
   if (settled) content.append(scoreTable(state, name, settled.deltas, settled.scores_after));
   const button = text("button", "다음");
@@ -157,7 +172,37 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
   panel.append(button);
   panel.classList.toggle("has-character", Boolean(win));
   layer.append(panel);
+  if (win) {
+    // Tap anywhere outside the button to continue; the button keeps working as before.
+    let advanced = false;
+    layer.addEventListener("click", e => {
+      if (advanced || (e.target as Element).closest("button")) return;
+      advanced = true;
+      next();
+    });
+  }
   return layer;
+}
+
+/** Screen rect of another seat's winning tile on the table (ron discard / tsumo draw); null when it cannot be found. */
+export type WinTileLocator = (winner: Seat, from: Seat | null) => DOMRect | null;
+
+/** Where the winner's winning tile sits: right end of the own hand, else the located tile, else a spot on that seat's side. */
+function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, from: Seat | null, locate?: WinTileLocator): DOMRect | null {
+  const rect = stage.getBoundingClientRect();
+  if (winner === me) {
+    const tiles = stage.querySelectorAll(".own-hand .hand-tile");
+    const last = tiles[tiles.length - 1] ?? stage.querySelector(".own-hand");
+    const r = last?.getBoundingClientRect();
+    if (r && r.width > 0) return tiles.length ? r : new DOMRect(r.right - r.height * 0.7, r.top, r.height * 0.7, r.height);
+    return new DOMRect(rect.left + rect.width * 0.6, rect.bottom - rect.height * 0.12, rect.width / 24, rect.height / 8);
+  }
+  const found = locate?.(winner, from);
+  if (found && found.width > 0) return found;
+  const side = (winner - me + 4) % 4;
+  const [fx, fy] = [[0.5, 0.85], [0.85, 0.5], [0.5, 0.2], [0.15, 0.5]][side];
+  const w = rect.width / 24;
+  return new DOMRect(rect.left + rect.width * fx - w / 2, rect.top + rect.height * fy - w * 0.7, w, w * 1.4);
 }
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -196,8 +241,10 @@ export function makeWinScreen(
   mySeat: () => Seat,
   nameFor: (seat: Seat) => string = seat => `${seat + 1}번 자리`,
   apostleOf: (seat: Seat) => string | undefined = () => undefined,
+  locateWinTile?: WinTileLocator,
 ): OverlaySink["winScreen"] {
-  return async (event, tier) => {
+  preloadWinFx();
+  return async (event, tier, _index, fx) => {
     if (!("Win" in event) && !("Draw" in event)) return;
     const win = "Win" in event ? event.Win : undefined;
     const tsumo = win?.from === null;
@@ -243,9 +290,17 @@ export function makeWinScreen(
       });
       document.body.append(layer);
     }
+    // Tile-anchored effect (docs/design/27 6a); a yakuman scene follows it, anything else runs alongside.
+    const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
+    const fxRun = fx && tiers
+      ? playWinTierFx({
+        host: layer, tile: win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, locateWinTile) : null, plan: fx, tiers,
+        lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+      })
+      : null;
     try {
       const duration = plan && stage && win
-        ? wait(LEAD_MS).then(() => playYakuman(layer, plan, {
+        ? (fxRun?.done ?? Promise.resolve()).then(() => wait(LEAD_MS)).then(() => playYakuman(layer, plan, {
           clip: clip!,
           hybrid: hybrid!,
           reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
@@ -270,6 +325,7 @@ export function makeWinScreen(
         await duration;
       }
     } finally {
+      fxRun?.skip();
       layer.remove();
     }
   };

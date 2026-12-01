@@ -6,15 +6,18 @@ import type { TileId } from "../protocol/TileId";
 import type { AppState } from "../state";
 import { clipActions, DAYA, preloadClips } from "../overlay/clips";
 import { clipLabels } from "../overlay/cutin";
+import { buildResultDialog } from "../overlay/winScreen";
 import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
 import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
+import { setWinFxSound } from "../overlay/winTierFx";
 import { Vector3 } from "three";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
 import { abilityPrompt } from "./abilityPrompt";
 import { sidewaysFlags } from "../scene/riverSideways";
+import { drawSlotAnchor, lastDiscardAnchor, projectAnchor } from "../scene/tableCoords";
 import * as wasm from "../wasm/engine_wasm.js";
 import {
   currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, waitYaku, yakuSummary, type PreviewFn, type WaitsFn,
@@ -128,13 +131,23 @@ let stage: Stage | null | undefined; // undefined: WebGL not tried yet; null: un
 let mySeat = 0;
 let director: Director | undefined;
 let presentationDone: ((event: Event) => void) | undefined;
+let lastView: PlayerView | undefined;
 let seated: Pick<AppState, "room" | "catalog"> | undefined;
+/** Screen rect of another seat's winning tile, from table coordinates (scene/tableCoords): ron = the discarder's newest discard, tsumo = the winner's draw slot. */
+function locateWinTile(winner: number, from: number | null): DOMRect | null {
+  if (!stage || !lastView) return null;
+  const anchor = from === null ? drawSlotAnchor(lastView, winner) : lastDiscardAnchor(lastView, from);
+  if (!anchor) return null;
+  const hit = projectAnchor(anchor, world => stage!.scene.project(world));
+  const canvas = stage.canvas.getBoundingClientRect();
+  return new DOMRect(canvas.left + hit.x, canvas.top + hit.y, hit.width, hit.height);
+}
 const overlayHost = () => document.querySelector<HTMLElement>(".table-stage, .table-screen .board");
 const overlay = domOverlay(overlayHost, seat => {
   const name = seated?.room?.seats[seat].apostle;
   if (!name) return undefined;
   return { name, ability: seated?.catalog.find(entry => entry.name === name)?.ability_name };
-}, () => mySeat, seat => seatName(seated?.room, seat));
+}, () => mySeat, seat => seatName(seated?.room, seat), locateWinTile);
 const domScene: SceneSink = { snap() {}, async animate() {}, setSpeed() {}, flush() {} };
 
 /** The 3D scene lives outside the screen DOM, which render() rebuilds on every update. */
@@ -144,6 +157,8 @@ function getStage(): Stage | null {
     canvas.className = "table-canvas";
     const sfx = new Sfx(() => liveOptions().sfxMuted);
     sfx.setVolume(liveOptions().sfxVolume / 100);
+    sfx.setTheme(liveOptions().sfxTheme);
+    setWinFxSound(sfx);
     const choice = loadLowSpec();
     const scene = createTableScene(canvas, {
       lowSpec: effectiveLowSpec(),
@@ -167,6 +182,7 @@ export function feedStage(
   options: { reconnect?: boolean; onPresentationDone?: (event: Event) => void } = {},
 ): void {
   seated = state;
+  lastView = update.view;
   mySeat = update.view.seat;
   void preloadClips(state.room?.seats.map(seat => seat.apostle) ?? []);
   if (options.onPresentationDone) presentationDone = options.onPresentationDone;
@@ -184,6 +200,7 @@ export function resetStage(): void {
   director = undefined;
   presentationDone = undefined;
   seated = undefined;
+  lastView = undefined;
   closeActionPicker();
   ownHandOrder = undefined;
   stage?.scene.snap(new Map());
@@ -245,7 +262,13 @@ function debugPresentation(debug: string, view: PlayerView, state: AppState): HT
       }
     }
     getStage()?.sfx.resume();
-    feedStage({ view, events: [event] }, state);
+    // The real flow opens the result dialog (yaku lines, count-up, stamp) when the presentation ends; do the same here.
+    const onPresentationDone = (done: Event) => {
+      if (done !== event || !("Win" in done) || document.querySelector(".result-layer")) return;
+      const dialog = buildResultDialog({ event: done, before: view.scores, after: done.Win.scores_after }, state as AppState, () => dialog.remove());
+      document.body.append(dialog);
+    };
+    feedStage({ view, events: [event] }, state, { onPresentationDone });
   };
   return button;
 }
@@ -277,6 +300,7 @@ registerLowSpec({
 let quickChanged: ((key: string | undefined) => void) | undefined;
 subscribeSettings((change, key) => {
   stage?.sfx.setVolume(liveOptions().sfxVolume / 100);
+  stage?.sfx.setTheme(liveOptions().sfxTheme);
   const quick = liveQuick();
   document.querySelectorAll<HTMLButtonElement>("[data-setting]").forEach(button => {
     button.setAttribute("aria-pressed", String(quick[button.dataset.setting as keyof QuickSettings]));

@@ -62,6 +62,11 @@ data class Status(
     val memUsedMb: Long,
     val memTotalMb: Long,
     val commit: String? = null,
+    /** RFC 3339 time of the last good database backup; null if none yet. */
+    val backupAt: String? = null,
+    val backupError: String? = null,
+    /** null when an older daemon does not report it. */
+    val backupConfigured: Boolean? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): Status {
@@ -85,9 +90,42 @@ data class Status(
                 memUsedMb = pc.optLong("mem_used_mb"),
                 memTotalMb = pc.optLong("mem_total_mb"),
                 commit = o.optStringOrNull("commit"),
+                backupAt = o.optStringOrNull("last_backup_at"),
+                backupError = o.optStringOrNull("last_backup_error"),
+                backupConfigured = when {
+                    !o.isNull("backup_enabled") -> o.optBoolean("backup_enabled")
+                    !o.isNull("backup_configured") -> o.optBoolean("backup_configured")
+                    else -> null
+                },
             )
         }
     }
+}
+
+/** One-line backup state for the dashboard. [nowMs] is injectable for tests. */
+fun backupLine(s: Status, nowMs: Long = System.currentTimeMillis()): String {
+    s.backupError?.let { return "백업 오류: $it" }
+    val at = s.backupAt?.let { parseUtcMillis(it) }
+    if (at != null) {
+        val min = ((nowMs - at) / 60_000).coerceAtLeast(0)
+        val ago = when {
+            min < 1 -> "방금"
+            min < 60 -> "${min}분 전"
+            min < 24 * 60 -> "${min / 60}시간 전"
+            else -> java.text.SimpleDateFormat("M월 d일 HH:mm", java.util.Locale.KOREA).format(java.util.Date(at))
+        }
+        return "백업: $ago"
+    }
+    return if (s.backupConfigured == true) "백업: 대기 중" else "백업: 설정 안 됨"
+}
+
+/** `2026-12-01T09:45:00Z` to epoch millis; null if it does not parse. */
+internal fun parseUtcMillis(text: String): Long? = try {
+    val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+    f.timeZone = java.util.TimeZone.getTimeZone("UTC")
+    f.parse(text)?.time
+} catch (e: java.text.ParseException) {
+    null
 }
 
 data class Event(val at: Long, val kind: String, val detail: String)

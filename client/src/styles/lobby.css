@@ -190,3 +190,46 @@ main:has(> .lobby) { padding: 0; }
   .home-actions .home-card.home-create > *, .home-actions .home-card.home-board > * { grid-column: 1; grid-row: auto; }
   .home-actions .home-card.home-create > button, .home-actions .home-card.home-board > button { justify-self: start; min-width: 44px; min-height: 44px; }
 }
+
+/* ---- optional account login (plan 21 task 5) ---- */
+.home-account { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.account-button, .opt-link {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-width: 44px; min-height: 44px; padding: .25rem .8rem; border: 1px solid #245547; border-radius: 999px;
+  background: #fffdf5; color: #245547; font: inherit; font-size: .85rem; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.account-login-kakao { background: #fee500; border-color: #3a2f00; color: #191600; }
+.account-summary { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; color: #20332b; }
+.account-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 .4rem;
+  color: #245547; font-size: .8rem; text-decoration: underline;
+}
+.account-button:focus-visible, .account-link:focus-visible, .opt-link:focus-visible { outline: 3px solid #ffd677; outline-offset: 2px; }
+.account-dialog { width: min(24rem, calc(100% - 1.5rem)); color: var(--ink); }
+.account-dialog::backdrop { background: rgb(20 31 25 / 62%); }
+.account-dialog h2 { margin-top: 0; }
+.account-dialog input { min-height: 44px; width: 100%; box-sizing: border-box; }
+.account-dialog .apostle-dialog-actions { position: static; flex-wrap: wrap; }
+@media (max-width: 760px), (max-height: 480px) {
+  .account-button { font-size: .75rem; padding-inline: .5rem; }
+  .account-summary { max-width: 9rem; font-size: .7rem; }
+  .account-link { font-size: .7rem; padding: 0 .2rem; }
+}
+
+/* Outside-match progression modals (Plan 25) */
+.progression-dialog { max-width: min(92vw, 34rem); width: 100%; max-height: 86vh; overflow-y: auto; }
+.progression-balances { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .9rem; margin: 0 0 .6rem; }
+.currency-ico { width: 1.05em; height: 1.05em; vertical-align: -0.15em; flex: none; }
+.mission-list, .shop-list, .unlock-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .4rem; max-height: 46vh; overflow-y: auto; }
+.mission-row, .shop-row, .unlock-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .45rem .6rem; border-radius: .45rem; background: #ffffff0e; }
+.mission-row.is-done { background: #3c8c5c2e; }
+.shop-tabs { display: flex; gap: .35rem; margin-bottom: .5rem; }
+.shop-tab { min-height: 44px; padding: .3rem .75rem; }
+.shop-tab.is-active { outline: 2px solid #f0bd43; }
+.shop-swatch { width: 1.6rem; height: 1.6rem; border-radius: .35rem; border: 1px solid #ffffff40; flex: none; }
+.shop-title-preview { padding: .15rem .45rem; border-radius: .3rem; background: #f0bd4326; color: #ffe7a3; font-size: .8rem; }
+.shop-name { flex: 1; }
+.unlock-search { width: 100%; box-sizing: border-box; margin-bottom: .45rem; padding: .4rem .6rem; }
+.unlock-meta { flex: 1; min-width: 0; }
+.unlock-desc { font-size: .82rem; opacity: .82; }
+.unlock-done { color: #7ae59b; font-weight: 700; font-size: .85rem; }

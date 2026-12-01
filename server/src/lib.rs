@@ -1,12 +1,19 @@
 #![forbid(unsafe_code)]
 
 mod apostle;
+pub mod auth;
 mod board;
 pub mod code;
 pub mod config;
+pub mod db;
+#[cfg(any(test, feature = "dev-deal"))]
+mod dev_deal;
+pub mod economy;
 mod play;
+pub mod progression;
 mod room;
 pub mod rooms;
+pub mod secrets;
 mod timer;
 
 use axum::{
@@ -14,7 +21,7 @@ use axum::{
         State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -31,6 +38,9 @@ use std::{
 pub struct AppState {
     pub config: config::Config,
     pub rooms: rooms::Rooms,
+    /// None when the database could not be opened: guest play only.
+    pub auth: Option<auth::Auth>,
+    pub economy: Arc<economy::Economy>,
     connections: Arc<AtomicUsize>,
     started: Instant,
 }
@@ -45,9 +55,20 @@ impl AppState {
         Self {
             rooms: rooms::Rooms::new(config.timer).with_max_rooms(config.max_rooms),
             config,
+            auth: None,
+            economy: Arc::new(economy::shared().clone()),
             connections: Arc::default(),
             started: Instant::now(),
         }
+    }
+}
+
+impl AppState {
+    /// Enables accounts: login routes, and recording finished games.
+    pub fn with_auth(mut self, auth: auth::Auth) -> Self {
+        self.rooms = self.rooms.with_db(Some(auth.db().clone()));
+        self.auth = Some(auth);
+        self
     }
 }
 
@@ -56,6 +77,8 @@ pub fn app(state: AppState) -> axum::Router {
         .route("/health", get(|| async { "ok" }))
         .route("/ws", get(upgrade))
         .route("/admin/stats", get(stats))
+        .merge(auth::routes())
+        .merge(progression::routes())
         .with_state(state)
 }
 
@@ -81,22 +104,34 @@ impl Drop for Slot {
     }
 }
 
-async fn upgrade(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
+async fn upgrade(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
     let count = state.connections.fetch_add(1, Ordering::Relaxed) + 1;
     let slot = Slot(state.connections.clone());
     if state.config.max_connections.is_some_and(|max| count > max) {
         return (StatusCode::SERVICE_UNAVAILABLE, "server full").into_response();
     }
+    let user = state
+        .auth
+        .as_ref()
+        .and_then(|auth| auth::session_user(auth, &headers))
+        .map(|(_, user)| rooms::AuthUser {
+            id: user.id,
+            nickname: user.nickname,
+        });
     ws.max_message_size(16 * 1024)
         .max_frame_size(16 * 1024)
         .on_upgrade(move |ws| async move {
             let _slot = slot;
-            socket(ws, state.rooms).await
+            socket(ws, state.rooms, user).await
         })
 }
 
-async fn socket(mut ws: WebSocket, rooms: rooms::Rooms) {
-    let (mut session, mut outgoing) = rooms::Session::new(rooms);
+async fn socket(mut ws: WebSocket, rooms: rooms::Rooms, user: Option<rooms::AuthUser>) {
+    let (mut session, mut outgoing) = rooms::Session::with_user(rooms, user);
     let _ = rooms::run_until_closed(session.shutdown.clone(), async {
     loop {
         tokio::select! {

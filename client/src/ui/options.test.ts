@@ -27,7 +27,7 @@ describe("persistence", () => {
   it("round trips and survives bad or blocked storage", () => {
     const store: Record<string, string> = {};
     const storage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } };
-    const options = { bgmVolume: 30, bgmMuted: true, sfxVolume: 60, sfxMuted: false, reducedMotion: true, botSpeed: "fast" as const };
+    const options = { bgmVolume: 30, bgmMuted: true, sfxVolume: 60, sfxMuted: false, reducedMotion: true, botSpeed: "fast" as const, sfxTheme: "retro" as const };
     saveOptions(options, storage);
     expect(loadOptions(storage)).toEqual(options);
     expect(loadOptions({ getItem: () => "{broken" })).toEqual(defaultOptions);
@@ -59,6 +59,17 @@ describe("persistence", () => {
     speed.value = "instant";
     speed.dispatchEvent(new Event("change"));
     expect(currentOptions().botSpeed).toBe("instant");
+    const theme = control("select[aria-label='효과음 종류']") as HTMLSelectElement;
+    expect(theme.value).toBe("default");
+    theme.value = "soft";
+    theme.dispatchEvent(new Event("change"));
+    expect(currentOptions().sfxTheme).toBe("soft");
+  });
+
+  it("validates the saved sound theme", () => {
+    expect(loadOptions({ getItem: () => JSON.stringify({ sfxTheme: "retro" }) }).sfxTheme).toBe("retro");
+    expect(loadOptions({ getItem: () => JSON.stringify({ sfxTheme: "bogus" }) }).sfxTheme).toBe("default");
+    expect(loadOptions({ getItem: () => null }).sfxTheme).toBe("default");
   });
 });
 
@@ -150,7 +161,7 @@ describe("dialog", () => {
 
   it("traps Tab inside the dialog", () => {
     openOptions(null);
-    const items = [...dialog()!.querySelectorAll<HTMLElement>("button, input")].filter(item => !item.closest("[hidden]"));
+    const items = [...dialog()!.querySelectorAll<HTMLElement>("button, input, a[href]")].filter(item => !item.closest("[hidden]"));
     items.at(-1)!.focus();
     keydown(items.at(-1)!, "Tab");
     expect(document.activeElement).toBe(items[0]);

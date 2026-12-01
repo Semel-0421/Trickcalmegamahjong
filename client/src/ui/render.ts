@@ -1,3 +1,4 @@
+import { FOOTER_EPID_NOTICE } from "../notice";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { AppState } from "../state";
 import { lobby } from "./lobby";
@@ -47,7 +48,7 @@ export function render(
     root.replaceChildren(main);
     if (state.screen !== "table") {
       const footer = document.createElement("footer");
-      footer.textContent = `엔진 버전 ${version}`;
+      footer.textContent = `엔진 버전 ${version} · ${FOOTER_EPID_NOTICE}`;
       root.append(footer);
     }
     if (state.handResult && ready) {

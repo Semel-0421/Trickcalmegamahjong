@@ -1,5 +1,6 @@
 use crate::{
     apostle::SeatApostle,
+    auth::SharedDb,
     board::Lobby,
     code::new_code,
     config::TimerConfig,
@@ -65,8 +66,16 @@ pub struct Rooms {
     lobby: Arc<OnceLock<Lobby>>,
     timer: TimerConfig,
     max_rooms: Option<usize>,
+    db: Option<SharedDb>,
     #[cfg(test)]
     seed: Option<engine::seed::GameSeed>,
+}
+
+/// A logged-in account attached to a connection.
+#[derive(Clone, Debug)]
+pub struct AuthUser {
+    pub id: i64,
+    pub nickname: String,
 }
 
 impl Rooms {
@@ -76,6 +85,7 @@ impl Rooms {
             lobby: Arc::default(),
             timer,
             max_rooms: None,
+            db: None,
             #[cfg(test)]
             seed: None,
         }
@@ -87,6 +97,12 @@ impl Rooms {
             seed: Some(seed),
             ..Self::new(timer)
         }
+    }
+
+    /// Database used to record finished games for logged-in seats.
+    pub fn with_db(mut self, db: Option<SharedDb>) -> Self {
+        self.db = db;
+        self
     }
 
     pub fn with_max_rooms(mut self, max_rooms: Option<usize>) -> Self {
@@ -110,7 +126,7 @@ impl Rooms {
 
     fn create(
         &self,
-        nickname: String,
+        (nickname, user): (String, Option<i64>),
         length: GameLength,
         public: bool,
         apostle: Option<ApostleChoice>,
@@ -138,12 +154,16 @@ impl Rooms {
         let handle = spawn_room(
             code.clone(),
             (length, public, apostle, settings),
-            nickname,
+            (nickname, user),
             out,
             timer,
             #[cfg(test)]
             self.seed,
-            (Arc::downgrade(&self.registry), Some(self.lobby().clone())),
+            (
+                Arc::downgrade(&self.registry),
+                Some(self.lobby().clone()),
+                self.db.clone(),
+            ),
         )?;
         registry.insert(code, handle.clone());
         Ok((handle, Seat(0)))
@@ -162,6 +182,7 @@ impl Rooms {
 
 pub struct Session {
     rooms: Rooms,
+    user: Option<AuthUser>,
     out: Outbox,
     joined: Option<(RoomHandle, Seat)>,
     subscribed: bool,
@@ -179,11 +200,18 @@ impl Drop for Session {
 
 impl Session {
     pub fn new(rooms: Rooms) -> (Self, mpsc::Receiver<ServerMsg>) {
+        Self::with_user(rooms, None)
+    }
+
+    /// A connection that may carry a logged-in account; its nickname is the
+    /// account nickname and its seat is recorded in the account stats.
+    pub fn with_user(rooms: Rooms, user: Option<AuthUser>) -> (Self, mpsc::Receiver<ServerMsg>) {
         let (out, rx) = mpsc::channel(256);
         let (shutdown_tx, shutdown) = watch::channel(false);
         (
             Self {
                 rooms,
+                user,
                 out: Outbox {
                     tx: out,
                     shutdown: shutdown_tx,
@@ -233,7 +261,7 @@ impl Session {
                 if self.joined.is_some() {
                     return Err(ErrorCode::BadMessage);
                 }
-                let nickname = nickname_checked(nickname)?;
+                let nickname = self.nickname(nickname)?;
                 self.joined = Some(self.rooms.create(
                     nickname,
                     length,
@@ -247,7 +275,7 @@ impl Session {
                 if self.joined.is_some() {
                     return Err(ErrorCode::BadMessage);
                 }
-                let nickname = nickname_checked(nickname)?;
+                let nickname = self.nickname(nickname)?;
                 let room = self.rooms.get(&code)?;
                 let seat = room.join(nickname, self.out.clone()).await?;
                 self.joined = Some((room, seat));
@@ -268,12 +296,20 @@ impl Session {
         Ok(())
     }
 
+    /// Account nickname for logged-in connections, else the checked guest one.
+    fn nickname(&self, requested: String) -> Result<(String, Option<i64>), ErrorCode> {
+        match &self.user {
+            Some(user) => Ok((user.nickname.clone(), Some(user.id))),
+            None => Ok((nickname_checked(requested)?, None)),
+        }
+    }
+
     pub(crate) fn bad_message(&self) {
         let _ = self.out.try_send(error(ErrorCode::BadMessage));
     }
 }
 
-fn nickname_checked(nickname: String) -> Result<String, ErrorCode> {
+pub(crate) fn nickname_checked(nickname: String) -> Result<String, ErrorCode> {
     let trimmed = nickname.trim();
     if nickname.chars().any(char::is_control) || !(1..=12).contains(&trimmed.chars().count()) {
         return Err(ErrorCode::BadNickname);
