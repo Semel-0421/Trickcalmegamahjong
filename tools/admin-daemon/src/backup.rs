@@ -71,6 +71,18 @@ pub fn stamp(secs: i64) -> String {
     )
 }
 
+/// `yyyy-MM-ddTHH:mm:ssZ` (RFC 3339 UTC) for `/status`.
+pub fn rfc3339(secs: i64) -> String {
+    let (y, mo, d) = civil_from_days(secs.div_euclid(86_400));
+    let t = secs.rem_euclid(86_400);
+    format!(
+        "{y:04}-{mo:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        t / 3600,
+        t % 3600 / 60,
+        t % 60
+    )
+}
+
 pub fn object_name(secs: i64) -> String {
     format!("{PREFIX}{}{SUFFIX}", stamp(secs))
 }
@@ -441,7 +453,7 @@ impl Backup {
         let st = self.state.lock().expect("backup state");
         serde_json::json!({
             "backup_enabled": self.enabled(),
-            "last_backup_at": st.last_at.map(|t| format!("{}Z", stamp(t))),
+            "last_backup_at": st.last_at.map(rfc3339),
             "last_backup_error": st.last_error,
         })
     }
