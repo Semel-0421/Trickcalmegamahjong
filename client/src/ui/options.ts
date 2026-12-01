@@ -1,8 +1,9 @@
 import { FULL_FAN_NOTICE } from "../notice";
 import {
-  BOT_SPEED_LABELS, clampPercent, liveOptions, liveQuick, lowSpecOn, reducedMotionOn, resetAllSettings, setLowSpecOption,
+  BOT_SPEED_LABELS, SFX_THEME_LABELS, clampPercent, liveOptions, liveQuick, lowSpecOn, reducedMotionOn, resetAllSettings, setLowSpecOption,
   subscribeSettings, updateOptions, updateQuick, type OptionSettings, type QuickSettings,
 } from "./settings";
+import type { SfxTheme } from "../scene/sfx";
 import type { BotSpeed } from "../protocol/BotSpeed";
 import { BGM_CREDIT_KO } from "../audio/bgm";
 
@@ -143,7 +144,15 @@ export function openOptions(opener: Element | null = document.activeElement): HT
   bgmCredit.className = "opt-help bgm-credit";
   bgmCredit.dataset.bgmCredit = "1";
   bgmCredit.textContent = BGM_CREDIT_KO;
-  sound.append(bgmCredit);
+  const themeRow = document.createElement("label");
+  themeRow.className = "opt-row";
+  const theme = document.createElement("select");
+  theme.setAttribute("aria-label", "효과음 종류");
+  for (const [value, label] of Object.entries(SFX_THEME_LABELS)) theme.add(new Option(label, value));
+  theme.addEventListener("change", () => updateOptions({ sfxTheme: theme.value as SfxTheme }));
+  syncs.push(() => { theme.value = opt().sfxTheme; });
+  themeRow.append("효과음 종류", theme);
+  sound.append(themeRow, bgmCredit);
 
   const play = section("플레이", ...playToggles.map(([key, name, help]) =>
     track(switchRow(name, help, () => liveQuick()[key], on => updateQuick({ [key]: on })))));

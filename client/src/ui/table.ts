@@ -144,6 +144,7 @@ function getStage(): Stage | null {
     canvas.className = "table-canvas";
     const sfx = new Sfx(() => liveOptions().sfxMuted);
     sfx.setVolume(liveOptions().sfxVolume / 100);
+    sfx.setTheme(liveOptions().sfxTheme);
     const choice = loadLowSpec();
     const scene = createTableScene(canvas, {
       lowSpec: effectiveLowSpec(),
@@ -277,6 +278,7 @@ registerLowSpec({
 let quickChanged: ((key: string | undefined) => void) | undefined;
 subscribeSettings((change, key) => {
   stage?.sfx.setVolume(liveOptions().sfxVolume / 100);
+  stage?.sfx.setTheme(liveOptions().sfxTheme);
   const quick = liveQuick();
   document.querySelectorAll<HTMLButtonElement>("[data-setting]").forEach(button => {
     button.setAttribute("aria-pressed", String(quick[button.dataset.setting as keyof QuickSettings]));
