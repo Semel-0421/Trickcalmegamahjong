@@ -60,4 +60,34 @@ class ApiParseTest {
         assertNull(s.uptimeS)
         assertNull(s.connections)
     }
+
+    @Test
+    fun parsesBackupFieldsAndToleratesMissing() {
+        val old = Status.parse(JSONObject("""{"state":"stopped","processes":[]}"""))
+        assertNull(old.backupAt)
+        assertNull(old.backupError)
+        assertNull(old.backupConfigured)
+        val s = Status.parse(JSONObject("""{"state":"running","processes":[],"last_backup_at":"2026-12-01T09:00:00Z","last_backup_error":null,"backup_configured":true}"""))
+        assertEquals("2026-12-01T09:00:00Z", s.backupAt)
+        assertNull(s.backupError)
+        assertEquals(true, s.backupConfigured)
+    }
+
+    @Test
+    fun backupLineShowsAgeErrorOrNotConfigured() {
+        val at = "2026-12-01T09:00:00Z"
+        val t0 = parseUtcMillis(at)!!
+        val base = Status.parse(JSONObject("""{"state":"running","processes":[],"last_backup_at":"$at","backup_configured":true}"""))
+        assertEquals("백업: 방금", backupLine(base, t0 + 20_000))
+        assertEquals("백업: 7분 전", backupLine(base, t0 + 7 * 60_000))
+        assertEquals("백업: 3시간 전", backupLine(base, t0 + 3 * 3_600_000))
+        val failed = Status.parse(JSONObject("""{"state":"running","processes":[],"last_backup_error":"PUT -> HTTP 403","backup_configured":true}"""))
+        assertEquals("백업 오류: PUT -> HTTP 403", backupLine(failed, t0))
+        val none = Status.parse(JSONObject("""{"state":"running","processes":[],"backup_configured":false}"""))
+        assertEquals("백업: 설정 안 됨", backupLine(none, t0))
+        val missing = Status.parse(JSONObject("""{"state":"running","processes":[]}"""))
+        assertEquals("백업: 설정 안 됨", backupLine(missing, t0))
+        val waiting = Status.parse(JSONObject("""{"state":"running","processes":[],"backup_configured":true}"""))
+        assertEquals("백업: 대기 중", backupLine(waiting, t0))
+    }
 }

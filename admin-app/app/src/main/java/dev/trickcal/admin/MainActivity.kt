@@ -125,6 +125,9 @@ private fun Dashboard(api: Api) {
             Text(label, color = color, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             s?.uptimeS?.let { Text("가동 시간 ${formatDuration(it)}") }
             s?.commit?.let { Text("배포 버전: $it", fontSize = 12.sp) }
+            s?.let { st ->
+                Text(backupLine(st), fontSize = 12.sp, color = if (st.backupError != null) MaterialTheme.colorScheme.error else Color.Unspecified)
+            }
             s?.lastError?.let { Text("마지막 오류: $it", color = MaterialTheme.colorScheme.error) }
         } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
