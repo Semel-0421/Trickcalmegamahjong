@@ -143,6 +143,8 @@ powershell -ExecutionPolicy Bypass -File tools/setup-phone-remote.ps1
 4. 트레이 → **휴대폰 연결 (QR)** → 앱 **설정 → QR 스캔**.
 5. 휴대폰 대시보드의 **켜기** = PC에서 게임 서버·Vite·터널 기동. **끄기** = 전부 종료.
 
+휴대폰 앱에 "PC에 연결할 수 없습니다"가 계속 뜨는데 PC는 정상이면, 휴대폰 Tailscale 앱에서 연결을 껐다 켜세요. Tailscale 앱 안의 Ping은 되는데 다른 앱 통신이 나가지 않는 상태가 있었습니다(2026-12-01).
+
 Tailscale을 트레이보다 늦게 켜도 관리 프로그램이 주소를 다시 잡습니다. QR 페이지를 새로고침하면 됩니다.
 
 QR에는 접속 토큰이 들어 있으니 다른 사람에게 보여 주지 마세요. 토큰은 `%LOCALAPPDATA%\trickcal-admin\token`에 있고, 이 파일을 지우고 관리 프로그램을 다시 켜면 새 토큰이 만들어집니다(기존 휴대폰 연결은 끊김).

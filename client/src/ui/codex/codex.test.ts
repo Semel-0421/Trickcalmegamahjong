@@ -33,15 +33,16 @@ test("yaku han match the engine", () => {
   expect(yakuList.Honitsu).toMatchObject({ closed: 3, open: 2 });
   expect(yakuList.Chinitsu).toMatchObject({ closed: 6, open: 5 });
   expect(yakuList.Daichisei.closed).toBe(26);
-  expect(yakuList.CultLeaderAdvent).toMatchObject({ closed: 5, open: 4 });
+  expect(yakuList.CultLeaderAdvent).toMatchObject({ closed: 6, open: 5 });
+  expect(yakuList.WorldTreeEldr).toMatchObject({ closed: 26, open: 26 });
   expect(yakuList.Kokushi13.group).toBe("더블 역만");
 });
 
 test("dialog opens on the requested tab, switches tabs, and closes", () => {
   openCodex("apostles", []);
   expect(selectedTab()).toBe("사도 도감");
-  expect(document.querySelectorAll(".codex-tab")).toHaveLength(3);
-  expect([...document.querySelectorAll(".codex-tab")].map(tab => tab.textContent)).toEqual(["역 일람", "부수 계산", "사도 도감"]);
+  expect(document.querySelectorAll(".codex-tab")).toHaveLength(4);
+  expect([...document.querySelectorAll(".codex-tab")].map(tab => tab.textContent)).toEqual(["역 일람", "부수 계산", "사도 도감", "통계"]);
   document.querySelector<HTMLButtonElement>(".codex-tab[data-tab='fu']")!.click();
   expect(selectedTab()).toBe("부수 계산");
   expect(document.querySelector(".codex-body")?.textContent).toContain("계산 순서");

@@ -75,9 +75,9 @@ export const yakuList: Record<Yaku, YakuInfo> = {
   Kokuiisou: e("로컬 역만", 13, 13, "흑일색. 통수 2·4·8과 풍패만으로 이루어집니다."),
   Daichisei: e("로컬 역만", 26, null, "대칠성(★ 더블). 자패 또이츠 7개의 치또이츠입니다."),
   SevenSisters: e("트릭컬 오리지널", 13, null, "일곱 자매. 치또이츠로 또이츠 숫자가 1~7을 하나씩 모두 포함합니다(종류 무관)."),
-  WorldTreeEldr: e("트릭컬 오리지널", 13, 13, "세계수 엘드르. 삭수 123·456·789, 발 커쯔, 삭수 머리입니다."),
+  WorldTreeEldr: e("트릭컬 오리지널", 26, 26, "세계수 엘드르(더블 역만). 삭수 123·456·789, 발 커쯔, 삭수 머리입니다."),
   Bolttagu: e("트릭컬 오리지널", 13, 13, "볼따구. 통수 커쯔(깡 포함) 4개와 통수 머리입니다."),
-  CultLeaderAdvent: e("트릭컬 오리지널", 5, 4, "교주님 강림. 자패·만수·통수·삭수 커쯔 하나씩과 자패 머리입니다."),
+  CultLeaderAdvent: e("트릭컬 오리지널", 6, 5, "교주님 강림. 자패·만수·통수·삭수 커쯔 하나씩과 자패 머리입니다."),
 };
 
 export function openHanLabel(info: YakuInfo): string {

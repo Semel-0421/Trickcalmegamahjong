@@ -95,8 +95,8 @@ pub fn han(y: Yaku, menzen: bool) -> u32 {
         Honitsu | Junchan => reduced(3),
         Ryanpeikou => 3,
         Chinitsu => reduced(6),
-        CultLeaderAdvent => reduced(5),
-        Kokushi13 | SuuankouTanki | Daisuushii | JunseiChuuren | Daichisei => 26,
+        CultLeaderAdvent => reduced(6),
+        Kokushi13 | SuuankouTanki | Daisuushii | JunseiChuuren | Daichisei | WorldTreeEldr => 26,
         _ => 13,
     }
 }
@@ -709,7 +709,7 @@ mod tests {
         let r = read("123s456s789s99s", &[pon(32)], &ctx("9s", false, false));
         assert!(any(&r, WorldTreeEldr));
         assert!(!any(&r, Ittsu) && !any(&r, Hatsu) && !any(&r, Honitsu));
-        assert_eq!(han(WorldTreeEldr, false), 13);
+        assert_eq!(han(WorldTreeEldr, false), 26);
     }
 
     #[test]
@@ -728,8 +728,8 @@ mod tests {
         assert!(any(&r, CultLeaderAdvent));
         assert!(any(&r, Chun));
         assert!(!any(&r, Toitoi));
-        assert_eq!(han(CultLeaderAdvent, true), 5);
-        assert_eq!(han(CultLeaderAdvent, false), 4);
+        assert_eq!(han(CultLeaderAdvent, true), 6);
+        assert_eq!(han(CultLeaderAdvent, false), 5);
         let r = read("111m222p333s66z", &[pon(33)], &ctx("1m", false, false));
         assert!(any(&r, CultLeaderAdvent) && any(&r, Chun));
     }

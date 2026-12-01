@@ -97,12 +97,34 @@ private fun JSONObject.optIntOrNull(k: String) = if (isNull(k) || !has(k)) null 
 
 class ApiError(message: String) : Exception(message)
 
+/** Tailscale addresses: 100.64.0.0/10 (IPv4) and fd7a:115c:a1e0::/48 (IPv6). */
+fun isTailnetAddress(b: ByteArray): Boolean = when (b.size) {
+    4 -> (b[0].toInt() and 0xff) == 100 && (b[1].toInt() and 0xc0) == 64
+    16 -> (b[0].toInt() and 0xff) == 0xfd && (b[1].toInt() and 0xff) == 0x7a &&
+        (b[2].toInt() and 0xff) == 0x11 && (b[3].toInt() and 0xff) == 0x5c &&
+        (b[4].toInt() and 0xff) == 0xa1 && (b[5].toInt() and 0xff) == 0xe0
+    else -> false
+}
+
+/**
+ * Resolves [base] and connects only to a Tailscale address. With Funnel on, the PC's
+ * MagicDNS name also has public DNS records (Funnel relays); without Tailscale DNS the
+ * phone would send the token there. Those names count as unreachable.
+ */
+fun tailnetUrl(base: String, path: String): URL {
+    val u = URL(base + path)
+    val addr = java.net.InetAddress.getAllByName(u.host).firstOrNull { isTailnetAddress(it.address) }
+        ?: throw UnknownHostException("${u.host} is not a Tailscale address")
+    val host = addr.hostAddress?.let { if (':' in it) "[${it.substringBefore('%')}]" else it }
+    return URL(u.protocol, host, u.port, u.file)
+}
+
 class Api(pairing: Pairing, private val onUrlsChanged: (List<String>) -> Unit = {}) {
     private val token = pairing.token
     @Volatile private var urls: List<String> = pairing.urls
 
     private fun callOne(base: String, method: String, path: String): String {
-        val c = URL(base + path).openConnection() as HttpURLConnection
+        val c = tailnetUrl(base, path).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
             c.connectTimeout = 4_000
@@ -132,7 +154,7 @@ class Api(pairing: Pairing, private val onUrlsChanged: (List<String>) -> Unit = 
             } catch (e: UnknownHostException) {
             }
         }
-        throw ApiError("PC에 연결할 수 없습니다. 휴대폰과 PC 모두 Tailscale이 켜져 있는지 확인하세요.")
+        throw ApiError("PC에 연결할 수 없습니다. 휴대폰과 PC 모두 Tailscale이 켜져 있는지 확인하세요. 켜져 있는데도 안 되면 휴대폰 Tailscale을 껐다 켜 보세요.")
     }
 
     private suspend fun call(method: String, path: String): String = withUrls { callOne(it, method, path) }
@@ -142,7 +164,7 @@ class Api(pairing: Pairing, private val onUrlsChanged: (List<String>) -> Unit = 
 
     /** Downloads the APK into [dest]; [onProgress] gets bytes read so far. */
     suspend fun downloadApk(dest: java.io.File, onProgress: (Long) -> Unit) = withUrls { base ->
-        val c = URL("$base/app/apk").openConnection() as HttpURLConnection
+        val c = tailnetUrl(base, "/app/apk").openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 4_000
             c.readTimeout = 30_000

@@ -4,12 +4,23 @@ export type SfxKind = "deal" | "draw" | "discard" | "tsumogiri" | "riichi" | "st
 
 type Ctx = AudioContext;
 
+export type SfxTheme = "default" | "soft" | "retro";
+export const SFX_THEMES: readonly SfxTheme[] = ["default", "soft", "retro"];
+
+/** Per-theme synthesis parameters: pitch multiplier, tone waveform override, gain multiplier and attack time (s). */
+const THEME_PARAMS: Record<SfxTheme, { pitch: number; wave: OscillatorType | null; gain: number; attack: number }> = {
+  default: { pitch: 1, wave: null, gain: 1, attack: 0 },
+  soft: { pitch: 0.8, wave: "sine", gain: 0.85, attack: 0.02 },
+  retro: { pitch: 1.15, wave: "square", gain: 0.6, attack: 0 },
+};
+
 /** WebAudio-synthesized table sounds. No audio files. Silent where WebAudio is missing (tests, old browsers). */
 export class Sfx {
   private ctx: Ctx | null | undefined;
   private noise: AudioBuffer | null = null;
   private master: GainNode | null = null;
   private level = 1;
+  private theme: SfxTheme = "default";
 
   /** `muted` is read on every play, so a settings toggle takes effect at once. */
   constructor(private muted: () => boolean = () => false, private factory?: () => Ctx | null) {}
@@ -29,6 +40,11 @@ export class Sfx {
   setVolume(volume: number): void {
     this.level = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
     if (this.master) this.master.gain.value = this.level;
+  }
+
+  /** Sound theme. Applies to sounds played from now on. */
+  setTheme(theme: SfxTheme): void {
+    this.theme = SFX_THEMES.includes(theme) ? theme : "default";
   }
 
   /** Every sound goes through one master gain, so the volume slider needs no per-sound work. */
@@ -99,6 +115,9 @@ export class Sfx {
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
     }
+    const th = THEME_PARAMS[this.theme];
+    freq *= th.pitch;
+    vol *= th.gain;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     const filter = ctx.createBiquadFilter();
@@ -114,12 +133,19 @@ export class Sfx {
   }
 
   private tone(ctx: Ctx, at: number, from: number, to: number, dur: number, vol: number, type: OscillatorType): void {
+    const th = THEME_PARAMS[this.theme];
     const osc = ctx.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(from, at);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), at + dur);
+    osc.type = th.wave ?? type;
+    osc.frequency.setValueAtTime(from * th.pitch, at);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, to * th.pitch), at + dur);
+    vol *= th.gain;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(vol, at);
+    if (th.attack > 0) {
+      gain.gain.setValueAtTime(0.001, at);
+      gain.gain.linearRampToValueAtTime(vol, at + Math.min(th.attack, dur / 2));
+    } else {
+      gain.gain.setValueAtTime(vol, at);
+    }
     gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
     osc.connect(gain).connect(this.out(ctx));
     osc.start(at);

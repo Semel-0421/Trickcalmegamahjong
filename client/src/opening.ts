@@ -17,7 +17,13 @@ export async function playOpening(doc: Document = document, src = "/opening/open
     overlay.appendChild(btn);
     doc.body.appendChild(overlay);
 
-    const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
+        const skip = doc.createElement("button");
+    skip.className = "opening-skip";
+    skip.textContent = "스킵 ▶▶";
+    const swallow = (e: Event) => {
+      e.stopPropagation(); e.preventDefault();
+      if (e.type === "click" && e.target === skip) finish();
+    };
     const events = ["click", "pointerdown", "keydown"];
     let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => {
@@ -37,6 +43,7 @@ export async function playOpening(doc: Document = document, src = "/opening/open
       video.addEventListener("ended", finish);
       video.addEventListener("error", finish);
       overlay.appendChild(video);
+      overlay.appendChild(skip);
       timer = setTimeout(finish, 40000);
       video.play().catch(finish);
     }, { once: true });

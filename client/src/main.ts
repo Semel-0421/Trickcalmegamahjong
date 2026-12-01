@@ -23,6 +23,7 @@ import "./discard-preview.css";
 import "./palette-brighter.css";
 // --- BGM (dev build only, docs/plans/12_bgm-riichi-remix.md) ---
 import { createBgm } from "./audio/bgm";
+import { recordGame, recordHand } from "./stats";
 const bgm = createBgm();
 // --- end BGM ---
 
@@ -54,6 +55,8 @@ const net = new Net(msg => {
     const next = msg.type === "wall_reveal" ? await verifyReveal(state, msg) : reduce(state, msg);
     if (source !== connection) return;
     state = next;
+    if (state.handResult) recordHand(state.handResult, state.seat);
+    if (state.game) recordGame(state.game.result, state.seat, state.room);
     if (msg.type === "joined" && joining) {
       joining = false;
       const choice = loadApostleChoice();
