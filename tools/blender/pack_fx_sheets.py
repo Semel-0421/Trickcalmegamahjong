@@ -26,7 +26,7 @@ QUALITY = {"back": (66, 72), "front": (72, 72), "stamp": (82, 80), "stamp_b": (8
 TIER_MAX, TOTAL_MAX = 1.5 * 1024 * 1024, 5 * 1024 * 1024
 
 
-def glow_clean(rgba, add_bloom=True):
+def glow_clean(rgba, add_bloom=True, gold=True):
     """Additive layer clean-up on a premultiplied float image (H, W, 3 in 0..1).
 
     1. soft bloom after the cut: two gaussian copies added back (reads as light, smooth falloff, no bands);
@@ -45,11 +45,18 @@ def glow_clean(rgba, add_bloom=True):
     m0 = np.maximum(P.max(axis=2, keepdims=True), 1e-4)
     P = P * np.power(m0, -.15)  # gentle gamma lift: mid tones read as light, not as dim paint
     m = np.minimum(P.max(axis=2, keepdims=True), 1.0)
+    if gold:
+        m = m * (lambda u: u * u * (3 - 2 * u))(np.clip(m / .10, 0, 1))  # tail ends cleanly (no grey halo plateau)
+        P = P * (m / np.maximum(P.max(axis=2, keepdims=True), 1e-4))
+        # faint light: pull hue to saturated gold as intensity drops, so over the blue table it stays warm
+        s = np.clip(m / .8, 0, 1) ** 1.2
+        P = P / np.maximum(P.max(axis=2, keepdims=True), 1e-4)
+        P = (P * s + np.array([1, .68, .1], np.float32) * (1 - s)) * m
     c = np.where(m > 1e-4, P / np.maximum(P.max(axis=2, keepdims=True), 1e-4), 1.0)
     return np.concatenate([np.clip(c, 0, 1), m], axis=2)
 
 
-def pack_layer(src, dst, fw, step=1, additive=False, sharpen=False, q=(80, 80)):
+def pack_layer(src, dst, fw, step=1, additive=False, sharpen=False, q=(80, 80), gold=True):
     files = sorted(f for f in os.listdir(src) if f.endswith(".png"))[::step]
     n = len(files)
     while True:
@@ -64,7 +71,7 @@ def pack_layer(src, dst, fw, step=1, additive=False, sharpen=False, q=(80, 80)):
         im = im.convert("RGBa").resize((fw, fw), Image.LANCZOS)  # premultiplied: no dark fringes
         if additive:
             P = np.asarray(im, np.float32)[..., :3] / 255.0
-            im = Image.fromarray((glow_clean(P) * 255 + .5).astype("uint8"), "RGBA")
+            im = Image.fromarray((glow_clean(P, gold=gold) * 255 + .5).astype("uint8"), "RGBA")
         else:
             im = im.convert("RGBA")
             if sharpen:  # mild unsharp on colour only (alpha untouched)
@@ -131,14 +138,24 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     manifest, total, bad = {}, 0, False
+    try:  # stamp sheets are kept as committed (3D text artifacts at high res); only additive layers are repacked
+        prev = json.load(open(os.path.join(a.out, "manifest.json"), encoding="utf-8"))
+    except OSError:
+        prev = {}
     for tier in sorted(d for d in os.listdir(a.src) if re.fullmatch(r"t\d", d)):
         meta = json.load(open(os.path.join(a.src, tier, "meta.json"), encoding="utf-8"))
         layers, tsize = [], 0
         for m in meta["layers"]:
             name = "%s_%s.webp" % (tier, m["id"])
+            old = next((x for x in prev.get(tier, {}).get("layers", []) if x["id"] == m["id"]), None)
+            if m["blend"] != "add" and old and os.path.exists(os.path.join(a.out, name)):
+                tsize += os.path.getsize(os.path.join(a.out, name))
+                layers.append(dict(old, start=m["start"]))
+                print("  %-16s kept" % name)
+                continue
             n, cols, fw = pack_layer(os.path.join(a.src, tier, m["id"]), os.path.join(a.out, name),
                                      FRAME.get(m["id"], 512), STEP.get(m["id"], 1),
-                                     additive=m["blend"] == "add", sharpen=m["blend"] != "add", q=QUALITY[m["id"]])
+                                     additive=m["blend"] == "add", sharpen=m["blend"] != "add", q=QUALITY[m["id"]], gold=tier != "t4")
             size = os.path.getsize(os.path.join(a.out, name))
             tsize += size
             print("  %-16s %3d frames %dx%d cols=%d  %6.0f KB" % (name, n, fw, fw, cols, size / 1024))
