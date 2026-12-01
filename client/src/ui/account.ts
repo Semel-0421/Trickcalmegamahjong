@@ -2,11 +2,68 @@ import {
   changeNickname, fetchProviders, getAccount, logout, LOGIN_PATHS, needsNickname, PRIVACY_PATH, statsSummary,
   subscribeAccount, type Account, type Providers,
 } from "../account";
-import { getProgress, refreshProgress, setProgress, subscribeProgress, type FullProgress } from "../progression";
+import {
+  DEFAULT_RANK_RULES, getProgress, refreshProgress, setProgress, subscribeProgress, type FullProgress,
+} from "../progression";
 import { openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
 import { validNickname } from "../nickname";
 
 let promptedFirstLogin = false;
+
+function esc(value: string): string {
+  return value.replace(/[&<>"']/g, ch => (
+    ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : ch === '"' ? "&quot;" : "&#39;"
+  ));
+}
+
+function fmtDeltas(deltas: [number, number, number, number]): string {
+  return `${deltas.map(d => (d > 0 ? `+${d}` : `${d}`)).join(" / ")}pt`;
+}
+
+export function formatHudRank(progress: FullProgress): string {
+  return progress.next_promo_points !== null
+    ? `[${progress.rank_name} ${progress.rank_points}/${progress.next_promo_points}pt]`
+    : `[${progress.rank_name} ${progress.rank_points}pt]`;
+}
+
+function renderRankBoxHtml(progress: FullProgress): string {
+  const promo = progress.next_promo_points;
+  const remain = promo !== null ? Math.max(0, promo - progress.rank_points) : 0;
+  const pointsLabel = promo !== null
+    ? `${progress.rank_points} / ${promo} pt (승급까지 ${remain}pt)`
+    : `${progress.rank_points} pt (최고 등급)`;
+  const pct = promo !== null && promo > 0
+    ? Math.max(0, Math.min(100, Math.round((progress.rank_points / promo) * 100)))
+    : 100;
+  const rules = progress.rank_rules ?? DEFAULT_RANK_RULES;
+  const stageRows = rules.stages
+    .map(stage => {
+      const range = stage.promo_points !== null
+        ? `${stage.start_points}→${stage.promo_points}`
+        : `${stage.start_points}~`;
+      const ruleNote = stage.bot_allowed
+        ? "봇 인정 · 감점 없음"
+        : stage.demote_allowed
+          ? "4인 대국 · 강등 있음"
+          : "4인 대국";
+      return `<tr><td>${esc(stage.name)}(${range})</td><td>${stage.promo_points !== null ? `${stage.promo_points}pt 승급` : "최고 등급"}</td><td>${ruleNote}</td></tr>`;
+    })
+    .join("");
+  return `
+    <div class="account-rank-header"><span class="account-rank-badge">${esc(progress.rank_name)}</span> · <span class="account-rank-points">${pointsLabel}</span></div>
+    <div class="rank-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${promo ?? progress.rank_points}" aria-valuenow="${progress.rank_points}">
+      <div class="rank-progress-fill" style="width: ${pct}%"></div>
+    </div>
+    <details class="rank-rules-details">
+      <summary>등급 포인트 및 보상 기준 보기</summary>
+      <table class="rank-stage-table">
+        <thead><tr><th scope="col">단계(시작→승급)</th><th scope="col">기준</th><th scope="col">적용 조건</th></tr></thead>
+        <tbody>${stageRows}</tbody>
+      </table>
+      <p class="rank-rules-note"><strong>순위 변동:</strong> 동풍전 ${fmtDeltas(rules.deltas_tonpu)} · 반장전 ${fmtDeltas(rules.deltas_hanchan)}</p>
+      <p class="rank-rules-note"><strong>변동·강등 규칙:</strong> 사도는 봇 대국 인정 및 3·4위 감점 없음(0pt) · 이품사도 이상은 4인 사람 대국에서만 포인트 변동, 0pt 미만 시 이전 단계 시작점으로 강등.</p>
+    </details>`;
+}
 
 function dialogShell(label: string): HTMLDialogElement {
   const dialog = document.createElement("dialog");
@@ -65,12 +122,13 @@ function nicknameDialog(title: string, initial: string, skippable: boolean): HTM
   return dialog;
 }
 
-function accountDialog(account: Account): HTMLDialogElement {
+export function accountDialog(account: Account): HTMLDialogElement {
   const dialog = dialogShell("내 계정");
   dialog.innerHTML = `
     <h2>내 계정</h2>
     <p class="account-dialog-name"></p>
     <p class="account-dialog-stats"></p>
+    <div class="account-rank-box" hidden></div>
     <div class="apostle-dialog-actions">
       <button type="button" data-account-rename>닉네임 변경</button>
       <button type="button" data-account-logout>로그아웃</button>
@@ -80,15 +138,33 @@ function accountDialog(account: Account): HTMLDialogElement {
     <p><a href="${PRIVACY_PATH}" target="_blank" rel="noopener" class="account-link">개인정보 처리 안내</a></p>`;
   dialog.querySelector(".account-dialog-name")!.textContent = account.nickname;
   dialog.querySelector(".account-dialog-stats")!.textContent = statsSummary(account.stats) ?? "아직 기록된 대국이 없습니다.";
+  const rankBox = dialog.querySelector<HTMLElement>(".account-rank-box")!;
+  const syncRank = (prog: FullProgress | null) => {
+    if (!prog) {
+      rankBox.hidden = true;
+      rankBox.replaceChildren();
+      return;
+    }
+    const wasOpen = rankBox.querySelector<HTMLDetailsElement>(".rank-rules-details")?.open ?? false;
+    rankBox.hidden = false;
+    rankBox.innerHTML = renderRankBoxHtml(prog);
+    if (wasOpen) rankBox.querySelector<HTMLDetailsElement>(".rank-rules-details")!.open = true;
+  };
+  syncRank(getProgress());
+  const unsub = subscribeProgress(prog => {
+    if (!dialog.isConnected) { unsub(); return; }
+    syncRank(prog);
+  });
+  const close = () => { unsub(); closeDialog(dialog); };
   const help = dialog.querySelector(".form-help")!;
-  dialog.querySelector("[data-account-close]")!.addEventListener("click", () => closeDialog(dialog));
-  dialog.addEventListener("cancel", event => { event.preventDefault(); closeDialog(dialog); });
+  dialog.querySelector("[data-account-close]")!.addEventListener("click", close);
+  dialog.addEventListener("cancel", event => { event.preventDefault(); close(); });
   dialog.querySelector("[data-account-rename]")!.addEventListener("click", () => {
-    closeDialog(dialog);
+    close();
     openDialog(nicknameDialog("닉네임 변경", getAccount()?.nickname ?? "", false));
   });
   dialog.querySelector("[data-account-logout]")!.addEventListener("click", async () => {
-    if (await logout()) closeDialog(dialog);
+    if (await logout()) close();
     else help.textContent = "로그아웃하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
   });
   return dialog;
@@ -107,9 +183,11 @@ export function accountPanel(): HTMLElement {
     if (account) {
       const info = document.createElement("span");
       info.className = "account-summary";
-      const rankPart = progress ? `[${progress.rank_name}]` : null;
+      const rankPart = progress ? formatHudRank(progress) : null;
       const currencyPart = progress ? `${progress.gold}G · 스티커 ${progress.stickers}` : null;
-      info.textContent = [rankPart, account.nickname, statsSummary(account.stats), currencyPart].filter(Boolean).join(" · ");
+      const summaryText = [rankPart, account.nickname, statsSummary(account.stats), currencyPart].filter(Boolean).join(" · ");
+      info.textContent = summaryText;
+      info.title = summaryText;
       const mkBtn = (label: string, attr: string, onClick: () => void) => {
         const b = document.createElement("button");
         b.type = "button";

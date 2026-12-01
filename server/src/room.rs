@@ -513,6 +513,7 @@ impl Room {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
         let economy = crate::economy::shared();
+        let is_hanchan = self.info.length == GameLength::Hanchan;
         let has_bots = self.info.seats.iter().any(|s| s.kind != SeatKind::Human);
         for (seat_idx, (user, rank)) in self.users.iter().zip(ranks).enumerate() {
             if let Some(user) = user {
@@ -529,6 +530,7 @@ impl Room {
                     *user,
                     economy,
                     effective_rank,
+                    is_hanchan,
                     has_bots,
                     &missions,
                     &quests,

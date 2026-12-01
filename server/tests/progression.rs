@@ -126,6 +126,7 @@ async fn progress_shop_missions_and_unlock_flow() {
             uid,
             &state.economy,
             1,
+            false,
             true,
             &[("play_game", 1), ("win_hand", 1), ("ability_or_riichi", 1)],
             &[],
@@ -208,4 +209,27 @@ async fn progress_shop_missions_and_unlock_flow() {
     )
     .await;
     assert_eq!(st, StatusCode::PAYMENT_REQUIRED);
+
+    // Rank clarity: last match summary, first-win sticker flag and the rules table are exposed.
+    let (st, prog) = call(
+        &state,
+        Method::GET,
+        "/me/progress",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(prog["first_win_sticker_claimed"], true);
+    let last = &prog["last_match_reward"];
+    assert_eq!(last["placement"], 1);
+    assert_eq!(last["is_hanchan"], false);
+    assert_eq!(last["stickers_gained"], 1);
+    assert_eq!(last["new_points"], 30);
+    assert_eq!(
+        prog["rank_rules"]["deltas_hanchan"],
+        serde_json::json!([45, 15, -15, -45])
+    );
+    assert_eq!(prog["rank_rules"]["stages"][1]["start_points"], 100);
 }

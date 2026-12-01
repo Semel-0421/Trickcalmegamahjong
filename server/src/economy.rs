@@ -18,7 +18,7 @@ const DEFAULT_ECONOMY_JSON: &str = include_str!("../../data/economy.json");
 const APOSTLE_QUESTS_CSV: &str = include_str!("../../data/apostle_quests.csv");
 const APOSTLE_GRADES_CSV: &str = include_str!("../../data/apostle_grades.csv");
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RankStage {
     pub id: i64,
     pub name: String,
@@ -26,6 +26,13 @@ pub struct RankStage {
     pub start_points: i64,
     pub bot_allowed: bool,
     pub demote_allowed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RankRulesSummary {
+    pub stages: Vec<RankStage>,
+    pub deltas_tonpu: [i64; 4],
+    pub deltas_hanchan: [i64; 4],
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,11 +48,17 @@ pub struct DailyMissionDef {
     pub target: i64,
 }
 
+fn default_first_win_stickers() -> i64 {
+    1
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DailyMissionsConfig {
     pub per_mission_gold: i64,
     pub all_clear_gold: i64,
     pub all_clear_stickers: i64,
+    #[serde(default = "default_first_win_stickers")]
+    pub first_place_daily_stickers: i64,
     pub items: Vec<DailyMissionDef>,
 }
 
@@ -84,10 +97,16 @@ pub struct ShopItem {
     pub value: String,
 }
 
+fn default_hanchan_deltas() -> [i64; 4] {
+    [45, 15, -15, -45]
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EconomyConfig {
     pub ranks: Vec<RankStage>,
     pub rank_deltas: [i64; 4],
+    #[serde(default = "default_hanchan_deltas")]
+    pub rank_deltas_hanchan: [i64; 4],
     pub gold: GoldConfig,
     pub daily_missions: DailyMissionsConfig,
     pub apostle_unlock_stickers: HashMap<String, i64>,
@@ -189,6 +208,19 @@ impl Economy {
         })
     }
 
+    /// Parse `economy.json` content using embedded apostle grade/quest CSVs.
+    pub fn from_str(economy_json: &str) -> Result<Self, String> {
+        Self::from_sources(economy_json, APOSTLE_GRADES_CSV, APOSTLE_QUESTS_CSV)
+    }
+
+    pub fn rank_rules_summary(&self) -> RankRulesSummary {
+        RankRulesSummary {
+            stages: self.config.ranks.clone(),
+            deltas_tonpu: self.config.rank_deltas,
+            deltas_hanchan: self.config.rank_deltas_hanchan,
+        }
+    }
+
     pub fn rank_stage(&self, id: i64) -> &RankStage {
         self.config
             .ranks
@@ -218,6 +250,15 @@ fn validate_config(cfg: &EconomyConfig) -> Result<(), String> {
         if r.id != idx as i64 {
             return Err(format!("rank stage id {} does not match index {idx}", r.id));
         }
+    }
+    if cfg.rank_deltas[0] <= 0 || cfg.rank_deltas[3] >= 0 {
+        return Err("rank_deltas must reward 1st (>0) and penalize 4th (<0)".into());
+    }
+    if cfg.rank_deltas_hanchan[0] <= 0 || cfg.rank_deltas_hanchan[3] >= 0 {
+        return Err("rank_deltas_hanchan must reward 1st (>0) and penalize 4th (<0)".into());
+    }
+    if cfg.daily_missions.first_place_daily_stickers < 0 {
+        return Err("daily_missions.first_place_daily_stickers must be >= 0".into());
     }
     if cfg.daily_missions.items.is_empty() {
         return Err("daily_missions.items must not be empty".into());
@@ -257,5 +298,35 @@ mod tests {
                 q.grade
             );
         }
+        let summary = eco.rank_rules_summary();
+        assert_eq!(summary.stages, eco.config.ranks);
+        assert_eq!(summary.deltas_tonpu, [30, 10, -10, -30]);
+        assert_eq!(summary.deltas_hanchan, [45, 15, -15, -45]);
+        assert_eq!(eco.config.daily_missions.first_place_daily_stickers, 1);
+    }
+
+    #[test]
+    fn validates_hanchan_deltas_and_first_place_stickers() {
+        let mut val: serde_json::Value = serde_json::from_str(DEFAULT_ECONOMY_JSON).unwrap();
+        val["rank_deltas_hanchan"] = serde_json::json!([0, 15, -15, -45]);
+        assert!(Economy::from_str(&val.to_string()).is_err());
+
+        val["rank_deltas_hanchan"] = serde_json::json!([45, 15, -15, 0]);
+        assert!(Economy::from_str(&val.to_string()).is_err());
+
+        val["rank_deltas_hanchan"] = serde_json::json!([45, 15, -15, -45]);
+        val["daily_missions"]["first_place_daily_stickers"] = serde_json::json!(-1);
+        assert!(Economy::from_str(&val.to_string()).is_err());
+
+        // Defaults apply cleanly when optional fields are absent.
+        if let Some(obj) = val.as_object_mut() {
+            obj.remove("rank_deltas_hanchan");
+        }
+        if let Some(dm) = val["daily_missions"].as_object_mut() {
+            dm.remove("first_place_daily_stickers");
+        }
+        let parsed = Economy::from_str(&val.to_string()).expect("defaults parse cleanly");
+        assert_eq!(parsed.config.rank_deltas_hanchan, [45, 15, -15, -45]);
+        assert_eq!(parsed.config.daily_missions.first_place_daily_stickers, 1);
     }
 }

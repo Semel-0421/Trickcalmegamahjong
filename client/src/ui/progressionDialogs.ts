@@ -40,7 +40,7 @@ export function openMissionsDialog(): HTMLDialogElement {
       .map(m => {
         const done = m.count >= m.target;
         const badge = m.claimed ? "수령 완료" : done ? "달성" : `${m.count} / ${m.target}`;
-        return `<li class="mission-row${done ? " is-done" : ""}"><span>${m.label}</span><strong>${badge}</strong></li>`;
+        return `<li class="mission-row${done ? " is-done" : ""}"><span>${m.label} <small class="mission-reward">+30 골드</small></span><strong>${badge}</strong></li>`;
       })
       .join("");
     dialog.innerHTML = `
@@ -48,6 +48,7 @@ export function openMissionsDialog(): HTMLDialogElement {
       <p class="progression-balances">${GOLD_ICON} ${prog.gold} 골드 · ${STICKER_ICON} ${prog.stickers} 스티커 · 봇 보상 ${prog.bot_games_rewarded_today}/${prog.bot_daily_game_cap}판</p>
       <ul class="mission-list">${rows}</ul>
       <p class="mission-bonus">3종 모두 달성 시: ${STICKER_ICON} 크레페 칭찬스티커 1장 + 100 골드 (${prog.daily_bonus_claimed ? "수령 완료" : "대기"})</p>
+      <p class="mission-bonus mission-first-win">오늘 첫 1위 보너스: ${STICKER_ICON} 크레페 칭찬스티커 1장 (${prog.first_win_sticker_claimed ? "달성 완료" : "대기 — 대국 1위 시 자동 지급"})</p>
       <p class="form-help" role="status">${notice}</p>
       <div class="apostle-dialog-actions">
         <button type="button" data-claim ${canClaim ? "" : "disabled"}>보상 수령</button>

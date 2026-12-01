@@ -205,14 +205,30 @@ main:has(> .lobby) { padding: 0; }
   color: #245547; font-size: .8rem; text-decoration: underline;
 }
 .account-button:focus-visible, .account-link:focus-visible, .opt-link:focus-visible { outline: 3px solid #ffd677; outline-offset: 2px; }
-.account-dialog { width: min(24rem, calc(100% - 1.5rem)); color: var(--ink); }
+.account-dialog { width: min(27rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow-y: auto; color: var(--ink); }
 .account-dialog::backdrop { background: rgb(20 31 25 / 62%); }
 .account-dialog h2 { margin-top: 0; }
 .account-dialog input { min-height: 44px; width: 100%; box-sizing: border-box; }
 .account-dialog .apostle-dialog-actions { position: static; flex-wrap: wrap; }
+.account-rank-box {
+  margin: .6rem 0; padding: .6rem .75rem; border-radius: .65rem;
+  border: 1px solid var(--line); background: #f5eedb;
+}
+.account-rank-header { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; font-size: .88rem; font-weight: 700; margin-bottom: .4rem; }
+.account-rank-badge {
+  display: inline-block; padding: .12rem .55rem; border-radius: 999px;
+  background: var(--green); color: var(--paper); font-size: .78rem; font-weight: 800;
+}
+.rank-progress-bar { height: .55rem; border-radius: 999px; background: #dfd5be; overflow: hidden; margin-bottom: .4rem; }
+.rank-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2f7a52, #d99a3a); }
+.rank-rules-details { font-size: .78rem; line-height: 1.4; }
+.rank-rules-details > summary { cursor: pointer; font-weight: 700; color: var(--green); padding: .2rem 0; }
+.rank-stage-table { width: 100%; border-collapse: collapse; margin: .35rem 0; font-size: .75rem; font-variant-numeric: tabular-nums; }
+.rank-stage-table th, .rank-stage-table td { padding: .22rem .3rem; border-bottom: 1px solid var(--line); text-align: left; }
+.rank-rules-note { margin: .3rem 0 0; color: #2f433a; }
 @media (max-width: 760px), (max-height: 480px) {
   .account-button { font-size: .75rem; padding-inline: .5rem; }
-  .account-summary { max-width: 9rem; font-size: .7rem; }
+  .account-summary { max-width: 9.5rem; font-size: .7rem; }
   .account-link { font-size: .7rem; padding: 0 .2rem; }
 }
 
@@ -221,8 +237,13 @@ main:has(> .lobby) { padding: 0; }
 .progression-balances { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; font-size: .9rem; margin: 0 0 .6rem; }
 .currency-ico { width: 1.05em; height: 1.05em; vertical-align: -0.15em; flex: none; }
 .mission-list, .shop-list, .unlock-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .4rem; max-height: 46vh; overflow-y: auto; }
-.mission-row, .shop-row, .unlock-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .45rem .6rem; border-radius: .45rem; background: #ffffff0e; }
-.mission-row.is-done { background: #3c8c5c2e; }
+.mission-row, .shop-row, .unlock-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .45rem .6rem; border-radius: .45rem; background: #f5eedb; border: 1px solid #e5dcc5; }
+.mission-row.is-done { background: #dcefe3; border-color: #9ec8ae; }
+.mission-reward {
+  display: inline-block; margin-left: .35rem; padding: .08rem .42rem; border-radius: 999px;
+  background: #f0bd4340; color: #6e4505; font-size: .75rem; font-weight: 700;
+}
+.mission-bonus { margin: .35rem 0; font-size: .85rem; }
 .shop-tabs { display: flex; gap: .35rem; margin-bottom: .5rem; }
 .shop-tab { min-height: 44px; padding: .3rem .75rem; }
 .shop-tab.is-active { outline: 2px solid #f0bd43; }
