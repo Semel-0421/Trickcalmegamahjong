@@ -11,6 +11,7 @@ import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
 import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
+import { setWinFxSound } from "../overlay/winTierFx";
 import { Vector3 } from "three";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
@@ -156,6 +157,7 @@ function getStage(): Stage | null {
     canvas.className = "table-canvas";
     const sfx = new Sfx(() => liveOptions().sfxMuted);
     sfx.setVolume(liveOptions().sfxVolume / 100);
+    setWinFxSound(sfx);
     const choice = loadLowSpec();
     const scene = createTableScene(canvas, {
       lowSpec: effectiveLowSpec(),

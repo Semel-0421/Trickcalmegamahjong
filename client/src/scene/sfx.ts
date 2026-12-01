@@ -46,6 +46,26 @@ export class Sfx {
     void this.context()?.resume?.();
   }
 
+  /** Win-tier effect sounds (synthesized): a rising shimmer at the start, a thump at the stamp (t4 adds a chime). */
+  winFx(kind: "rise" | "impact", tier: "t1" | "t2" | "t3" | "t4", duration = 0.5): void {
+    if (this.muted()) return;
+    const ctx = this.context();
+    if (!ctx || ctx.state === "closed") return;
+    const t = ctx.currentTime;
+    const n = ["t1", "t2", "t3", "t4"].indexOf(tier) + 1;
+    if (kind === "rise") {
+      this.tone(ctx, t, 500, 1400 + n * 300, duration, 0.04 + n * 0.012, "triangle");
+      this.tone(ctx, t, 750, 2100 + n * 450, duration, 0.025 + n * 0.008, "sine");
+      return;
+    }
+    this.tone(ctx, t, 110 - n * 10, 38, 0.18 + n * 0.07, 0.14 + n * 0.05, "sine");
+    this.click(ctx, t, 900, 0.05 + n * 0.015, 0.06 + n * 0.03);
+    if (tier === "t4") {
+      this.tone(ctx, t + 0.04, 1568, 1568, 0.45, 0.07, "sine");
+      this.tone(ctx, t + 0.1, 2093, 2093, 0.4, 0.05, "sine");
+    }
+  }
+
   play(kind: SfxKind, tier: WinTier = 1): void {
     if (this.muted()) return;
     const ctx = this.context();
