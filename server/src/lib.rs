@@ -7,6 +7,7 @@ pub mod config;
 mod play;
 mod room;
 pub mod rooms;
+pub mod secrets;
 mod timer;
 
 use axum::{
