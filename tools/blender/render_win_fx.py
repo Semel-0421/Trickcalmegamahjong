@@ -25,7 +25,7 @@ import bpy
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
-FPS, STAMP_FRAMES, RES = 24, 18, 768
+FPS, STAMP_FRAMES, RES = 24, 18, 1280  # RES: supersampled, pack_fx_sheets.py downsamples (Lanczos)
 FRAME_UNITS, TILE_W, TILE_H = 16.0, 2.0, 2.8  # frame width / tile size in world units
 ANCHOR = (0.5, 0.7)
 ELEV, LENS = 30.0, 85.0
@@ -36,28 +36,34 @@ T0 = (0, 0, 0, 0)
 
 
 def pal(white):
-    """Cel colour stops (position, rgba) for each effect; white = T4 tintable set."""
+    """Cel colour stops (position, rgba) for each effect; white = T4 tintable set.
+
+    Additive layers: the outer stops fade in alpha only, with a pale gold colour (never a dark orange: dim
+    orange over a dark table reads as brown). pack_fx_sheets.py also cuts the dim toe and adds the bloom.
+    """
     if white:
         w = lambda a: (1, 1, 1, a)
+        c = lambda a: (1, .97, .88, a)  # slight warm core so the untinted sheet is not grey
         return dict(
-            glow=[(0, T0), (.07, w(1)), (.2, w(.85)), (.42, w(.5)), (.7, w(.22)), (1, T0)],
-            pillar=[(0, T0), (.06, w(.3)), (.2, w(.6)), (.4, w(.75)), (.75, w(.95))],
-            ray=[(0, T0), (.08, w(.4)), (.3, w(.8)), (.6, w(1))],
-            ring=[(0, T0), (.78, T0), (.8, w(.7)), (.88, w(1)), (.95, w(1)), (.985, w(.5)), (1, T0)],
-            spark=[(0, T0), (.25, w(1)), (.6, w(1))],
-            flash=[(0, w(1)), (.35, w(.9)), (.6, w(.5)), (.85, w(.2)), (1, T0)],
-            dot=[(0, w(1)), (.55, w(.8)), (.85, T0)])
+            glow=[(0, T0), (.07, c(1)), (.2, c(.85)), (.42, w(.5)), (.7, w(.22)), (1, (1, 1, 1, 0))],
+            pillar=[(0, T0), (.06, w(.3)), (.2, w(.6)), (.4, w(.75)), (.75, c(.95))],
+            ray=[(0, T0), (.08, w(.4)), (.3, w(.8)), (.6, c(1))],
+            ring=[(0, T0), (.78, T0), (.8, w(.7)), (.88, c(1)), (.95, c(1)), (.985, w(.5)), (1, T0)],
+            spark=[(0, T0), (.25, c(1)), (.6, c(1))],
+            flash=[(0, c(1)), (.35, c(.9)), (.6, w(.5)), (.85, w(.2)), (1, (1, 1, 1, 0))],
+            dot=[(0, c(1)), (.55, w(.8)), (.85, (1, 1, 1, 0))])
     return dict(
-        glow=[(0, T0), (.07, (1, .95, .7, 1)), (.2, (1, .78, .2, 1)), (.42, (1, .5, .08, .75)),
-              (.7, (1, .35, .05, .35)), (1, (1, .3, 0, 0))],
-        pillar=[(0, T0), (.06, (1, .45, .05, .35)), (.2, (1, .65, .12, .7)), (.4, (1, .82, .3, .95)),
+        glow=[(0, T0), (.07, (1, .95, .7, 1)), (.2, (1, .82, .3, 1)), (.42, (1, .72, .28, .75)),
+              (.7, (1, .66, .26, .32)), (1, (1, .62, .24, 0))],
+        pillar=[(0, T0), (.06, (1, .66, .24, .35)), (.2, (1, .74, .24, .7)), (.4, (1, .86, .38, .95)),
                 (.7, (1, .96, .7, 1))],
-        ray=[(0, T0), (.08, (1, .55, .1, .5)), (.3, (1, .8, .25, .9)), (.6, (1, .96, .7, 1))],
-        ring=[(0, T0), (.78, T0), (.8, (1, .5, .08, .8)), (.88, (1, .9, .45, 1)), (.95, (1, 1, .92, 1)),
-              (.985, (1, .7, .2, .6)), (1, T0)],
+        ray=[(0, T0), (.08, (1, .68, .22, .5)), (.3, (1, .84, .32, .9)), (.6, (1, .96, .7, 1))],
+        ring=[(0, T0), (.78, T0), (.8, (1, .84, .42, .8)), (.88, (1, .93, .55, 1)), (.95, (1, 1, .92, 1)),
+              (.985, (1, .88, .5, .6)), (1, (1, .88, .5, 0))],
         spark=[(0, (1, .8, .3, 0)), (.25, (1, .9, .5, 1)), (.6, (1, 1, .9, 1))],
-        flash=[(0, (1, 1, 1, 1)), (.35, (1, 1, .9, .9)), (.6, (1, .9, .6, .5)), (.85, (1, .8, .3, .2)), (1, T0)],
-        dot=[(0, (1, 1, .9, 1)), (.55, (1, .9, .5, .8)), (.85, T0)])
+        flash=[(0, (1, 1, 1, 1)), (.35, (1, 1, .9, .9)), (.6, (1, .92, .62, .5)), (.85, (1, .84, .4, .2)),
+               (1, (1, .84, .4, 0))],
+        dot=[(0, (1, 1, .9, 1)), (.55, (1, .9, .5, .8)), (.85, (1, .9, .5, 0))])
 
 
 STAMP_STOPS = [(0, (.16, .05, .01, 1)), (.22, (.62, .3, .04, 1)), (.5, (.95, .66, .14, 1)), (.82, (1, .92, .55, 1))]
@@ -273,7 +279,7 @@ def reset():
         sc.collection.children.link(cols[n])
     # Freestyle outline: stamp collection only
     r.use_freestyle = True
-    r.line_thickness_mode, r.line_thickness = "ABSOLUTE", 2.5
+    r.line_thickness_mode, r.line_thickness = "ABSOLUTE", 2.5 * RES / 768
     vl = bpy.context.view_layer
     vl.use_freestyle = True
     ls = vl.freestyle_settings.linesets[0] if vl.freestyle_settings.linesets else vl.freestyle_settings.linesets.new("o")
@@ -282,7 +288,7 @@ def reset():
     ls.select_silhouette = ls.select_border = ls.select_crease = True
     ls.linestyle = bpy.data.linestyles.new("outline")
     ls.linestyle.color = (.2, .07, .01)
-    ls.linestyle.thickness = 2.5
+    ls.linestyle.thickness = 2.5 * RES / 768
     return sc, cols, croot
 
 

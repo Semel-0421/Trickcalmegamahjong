@@ -2,7 +2,7 @@
 
     python tools/blender/pack_fx_sheets.py <render_dir> [--out client/public/fx/win] [--preview-png <file>]
 
-Per tier/layer: <out>/<tier>_<layer>.webp (<=4096x4096, q85, square frames) and one manifest.json
+Per tier/layer: <out>/<tier>_<layer>.webp (<=4096x4096, square frames; additive layers get bloom + dim-toe cut) and one manifest.json
 (design 27 section 5/6a: duration, layers[id, sheet, frames, cols, fps, blend, start, w, h, anchor, scale],
 cutin (null), shake; variant on t2's two stamps). Webp sheets in <out> that are no longer produced are deleted
 (preview.html is kept). --preview-png composites the mid frame of every tier (all layers, grey tile rect at
@@ -15,15 +15,41 @@ import os
 import re
 import sys
 
-from PIL import Image, ImageDraw
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 FPS, MAX_SHEET = 24, 4096
-FRAME = {"back": 512, "front": 512, "stamp": 512, "stamp_b": 512}  # square frame px in the sheet
+FRAME = {"back": 576, "front": 640, "stamp": 640, "stamp_b": 640}  # square frame px (shrunk per layer to fit 4096)
 STEP = {"back": 2}  # keep every Nth frame (fps = 24/N): glow layers read fine at 12 fps
+QUALITY = {"back": (66, 72), "front": (72, 72), "stamp": (82, 80), "stamp_b": (82, 80)}  # webp (colour, alpha) quality
 TIER_MAX, TOTAL_MAX = 1.5 * 1024 * 1024, 5 * 1024 * 1024
 
 
-def pack_layer(src, dst, fw, step=1):
+def glow_clean(rgba, add_bloom=True):
+    """Additive layer clean-up on a premultiplied float image (H, W, 3 in 0..1).
+
+    1. soft bloom after the cut: two gaussian copies added back (reads as light, smooth falloff, no bands);
+    2. cut the dim toe first (smoothstep on the peak channel): dim cel plateaus over a dark table read as brown;
+    3. re-encode as straight colour with alpha = peak channel, so the colour of the faint rim stays the
+       saturated hue (never darkened) and only the alpha fades to 0. The client's additive blend gives c * a = P.
+    """
+    P = rgba
+    h = P.shape[0]
+    m = P.max(axis=2, keepdims=True)
+    t = np.clip((m - .16) / .34, 0, 1)
+    P = P * (t * t * (3 - 2 * t))  # cut the dim cel plateaus (they read as muddy bands) before blooming
+    if add_bloom:
+        P = P + .38 * cv2.GaussianBlur(P, (0, 0), h * .012) + .26 * cv2.GaussianBlur(P, (0, 0), h * .034)
+        P = np.maximum(P - .012, 0)  # smooth tail ends at exactly 0
+    m0 = np.maximum(P.max(axis=2, keepdims=True), 1e-4)
+    P = P * np.power(m0, -.15)  # gentle gamma lift: mid tones read as light, not as dim paint
+    m = np.minimum(P.max(axis=2, keepdims=True), 1.0)
+    c = np.where(m > 1e-4, P / np.maximum(P.max(axis=2, keepdims=True), 1e-4), 1.0)
+    return np.concatenate([np.clip(c, 0, 1), m], axis=2)
+
+
+def pack_layer(src, dst, fw, step=1, additive=False, sharpen=False, q=(80, 80)):
     files = sorted(f for f in os.listdir(src) if f.endswith(".png"))[::step]
     n = len(files)
     while True:
@@ -31,13 +57,21 @@ def pack_layer(src, dst, fw, step=1):
         rows = math.ceil(n / cols)
         if rows * fw <= MAX_SHEET:
             break
-        fw -= 64
+        fw -= 32
     sheet = Image.new("RGBA", (cols * fw, rows * fw), (0, 0, 0, 0))
     for i, f in enumerate(files):
         im = Image.open(os.path.join(src, f)).convert("RGBA")
-        im = im.convert("RGBa").resize((fw, fw), Image.LANCZOS).convert("RGBA")  # premultiplied: no dark fringes
+        im = im.convert("RGBa").resize((fw, fw), Image.LANCZOS)  # premultiplied: no dark fringes
+        if additive:
+            P = np.asarray(im, np.float32)[..., :3] / 255.0
+            im = Image.fromarray((glow_clean(P) * 255 + .5).astype("uint8"), "RGBA")
+        else:
+            im = im.convert("RGBA")
+            if sharpen:  # mild unsharp on colour only (alpha untouched)
+                rgb = im.convert("RGB").filter(ImageFilter.UnsharpMask(radius=1.0, percent=55, threshold=2))
+                im = Image.merge("RGBA", (*rgb.split(), im.getchannel("A")))
         sheet.paste(im, ((i % cols) * fw, (i // cols) * fw))
-    sheet.save(dst, "WEBP", quality=85, alpha_quality=75, method=4, exact=False)
+    sheet.save(dst, "WEBP", quality=q[0], alpha_quality=q[1], method=4, exact=False)
     return n, cols, fw
 
 
@@ -66,7 +100,7 @@ def preview(out, manifest, dst):
         def add(l):
             im = frame_at(out, l, t)
             if im is not None:
-                a = np.asarray(im, float)
+                a = np.asarray(im.resize((S, S), Image.LANCZOS), float)
                 return a[..., :3] * a[..., 3:] / 255
             return 0
 
@@ -103,7 +137,8 @@ def main():
         for m in meta["layers"]:
             name = "%s_%s.webp" % (tier, m["id"])
             n, cols, fw = pack_layer(os.path.join(a.src, tier, m["id"]), os.path.join(a.out, name),
-                                     FRAME.get(m["id"], 512), STEP.get(m["id"], 1))
+                                     FRAME.get(m["id"], 512), STEP.get(m["id"], 1),
+                                     additive=m["blend"] == "add", sharpen=m["blend"] != "add", q=QUALITY[m["id"]])
             size = os.path.getsize(os.path.join(a.out, name))
             tsize += size
             print("  %-16s %3d frames %dx%d cols=%d  %6.0f KB" % (name, n, fw, fw, cols, size / 1024))
