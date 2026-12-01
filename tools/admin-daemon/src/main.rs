@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod apk;
+mod backup;
 mod deploy;
 mod ports;
 mod procs;
@@ -36,6 +37,8 @@ struct App {
     remote_urls: Arc<RwLock<Vec<String>>>,
     /// Phone app builds served at /app/version and /app/apk.
     apk: apk::Builder,
+    /// Encrypted R2 backups of the game database.
+    backup: Arc<backup::Backup>,
 }
 
 /// The PC's MagicDNS name (`pc.tailnet.ts.net`, no trailing dot) from `tailscale status --json`.
@@ -174,6 +177,9 @@ async fn status(State(app): State<App>) -> Json<serde_json::Value> {
     s["commit"] = app.stack.cached_commit().into();
     s["phone_remote"] = app.remote_url.read().await.clone().into();
     s["remote_urls"] = app.remote_urls.read().await.clone().into();
+    if let (Some(o), Some(b)) = (s.as_object_mut(), app.backup.status_json().as_object()) {
+        o.extend(b.clone());
+    }
     Json(s)
 }
 async fn start(State(app): State<App>) -> Json<serde_json::Value> {
@@ -327,6 +333,10 @@ async fn serve_phone_remote(app: App) {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = data_dir();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("restore") {
+        std::process::exit(backup::restore_cli(&dir, &args[1..]).await);
+    }
     std::fs::create_dir_all(dir.join("logs"))?;
     let token = load_or_create_token(&dir)?;
     // The live checkout follows GitHub; set it with TRICKCAL_ROOT or %LOCALAPPDATA%/trickcal-admin/live-root.
@@ -349,7 +359,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         remote_url: Arc::new(RwLock::new(None)),
         remote_urls: Arc::new(RwLock::new(Vec::new())),
         apk: apk::Builder::new(root, dir.join("apk")),
+        backup: backup::Backup::new(dir.clone()),
     };
+    app.stack.set_backup(app.backup.clone());
+    tokio::spawn(app.backup.clone().run_loop());
     tokio::spawn(app.stack.clone().watch());
     tokio::spawn(serve_phone_remote(app.clone()));
     if live.is_some() {
@@ -406,6 +419,7 @@ mod tests {
             stack: Arc::new(Stack::new(tmp.clone(), tmp.clone())),
             token: Arc::new("t".repeat(40)),
             apk: apk::Builder::new(tmp.clone(), tmp.join("apk-none")),
+            backup: backup::Backup::new(tmp.join("no-backup")),
             remote_url: Arc::new(RwLock::new(Some("http://100.64.0.1:8790".into()))),
             remote_urls: Arc::new(RwLock::new(vec![
                 "http://pc.tail.ts.net:8790".into(),
@@ -521,6 +535,15 @@ mod tests {
         let s = status(State(app)).await.0;
         assert_eq!(s["remote_urls"][0], "http://pc.tail.ts.net:8790");
         assert_eq!(s["remote_urls"][1], "http://100.64.0.1:8790");
+    }
+
+    #[tokio::test]
+    async fn status_has_backup_fields() {
+        let s = status(State(test_app())).await.0;
+        assert!(s["last_backup_at"].is_null());
+        assert!(s["last_backup_error"].is_null());
+        assert_eq!(s["backup_configured"], false);
+        assert_eq!(s["state"], "stopped", "existing fields are kept");
     }
 
     #[test]

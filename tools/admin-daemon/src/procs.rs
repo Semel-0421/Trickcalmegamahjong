@@ -92,6 +92,8 @@ pub struct Stack {
     /// Cached numbers refreshed by the watch loop so /status never does slow work.
     pc: std::sync::Mutex<(f32, u64, u64)>,
     game: std::sync::Mutex<Option<Value>>,
+    /// Backed up once before a normal stop so the last writes are not lost.
+    backup: std::sync::OnceLock<Arc<crate::backup::Backup>>,
     commit: std::sync::Mutex<Option<String>>,
     tunnel_mode: std::sync::Mutex<TunnelMode>,
     last_funnel_probe: std::sync::Mutex<Instant>,
@@ -134,6 +136,7 @@ impl Stack {
             sys: std::sync::Mutex::new(sysinfo::System::new().ok()),
             pc: std::sync::Mutex::new((0.0, 0, 0)),
             game: std::sync::Mutex::new(None),
+            backup: std::sync::OnceLock::new(),
             commit: std::sync::Mutex::new(None),
             tunnel_mode: std::sync::Mutex::new(TunnelMode::Quick),
             last_funnel_probe: std::sync::Mutex::new(Instant::now()),
@@ -428,7 +431,20 @@ impl Stack {
         }
     }
 
+    pub fn set_backup(&self, backup: Arc<crate::backup::Backup>) {
+        let _ = self.backup.set(backup);
+    }
+
     pub async fn stop(&self, why: &str) {
+        // A normal stop (not a crash or a hung server) takes one last backup first.
+        // Bounded, so a slow upload can never keep the stack from stopping.
+        if why != "crashed"
+            && why != "unhealthy"
+            && let Some(b) = self.backup.get()
+            && !self.inner.lock().await.children.is_empty()
+        {
+            let _ = tokio::time::timeout(Duration::from_secs(60), b.run_once()).await;
+        }
         let turn_off_funnel = why != "crashed"
             && *self.tunnel_mode.lock().expect("tunnel mode") == TunnelMode::Funnel;
         if turn_off_funnel && let Some(exe) = tailscale_exe() {
