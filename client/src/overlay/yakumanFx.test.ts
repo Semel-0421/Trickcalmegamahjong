@@ -317,4 +317,43 @@ describe("win screen wiring", () => {
     vi.restoreAllMocks();
   });
 
+  it("overlays tileZone on top of the frozen clip instead of replacing the stage", async () => {
+    vi.useFakeTimers();
+    const v = video();
+    v.pause = vi.fn();
+    const done = playYakuman(document.body, plan("T01", true), options(Promise.resolve(v)));
+    await vi.advanceTimersByTimeAsync(SKIP_AFTER_MS);
+    fx().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(v.pause).toHaveBeenCalled();
+    expect(fx().querySelector(".yakuman-stage")?.getAttribute("data-frozen")).toBe("true");
+    expect(fx().querySelector(".yakuman-title")?.getAttribute("data-overlay")).toBe("tile-zone");
+    const zone = fx().querySelector<HTMLElement>(".yakuman-tile-zone")!;
+    expect(zone.dataset.layout).toBe("row");
+    expect(zone.dataset.enter).toBe("spread");
+    expect(fx().querySelector(".yakuman-tile-reflect")).toBeNull();
+    await vi.advanceTimersByTimeAsync(TITLE_MS);
+    await done;
+  });
+
+  it("renders arc/fan tilt vars and a flipped reflection for T09 water boundary", async () => {
+    vi.useFakeTimers();
+    const t05 = THEMES.find(t => t.id === "T05")!;
+    const t07 = THEMES.find(t => t.id === "T07")!;
+    const t09 = THEMES.find(t => t.id === "T09")!;
+    expect(t05.tileZone?.layout).toBe("arc");
+    expect(t07.tileZone?.layout).toBe("fan");
+    expect(t09.tileZone?.reflect).toBe(true);
+
+    const p09: YakumanPlan = { theme: { ...t09, clip }, names: ["사깡쯔"], double: false };
+    const done = playYakuman(document.body, p09, options(Promise.resolve(video())));
+    await vi.advanceTimersByTimeAsync(SKIP_AFTER_MS);
+    fx().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fx().querySelector(".yakuman-tile-reflect")).not.toBeNull();
+    expect(fx().querySelectorAll(".presentation-hand .tile")).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(TITLE_MS);
+    await done;
+  });
+
 });

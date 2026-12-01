@@ -5,29 +5,49 @@ import { loadShots, playShots, shotTimeline, yakumanMode, type LoadedShots, type
 export type ThemeId = "T01" | "T02" | "T03" | "T04" | "T05" | "T06" | "T07" | "T08" | "T09" | "T10";
 /** A themed clip. Muted, 10 s at most; files live under public/fx/yakuman/ (added with the clip in task 9b). */
 export type ThemeClip = { webm: string; mp4: string; poster: string; ms: number };
+export type TileZoneLayout = "row" | "arc" | "fan";
+export type TileZoneEnter = "spread" | "rise" | "stars" | "float";
+/** Placement of the real winning hand on top of the frozen final frame (docs/design/25_역만연출_AI제작_기획.md §4-5). */
+export type TileZone = {
+  x: number;
+  y: number;
+  w: number;
+  angle?: number;
+  layout: TileZoneLayout;
+  enter: TileZoneEnter;
+  reflect?: boolean;
+};
 /** `shots` is the hybrid (still image + 2D effects) variant; when present and loaded it plays instead of the clip. */
-export type Theme = { id: ThemeId; cast: string; color: string; clip: ThemeClip | null; shots?: readonly Shot[]; palette?: ShotPalette };
+export type Theme = {
+  id: ThemeId;
+  cast: string;
+  color: string;
+  clip: ThemeClip | null;
+  shots?: readonly Shot[];
+  palette?: ShotPalette;
+  tileZone?: TileZone;
+};
 
 const BASE = import.meta.env.BASE_URL;
 const fxClip = (id: string, ms: number): ThemeClip => ({
   webm: `${BASE}fx/yakuman/${id}.webm`, mp4: `${BASE}fx/yakuman/${id}.mp4`, poster: `${BASE}fx/yakuman/${id}-poster.webp`, ms,
 });
 
-/** docs/design/20_역만테마_배정표.md. A theme without a clip plays the generic presentation. */
+/** docs/design/20_역만테마_배정표.md & 25_역만연출_AI제작_기획.md §4. A theme without a clip plays the generic presentation. */
 export const THEMES: readonly Theme[] = [
-  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 8000), palette: { main: "#f2b33d", sub: "#c8321e" }, shots: [
+  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 8000), palette: { main: "#f2b33d", sub: "#c8321e" }, tileZone: { x: 50, y: 52, w: 86, angle: 0, layout: "row", enter: "spread" }, shots: [
     { img: "T01-A", ms: 2000, pan: { from: [0, 0, 1.0], to: [-0.03, 0, 1.1] }, particles: "embers" },
     { img: "T01-B", ms: 1600, pan: { from: [0, 0, 1.0], to: [0, 0, 1.15] }, glow: [{ at: [0.5, 0.42], color: "sub" }], particles: "embers", transitionIn: "flash" },
     { img: "T01-C", ms: 1400, panMs: 450, pan: { from: [0, 0, 1.4], to: [0, 0, 1.0] }, particles: "debris", shake: "hard", transitionIn: "invert" },
   ] },
-  { id: "T02", cast: "이드", color: "#8a6bd1", clip: null },
+  { id: "T02", cast: "이드", color: "#8a6bd1", clip: null, tileZone: { x: 50, y: 74, w: 84, angle: 0, layout: "row", enter: "rise" } },
   { id: "T03", cast: "다야 · 비비 · 실비아", color: "#e9c75a", clip: null },
   { id: "T04", cast: "아야 · 시온 · 우이 · 클로에", color: "#7fc4e8", clip: null },
-  { id: "T05", cast: "요미", color: "#b9a2f2", clip: null },
+  { id: "T05", cast: "요미", color: "#b9a2f2", clip: null, tileZone: { x: 50, y: 24, w: 84, angle: 0, layout: "arc", enter: "stars" } },
   { id: "T06", cast: "우이(기억)", color: "#5fcf80", clip: null },
-  { id: "T07", cast: "벨라", color: "#9aa7bd", clip: null },
+  { id: "T07", cast: "벨라", color: "#9aa7bd", clip: null, tileZone: { x: 50, y: 58, w: 88, angle: 0, layout: "fan", enter: "spread" } },
   { id: "T08", cast: "에르핀(왕도) · 네르(빡침) · 귀빈", color: "#e85a6e", clip: null },
-  { id: "T09", cast: "란 · 우로스 · 에다 · 에피카", color: "#4fb3c9", clip: null },
+  { id: "T09", cast: "란 · 우로스 · 에다 · 에피카", color: "#4fb3c9", clip: null, tileZone: { x: 50, y: 50, w: 86, angle: 0, layout: "row", enter: "float", reflect: true } },
   { id: "T10", cast: "비비(신성) · 겨우살이", color: "#9bd86a", clip: null },
 ];
 
@@ -119,7 +139,48 @@ export type FxOptions = {
   reducedMotion: boolean;
 };
 
-function titleCard(plan: YakumanPlan, hand: HTMLElement): HTMLElement {
+function applyTileZoneLayout(hand: HTMLElement, zone: TileZone): void {
+  const tiles = [...hand.querySelectorAll<HTMLElement>(".tile")];
+  const n = tiles.length;
+  const mid = (n - 1) / 2;
+  tiles.forEach((tile, i) => {
+    const norm = n > 1 ? (i - mid) / mid : 0; // -1..1
+    tile.style.setProperty("--tz-i", String(i));
+    tile.style.setProperty("--tz-dist", String(Math.abs(i - mid)));
+    if (zone.layout === "arc") {
+      tile.style.setProperty("--tz-y", `${(norm * norm * 2.6).toFixed(2)}vh`);
+      tile.style.setProperty("--tz-rot", `${(norm * 10).toFixed(1)}deg`);
+    } else if (zone.layout === "fan") {
+      tile.style.setProperty("--tz-y", `${(norm * norm * 3.4).toFixed(2)}vh`);
+      tile.style.setProperty("--tz-rot", `${(norm * 18).toFixed(1)}deg`);
+    } else {
+      tile.style.setProperty("--tz-y", "0vh");
+      tile.style.setProperty("--tz-rot", "0deg");
+    }
+  });
+}
+
+function buildTileZone(hand: HTMLElement, zone: TileZone): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "yakuman-tile-zone";
+  wrap.dataset.layout = zone.layout;
+  wrap.dataset.enter = zone.enter;
+  wrap.style.setProperty("--tz-x", `${zone.x}%`);
+  wrap.style.setProperty("--tz-y", `${zone.y}%`);
+  wrap.style.setProperty("--tz-w", `${zone.w}%`);
+  wrap.style.setProperty("--tz-angle", `${zone.angle ?? 0}deg`);
+  applyTileZoneLayout(hand, zone);
+  wrap.append(hand);
+  if (zone.reflect) {
+    const reflect = hand.cloneNode(true) as HTMLElement;
+    reflect.className = "yakuman-tile-reflect";
+    reflect.setAttribute("aria-hidden", "true");
+    wrap.append(reflect);
+  }
+  return wrap;
+}
+
+function titleCard(plan: YakumanPlan, hand: HTMLElement, zone?: TileZone): HTMLElement {
   const card = document.createElement("div");
   card.className = "yakuman-title";
   const stamp = document.createElement("strong");
@@ -133,7 +194,15 @@ function titleCard(plan: YakumanPlan, hand: HTMLElement): HTMLElement {
     line.textContent = name;
     names.append(line);
   }
-  card.append(stamp, names, hand);
+  if (zone) {
+    card.dataset.overlay = "tile-zone";
+    const head = document.createElement("div");
+    head.className = "yakuman-title-head";
+    head.append(stamp, names);
+    card.append(head, buildTileZone(hand, zone));
+  } else {
+    card.append(stamp, names, hand);
+  }
   return card;
 }
 
@@ -203,7 +272,14 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     document.removeEventListener("keydown", onKey);
     stopShots();
   }
-  fx.replaceChildren(titleCard(plan, options.hand()));
+  const overlayZone = plan.theme.tileZone && stage.dataset.mode !== "generic" ? plan.theme.tileZone : undefined;
+  if (overlayZone) {
+    video?.pause?.();
+    stage.dataset.frozen = "true";
+    fx.append(titleCard(plan, options.hand(), overlayZone));
+  } else {
+    fx.replaceChildren(titleCard(plan, options.hand()));
+  }
   fx.dataset.phase = "title";
   await wait(TITLE_MS);
   fx.remove();

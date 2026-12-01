@@ -499,6 +499,70 @@
 @media (max-height: 520px) {
   .yakuman-title .presentation-hand .tile { width: min(9.8vh, 5.2vw); }
 }
+/* Tile-zone overlay: winning hand + title placed directly over the frozen final frame (25 §5). */
+.yakuman-title[data-overlay="tile-zone"] {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  background: radial-gradient(circle at 50% 50%, #00000028, #00000080 85%);
+}
+.yakuman-title-head {
+  position: absolute;
+  top: 6vh;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .8vh;
+  z-index: 2;
+  animation: yakuman-title-in .35s ease-out .55s both;
+}
+.yakuman-tile-zone {
+  position: absolute;
+  left: var(--tz-x, 50%);
+  top: var(--tz-y, 50%);
+  width: var(--tz-w, 86%);
+  translate: -50% -50%;
+  rotate: var(--tz-angle, 0deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 1;
+}
+.yakuman-tile-zone .presentation-hand { max-width: 100%; justify-content: center; }
+.yakuman-tile-zone .presentation-hand .tile {
+  transform: translateY(var(--tz-y, 0vh)) rotate(var(--tz-rot, 0deg));
+}
+.yakuman-tile-zone[data-enter="spread"] .presentation-hand .tile {
+  animation: tz-spread .55s ease-out calc(var(--tz-dist, 0) * 28ms) both;
+}
+.yakuman-tile-zone[data-enter="rise"] .presentation-hand .tile {
+  animation: tz-rise .55s ease-out calc(var(--tz-i, 0) * 24ms) both;
+}
+.yakuman-tile-zone[data-enter="stars"] .presentation-hand .tile {
+  animation: tz-stars .45s ease-out calc(var(--tz-i, 0) * 35ms) both;
+}
+.yakuman-tile-zone[data-enter="float"] .presentation-hand .tile {
+  animation: tz-float .6s ease-out calc(var(--tz-i, 0) * 24ms) both;
+}
+.yakuman-tile-reflect {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: .25vh;
+  margin-top: .3vh;
+  transform: scaleY(-0.65);
+  opacity: .34;
+  filter: blur(1px);
+  mask-image: linear-gradient(to bottom, #000, transparent 90%);
+  pointer-events: none;
+}
+.yakuman-tile-reflect .tile { width: min(7.2vh, 5.2vw); height: auto; aspect-ratio: 3 / 4; flex: none; }
+@keyframes tz-spread { from { opacity: 0; scale: .65; } }
+@keyframes tz-rise { from { opacity: 0; translate: 0 5vh; } }
+@keyframes tz-stars { from { opacity: 0; scale: .3; filter: brightness(2); } }
+@keyframes tz-float { from { opacity: 0; translate: 0 2.5vh; } }
 @keyframes yakuman-art-in { from { opacity: 0; transform: scale(.94); } }
 @keyframes yakuman-band-in { from { opacity: 0; scale: 1.4 1; } }
 @keyframes yakuman-title-in { from { opacity: 0; transform: scale(1.12); } }
@@ -540,6 +604,7 @@
   .table-popup { animation-name: cutin-fade; }
   .round-presentation[data-tier="5"]::before { animation: none; opacity: .4; }
   .yakuman-art, .yakuman-band, .yakuman-band-hand, .yakuman-title { animation: none; }
+  .yakuman-title-head, .yakuman-tile-zone .presentation-hand .tile { animation: none; }
 }
 
 /* Phones and tablets: the table is landscape only. main.ts sets body[data-rotate-gate="on"]
