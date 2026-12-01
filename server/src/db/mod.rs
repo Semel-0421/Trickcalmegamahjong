@@ -203,6 +203,14 @@ impl Db {
             .optional()?)
     }
 
+    pub fn set_nickname(&self, id: i64, nickname: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE users SET nickname = ?2 WHERE id = ?1",
+            params![id, nickname],
+        )?;
+        Ok(())
+    }
+
     pub fn delete_session(&self, token: &str) -> Result<()> {
         self.conn.execute(
             "DELETE FROM sessions WHERE token_hash = ?1",
