@@ -122,12 +122,13 @@ export function fxBounds(layers: FxLayer[], tileW: number, minWidth: number): { 
   return layers.length ? { l, t, r, b } : { l: 0, t: 0, r: 0, b: 0 };
 }
 
-/** Shifts the anchor so the whole union frame (stamp included) stays inside width x height; centres it when larger. */
+/** Shifts the anchor so the whole union frame (stamp included) stays inside width x height. When the frame is larger
+ * than the host on an axis it stays on the tile (overflowing) instead of being re-centred away from it. */
 export function clampAnchor(
   x: number, y: number, bounds: { l: number; t: number; r: number; b: number }, width: number, height: number,
 ): { x: number; y: number } {
   const fit = (p: number, lo: number, hi: number, size: number) => {
-    if (hi - lo >= size) return size / 2 - (lo + hi) / 2 - p;
+    if (hi - lo >= size) return 0;
     if (p + lo < 0) return -(p + lo);
     if (p + hi > size) return size - (p + hi);
     return 0;

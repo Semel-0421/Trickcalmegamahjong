@@ -61,7 +61,7 @@ test("clampAnchor keeps the whole frame (stamp above the tile) inside the viewpo
   const c = clampAnchor(780, 40, b, 800, 600);
   expect(c.x + b.r).toBeLessThanOrEqual(800);
   expect(c.y + b.t).toBeGreaterThanOrEqual(0);
-  // Already inside: untouched. Larger than the viewport: centred.
+  // Already inside: untouched. Larger than the viewport: stays on the tile (overflows) rather than moving away from it.
   expect(clampAnchor(400, 350, b, 800, 600)).toEqual({ x: 400, y: 350 });
-  expect(clampAnchor(10, 10, b, 300, 300)).toEqual({ x: 150, y: 230 });
+  expect(clampAnchor(10, 10, b, 300, 300)).toEqual({ x: 10, y: 10 });
 });
