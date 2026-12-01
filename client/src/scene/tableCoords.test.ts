@@ -93,4 +93,34 @@ describe("tableCoords", () => {
     expect(draw.center.x).toBeCloseTo(s.pos[0]);
     expect(draw.center.z).toBeCloseTo(s.pos[2]);
   });
+  it("anchors the winning tile where the renderer lays it, for every viewer seat and discarder seat", () => {
+    const river = [discard(50), discard(51), discard(52, { riichi_declare: true })];
+    for (const viewer of [0, 1, 2, 3] as const) {
+      for (const from of [0, 1, 2, 3] as const) {
+        const v = { ...viewWith(river, from), seat: viewer };
+        const s = layout(v).get("t52")!;
+        const a = lastDiscardAnchor(v, from)!;
+        expect(a.center.x).toBeCloseTo(s.pos[0]);
+        expect(a.center.z).toBeCloseTo(s.pos[2]);
+        // screen side: the discarder sits on the viewer's right/top/left by (from - viewer) mod 4
+        const rel = (from - viewer + 4) % 4;
+        const [sx, sz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][rel];
+        expect(a.center.x * sx + a.center.z * sz).toBeGreaterThan(2);
+      }
+    }
+  });
+
+  it("anchors a tsumo draw slot where the renderer lays it, for every viewer and winner seat", () => {
+    for (const viewer of [0, 1, 2, 3] as const) {
+      for (const winner of [0, 1, 2, 3] as const) {
+        const v = { ...dealtView(), seat: viewer, others_hand_sizes: [14, 14, 14, 14] as [number, number, number, number] };
+        const d = drawSlotAnchor(v, winner);
+        const mine = winner === viewer;
+        const s = layout(v).get(mine ? "d" : `h${winner}-13`) ?? [...layout(v).values()].find(x => x.seat === winner && x.zone === "draw");
+        expect(s).toBeDefined();
+        expect(d.center.x).toBeCloseTo(s!.pos[0]);
+        expect(d.center.z).toBeCloseTo(s!.pos[2]);
+      }
+    }
+  });
 });
