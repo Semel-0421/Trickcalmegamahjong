@@ -167,3 +167,18 @@ cd admin-app; .\gradlew.bat assembleDebug
 ## 테스트 서버 자동 배포
 
 라이브 폴더를 설정해 두면 관리 프로그램이 GitHub `main`을 따라 받아 서버·클라이언트를 필요한 만큼만 재시작합니다. 자세한 내용은 위 **GitHub 자동 반영**과 [자동 배포 안내](docs/auto-deploy.md)를 참고하세요.
+
+## 소셜 로그인과 암호화 백업 (M9)
+
+손님 플레이(닉네임 + 방 코드)는 설정 없이 바로 동작합니다. 소셜 로그인과 암호화 백업을 켜려면 아래 순서로 준비합니다(자세한 계획은 [계획 21](docs/plans/21_m9-login.ko.md)).
+
+1. **Google Cloud Console**: 웹 애플리케이션용 OAuth 클라이언트를 만들고, 승인된 리디렉션 URI에 `https://<공개 주소>/auth/google/callback`을 등록합니다(범위 `openid`만 사용).
+2. **카카오 디벨로퍼스**: 앱을 생성하고 카카오 로그인을 켠 뒤 Redirect URI에 `https://<공개 주소>/auth/kakao/callback`을 등록합니다(회원번호만 쓰므로 동의 항목 불필요).
+3. **Cloudflare R2**: 버킷 `trickcal-backup`과 해당 버킷 전용 읽기·쓰기 API 토큰을 발급합니다.
+4. **비밀값 파일 작성**: `%LOCALAPPDATA%\trickcal-admin\secrets.env`에 아래 키를 채웁니다(저장소에 절대 커밋하지 않음).
+   - `TRICKCAL_PUBLIC_URL`
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+   - `KAKAO_REST_KEY`, `KAKAO_CLIENT_SECRET`
+   - `R2_ENDPOINT`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`
+5. **생성 키 별도 보관(필수)**: 서버/관리 데몬 첫 실행 시 `%LOCALAPPDATA%\trickcal-admin\keys\`에 HMAC 비밀키와 age 백업 암호화 키가 자동 생성됩니다. **키를 분실하면 R2 백업을 복원할 수 없으므로** 1Password 등 안전한 별도 저장소에 반드시 백업해 두세요.
+6. **백업 복원**: 서버를 멈춘 상태에서 `powershell -File tools/restore-db.ps1`로 최신(또는 지정한) 암호화 백업을 내려받아 복호화·교체할 수 있습니다.
