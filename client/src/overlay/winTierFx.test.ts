@@ -32,11 +32,11 @@ test("tap skips: canvas removed, shake reset, done resolves", async () => {
   const run = playWinTierFx({
     host, tile: null, plan: { tier: "t3" }, tiers: { def, images: new Map() }, lowGraphics: false, reducedMotion: false,
   });
-  const canvas = host.querySelector("canvas")!;
+  const canvas = document.querySelector("canvas.win-tier-fx")!;
   expect(canvas).not.toBeNull();
   canvas.dispatchEvent(new Event("pointerdown"));
   await run.done;
-  expect(host.querySelector("canvas")).toBeNull();
+  expect(document.querySelector("canvas.win-tier-fx")).toBeNull();
   expect(host.style.transform).toBe("");
 });
 

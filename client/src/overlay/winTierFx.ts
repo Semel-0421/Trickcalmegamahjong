@@ -160,10 +160,13 @@ export function playWinTierFx(o: PlayOptions): FxRun {
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
   Object.assign(canvas.style, {
-    position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "auto", touchAction: "manipulation",
+    // Fixed on the body over the host's box with a top z-index, so the effect draws above every other layer
+    // (cut-ins, "론" text, the presentation strip) whatever stacking context the host sits in.
+    position: "fixed", left: `${hostRect.left}px`, top: `${hostRect.top}px`, width: `${width}px`, height: `${height}px`,
+    zIndex: "2147483000", pointerEvents: "auto", touchAction: "manipulation",
   });
   canvas.setAttribute("aria-hidden", "true");
-  o.host.append(canvas);
+  document.body.append(canvas);
   const ctx = canvas.getContext("2d");
   const tile = o.tile
     ? { x: o.tile.left - hostRect.left + o.tile.width / 2, y: o.tile.top - hostRect.top + o.tile.height / 2, w: o.tile.width }
