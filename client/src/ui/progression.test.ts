@@ -5,8 +5,11 @@ import {
   type FullProgress, type ShopItem,
 } from "../progression";
 import { isSelectableApostle } from "./apostle";
-import { accountPanel } from "./account";
+import { accountDialog, accountPanel } from "./account";
 import { openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
+import { gameOver } from "./result";
+import { initialState, type AppState } from "../state";
+import type { GameResult } from "../protocol/GameResult";
 
 const sampleProgress = (): FullProgress => ({
   rank_stage: 0,
@@ -76,7 +79,7 @@ describe("outside-match progression UI (Plan 25)", () => {
 
     const panel = accountPanel();
     document.body.append(panel);
-    expect(panel.textContent).toContain("[사도]");
+    expect(panel.textContent).toContain("[사도 60/100pt]");
     expect(panel.textContent).toContain("350G");
     expect(panel.querySelector("[data-missions-menu]")).not.toBeNull();
     expect(panel.querySelector("[data-shop-menu]")).not.toBeNull();
@@ -84,6 +87,9 @@ describe("outside-match progression UI (Plan 25)", () => {
 
     const mDlg = openMissionsDialog();
     expect(mDlg.querySelectorAll(".mission-row")).toHaveLength(3);
+    expect(mDlg.textContent).toContain("+30 골드");
+    expect(mDlg.textContent).toContain("오늘 첫 1위 보너스");
+    expect(mDlg.textContent).toContain("대기 — 대국 1위 시 자동 지급");
     expect(mDlg.querySelector<HTMLButtonElement>("[data-claim]")?.disabled).toBe(false);
 
     const sDlg = openShopDialog();
@@ -93,5 +99,139 @@ describe("outside-match progression UI (Plan 25)", () => {
     const uDlg = openUnlockDialog();
     expect(uDlg.textContent).toContain("로니");
     expect(uDlg.querySelector('[data-unlock="로니"]')).not.toBeNull();
+  });
+
+  it("formats lobby HUD rank points for normal stages and top rank (교주)", async () => {
+    const sado: FullProgress = { ...sampleProgress(), rank_name: "사도", rank_points: 30, next_promo_points: 100 };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/me/progress") return new Response(JSON.stringify(sado), { status: 200 });
+      if (url === "/shop") return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      if (url === "/auth/providers") return new Response(JSON.stringify({ google: false, kakao: false }), { status: 200 });
+      return new Response(null, { status: 204 });
+    }));
+    setAccount({ nickname: "교주님", stats: { games: 1, firsts: 1, rank_sum: 1 } });
+    setProgress(sado);
+
+    const panel = accountPanel();
+    document.body.append(panel);
+    expect(panel.textContent).toContain("[사도 30/100pt]");
+
+    const topRank: FullProgress = { ...sampleProgress(), rank_stage: 5, rank_name: "교주", rank_points: 280, next_promo_points: null };
+    setProgress(topRank);
+    expect(panel.textContent).toContain("[교주 280pt]");
+  });
+
+  it("renders account dialog rank progress bar and collapsible rank rules with deltas", () => {
+    const account = { nickname: "교주님", stats: { games: 5, firsts: 2, rank_sum: 9 } };
+    setAccount(account);
+    setProgress({ ...sampleProgress(), rank_stage: 1, rank_name: "이품사도", rank_points: 130, next_promo_points: 200 });
+
+    const dlg = accountDialog(account);
+    document.body.append(dlg);
+    const rankBox = dlg.querySelector<HTMLElement>(".account-rank-box")!;
+    expect(rankBox.hidden).toBe(false);
+    expect(rankBox.textContent).toContain("이품사도 · 130 / 200 pt (승급까지 70pt)");
+    expect(rankBox.querySelector<HTMLElement>(".rank-progress-fill")?.style.width).toBe("65%");
+
+    const details = rankBox.querySelector<HTMLDetailsElement>(".rank-rules-details")!;
+    expect(details).not.toBeNull();
+    expect(details.textContent).toContain("사도(0→100)");
+    expect(details.textContent).toContain("교주(250~)");
+    expect(details.textContent).toContain("+30 / +10 / -10 / -30pt");
+    expect(details.textContent).toContain("+45 / +15 / -15 / -45pt");
+  });
+
+  it("shows daily mission per-row +30 골드 and claimed first-win sticker status", async () => {
+    const prog: FullProgress = { ...sampleProgress(), first_win_sticker_claimed: true };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/me/progress") return new Response(JSON.stringify(prog), { status: 200 });
+      if (url === "/shop") return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      return new Response(null, { status: 204 });
+    }));
+    setProgress(prog);
+    const dlg = openMissionsDialog();
+    expect(dlg.querySelectorAll(".mission-reward")).toHaveLength(3);
+    expect(dlg.textContent).toContain("+30 골드");
+    expect(dlg.textContent).toContain("오늘 첫 1위 보너스");
+    expect(dlg.textContent).toContain("달성 완료");
+  });
+
+  it("renders post-match rank transition, promotion, gold, and first-win sticker in gameOver", async () => {
+    const standings: GameResult = {
+      final_scores: [34_000_000, 24_000_000, 22_000_000, 20_000_000],
+      ranks: [1, 2, 3, 4],
+      placement_points: [48, 8, -16, -40],
+      leftover_deposits: 0,
+    };
+    const state: AppState = { ...initialState, game: { result: standings, seedHex: "1234" } };
+
+    const normalProg: FullProgress = {
+      ...sampleProgress(),
+      rank_stage: 0,
+      rank_name: "사도",
+      rank_points: 60,
+      next_promo_points: 100,
+      last_match_reward: {
+        at_unix: 1_700_000_000,
+        placement: 1,
+        is_hanchan: false,
+        all_human: true,
+        prev_stage: 0,
+        prev_rank_name: "사도",
+        prev_points: 30,
+        rank_delta: 30,
+        new_stage: 0,
+        new_rank_name: "사도",
+        new_points: 60,
+        promoted: false,
+        demoted: false,
+        gold_gained: 100,
+        stickers_gained: 1,
+        newly_unlocked: ["로니"],
+      },
+    };
+    const promotedProg: FullProgress = {
+      ...normalProg,
+      rank_stage: 1,
+      rank_name: "이품사도",
+      rank_points: 100,
+      next_promo_points: 200,
+      last_match_reward: {
+        ...normalProg.last_match_reward!,
+        prev_stage: 0,
+        prev_rank_name: "사도",
+        prev_points: 85,
+        rank_delta: 30,
+        new_stage: 1,
+        new_rank_name: "이품사도",
+        new_points: 100,
+        promoted: true,
+      },
+    };
+
+    let currentProg = normalProg;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/me/progress") return new Response(JSON.stringify(currentProg), { status: 200 });
+      if (url === "/shop") return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      return new Response(null, { status: 204 });
+    }));
+
+    setAccount({ nickname: "교주님", stats: { games: 2, firsts: 1, rank_sum: 3 } });
+    setProgress(normalProg);
+
+    const screen1 = gameOver(state, state.game!, vi.fn());
+    const rewards1 = screen1.querySelector(".game-over-rewards")!;
+    expect(rewards1).not.toBeNull();
+    expect(rewards1.textContent).toContain("사도 30pt → 60pt (+30pt) / 100pt");
+    expect(rewards1.textContent).toContain("+100 골드");
+    expect(rewards1.textContent).toContain("+1 크레페 칭찬스티커 (오늘 첫 1위 보너스!)");
+    expect(rewards1.textContent).toContain("사도 해금 달성: 로니");
+
+    currentProg = promotedProg;
+    setProgress(null);
+    const screen2 = gameOver(state, state.game!, vi.fn());
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const rewards2 = screen2.querySelector(".game-over-rewards")!;
+    expect(rewards2.textContent).toContain("승급! 사도 → 이품사도 (100pt 시작)");
   });
 });

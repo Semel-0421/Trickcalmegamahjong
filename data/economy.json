@@ -1,13 +1,14 @@
 {
   "ranks": [
     { "id": 0, "name": "사도", "promo_points": 100, "start_points": 0, "bot_allowed": true, "demote_allowed": false },
-    { "id": 1, "name": "이품사도", "promo_points": 200, "start_points": 50, "bot_allowed": false, "demote_allowed": true },
-    { "id": 2, "name": "삼품사도", "promo_points": 300, "start_points": 50, "bot_allowed": false, "demote_allowed": true },
-    { "id": 3, "name": "사제", "promo_points": 400, "start_points": 50, "bot_allowed": false, "demote_allowed": true },
-    { "id": 4, "name": "사제장", "promo_points": 500, "start_points": 50, "bot_allowed": false, "demote_allowed": true },
-    { "id": 5, "name": "교주", "promo_points": null, "start_points": 50, "bot_allowed": false, "demote_allowed": true }
+    { "id": 1, "name": "이품사도", "promo_points": 200, "start_points": 100, "bot_allowed": false, "demote_allowed": true },
+    { "id": 2, "name": "삼품사도", "promo_points": 300, "start_points": 150, "bot_allowed": false, "demote_allowed": true },
+    { "id": 3, "name": "사제", "promo_points": 400, "start_points": 200, "bot_allowed": false, "demote_allowed": true },
+    { "id": 4, "name": "사제장", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 5, "name": "교주", "promo_points": null, "start_points": 250, "bot_allowed": false, "demote_allowed": true }
   ],
   "rank_deltas": [30, 10, -10, -30],
+  "rank_deltas_hanchan": [45, 15, -15, -45],
   "gold": {
     "by_rank": [100, 70, 50, 30],
     "bot_daily_game_cap": 10
@@ -16,6 +17,7 @@
     "per_mission_gold": 30,
     "all_clear_gold": 100,
     "all_clear_stickers": 1,
+    "first_place_daily_stickers": 1,
     "items": [
       { "id": "play_game", "label": "대국 1판 완주", "target": 1 },
       { "id": "win_hand", "label": "화료 1회", "target": 1 },
@@ -25,7 +27,7 @@
   "apostle_unlock_stickers": {
     "3": 3,
     "2": 10,
-    "1": 40
+    "1": 25
   },
   "shop": [
     { "id": "back_gold_coin", "slot": "tile_back", "name": "황금 골디 패 뒷면", "currency": "gold", "price": 300, "value": "#c9962c" },

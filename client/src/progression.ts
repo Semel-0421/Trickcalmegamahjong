@@ -28,6 +28,53 @@ export type Equipped = {
   title: string | null;
 };
 
+export type RankStageRule = {
+  id: number;
+  name: string;
+  promo_points: number | null;
+  start_points: number;
+  bot_allowed: boolean;
+  demote_allowed: boolean;
+};
+
+export type RankRules = {
+  stages: RankStageRule[];
+  deltas_tonpu: [number, number, number, number];
+  deltas_hanchan: [number, number, number, number];
+};
+
+export type LastMatchReward = {
+  at_unix: number;
+  placement: number; // 1..4
+  is_hanchan: boolean;
+  all_human: boolean;
+  prev_stage: number;
+  prev_rank_name: string;
+  prev_points: number;
+  rank_delta: number;
+  new_stage: number;
+  new_rank_name: string;
+  new_points: number;
+  promoted: boolean;
+  demoted: boolean;
+  gold_gained: number;
+  stickers_gained: number;
+  newly_unlocked: string[];
+};
+
+export const DEFAULT_RANK_RULES: RankRules = {
+  stages: [
+    { id: 0, name: "사도", start_points: 0, promo_points: 100, bot_allowed: true, demote_allowed: false },
+    { id: 1, name: "이품사도", start_points: 100, promo_points: 200, bot_allowed: false, demote_allowed: true },
+    { id: 2, name: "삼품사도", start_points: 150, promo_points: 300, bot_allowed: false, demote_allowed: true },
+    { id: 3, name: "사제", start_points: 200, promo_points: 400, bot_allowed: false, demote_allowed: true },
+    { id: 4, name: "사제장", start_points: 250, promo_points: 500, bot_allowed: false, demote_allowed: true },
+    { id: 5, name: "교주", start_points: 250, promo_points: null, bot_allowed: false, demote_allowed: true },
+  ],
+  deltas_tonpu: [30, 10, -10, -30],
+  deltas_hanchan: [45, 15, -15, -45],
+};
+
 export type FullProgress = {
   rank_stage: number;
   rank_name: string;
@@ -40,6 +87,9 @@ export type FullProgress = {
   bot_daily_game_cap: number;
   daily_missions: DailyMissionState[];
   daily_bonus_claimed: boolean;
+  first_win_sticker_claimed?: boolean;
+  rank_rules?: RankRules;
+  last_match_reward?: LastMatchReward | null;
   unlocked_apostles: string[];
   quests: ApostleQuestState[];
   inventory: string[];

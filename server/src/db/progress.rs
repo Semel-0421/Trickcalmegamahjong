@@ -1,9 +1,9 @@
 //! Outside-match persistence: rank, currencies, daily missions, apostle unlocks, shop & equipment.
 
 use super::{Db, DbError, Result};
-use crate::economy::{CosmeticSlot, Currency, Economy};
+use crate::economy::{CosmeticSlot, Currency, Economy, RankRulesSummary};
 use rusqlite::{OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,6 +42,26 @@ pub struct ApostleQuestState {
     pub unlocked: bool,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct LastMatchReward {
+    pub at_unix: i64,
+    pub placement: u8,
+    pub is_hanchan: bool,
+    pub all_human: bool,
+    pub prev_stage: i64,
+    pub prev_rank_name: String,
+    pub prev_points: i64,
+    pub rank_delta: i64,
+    pub new_stage: i64,
+    pub new_rank_name: String,
+    pub new_points: i64,
+    pub promoted: bool,
+    pub demoted: bool,
+    pub gold_gained: i64,
+    pub stickers_gained: i64,
+    pub newly_unlocked: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct FullProgress {
     pub rank_stage: i64,
@@ -53,8 +73,11 @@ pub struct FullProgress {
     pub day_kst: String,
     pub bot_games_rewarded_today: i64,
     pub bot_daily_game_cap: i64,
+    pub first_win_sticker_claimed: bool,
     pub daily_missions: Vec<DailyMissionState>,
     pub daily_bonus_claimed: bool,
+    pub rank_rules: RankRulesSummary,
+    pub last_match_reward: Option<LastMatchReward>,
     pub unlocked_apostles: Vec<String>,
     pub quests: Vec<ApostleQuestState>,
     pub inventory: Vec<String>,
@@ -75,6 +98,7 @@ pub struct MatchRewardSummary {
     pub rank_stage: i64,
     pub rank_points: i64,
     pub gold_gained: i64,
+    pub stickers_gained: i64,
     pub newly_unlocked: Vec<String>,
 }
 
@@ -187,12 +211,15 @@ impl Db {
         Ok(out)
     }
 
-    /// Settle rank points, gold (respecting bot daily cap), daily missions, and apostle quests.
+    /// Settle rank points, gold (respecting bot daily cap), daily 1st-place sticker,
+    /// daily missions, apostle quests, and persist `LastMatchReward`.
+    #[allow(clippy::too_many_arguments)]
     pub fn settle_match_progress(
         &self,
         user_id: i64,
         economy: &Economy,
         rank_place: u8,
+        is_hanchan: bool,
         has_bots: bool,
         mission_deltas: &[(&str, i64)],
         quest_deltas: &[(&str, i64)],
@@ -204,40 +231,61 @@ impl Db {
                 rank_stage: 0,
                 rank_points: 0,
                 gold_gained: 0,
+                stickers_gained: 0,
                 newly_unlocked: vec![],
             });
         };
-        let place_idx = usize::from(rank_place.saturating_sub(1).min(3));
+        let placement = if (1..=4).contains(&rank_place) {
+            rank_place
+        } else {
+            4
+        };
+        let place_idx = usize::from(placement - 1);
+        let all_human = !has_bots;
         let day_kst = kst_day_string(now);
 
         // 1. Rank points & promotion/demotion
-        let stage_def = economy.rank_stage(prog.rank_stage);
+        let prev_stage = prog.rank_stage;
+        let stage_def = economy.rank_stage(prev_stage);
+        let prev_rank_name = stage_def.name.clone();
+        let prev_points = prog.rank_points;
+        let deltas = if is_hanchan {
+            economy.config.rank_deltas_hanchan
+        } else {
+            economy.config.rank_deltas
+        };
         let mut rank_delta = 0;
-        if !has_bots || stage_def.bot_allowed {
-            let raw = economy.config.rank_deltas[place_idx];
+        let mut promoted = false;
+        let mut demoted = false;
+        if all_human || stage_def.bot_allowed {
+            let raw = deltas[place_idx];
             rank_delta = if !stage_def.demote_allowed && raw < 0 {
                 0
             } else {
                 raw
             };
             prog.rank_points += rank_delta;
-            if let Some(promo) = stage_def.promo_points {
-                if prog.rank_points >= promo
-                    && (prog.rank_stage as usize + 1) < economy.config.ranks.len()
-                {
-                    prog.rank_stage += 1;
-                    prog.rank_points = economy.rank_stage(prog.rank_stage).start_points;
-                }
+            if let Some(promo) = stage_def.promo_points
+                && prog.rank_points >= promo
+                && (prog.rank_stage as usize + 1) < economy.config.ranks.len()
+            {
+                prog.rank_stage += 1;
+                prog.rank_points = economy.rank_stage(prog.rank_stage).start_points;
+                promoted = true;
             }
-            if prog.rank_points < 0 {
+            if !promoted && prog.rank_points < 0 {
                 if stage_def.demote_allowed && prog.rank_stage > 0 {
                     prog.rank_stage -= 1;
                     prog.rank_points = economy.rank_stage(prog.rank_stage).start_points;
+                    demoted = true;
                 } else {
                     prog.rank_points = 0;
                 }
             }
         }
+        let new_stage = prog.rank_stage;
+        let new_rank_name = economy.rank_stage(new_stage).name.clone();
+        let new_points = prog.rank_points;
 
         // 2. Gold (enforce bot daily cap when bots are present)
         let mut gold_gained = economy.config.gold.by_rank[place_idx];
@@ -263,10 +311,19 @@ impl Db {
         }
         prog.gold += gold_gained;
 
-        self.conn.execute(
-            "UPDATE progress SET rank_stage = ?2, rank_points = ?3, gold = ?4 WHERE user_id = ?1",
-            params![user_id, prog.rank_stage, prog.rank_points, prog.gold],
-        )?;
+        // 2b. Daily 1st-place sticker (once per KST day, including bot matches)
+        let mut stickers_gained = 0;
+        let first_win_stickers = economy.config.daily_missions.first_place_daily_stickers;
+        if rank_place == 1 && first_win_stickers > 0 {
+            let inserted = self.conn.execute(
+                "INSERT OR IGNORE INTO daily_first_win_claims (user_id, day_kst) VALUES (?1, ?2)",
+                params![user_id, day_kst],
+            )?;
+            if inserted > 0 {
+                stickers_gained = first_win_stickers;
+                prog.stickers += stickers_gained;
+            }
+        }
 
         // 3. Daily missions
         for &(mission_id, delta) in mission_deltas {
@@ -312,11 +369,44 @@ impl Db {
             }
         }
 
+        let last_match = LastMatchReward {
+            at_unix: now,
+            placement,
+            is_hanchan,
+            all_human,
+            prev_stage,
+            prev_rank_name,
+            prev_points,
+            rank_delta,
+            new_stage,
+            new_rank_name,
+            new_points,
+            promoted,
+            demoted,
+            gold_gained,
+            stickers_gained,
+            newly_unlocked: newly_unlocked.clone(),
+        };
+        let last_match_json = serde_json::to_string(&last_match).ok();
+
+        self.conn.execute(
+            "UPDATE progress SET rank_stage = ?2, rank_points = ?3, gold = ?4, stickers = ?5, last_match_json = ?6 WHERE user_id = ?1",
+            params![
+                user_id,
+                prog.rank_stage,
+                prog.rank_points,
+                prog.gold,
+                prog.stickers,
+                last_match_json,
+            ],
+        )?;
+
         Ok(MatchRewardSummary {
             rank_delta,
             rank_stage: prog.rank_stage,
             rank_points: prog.rank_points,
             gold_gained,
+            stickers_gained,
             newly_unlocked,
         })
     }
@@ -553,6 +643,29 @@ impl Db {
             .optional()?
             .is_some();
 
+        let first_win_sticker_claimed = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM daily_first_win_claims WHERE user_id = ?1 AND day_kst = ?2",
+                params![user_id, day_kst],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?
+            .is_some();
+
+        let last_match_json: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT last_match_json FROM progress WHERE user_id = ?1",
+                [user_id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        let last_match_reward = last_match_json
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<LastMatchReward>(raw).ok());
+
         let unlocked_set = self.unlocked_apostles(user_id)?;
         let mut unlocked_apostles: Vec<String> = unlocked_set.iter().cloned().collect();
         unlocked_apostles.sort();
@@ -600,8 +713,11 @@ impl Db {
             day_kst: day_kst.to_string(),
             bot_games_rewarded_today,
             bot_daily_game_cap: economy.config.gold.bot_daily_game_cap,
+            first_win_sticker_claimed,
             daily_missions,
             daily_bonus_claimed,
+            rank_rules: economy.rank_rules_summary(),
+            last_match_reward,
             unlocked_apostles,
             quests,
             inventory,
@@ -633,49 +749,58 @@ mod tests {
             .find_or_create_user("google", "u1", "손님1", 1000)
             .unwrap();
         let now = 1_796_128_000; // 2026-12-01 KST
+        let stage1_start = eco.rank_stage(1).start_points;
 
         // Stage 0 (사도): bot game counts, 4th place gives 0 delta (no demotion).
         let r0 = db
-            .settle_match_progress(uid, &eco, 4, true, &[], &[], now)
+            .settle_match_progress(uid, &eco, 4, false, true, &[], &[], now)
             .unwrap();
         assert_eq!(r0.rank_delta, 0);
         assert_eq!(r0.rank_stage, 0);
         assert_eq!(r0.gold_gained, 30);
+        assert_eq!(r0.stickers_gained, 0);
 
-        // Four 1st-place bot games (+30 * 4 = 120 >= 100) promote 사도 -> 이품사도 (start 50).
-        for _ in 0..4 {
-            db.settle_match_progress(uid, &eco, 1, true, &[], &[], now)
+        // Four 1st-place bot games (+30 * 4 = 120 >= 100) promote 사도 -> 이품사도 (start_points).
+        for i in 0..4 {
+            let r = db
+                .settle_match_progress(uid, &eco, 1, false, true, &[], &[], now)
                 .unwrap();
+            assert_eq!(r.stickers_gained, if i == 0 { 1 } else { 0 });
         }
         let p = db.progress(uid).unwrap().unwrap();
         assert_eq!(p.rank_stage, 1);
-        assert_eq!(p.rank_points, 50);
+        assert_eq!(p.rank_points, stage1_start);
+        assert_eq!(p.stickers, 1);
 
         // Stage 1 (이품사도): bot game does NOT move rank points.
         let r_bot = db
-            .settle_match_progress(uid, &eco, 1, true, &[], &[], now)
+            .settle_match_progress(uid, &eco, 1, false, true, &[], &[], now)
             .unwrap();
         assert_eq!(r_bot.rank_delta, 0);
-        assert_eq!(r_bot.rank_points, 50);
+        assert_eq!(r_bot.rank_points, stage1_start);
 
-        // Human 4-player 4th place (-30 twice -> -10) demotes 이품사도 -> 사도 (start 0).
-        db.settle_match_progress(uid, &eco, 4, false, &[], &[], now)
-            .unwrap();
-        let r_demote = db
-            .settle_match_progress(uid, &eco, 4, false, &[], &[], now)
-            .unwrap();
+        // Human 4-player 4th place (-30 per game) demotes 이품사도 -> 사도 (start 0).
+        let demote_games = (stage1_start / 30) + 1;
+        let mut r_demote = None;
+        for _ in 0..demote_games {
+            r_demote = Some(
+                db.settle_match_progress(uid, &eco, 4, false, false, &[], &[], now)
+                    .unwrap(),
+            );
+        }
+        let r_demote = r_demote.unwrap();
         assert_eq!(r_demote.rank_stage, 0);
         assert_eq!(r_demote.rank_points, 0);
 
         // Bot gold daily cap: we already rewarded 6 bot games above; 4 more succeed, 11th gives 0 gold.
         for _ in 0..4 {
             let r = db
-                .settle_match_progress(uid, &eco, 1, true, &[], &[], now)
+                .settle_match_progress(uid, &eco, 1, false, true, &[], &[], now)
                 .unwrap();
             assert_eq!(r.gold_gained, 100);
         }
         let capped = db
-            .settle_match_progress(uid, &eco, 1, true, &[], &[], now)
+            .settle_match_progress(uid, &eco, 1, false, true, &[], &[], now)
             .unwrap();
         assert_eq!(capped.gold_gained, 0);
     }
@@ -696,6 +821,7 @@ mod tests {
                 uid,
                 &eco,
                 1,
+                false,
                 true,
                 &[("play_game", 1), ("win_hand", 1), ("ability_or_riichi", 1)],
                 &[("네르", 1)],
@@ -703,6 +829,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(res.newly_unlocked, vec!["네르".to_string()]);
+        assert_eq!(res.stickers_gained, 1);
         assert!(db.is_apostle_unlocked(uid, &eco, "네르").unwrap());
 
         // Claim daily missions -> 3 * 30 + 100 gold, 1 sticker.
