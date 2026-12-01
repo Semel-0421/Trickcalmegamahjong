@@ -441,11 +441,7 @@ async fn logout_nickname_and_delete() {
     let user_id = {
         let db = state.auth.as_ref().unwrap().db().lock().unwrap();
         let token = cookie.trim_start_matches("tc_session=");
-        let id = db
-            .user_for_session(token, 0)
-            .unwrap()
-            .unwrap()
-            .id;
+        let id = db.user_for_session(token, 0).unwrap().unwrap().id;
         assert!(db.stats(id).unwrap().is_some());
         id
     };
