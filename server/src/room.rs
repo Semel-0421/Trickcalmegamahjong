@@ -1,4 +1,5 @@
 use crate::apostle::{SeatApostle, catalog};
+use crate::auth::SharedDb;
 use crate::board::Lobby;
 use crate::play::{Delivery, Play};
 use crate::timer::Clocks;
@@ -27,7 +28,7 @@ enum Command {
     Closed(Seat, Outbox),
     Reconnect(String, Outbox, oneshot::Sender<Result<Seat, ErrorCode>>),
     Join {
-        nickname: String,
+        nickname: (String, Option<i64>),
         out: Outbox,
         reply: oneshot::Sender<Result<Seat, ErrorCode>>,
     },
@@ -43,7 +44,11 @@ impl RoomHandle {
         self.tx.is_closed()
     }
 
-    pub(crate) async fn join(&self, nickname: String, out: Outbox) -> Result<Seat, ErrorCode> {
+    pub(crate) async fn join(
+        &self,
+        nickname: (String, Option<i64>),
+        out: Outbox,
+    ) -> Result<Seat, ErrorCode> {
         let (reply, rx) = oneshot::channel();
         self.tx
             .send(Command::Join {
@@ -86,6 +91,9 @@ struct Player {
 struct Room {
     info: RoomInfo,
     players: [Option<Player>; 4],
+    /// Account behind each human seat; None for guests and bots.
+    users: [Option<i64>; 4],
+    db: Option<SharedDb>,
     lobby: Option<Lobby>,
     timer: TimerConfig,
     clocks: Clocks,
@@ -122,11 +130,11 @@ pub(crate) fn spawn_room(
         Option<SeatApostle>,
         Option<RoomSettings>,
     ),
-    host: String,
+    (host, host_user): (String, Option<i64>),
     out: Outbox,
     timer: TimerConfig,
     #[cfg(test)] seed: Option<GameSeed>,
-    (registry, lobby): (Weak<Registry>, Option<Lobby>),
+    (registry, lobby, db): (Weak<Registry>, Option<Lobby>, Option<SharedDb>),
 ) -> Result<RoomHandle, ErrorCode> {
     let token = hex(&random_bytes::<16>()?);
     let (tx, mut rx) = mpsc::channel(64);
@@ -148,6 +156,8 @@ pub(crate) fn spawn_room(
         },
         lobby,
         players: std::array::from_fn(|_| None),
+        users: [host_user, None, None, None],
+        db,
         timer,
         clocks: Clocks::new(timer),
         #[cfg(test)]
@@ -203,11 +213,14 @@ pub(crate) fn spawn_room(
             idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
             match command {
                 Command::Join {
-                    nickname,
+                    nickname: (nickname, user),
                     out,
                     reply,
                 } => {
                     let result = room.join(nickname, out);
+                    if let Ok(seat) = &result {
+                        room.users[seat.0 as usize] = user;
+                    }
                     let _ = reply.send(result);
                 }
                 Command::Closed(seat, out) => room.disconnect(seat, &out),
@@ -471,7 +484,8 @@ impl Room {
             ) {
                 self.wall_history.push(msg.clone());
             }
-            if matches!(msg, ServerMsg::GameOver { .. }) {
+            if let ServerMsg::GameOver { result, .. } = &msg {
+                self.record_results(result.ranks);
                 self.game_over_deadline =
                     Some(tokio::time::Instant::now() + Duration::from_secs(5 * 60));
             }
@@ -479,6 +493,20 @@ impl Room {
                 self.send(seat, msg);
             } else {
                 self.broadcast(msg);
+            }
+        }
+    }
+
+    /// Writes the final rank of every logged-in seat; guests and bots have no account.
+    fn record_results(&self, ranks: [u8; 4]) {
+        let Some(db) = &self.db else { return };
+        let Ok(db) = db.lock() else { return };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        for (user, rank) in self.users.iter().zip(ranks) {
+            if let Some(user) = user {
+                let _ = db.record_game(*user, rank, now);
             }
         }
     }
