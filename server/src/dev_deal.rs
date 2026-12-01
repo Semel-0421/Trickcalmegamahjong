@@ -61,11 +61,7 @@ pub(crate) fn build(name: &str, seed: &GameSeed) -> Option<DevDeal> {
     let dice = DiceRoll::from_rolls([[1, 1], [2, if dealer == Seat(1) { 3 } else { 2 }]]);
     assert_eq!(dice.dealer, dealer);
     let winner = Seat((dealer.0 + 1) % 4);
-    let mut spare = [
-        kinds("1357p2468s12345z"),
-        kinds("2468p1357s34567z"),
-    ]
-    .into_iter();
+    let mut spare = [kinds("1357p2468s12345z"), kinds("2468p1357s34567z")].into_iter();
     let mut hands: [Vec<TileKind>; 4] = Default::default();
     for seat in 0..4u8 {
         hands[seat as usize] = if Seat(seat) == dealer {
@@ -102,9 +98,15 @@ mod tests {
     fn run(name: &str) -> (usize, Seat, Seat, engine::win::WinResult) {
         let seed = GameSeed::from(7);
         let deal = build(name, &seed).unwrap();
-        let mut play =
-            Play::new_rigged(GameLength::Tonpuu, seed, apostles(), true, deal.dice, deal.wall)
-                .unwrap();
+        let mut play = Play::new_rigged(
+            GameLength::Tonpuu,
+            seed,
+            apostles(),
+            true,
+            deal.dice,
+            deal.wall,
+        )
+        .unwrap();
         let mut discards = 0;
         for _ in 0..50 {
             let Some(seat) = (0..4)
@@ -117,8 +119,12 @@ mod tests {
             let action = choose_with(&view, &BotProfile::standard(), Some("test"));
             let mut probe = play.game.clone();
             let events = probe.apply(seat, action).unwrap();
-            if let Some(Event::Win { winner, from, result, .. }) =
-                events.iter().find(|e| matches!(e, Event::Win { .. }))
+            if let Some(Event::Win {
+                winner,
+                from,
+                result,
+                ..
+            }) = events.iter().find(|e| matches!(e, Event::Win { .. }))
             {
                 return (discards, *winner, from.unwrap(), result.clone());
             }
@@ -132,7 +138,10 @@ mod tests {
 
     fn assert_mangan_plus(result: &engine::win::WinResult) {
         let han = result.han - result.honba_han;
-        assert!(han >= 5 || result.fu * 2u32.pow(han + 2) >= 2000, "han {han}");
+        assert!(
+            han >= 5 || result.fu * 2u32.pow(han + 2) >= 2000,
+            "han {han}"
+        );
     }
 
     #[test]
