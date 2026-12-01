@@ -190,3 +190,28 @@ main:has(> .lobby) { padding: 0; }
   .home-actions .home-card.home-create > *, .home-actions .home-card.home-board > * { grid-column: 1; grid-row: auto; }
   .home-actions .home-card.home-create > button, .home-actions .home-card.home-board > button { justify-self: start; min-width: 44px; min-height: 44px; }
 }
+
+/* ---- optional account login (plan 21 task 5) ---- */
+.home-account { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; min-width: 0; }
+.account-button, .opt-link {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-width: 44px; min-height: 44px; padding: .25rem .8rem; border: 1px solid #245547; border-radius: 999px;
+  background: #fffdf5; color: #245547; font: inherit; font-size: .85rem; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.account-login-kakao { background: #fee500; border-color: #3a2f00; color: #191600; }
+.account-summary { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; color: #20332b; }
+.account-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 .4rem;
+  color: #245547; font-size: .8rem; text-decoration: underline;
+}
+.account-button:focus-visible, .account-link:focus-visible, .opt-link:focus-visible { outline: 3px solid #ffd677; outline-offset: 2px; }
+.account-dialog { width: min(24rem, calc(100% - 1.5rem)); color: var(--ink); }
+.account-dialog::backdrop { background: rgb(20 31 25 / 62%); }
+.account-dialog h2 { margin-top: 0; }
+.account-dialog input { min-height: 44px; width: 100%; box-sizing: border-box; }
+.account-dialog .apostle-dialog-actions { position: static; flex-wrap: wrap; }
+@media (max-width: 760px), (max-height: 480px) {
+  .account-button { font-size: .75rem; padding-inline: .5rem; }
+  .account-summary { max-width: 9rem; font-size: .7rem; }
+  .account-link { font-size: .7rem; padding: 0 .2rem; }
+}

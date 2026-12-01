@@ -150,7 +150,7 @@ describe("dialog", () => {
 
   it("traps Tab inside the dialog", () => {
     openOptions(null);
-    const items = [...dialog()!.querySelectorAll<HTMLElement>("button, input")].filter(item => !item.closest("[hidden]"));
+    const items = [...dialog()!.querySelectorAll<HTMLElement>("button, input, a[href]")].filter(item => !item.closest("[hidden]"));
     items.at(-1)!.focus();
     keydown(items.at(-1)!, "Tab");
     expect(document.activeElement).toBe(items[0]);

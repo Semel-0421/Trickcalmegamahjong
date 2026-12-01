@@ -1,4 +1,4 @@
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vitest/config";
@@ -51,6 +51,29 @@ function devBgm(): Plugin {
 }
 
 const tunnel = process.env.TUNNEL === "1";
+const wsTarget = process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787";
+/** Login and account endpoints live on the same game server as the websocket (plan 21 task 5). */
+const httpTarget = wsTarget.replace(/^ws/, "http");
+
+/**
+ * `/privacy` (no extension) must resolve to the static privacy page: Google's consent screen links to it.
+ * Dev and preview rewrite it; the build also emits `privacy/index.html` for static hosts.
+ */
+function privacyPage(): Plugin {
+  const rewrite = (req: { url?: string }, _res: unknown, next: () => void) => {
+    if (/^\/privacy\/?(\?.*)?$/.test(req.url ?? "")) req.url = "/privacy.html";
+    next();
+  };
+  return {
+    name: "privacy-page",
+    configureServer(server) { server.middlewares.use(rewrite); },
+    configurePreviewServer(server) { server.middlewares.use(rewrite); },
+    generateBundle() {
+      const source = readFileSync(resolve(clientRoot, "public/privacy.html"), "utf8");
+      this.emitFile({ type: "asset", fileName: "privacy/index.html", source });
+    },
+  };
+}
 
 /**
  * Tunnel testers use the public Hungeul raster (plan 17 task 1) and public remix BGM
@@ -76,7 +99,7 @@ function blockRawPrivatePaths(): Plugin {
 }
 
 export default defineConfig({
-  plugins: tunnel ? [blockRawPrivatePaths(), devBgm()] : [privateAtlas(), devBgm()],
+  plugins: [...(tunnel ? [blockRawPrivatePaths(), devBgm()] : [privateAtlas(), devBgm()]), privacyPage()],
   test: { environment: "jsdom" },
   // three.js changes far less often than game code: a separate chunk stays cached across deploys.
   build: {
@@ -85,5 +108,5 @@ export default defineConfig({
       output: { manualChunks: (id: string) => (id.includes("node_modules/three/") ? "three" : undefined) },
     },
   },
-  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787", ws: true } } },
+  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: wsTarget, ws: true }, "^/auth/": httpTarget, "^/me(/|$)": httpTarget } },
 });
