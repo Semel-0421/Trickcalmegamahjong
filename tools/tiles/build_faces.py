@@ -111,14 +111,10 @@ def glyph(draw, text, center, size, path, color, stroke=0, stroke_fill=None):
     )
 
 
-# High-contrast coin palettes against warm ivory (#fff7e4):
-# - gold: deep espresso rim + rich amber-gold body + bright inner ring
-# - ink: near-black slate rim + charcoal body + crisp steel ring (흑일색 2·4·8통)
-# - highlight: pale gold in the reference's red coin positions
+# Normal pin tiles use only black and bright gold. The red five has its own palette.
 TONES = {
-    "gold": ("#4a2808", "#e5961c", "#fff1ad"),
+    "gold": ("#171919", "#ffd66a", "#fff7cd"),
     "ink": ("#0e161d", "#22313d", "#a6bece"),
-    "highlight": ("#704005", "#ffd66a", "#fff7cd"),
     "red": ("#681420", "#d62f3b", "#ffc6b2"),
 }
 
@@ -148,9 +144,7 @@ PIN_HIGHLIGHTS = {1: (0,), 3: (1,), 5: (4,), 6: (2, 3, 4, 5), 7: (3, 4, 5, 6), 9
 
 
 def pin_tone(number, index):
-    if number in (2, 4, 8):
-        return "ink"
-    return "highlight" if index in PIN_HIGHLIGHTS.get(number, ()) else "gold"
+    return "gold" if index in PIN_HIGHLIGHTS.get(number, ()) else "ink"
 
 
 def sou_has_red(number, index):
