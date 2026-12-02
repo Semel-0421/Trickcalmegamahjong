@@ -1,0 +1,7 @@
+# Tile atlas art revision
+
+- Owner: Codex. Branch: Semel-0421/codex-parallel. Acquired agent-bus file claims before editing. Imported the tile generator from the uncommitted Antigravity candidate in integration-m9-login, leaving that worktree intact. Retained the Codex branch's raster checks and added coverage for the new reference colors.
+- Used the local standard riichi SVG reference for the gold highlight positions. Red pips become pale gold on 1, 3, 5, 6, 7 and 9 pin. Kept the 2, 4 and 8 dark, and used a red border to distinguish the all-gold red five pin. All suited corner numbers now use the man size, position and stronger stroke.
+- Drew a new Eleaf silhouette for cell 37 and mapped it onto the default Three.js back. The existing GLB back had constant UVs, so the model loader projects the back from its positions. Custom solid-color backs and the unpainted fallback retain their behavior.
+- Python 17/17 passed with the public font, Vitest 475/475 passed, and TypeScript/Vite production build passed on the final sources. Chromium WebGL loaded the real GLB and atlas on localhost port 5298, confirmed both UV axes span 0–1, and rendered the Eleaf back. The local server was closed. The generated public PNG is 627,352 bytes with SHA-256 f7958f7aba9ed90b5e4277f9aa24f5d3bc1e2494b27d2c300a88dcd6b32b63cb.
+- Screenshots are in the ignored scratch directory. Physical phones and full gameplay were outside the run. One local commit for review. No push, merge or deployment.

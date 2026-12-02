@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { build, createServer, preview } from "vite";
 import { describe, expect, it, vi } from "vitest";
-import { MeshStandardMaterial, Texture } from "three";
+import { DataTexture, MeshStandardMaterial, Texture } from "three";
 import { atlasCell, loadFaceAtlas, TileFactory } from "./tileMesh";
 
 describe("face atlas", () => {
@@ -82,6 +82,21 @@ describe("face atlas", () => {
   it("returns null when neither atlas image loads", async () => {
     const loaded = await loadFaceAtlas("/", () => Promise.reject(new Error("404")));
     expect(loaded).toBeNull();
+  });
+
+  it("uses the painted back cell for the default and restores it after a custom color", () => {
+    const atlas = new DataTexture();
+    const factory = new TileFactory(atlas);
+    const back = (factory.create(null, false).material as MeshStandardMaterial[])[5];
+    const painted = back.map;
+    expect(painted?.offset.x).toBeCloseTo(5 / 8);
+    expect(painted?.offset.y).toBeCloseTo(0);
+    expect(back.color.getHexString()).toBe("ffffff");
+    factory.setBackColor("#c9962c");
+    expect(back.map).toBeNull();
+    factory.setBackColor(null);
+    expect(back.map).toBe(painted);
+    factory.dispose();
   });
 
   it("prints one atlas cell on the tile face", () => {

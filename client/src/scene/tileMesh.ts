@@ -13,7 +13,8 @@ export const TILE_T = 0.7;
 const CELL_W = 128;
 const CELL_H = 172;
 const COLS = 8;
-const CELLS = 38; // 34 kinds + 3 red fives + back
+const BACK_CELL = 37; // After the 34 kinds and 3 red fives.
+const CELLS = BACK_CELL + 1;
 const SUIT_COLOR = ["#8d3b28", "#245384", "#24623b"];
 const RED_FIVE_CELL: Record<number, number> = { 16: 34, 52: 35, 88: 36 };
 
@@ -100,23 +101,29 @@ export class TileFactory {
   constructor(private atlas: Texture | null, model?: BufferGeometry, backColor: string | null = null) {
     this.fromModel = model !== undefined;
     this.geometry = model ?? new RoundedBoxGeometry(TILE_W, TILE_H, TILE_T, 1, 0.08);
-    if (backColor !== null) this.setBackColor(backColor);
+    this.setBackColor(backColor);
   }
 
-  /** Sets the shared tile-back material color, or resets to the default green when `null`. */
+  /** Sets the shared tile-back material color, or restores the default design when `null`. */
   setBackColor(hex: string | null): void {
-    this.back.color.set(hex ?? DEFAULT_TILE_BACK_COLOR);
+    const map = hex === null && this.atlas?.image && !(this.atlas instanceof CanvasTexture)
+      ? this.cellTexture(BACK_CELL)
+      : null;
+    if (this.back.map !== map) {
+      this.back.map = map;
+      this.back.needsUpdate = true;
+    }
+    this.back.color.set(map ? "#ffffff" : hex ?? DEFAULT_TILE_BACK_COLOR);
   }
 
-  private faceTexture(id: number): Texture | null {
+  private cellTexture(cell: number): Texture | null {
     if (!this.atlas) return null;
-    const cell = atlasCell(id);
     let texture = this.faces.get(cell);
     if (!texture) {
       texture = this.atlas.clone();
       texture.colorSpace = SRGBColorSpace;
       // Sharper faces at the table's grazing angle (public test: discards were hard to read).
-      texture.anisotropy = 8;
+      texture.anisotropy = 16;
       const rows = Math.ceil(CELLS / COLS);
       texture.repeat.set(1 / COLS, 1 / rows);
       texture.offset.set((cell % COLS) / COLS, 1 - (Math.floor(cell / COLS) + 1) / rows);
@@ -126,11 +133,11 @@ export class TileFactory {
     return texture;
   }
 
-  /** Print on +z, plain back on -z, ivory sides. `tile` is null for hidden tiles. */
+  /** Print on +z, shared back on -z, ivory sides. `tile` is null for hidden tiles. */
   create(tile: number | null, dim: boolean): Mesh {
     let face: Material = this.blank;
     if (tile !== null) {
-      const map = this.faceTexture(tile);
+      const map = this.cellTexture(atlasCell(tile));
       const own = new MeshStandardMaterial({ map, color: new Color(dim ? "#a8a8a8" : "#ffffff"), roughness: 0.5 });
       this.owned.push(own);
       face = own;
