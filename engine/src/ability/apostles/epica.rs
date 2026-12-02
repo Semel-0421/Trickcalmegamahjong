@@ -1,4 +1,4 @@
-//! 에피카 — the third open call of the round boosts her next three draws.
+//! 에피카 — the third open call of the round boosts her next four draws.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect, OddsGoal};
 
@@ -15,7 +15,7 @@ impl Ability for Epica {
         if ctx.calls == 3 {
             vec![Effect::Odds {
                 goal: OddsGoal::Waits,
-                draws: 3,
+                draws: 4,
                 drawer: None,
             }]
         } else {

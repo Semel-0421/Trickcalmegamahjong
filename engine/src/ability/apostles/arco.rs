@@ -1,4 +1,4 @@
-//! 아르코 — an itsu ron against half the start score or less gains +2 han.
+//! 아르코 — an itsu ron against < start score, or itsu tsumo while < start score, gains +2 han.
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
@@ -19,8 +19,12 @@ impl Ability for Arco {
         };
         let itsu =
             cond::has_yaku(&snap.yaku, Yaku::Honitsu) || cond::has_yaku(&snap.yaku, Yaku::Chinitsu);
-        let poor = snap.payer_score <= crate::rules::consts::START_SCORE / 2;
-        if !snap.tsumo && itsu && poor {
+        let under_start = if snap.tsumo {
+            ctx.scores[ctx.seat.0 as usize] < crate::rules::consts::START_SCORE
+        } else {
+            snap.payer_score < crate::rules::consts::START_SCORE
+        };
+        if itsu && under_start {
             vec![Effect::AddHan(2)]
         } else {
             Vec::new()

@@ -399,7 +399,7 @@ pair!(
     eshur_condition_not_met,
     "에슈르",
     1,
-    2,
+    1,
     [IDLE9, K2, IDLE, IDLE],
     SHORT,
     "9s",
@@ -456,7 +456,7 @@ pair!(
     patra_condition_not_met,
     "파트라",
     1,
-    2,
+    3,
     [PINFU_DEAL, PINFU, IDLE, IDLE],
     SHORT,
     "2s",
@@ -1014,13 +1014,31 @@ pair!(
     1,
     w1_two,
     nop,
-    [IDLE9, OPEN7, IDLE, IDLE],
+    [IDLE9, HAKU, IDLE, IDLE],
     SHORT,
     "9s",
     1,
-    w1_from_other,
+    nop,
     nop
 );
+
+#[test]
+fn rion_open_melds_from_other_seat_still_add_han() {
+    score_ron(RonCase {
+        apostle: "리온",
+        seat: 1,
+        hands: [IDLE9, OPEN7, IDLE, IDLE],
+        live: SHORT,
+        win: "9s",
+        winner: 1,
+        prep: w1_from_other,
+        mid: nop,
+        delta: 2,
+        fired: true,
+        sp_start: 100,
+        sp_after: 0,
+    });
+}
 pair!(
     daya_condition_met,
     daya_condition_not_met,
@@ -1424,7 +1442,7 @@ fn alette_condition_not_met() {
 }
 
 #[test]
-fn eshur_four_triplets_add_three() {
+fn eshur_four_triplets_add_two() {
     score_ron(RonCase {
         apostle: "에슈르",
         seat: 1,
@@ -1434,7 +1452,7 @@ fn eshur_four_triplets_add_three() {
         winner: 1,
         prep: w1_pon4,
         mid: nop,
-        delta: 3,
+        delta: 2,
         fired: true,
         sp_start: 100,
         sp_after: 0,

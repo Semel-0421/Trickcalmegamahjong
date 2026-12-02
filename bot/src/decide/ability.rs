@@ -46,6 +46,9 @@ fn decide_unchecked(view: &PlayerView, apostle: &str) -> Option<Action> {
     {
         return vivi_swap(view);
     }
+    if apostle == "아네트" {
+        return anette_nominate(view);
+    }
     let meta = by_name(apostle)?;
     let uses = view.uses_left[view.seat.0 as usize];
     if uses == Some(0) {
@@ -207,6 +210,27 @@ fn vivi_swap(view: &PlayerView) -> Option<Action> {
             .count()
     };
     (held(next) > held(current)).then_some(swap)
+}
+
+/// 아네트: nominate the highest-scoring opponent once per round while offered.
+fn anette_nominate(view: &PlayerView) -> Option<Action> {
+    if view.uses_left[view.seat.0 as usize] == Some(0) {
+        return None;
+    }
+    let already_nominated = view
+        .private_notes
+        .iter()
+        .flatten()
+        .any(|note| matches!(note, PrivateNote::Prediction { .. }));
+    if already_nominated {
+        return None;
+    }
+    let offered = offered_targets(view);
+    let target = pick_target(view, &offered, true)?;
+    Some(Action::UseAbility {
+        target: Some(target),
+        choice: None,
+    })
 }
 
 fn ability_context(view: &PlayerView, meta: &AbilityMeta) -> AbilityContext {
@@ -894,5 +918,27 @@ mod tests {
         }
         eprintln!("v2 uses by apostle: {used:?}");
         assert!(used.values().sum::<u32>() > 0);
+    }
+
+    #[test]
+    fn anette_nominates_highest_scoring_opponent_once_per_round() {
+        let mut view = empty_view(0);
+        view.scores = [25_000_000, 22_000_000, 33_000_000, 20_000_000];
+        view.uses_left[0] = Some(2);
+        view.legal_actions = (1..=3u8)
+            .map(|s| Action::UseAbility {
+                target: Some(Seat(s)),
+                choice: None,
+            })
+            .collect();
+        assert_eq!(
+            decide(&view, "아네트"),
+            Some(Action::UseAbility {
+                target: Some(Seat(2)),
+                choice: None
+            })
+        );
+        view.private_notes = Some(vec![PrivateNote::Prediction { seat: Seat(2) }]);
+        assert_eq!(decide(&view, "아네트"), None);
     }
 }

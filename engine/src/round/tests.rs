@@ -929,9 +929,9 @@ fn komi_then_tsumo(prior_calls: bool, sp: u8) -> (Round, Vec<Event>, Vec<Event>)
 }
 
 #[test]
-fn komi_third_call_adds_two_han_with_honba() {
-    // Open tanyao 1 han 30 fu, ability +2, honba +1 → 4 han.
-    // Child tsumo: dealer 3,840, children 1,920.
+fn komi_third_call_adds_three_han_with_honba() {
+    // Open tanyao 1 han 30 fu, ability +3, honba +1 → 5 han.
+    // Child tsumo: dealer 7,700, children 3,900.
     let (r, called, won) = komi_then_tsumo(true, 100);
     assert!(ability_fired(&called, Seat(1), "코미"));
     assert_eq!(r.ability[1].sp, 0);
@@ -939,8 +939,8 @@ fn komi_third_call_adds_two_han_with_honba() {
     let (deltas, result) = expect_win(&won);
     assert_eq!(result.yaku, vec![(Yaku::Tanyao, 1)]);
     assert_eq!(result.honba_han, 1);
-    assert_eq!((result.fu, result.han, result.base), (30, 4, 1_920));
-    assert_eq!(deltas, [-3_900, 7_900, -2_000, -2_000]);
+    assert_eq!((result.fu, result.han, result.base), (30, 5, 3_840));
+    assert_eq!(deltas, [-7_700, 15_500, -3_900, -3_900]);
 }
 
 #[test]
@@ -1518,10 +1518,10 @@ fn boosted_draw_amount(seed: u64, boost: u8) -> (TileId, Vec<Event>) {
 }
 
 #[test]
-fn epica_third_call_boosts_three_draws_from_the_ability_stream() {
+fn epica_third_call_boosts_four_draws_from_the_ability_stream() {
     let (r, called) = epica_chi(true, 100);
     assert!(ability_fired(&called, Seat(1), "에피카"));
-    assert_eq!(r.test_odds(Seat(1)), 3);
+    assert_eq!(r.test_odds(Seat(1)), 4);
     let (r, called) = epica_chi(false, 100);
     assert!(!ability_fired(&called, Seat(1), "에피카"));
     assert_eq!(r.test_odds(Seat(1)), 0);

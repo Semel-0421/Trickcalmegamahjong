@@ -418,15 +418,26 @@ fn balance_pass1_nerfs_jade_ui_memory_and_jubi() {
     assert_eq!(
         ui.accrue(hooks::Hook::Draw, &ctx),
         vec![Effect::GainStack {
-            cap: 2,
+            cap: 1,
             persist: false
         }]
     );
     ctx.stacks = 1;
+    assert!(ui.accrue(hooks::Hook::Draw, &ctx).is_empty());
     ctx.pond = 1;
     assert!(ui.accrue(hooks::Hook::Draw, &ctx).is_empty());
     assert!(ui.active_option(&ctx).is_some());
+    ctx.stacks = 0;
+    assert_eq!(
+        ui.accrue(hooks::Hook::Draw, &ctx),
+        vec![Effect::GainStack {
+            cap: 1,
+            persist: false
+        }]
+    );
+    ctx.stacks = 1;
     ctx.pond = 2;
+    assert!(ui.accrue(hooks::Hook::Draw, &ctx).is_empty());
     assert!(ui.active_option(&ctx).is_none());
 
     let jubi = implementation("쥬비").unwrap();
@@ -505,10 +516,10 @@ fn balance_pass1_low_activation_buffs() {
     let mut snap = base_snap();
     snap.kotsu = 2;
     ctx.snap = Some(snap.clone());
-    assert_eq!(eshur.on_score(&ctx), vec![Effect::AddHan(2)]);
+    assert_eq!(eshur.on_score(&ctx), vec![Effect::AddHan(1)]);
     snap.kotsu = 3;
     ctx.snap = Some(snap);
-    assert_eq!(eshur.on_score(&ctx), vec![Effect::AddHan(3)]);
+    assert_eq!(eshur.on_score(&ctx), vec![Effect::AddHan(2)]);
 
     let mute = implementation("뮤트").unwrap();
     let mut ctx = base_ctx();
@@ -595,13 +606,15 @@ fn balance_pass1_zero_activation_relaxations() {
     let mut ctx = base_ctx();
     ctx.draws = 1;
     assert!(anette.active_option(&ctx).is_none());
-    ctx.draws = 3;
+    ctx.draws = 6;
     let opt = anette.active_option(&ctx).unwrap();
     assert_eq!(opt.targets, vec![Seat(1), Seat(2), Seat(3)]);
     assert_eq!(
         anette.on_use(&ctx, Some(Seat(2)), None),
         vec![Effect::Nominate { seat: Seat(2) }]
     );
+    ctx.draws = 7;
+    assert!(anette.active_option(&ctx).is_none());
 
     let asana = implementation("아사나").unwrap();
     let mut ctx = base_ctx();
@@ -622,4 +635,74 @@ fn balance_pass1_zero_activation_relaxations() {
         hailey.on_score(&ctx),
         vec![Effect::ReplaceYakuHan(crate::yaku::Yaku::MenzenTsumo, 4)]
     );
+}
+
+#[test]
+fn balance_pass2_adjustments() {
+    // 아르코: < START_SCORE ron or tsumo when self < START_SCORE.
+    let arco = implementation("아르코").unwrap();
+    let mut ctx = base_ctx();
+    let mut snap = base_snap();
+    snap.yaku = vec![(crate::yaku::Yaku::Honitsu, 2)];
+    snap.payer_score = crate::rules::consts::START_SCORE - 1;
+    ctx.snap = Some(snap.clone());
+    assert_eq!(arco.on_score(&ctx), vec![Effect::AddHan(2)]);
+    snap.tsumo = true;
+    ctx.scores[0] = crate::rules::consts::START_SCORE - 1;
+    ctx.snap = Some(snap.clone());
+    assert_eq!(arco.on_score(&ctx), vec![Effect::AddHan(2)]);
+    ctx.scores[0] = crate::rules::consts::START_SCORE;
+    assert!(arco.on_score(&ctx).is_empty());
+
+    // 롤렛: hidden riichi arms +1 han on win.
+    let roulette = implementation("롤렛").unwrap();
+    let mut ctx = base_ctx();
+    ctx.tenpai = true;
+    assert_eq!(
+        roulette.on_discard(&ctx),
+        vec![Effect::HiddenRiichi, Effect::ArmScore { mark: None }]
+    );
+    ctx.hidden_riichi = true;
+    ctx.snap = Some(base_snap());
+    assert_eq!(roulette.on_score(&ctx), vec![Effect::AddHan(1)]);
+
+    // 파트라: ron off riichi gives +2, +3 with body yaku.
+    let patra = implementation("파트라").unwrap();
+    let mut ctx = base_ctx();
+    let mut snap = base_snap();
+    snap.payer_riichi = true;
+    snap.yaku = vec![(crate::yaku::Yaku::Tanyao, 1)];
+    ctx.snap = Some(snap.clone());
+    assert_eq!(patra.on_score(&ctx), vec![Effect::AddHan(2)]);
+    snap.yaku = vec![(crate::yaku::Yaku::Pinfu, 1)];
+    ctx.snap = Some(snap);
+    assert_eq!(patra.on_score(&ctx), vec![Effect::AddHan(3)]);
+
+    // 리온: open melds count on both ron and tsumo, independent of payer.
+    let rion = implementation("리온").unwrap();
+    let mut ctx = base_ctx();
+    ctx.melds = vec![crate::hand::Meld::Pon {
+        tiles: [TileId(0), TileId(1), TileId(2)],
+        called: TileId(0),
+        from: Seat(2),
+    }];
+    let mut snap = base_snap();
+    snap.tsumo = true;
+    ctx.snap = Some(snap);
+    assert_eq!(rion.on_score(&ctx), vec![Effect::AddHan(1)]);
+
+    // 에피카: 4 draws; 코미: +3 han.
+    let epica = implementation("에피카").unwrap();
+    let mut ctx = base_ctx();
+    ctx.calls = 3;
+    assert_eq!(
+        epica.on_call(&ctx),
+        vec![Effect::Odds {
+            goal: hooks::OddsGoal::Waits,
+            draws: 4,
+            drawer: None,
+        }]
+    );
+    let komi = implementation("코미").unwrap();
+    assert_eq!(komi.on_call(&ctx), vec![Effect::AddHan(3)]);
 }

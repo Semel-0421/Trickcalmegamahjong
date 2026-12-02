@@ -1,4 +1,4 @@
-//! 아네트 — on an early draw (<= 3) she names another seat (B4). She cannot name
+//! 아네트 — on an early draw (<= 6) she names another seat (B4). She cannot name
 //! herself, and a later nomination replaces the previous one and any bonus it
 //! already armed. If that seat wins this round, her next win is +2. The public
 //! event does not carry the name on draw 1 (B28).
@@ -16,7 +16,7 @@ impl Ability for Anette {
     }
 
     fn active_option(&self, ctx: &AbilityCtx) -> Option<UseOption> {
-        if !matches!(ctx.draws, 2..=3) {
+        if !matches!(ctx.draws, 2..=6) {
             return None;
         }
         let targets = (0..4u8).filter(|&s| s != ctx.seat.0).map(Seat).collect();

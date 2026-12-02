@@ -1,4 +1,4 @@
-//! 코미 — the third open call of the round grants +2 han on her wins this round.
+//! 코미 — the third open call of the round grants +3 han on her wins this round.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -13,7 +13,7 @@ impl Ability for Komi {
 
     fn on_call(&self, ctx: &AbilityCtx) -> Vec<Effect> {
         if ctx.calls == 3 {
-            vec![Effect::AddHan(2)]
+            vec![Effect::AddHan(3)]
         } else {
             Vec::new()
         }

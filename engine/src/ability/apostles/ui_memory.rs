@@ -53,12 +53,13 @@ impl Ability for UiMemory {
             return vec![Effect::ScorePond];
         }
         if hook == Hook::Draw
-            && ctx.stacks + ctx.pond < 2
+            && ctx.stacks == 0
+            && ctx.pond < 2
             && let Some(suit) = ctx.tile.and_then(|tile| tile.kind().suit())
             && dominant_suit(ctx) == Some(suit as usize)
         {
             vec![Effect::GainStack {
-                cap: 2,
+                cap: 1,
                 persist: false,
             }]
         } else {
