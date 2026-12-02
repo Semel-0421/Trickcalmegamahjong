@@ -45,6 +45,26 @@ class AtlasTest(unittest.TestCase):
             with self.subTest(width=width):
                 self.assertGreaterEqual(green_ink(faces[25], width), green_ink(faces[23], width) * .9)
 
+    def test_gold_coin_highlights_follow_the_reference_positions(self):
+        from build_faces import PIN, PIN_RADIUS, TONES
+
+        expected = ({0}, set(), {1}, set(), {4}, {2, 3, 4, 5}, {3, 4, 5, 6}, set(), {3, 4, 5})
+        width, height = OUTPUT_CELL_SIZE
+        with Image.open(self.PATH) as atlas:
+            for number, pips in enumerate(PIN, start=1):
+                cell = number + 8
+                left, top = cell % COLS * width, cell // COLS * height
+                radius = PIN_RADIUS[number - 1]
+                for index, (x, y) in enumerate(pips):
+                    with self.subTest(number=number, pip=index):
+                        tone = "ink" if number in (2, 4, 8) else "gold"
+                        if index in expected[number - 1]:
+                            tone = "highlight"
+                        color = tuple(bytes.fromhex(TONES[tone][1][1:]))
+                        pixel = left + x * OUTPUT_SCALE, top + round((y + radius * .55) * OUTPUT_SCALE)
+                        actual = atlas.getpixel(pixel)[:3]
+                        self.assertLessEqual(max(abs(a - b) for a, b in zip(actual, color)), 4)
+
     def test_public_build_requires_hungeul_font(self):
         from unittest.mock import patch
         from build_faces import main
