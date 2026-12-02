@@ -46,3 +46,18 @@ test("Riichi is the default when only Riichi and Pass are offered", async () => 
   expect(document.activeElement).toBe(defaults()[0]);
   expect(pass.classList.contains("is-default")).toBe(false);
 });
+
+test("chi choice buttons render actual tile-face images and mark red fives", () => {
+  const redChi: Action = { Chi: [88, 92] }; // 0s(red 5s) + 6s
+  const normalChi: Action = { Chi: [89, 92] }; // 5s + 6s
+  mount([redChi, normalChi, "Pass"]);
+  document.querySelector<HTMLButtonElement>('[data-action="Chi"]')!.click();
+  const choices = [...document.querySelectorAll<HTMLButtonElement>("[data-choice]")];
+  expect(choices).toHaveLength(2);
+  expect(choices[0].querySelectorAll(".tile-face")).toHaveLength(2);
+  expect(choices[0].querySelectorAll(".tile-face.is-red")).toHaveLength(1);
+  expect(choices[0].getAttribute("aria-label")).toContain("적5삭");
+  expect(choices[1].querySelectorAll(".tile-face")).toHaveLength(2);
+  expect(choices[1].querySelectorAll(".tile-face.is-red")).toHaveLength(0);
+  expect(choices[1].getAttribute("aria-label")).not.toContain("적5삭");
+});

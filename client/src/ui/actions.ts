@@ -1,7 +1,7 @@
 import type { Action } from "../protocol/Action";
 import type { ClientMsg } from "../protocol/ClientMsg";
 import type { PlayerView } from "../protocol/PlayerView";
-import { tileFace, tileKind, tileLabel } from "../tiles";
+import { isRed, tileFace, tileKind, tileLabel } from "../tiles";
 import type { QuickSettings } from "./settings";
 import { SP_MAX } from "./hud3d";
 
@@ -32,6 +32,23 @@ export function abilityBlockReason(view: PlayerView, ability: AbilityPrompt | un
   return "지금은 사용할 수 없습니다";
 }
 
+function tileName(id: number): string {
+  return `${isRed(id) ? "적" : ""}${tileLabel(tileKind(id))}`;
+}
+
+function callTiles(action: Action): { prefix: string; ids: number[] } | null {
+  if (typeof action !== "object" || action === null) return null;
+  if ("Chi" in action) return { prefix: "치", ids: action.Chi };
+  if ("Pon" in action) return { prefix: "퐁", ids: action.Pon };
+  if ("Ankan" in action) {
+    // Ankan carries a TileKind (0..33); prefer the actual matching tile IDs from hand if needed, or kind * 4.
+    const id = action.Ankan * 4;
+    return { prefix: "안깡", ids: [id, id + 1, id + 2, id + 3] };
+  }
+  if ("Kakan" in action) return { prefix: "가깡", ids: [action.Kakan] };
+  return null;
+}
+
 function actionLabel(action: Action): string {
   if (typeof action === "string") {
     return { Tsumo: "쯔모", Ron: "론", Pass: "취소", Daiminkan: "대명깡" }[action];
@@ -42,10 +59,10 @@ function actionLabel(action: Action): string {
     if (choice !== null) return `능력 · 패 ${choice + 1}`;
     return "능력 발동";
   }
-  if ("Chi" in action) return `치 · ${action.Chi.map(id => tileLabel(tileKind(id))).join(" ")}`;
-  if ("Pon" in action) return `퐁 · ${action.Pon.map(id => tileLabel(tileKind(id))).join(" ")}`;
+  if ("Chi" in action) return `치 · ${action.Chi.map(tileName).join(" ")}`;
+  if ("Pon" in action) return `퐁 · ${action.Pon.map(tileName).join(" ")}`;
   if ("Ankan" in action) return `안깡 · ${tileLabel(action.Ankan)}`;
-  if ("Kakan" in action) return `가깡 · ${tileLabel(tileKind(action.Kakan))}`;
+  if ("Kakan" in action) return `가깡 · ${tileName(action.Kakan)}`;
   return "";
 }
 
@@ -301,6 +318,21 @@ export function ownActions(
       for (const action of options) {
         const label = isUse(action) ? abilityChoiceLabel(view, action, ability?.effect ?? "") : actionLabel(action);
         const choice = button("choice", label, () => submit(action));
+        const call = !isUse(action) ? callTiles(action) : null;
+        if (call) {
+          choice.classList.add("action-choice-tiles");
+          choice.setAttribute("aria-label", label);
+          const prefix = document.createElement("span");
+          prefix.textContent = call.prefix;
+          choice.replaceChildren(
+            prefix,
+            ...call.ids.map(id => {
+              const face = tileFace(id);
+              if (isRed(id)) face.classList.add("is-red");
+              return face;
+            }),
+          );
+        }
         choice.dataset.choice = "";
         bar.append(choice);
       }
