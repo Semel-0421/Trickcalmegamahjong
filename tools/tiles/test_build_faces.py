@@ -45,7 +45,7 @@ class AtlasTest(unittest.TestCase):
             with self.subTest(width=width):
                 self.assertGreaterEqual(green_ink(faces[25], width), green_ink(faces[23], width) * .9)
 
-    def test_gold_coin_highlights_follow_the_reference_positions(self):
+    def test_gold_and_black_coins_follow_the_reference_positions(self):
         from build_faces import PIN, PIN_RADIUS, TONES
 
         expected = ({0}, set(), {1}, set(), {4}, {2, 3, 4, 5}, {3, 4, 5, 6}, set(), {3, 4, 5})
@@ -57,9 +57,7 @@ class AtlasTest(unittest.TestCase):
                 radius = PIN_RADIUS[number - 1]
                 for index, (x, y) in enumerate(pips):
                     with self.subTest(number=number, pip=index):
-                        tone = "ink" if number in (2, 4, 8) else "gold"
-                        if index in expected[number - 1]:
-                            tone = "highlight"
+                        tone = "gold" if index in expected[number - 1] else "ink"
                         color = tuple(bytes.fromhex(TONES[tone][1][1:]))
                         pixel = left + x * OUTPUT_SCALE, top + round((y + radius * .55) * OUTPUT_SCALE)
                         actual = atlas.getpixel(pixel)[:3]
