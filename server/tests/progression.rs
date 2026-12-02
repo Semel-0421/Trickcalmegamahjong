@@ -233,3 +233,179 @@ async fn progress_shop_missions_and_unlock_flow() {
     );
     assert_eq!(prog["rank_rules"]["stages"][1]["start_points"], 100);
 }
+
+#[tokio::test]
+async fn achievements_progress_streak_yaku_and_claim_flow() {
+    let (state, cookie, uid) = make_state();
+
+    // 1. Initial /me/progress exposes all 30 achievements (Q1..Q30), locked & unclaimed
+    let (st, prog) = call(
+        &state,
+        Method::GET,
+        "/me/progress",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let achs = prog["achievements"].as_array().unwrap();
+    assert_eq!(achs.len(), 50);
+    assert_eq!(achs[0]["id"], "Q1");
+    assert_eq!(achs[49]["id"], "Q50");
+    assert_eq!(achs[0]["unlocked"], false);
+    assert_eq!(achs[0]["claimed"], false);
+
+    // 2. Claim before any unlock returns 0 claimed
+    let (st, empty_claim) = call(
+        &state,
+        Method::POST,
+        "/me/achievements/claim",
+        Some(&cookie),
+        Some(PUBLIC),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(empty_claim["claimed_count"], 0);
+    assert_eq!(empty_claim["gold_gained"], 0);
+    assert_eq!(empty_claim["stickers_gained"], 0);
+
+    // 3. Settle matches across 7 consecutive KST days, plus direct, 1st-only, and 10 distinct yaku deltas
+    let day0 = 1_796_128_000i64; // 2026-12-01 KST
+    {
+        let db = state.auth.as_ref().unwrap().db().lock().unwrap();
+        // Day 0..5: 6 days with 2nd place so ach_if_1st:Q8 must NOT trigger
+        for d in 0..6 {
+            db.settle_match_progress(
+                uid,
+                &state.economy,
+                2,
+                false,
+                true,
+                &[("ach_if_1st:Q8", 1)],
+                &[],
+                day0 + d * 86_400,
+            )
+            .unwrap();
+        }
+        // Day 6 (7th consecutive day): 1st place unlocks Q28 (streak 7), Q8, Q2, and Q11 (10 distinct yaku)
+        db.settle_match_progress(
+            uid,
+            &state.economy,
+            1,
+            false,
+            true,
+            &[
+                ("ach:Q2", 1),
+                ("ach_if_1st:Q8", 1),
+                ("ach_yaku:Riichi", 1),
+                ("ach_yaku:Tanyao", 1),
+                ("ach_yaku:Pinfu", 1),
+                ("ach_yaku:Iipeikou", 1),
+                ("ach_yaku:MenzenTsumo", 1),
+                ("ach_yaku:Haku", 1),
+                ("ach_yaku:Hatsu", 1),
+                ("ach_yaku:Chun", 1),
+                ("ach_yaku:Chiitoitsu", 1),
+                ("ach_yaku:Honitsu", 1),
+            ],
+            &[],
+            day0 + 6 * 86_400,
+        )
+        .unwrap();
+    }
+
+    let (st, prog) = call(
+        &state,
+        Method::GET,
+        "/me/progress",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let find_ach = |id: &str| {
+        prog["achievements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(find_ach("Q2")["unlocked"], true);
+    assert_eq!(find_ach("Q8")["count"], 1);
+    assert_eq!(find_ach("Q8")["unlocked"], true);
+    assert_eq!(find_ach("Q11")["count"], 10);
+    assert_eq!(find_ach("Q11")["unlocked"], true);
+    assert_eq!(find_ach("Q28")["count"], 7);
+    assert_eq!(find_ach("Q28")["unlocked"], true);
+
+    let gold_before = prog["gold"].as_i64().unwrap();
+    let stickers_before = prog["stickers"].as_i64().unwrap();
+
+    // 4. Bad origin -> 403
+    let (st, _) = call(
+        &state,
+        Method::POST,
+        "/me/achievements/claim",
+        Some(&cookie),
+        Some("https://evil.example"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // 5. Claim all 4 unlocked achievements (Q2, Q8, Q11, Q28 => 150*4 = 600 gold, 1*4 = 4 stickers)
+    let (st, claim) = call(
+        &state,
+        Method::POST,
+        "/me/achievements/claim",
+        Some(&cookie),
+        Some(PUBLIC),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(claim["claimed_count"], 4);
+    assert_eq!(claim["gold_gained"], 600);
+    assert_eq!(claim["stickers_gained"], 4);
+
+    // 6. Second claim is idempotent (0 claimed) and currencies updated
+    let (st, claim2) = call(
+        &state,
+        Method::POST,
+        "/me/achievements/claim",
+        Some(&cookie),
+        Some(PUBLIC),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(claim2["claimed_count"], 0);
+
+    let (st, prog_after) = call(
+        &state,
+        Method::GET,
+        "/me/progress",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(prog_after["gold"].as_i64().unwrap(), gold_before + 600);
+    assert_eq!(
+        prog_after["stickers"].as_i64().unwrap(),
+        stickers_before + 4
+    );
+    let q28 = prog_after["achievements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == "Q28")
+        .unwrap();
+    assert_eq!(q28["claimed"], true);
+}

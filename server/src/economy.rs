@@ -17,6 +17,7 @@ pub fn shared() -> &'static Economy {
 const DEFAULT_ECONOMY_JSON: &str = include_str!("../../data/economy.json");
 const APOSTLE_QUESTS_CSV: &str = include_str!("../../data/apostle_quests.csv");
 const APOSTLE_GRADES_CSV: &str = include_str!("../../data/apostle_grades.csv");
+const ACHIEVEMENTS_JSON: &str = include_str!("../../data/achievements.json");
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RankStage {
@@ -123,12 +124,25 @@ pub struct ApostleQuestDef {
     pub description: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AchievementDef {
+    pub id: String,
+    pub name: String,
+    pub meme: String,
+    pub description: String,
+    pub target: i64,
+    pub reward_gold: i64,
+    pub reward_stickers: i64,
+}
+
 #[derive(Debug, Clone)]
 pub struct Economy {
     pub config: EconomyConfig,
     pub starter_apostles: HashSet<String>,
     pub quests: HashMap<String, ApostleQuestDef>,
     pub shop_by_id: HashMap<String, ShopItem>,
+    pub achievements: Vec<AchievementDef>,
+    pub achievements_by_id: HashMap<String, AchievementDef>,
 }
 
 impl Economy {
@@ -200,11 +214,28 @@ impl Economy {
             }
         }
 
+        let achievements: Vec<AchievementDef> = serde_json::from_str(ACHIEVEMENTS_JSON)
+            .map_err(|e| format!("invalid achievements.json: {e}"))?;
+        let mut achievements_by_id = HashMap::new();
+        for ach in &achievements {
+            if ach.target <= 0 || ach.reward_gold < 0 || ach.reward_stickers < 0 {
+                return Err(format!("invalid achievement bounds for {}", ach.id));
+            }
+            if achievements_by_id
+                .insert(ach.id.clone(), ach.clone())
+                .is_some()
+            {
+                return Err(format!("duplicate achievement id: {}", ach.id));
+            }
+        }
+
         Ok(Self {
             config,
             starter_apostles,
             quests,
             shop_by_id,
+            achievements,
+            achievements_by_id,
         })
     }
 
@@ -303,6 +334,12 @@ mod tests {
         assert_eq!(summary.deltas_tonpu, [30, 10, -10, -30]);
         assert_eq!(summary.deltas_hanchan, [45, 15, -15, -45]);
         assert_eq!(eco.config.daily_missions.first_place_daily_stickers, 1);
+        assert_eq!(eco.achievements.len(), 50);
+        for (idx, ach) in eco.achievements.iter().enumerate() {
+            assert_eq!(ach.id, format!("Q{}", idx + 1));
+            assert!((50..=200).contains(&ach.reward_gold));
+            assert!((0..=2).contains(&ach.reward_stickers));
+        }
     }
 
     #[test]

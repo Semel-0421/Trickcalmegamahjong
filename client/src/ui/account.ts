@@ -6,7 +6,7 @@ import {
   DEFAULT_RANK_RULES, getProgress, refreshProgress, resolveCosmetics, setProgress, subscribeProgress,
   type FullProgress,
 } from "../progression";
-import { openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
+import { openAchievementsDialog, openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
 import { validNickname } from "../nickname";
 
 let promptedFirstLogin = false;
@@ -202,13 +202,22 @@ export function accountPanel(): HTMLElement {
         return b;
       };
       const missionsBtn = mkBtn("임무", "missionsMenu", () => openMissionsDialog());
+      const achievementsBtn = mkBtn("업적", "achievementsMenu", () => openAchievementsDialog());
+      const claimableAchievements = progress?.achievements?.filter(a => a.unlocked && !a.claimed).length ?? 0;
+      if (claimableAchievements > 0) {
+        const badge = document.createElement("span");
+        badge.className = "account-badge";
+        badge.textContent = String(claimableAchievements);
+        badge.setAttribute("aria-label", `수령 가능한 업적 ${claimableAchievements}개`);
+        achievementsBtn.append(badge);
+      }
       const shopBtn = mkBtn("상점", "shopMenu", () => openShopDialog());
       const unlockBtn = mkBtn("해금", "unlockMenu", () => openUnlockDialog());
       const menu = mkBtn("계정", "accountMenu", () => {
         const latest = getAccount();
         if (latest) openDialog(accountDialog(latest));
       });
-      nodes.push(info, missionsBtn, shopBtn, unlockBtn, menu);
+      nodes.push(info, missionsBtn, achievementsBtn, shopBtn, unlockBtn, menu);
     } else {
       for (const [key, label] of [["google", "Google로 로그인"], ["kakao", "카카오로 로그인"]] as const) {
         if (!providers[key]) continue;

@@ -228,10 +228,15 @@ main:has(> .lobby) { padding: 0; }
 /* ---- optional account login (plan 21 task 5) ---- */
 .home-account { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; min-width: 0; }
 .account-button, .opt-link {
-  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; gap: .3rem; box-sizing: border-box;
   min-width: 44px; min-height: 44px; padding: .25rem .8rem; border: 1.5px solid var(--gold-trim); border-radius: 999px;
   background: linear-gradient(180deg, var(--paper), var(--paper-warm)); color: var(--ink); --btn-edge: #c49c52;
   font: inherit; font-size: .85rem; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.account-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 1.25em; height: 1.25em; padding: 0 .32em; border-radius: 999px;
+  background: #c9472b; color: #fffaf0; font-size: .72rem; font-weight: 800; line-height: 1;
 }
 .account-login-kakao { background: #fee500; border-color: #5e4a00; color: #191600; --btn-edge: #bfa900; }
 .account-summary { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; color: var(--ink); font-weight: 600; }
@@ -296,6 +301,27 @@ main:has(> .lobby) { padding: 0; }
 .unlock-meta { flex: 1; min-width: 0; }
 .unlock-desc { font-size: .82rem; color: var(--ink-soft); }
 .unlock-done { color: #1e6b43; font-weight: 700; font-size: .85rem; }
+.achievement-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .45rem; max-height: 50vh; overflow-y: auto; }
+.achievement-row {
+  display: flex; align-items: center; justify-content: space-between; gap: .7rem;
+  padding: .55rem .65rem; border-radius: .65rem; background: var(--paper); border: 1px solid var(--line);
+}
+.achievement-row.is-claimable { background: #fff7df; border-color: var(--gold-trim); }
+.achievement-row.is-claimed { background: #eef6f0; border-color: #b7d7c3; opacity: .88; }
+.achievement-main { flex: 1; min-width: 0; display: grid; gap: .2rem; }
+.achievement-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem; }
+.achievement-name { font-size: .92rem; }
+.achievement-meme { font-size: .76rem; color: #8c5a18; font-weight: 700; }
+.achievement-desc { font-size: .8rem; color: var(--ink-soft); }
+.achievement-bar { height: .45rem; border-radius: 999px; background: #eadbbc; overflow: hidden; margin-top: .15rem; }
+.achievement-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3a7d64, var(--honey)); }
+.achievement-row.is-claimable .achievement-bar-fill { background: linear-gradient(90deg, #e59d28, #f3c44c); }
+.achievement-side { display: grid; justify-items: end; gap: .2rem; flex: none; text-align: right; }
+.achievement-rewards { display: inline-flex; align-items: center; gap: .25rem; font-size: .78rem; font-weight: 700; color: #6e4505; }
+.achievement-status { font-size: .82rem; font-variant-numeric: tabular-nums; }
+.achievement-row.is-claimable .achievement-status { color: #9b5226; }
+.achievement-row.is-claimed .achievement-status { color: #1e6b43; }
+.achievement-empty { padding: .6rem; text-align: center; color: var(--ink-soft); }
 
 /* Auto-matchmaking waiting modal */
 .home-matchmaking-row {

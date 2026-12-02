@@ -37,6 +37,9 @@ pub enum ClientMsg {
     Act {
         action: Action,
     },
+    Emote {
+        emote: u8,
+    },
     Reconnect {
         code: String,
         token: String,
@@ -80,6 +83,10 @@ pub enum ServerMsg {
     GameOver {
         result: GameResult,
         seed_hex: String,
+    },
+    Emote {
+        seat: Seat,
+        emote: u8,
     },
     Error {
         code: ErrorCode,
@@ -265,6 +272,10 @@ mod tests {
                 json!({"type":"act","action":{"Discard":7}}),
             ),
             (
+                ClientMsg::Emote { emote: 2 },
+                json!({"type":"emote","emote":2}),
+            ),
+            (
                 ClientMsg::Reconnect {
                     code: "ABC234".into(),
                     token: "token".into(),
@@ -314,6 +325,14 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<ServerMsg>(value).unwrap(),
             ServerMsg::Room(room)
+        );
+        let emote = ServerMsg::Emote {
+            seat: Seat(1),
+            emote: 3,
+        };
+        assert_eq!(
+            serde_json::to_value(&emote).unwrap(),
+            json!({"type":"emote","seat":1,"emote":3})
         );
     }
 
