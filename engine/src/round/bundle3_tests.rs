@@ -198,17 +198,17 @@ fn bundle3_ner_records_the_dealer_in_winner_until_the_next_first_draw() {
 fn bundle3_sion_retains_awarded_bullets_without_repeating_a_threshold() {
     let (mut round, _) = fresh([IDLE; 4], SHORT, 0);
     round.test_arm([Some("시온 더 다크불릿"), None, None, None], 0);
-    for id in 0..4 {
+    for id in 0..6 {
         round.rivers[0].push(ghost(TileId(id)));
     }
     round.accrue_river_bullet(Seat(0));
     round.rivers[0][0].called_by = Some(Seat(1));
     round.accrue_river_bullet(Seat(0));
     assert_eq!(round.ability[0].stacks, 1);
-    round.rivers[0].push(ghost(TileId(4)));
+    round.rivers[0].push(ghost(TileId(6)));
     round.accrue_river_bullet(Seat(0));
     assert_eq!(round.ability[0].stacks, 1);
-    for id in 5..9 {
+    for id in 7..13 {
         round.rivers[0].push(ghost(TileId(id)));
     }
     round.accrue_river_bullet(Seat(0));

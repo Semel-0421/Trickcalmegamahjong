@@ -22,7 +22,10 @@ impl Ability for UiMemory {
             .dead_rinshan
             .iter()
             .any(|t| t.kind().suit().map(|s| s as usize) == Some(suit));
-        (ctx.stacks >= 1 && draw.kind().suit().map(|s| s as usize) != Some(suit) && has_dead)
+        (ctx.stacks >= 1
+            && ctx.pond < 2
+            && draw.kind().suit().map(|s| s as usize) != Some(suit)
+            && has_dead)
             .then_some(UseOption {
                 targets: Vec::new(),
                 choices: Vec::new(),
@@ -50,11 +53,12 @@ impl Ability for UiMemory {
             return vec![Effect::ScorePond];
         }
         if hook == Hook::Draw
+            && ctx.stacks + ctx.pond < 2
             && let Some(suit) = ctx.tile.and_then(|tile| tile.kind().suit())
             && dominant_suit(ctx) == Some(suit as usize)
         {
             vec![Effect::GainStack {
-                cap: 3,
+                cap: 2,
                 persist: false,
             }]
         } else {

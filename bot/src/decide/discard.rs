@@ -1,6 +1,8 @@
 //! Discard choice: efficiency (shanten, then ukeire) while pushing, danger while folding.
 
-use super::{closed_counts, is_own_yakuhai, should_fold, visible_counts};
+use super::{
+    closed_counts, honitsu_target_suit, is_own_yakuhai, should_fold, suit_index, visible_counts,
+};
 use crate::danger::danger;
 use crate::profile::BotProfile;
 use crate::shanten::{shanten, ukeire};
@@ -86,7 +88,25 @@ pub(super) fn decide(view: &PlayerView, profile: &BotProfile) -> Option<Action> 
         .collect();
     let best = cands.iter().map(|c| c.shanten).min()?;
     if !fold {
-        cands.retain(|c| c.shanten == best);
+        if let Some(target) = honitsu_target_suit(view, profile) {
+            let max_off_suit_shanten = if best >= 1 { best + 1 } else { best };
+            let is_off_suit = |c: &Cand| {
+                c.tile
+                    .kind()
+                    .suit()
+                    .is_some_and(|s| suit_index(s) != target)
+            };
+            if cands
+                .iter()
+                .any(|c| is_off_suit(c) && c.shanten <= max_off_suit_shanten)
+            {
+                cands.retain(|c| is_off_suit(c) && c.shanten <= max_off_suit_shanten);
+            } else {
+                cands.retain(|c| c.shanten == best);
+            }
+        } else {
+            cands.retain(|c| c.shanten == best);
+        }
     }
     for cand in &mut cands {
         let mut c = c14;

@@ -146,6 +146,9 @@ impl Round {
         let mut preview = result.clone();
         let tiles = self.win_tiles(seat, self.trigger.from);
         self.apply_score_mods(seat, self.trigger.from, &mut preview, &tiles);
+        if !Self::is_yakuman(&preview) && preview.han == 0 {
+            return false;
+        }
         let delta = settle_win_adjusted(
             seat,
             self.trigger.from,

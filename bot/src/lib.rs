@@ -10,4 +10,4 @@ mod testkit;
 
 pub use decide::{choose, choose_with};
 pub use engine::shanten;
-pub use profile::BotProfile;
+pub use profile::{BotProfile, PlayStyle};

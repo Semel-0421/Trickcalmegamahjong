@@ -18,6 +18,20 @@ impl Ability for RimChaos {
     }
 
     fn on_use(&self, _ctx: &AbilityCtx, _target: Option<Seat>, _choice: Option<u8>) -> Vec<Effect> {
-        vec![Effect::FuritenAgainstLeader]
+        vec![
+            Effect::FuritenAgainstLeader,
+            Effect::ArmScore { mark: None },
+        ]
+    }
+
+    fn on_score(&self, ctx: &AbilityCtx) -> Vec<Effect> {
+        let Some(snap) = &ctx.snap else {
+            return Vec::new();
+        };
+        if !snap.tsumo && snap.payer_rank == 1 {
+            vec![Effect::AddHan(1)]
+        } else {
+            Vec::new()
+        }
     }
 }

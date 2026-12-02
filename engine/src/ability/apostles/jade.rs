@@ -1,4 +1,4 @@
-//! 제이드 — one jade per tsumo of sou 2, 3, 4, 6, 8 or hatsu, max 3.
+//! 제이드 — one jade per tsumo of sou 2, 3, 4, 6, 8 or hatsu, max 2.
 //! Cleared at round end. A win adds that many han and spends them all. No SP to gain one.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect, Hook};
@@ -21,7 +21,7 @@ impl Ability for Jade {
         };
         if is_green(tile.kind().0) {
             vec![Effect::GainStack {
-                cap: 3,
+                cap: 2,
                 persist: false,
             }]
         } else {

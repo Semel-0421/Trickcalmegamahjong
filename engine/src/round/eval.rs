@@ -71,12 +71,28 @@ impl Round {
         let first = self.draws[i] == 1 && self.rivers[i].is_empty() && !self.any_call;
         ctx.tenhou = first && seat == self.dealer;
         ctx.chiihou = first && seat != self.dealer;
-        self.evaluate_hand(seat, &self.hands[i], &ctx)
+        let result = self.evaluate_hand(seat, &self.hands[i], &ctx)?;
+        if self.pre_win_zero_han(seat, None, &result, &self.hands[i]) {
+            return None;
+        }
+        Some(result)
     }
 
     /// Ron result for `seat` on `tile` (a discard, or a kakan tile when `chankan`).
     /// Furiten is not considered here.
+    #[cfg(test)]
     pub(super) fn ron_result(&self, seat: Seat, tile: TileId, chankan: bool) -> Option<WinResult> {
+        self.ron_result_from(seat, None, tile, chankan)
+    }
+
+    /// Like [`Round::ron_result`], also accounting for pre-existing payment reductions on `from`.
+    pub(super) fn ron_result_from(
+        &self,
+        seat: Seat,
+        from: Option<Seat>,
+        tile: TileId,
+        chankan: bool,
+    ) -> Option<WinResult> {
         self.query_win_check(seat);
         let i = ix(seat);
         let mut ctx = self.base_ctx(seat, tile.kind(), false);
@@ -85,7 +101,11 @@ impl Round {
         ctx.renhou = self.draws[i] == 0 && !self.any_call;
         let mut closed = self.hands[i].clone();
         closed.push(tile);
-        self.evaluate_hand(seat, &closed, &ctx)
+        let result = self.evaluate_hand(seat, &closed, &ctx)?;
+        if self.pre_win_zero_han(seat, from, &result, &closed) {
+            return None;
+        }
+        Some(result)
     }
 
     /// Waits of a 13-tile hand (`13 - 3 x melds` concealed tiles).

@@ -138,6 +138,9 @@ impl Round {
         // Score order 01 §2: replaced yaku, dora (ability kinds stack), ability bonus,
         // honba, then the deal-in seat's payment reduction, then points.
         self.apply_score_mods(winner, from, &mut result, &hand);
+        if !Self::is_yakuman(&result) && result.han == 0 {
+            return self.zero_han_draw(winner, events);
+        }
         let in_riichi = self.riichi[i] || self.double_riichi[i];
         let mut ev = Event::Win {
             deltas: [0; 4],
@@ -171,6 +174,26 @@ impl Round {
                 st.prediction_bonus = 2;
             }
         }
+        self.phase = Phase::Ended;
+        self.outcome = Some(ev.clone());
+        events.push(ev);
+        events
+    }
+
+    /// Reactive han reductions left a non-yakuman win at 0 han: settle as a draw without
+    /// score transfer, keeping the dealer iff the declarer was the dealer.
+    fn zero_han_draw(&mut self, winner: Seat, mut events: Vec<Event>) -> Vec<Event> {
+        let mut tenpai = [false; 4];
+        let mut hands: [Vec<TileId>; 4] = Default::default();
+        let i = ix(winner);
+        tenpai[i] = true;
+        hands[i] = self.hands[i].clone();
+        let ev = Event::Draw {
+            tenpai,
+            hands,
+            deltas: [0; 4],
+            scores_after: self.scores,
+        };
         self.phase = Phase::Ended;
         self.outcome = Some(ev.clone());
         events.push(ev);

@@ -1,4 +1,4 @@
-//! 니콜 — honitsu with two or more honor triplets gains +2 han.
+//! 니콜 — honitsu with one or more honor triplets, or chinitsu, gains +3 han.
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
@@ -22,8 +22,10 @@ impl Ability for Nicole {
             .iter()
             .filter(|b| !b.shuntsu && b.kind.is_honor())
             .count();
-        if cond::has_yaku(&snap.yaku, Yaku::Honitsu) && honors >= 2 {
-            vec![Effect::AddHan(2)]
+        if (cond::has_yaku(&snap.yaku, Yaku::Honitsu) && honors >= 1)
+            || cond::has_yaku(&snap.yaku, Yaku::Chinitsu)
+        {
+            vec![Effect::AddHan(3)]
         } else {
             Vec::new()
         }

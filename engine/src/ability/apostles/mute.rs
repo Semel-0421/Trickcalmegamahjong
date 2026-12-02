@@ -1,4 +1,4 @@
-//! Mute — while her hand is one suit, seal the leader for three of their draws.
+//! Mute — while her hand has 8+ tiles of the same suit, seal the leader for four of their draws.
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect, UseOption};
@@ -14,7 +14,7 @@ impl Ability for Mute {
     }
 
     fn active_option(&self, ctx: &AbilityCtx) -> Option<UseOption> {
-        if !cond::one_suit(&ctx.hand, &ctx.melds) {
+        if cond::max_suit_count(&ctx.hand, &ctx.melds) < 8 {
             return None;
         }
         let leader = cond::leader(ctx.scores, ctx.first_dealer);
@@ -33,7 +33,7 @@ impl Ability for Mute {
         if target == Some(leader) && leader != ctx.seat {
             vec![Effect::Seal {
                 seat: leader,
-                draws: 3,
+                draws: 4,
             }]
         } else {
             Vec::new()

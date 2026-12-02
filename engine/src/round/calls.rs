@@ -23,8 +23,8 @@ impl Round {
         for k in 1..4 {
             let s = Seat((from.0 + k) % 4);
             let i = ix(s);
-            p.ron_chance[i] =
-                !self.ron_blocked(s, from) && self.ron_result(s, tile, false).is_some();
+            p.ron_chance[i] = !self.ron_blocked(s, from)
+                && self.ron_result_from(s, Some(from), tile, false).is_some();
             let ron_legal = p.ron_chance[i] && !self.furiten_blocks(s, from, tile);
             p.opts[i] = self.call_options(s, from, tile);
             p.opts[i].ron = ron_legal;
@@ -69,7 +69,7 @@ impl Round {
             let s = Seat((p.from.0 + k) % 4);
             if p.resp[ix(s)] == Resp::Ron {
                 let result = self
-                    .ron_result(s, p.tile, p.kakan)
+                    .ron_result_from(s, Some(p.from), p.tile, p.kakan)
                     .expect("ron was checked as legal");
                 return self.finish_win(s, Some(p.from), p.tile, result);
             }
@@ -475,7 +475,7 @@ impl Round {
         for k in 1..4 {
             let s = Seat((seat.0 + k) % 4);
             let j = ix(s);
-            p.ron_chance[j] = self.ron_result(s, tile, true).is_some();
+            p.ron_chance[j] = self.ron_result_from(s, Some(seat), tile, true).is_some();
             if p.ron_chance[j] && !self.furiten_blocks(s, seat, tile) {
                 p.opts[j].ron = true;
                 p.resp[j] = Resp::Waiting;

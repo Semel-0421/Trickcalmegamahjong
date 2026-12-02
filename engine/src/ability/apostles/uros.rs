@@ -13,7 +13,7 @@ impl Ability for Uros {
     fn accrue(&self, hook: Hook, ctx: &AbilityCtx) -> Vec<Effect> {
         if matches!(hook, Hook::Call) && ctx.call.is_some_and(CallKind::claims_discard) {
             vec![Effect::GainStack {
-                cap: 3,
+                cap: 2,
                 persist: false,
             }]
         } else {
@@ -22,7 +22,7 @@ impl Ability for Uros {
     }
 
     fn active_option(&self, ctx: &AbilityCtx) -> Option<UseOption> {
-        (ctx.stacks >= 3
+        (ctx.stacks >= 2
             && ctx
                 .immune
                 .iter()
@@ -35,6 +35,6 @@ impl Ability for Uros {
     }
 
     fn on_use(&self, _ctx: &AbilityCtx, _target: Option<Seat>, _choice: Option<u8>) -> Vec<Effect> {
-        vec![Effect::ProtectDiscards { draws: 3 }]
+        vec![Effect::ProtectDiscards { draws: 3 }, Effect::AddHan(2)]
     }
 }
