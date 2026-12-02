@@ -105,6 +105,8 @@ export interface TableScene {
   diceState(): { visible: boolean; tops: number[]; label: string };
   /** Advances tweens and draws one frame; the rAF loop calls it (tests call it with a fake clock). */
   tick(nowMs: number): void;
+  /** Applies cosmetic colors (tile back & table mat). Passing null resets that slot to default. */
+  setCosmetics(c: { tileBack?: string | null; tableMat?: string | null }): void;
   dispose(): void;
 }
 
@@ -159,6 +161,8 @@ export function createTableScene(
 
 type Move = { mesh: Mesh; from: Pose; to: Pose; delay: number };
 
+export const DEFAULT_TABLE_MAT_COLOR = "#194a3f";
+
 class Table3D implements TableScene, SceneSink {
   private scene = new Scene();
   private camera = new PerspectiveCamera(38, 16 / 9, 1, 200);
@@ -179,7 +183,11 @@ class Table3D implements TableScene, SceneSink {
   private stickMaterials: Material | Material[] | null = null;
   private light = new DirectionalLight(0xffffff, 2.0);
   private raycaster = new Raycaster();
+  private feltMaterial: MeshStandardMaterial;
   private felt: Mesh;
+  private tableFeltMaterials: { material: MeshStandardMaterial; defaultColor: Color; dark: boolean }[] = [];
+  private cosmeticTileBack: string | null = null;
+  private cosmeticTableMat: string | null = null;
   private width: number;
   private height: number;
   private frame = 0;
@@ -221,9 +229,10 @@ class Table3D implements TableScene, SceneSink {
     this.scene.add(new AmbientLight(0xffffff, 1.0));
     this.light.position.set(6, 30, 10);
     this.scene.add(this.light);
+    this.feltMaterial = new MeshStandardMaterial({ color: DEFAULT_TABLE_MAT_COLOR, roughness: 0.95 });
     this.felt = new Mesh(
       new PlaneGeometry(90, 90),
-      new MeshStandardMaterial({ color: "#194a3f", roughness: 0.95 }),
+      this.feltMaterial,
     );
     this.felt.rotation.x = -Math.PI / 2;
     this.felt.receiveShadow = true;
@@ -258,7 +267,7 @@ class Table3D implements TableScene, SceneSink {
     this.tiles.dispose(!keepModel);
     this.atlas?.dispose();
     this.atlas = atlas;
-    this.tiles = new TileFactory(atlas, this.models.tile);
+    this.tiles = new TileFactory(atlas, this.models.tile, this.cosmeticTileBack);
     if (this.lastLayout.size) this.snapLayout(this.lastLayout);
   }
 
@@ -268,6 +277,8 @@ class Table3D implements TableScene, SceneSink {
     if (models.table) {
       this.scene.remove(this.felt);
       this.tableModel = models.table;
+      const seen = new Set<MeshStandardMaterial>();
+      this.tableFeltMaterials = [];
       models.table.traverse(o => {
         if (!(o as Mesh).isMesh) return;
         const mesh = o as Mesh;
@@ -275,20 +286,51 @@ class Table3D implements TableScene, SceneSink {
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         for (const material of materials) {
           if (material instanceof MeshStandardMaterial &&
-              (material.name === "table_felt" || material.name === "table_felt_dark")) {
+              (material.name === "table_felt" || material.name === "table_felt_dark") &&
+              !seen.has(material)) {
+            seen.add(material);
             material.color.multiplyScalar(1.35);
+            this.tableFeltMaterials.push({
+              material,
+              defaultColor: material.color.clone(),
+              dark: material.name === "table_felt_dark",
+            });
           }
         }
       });
+      if (this.cosmeticTableMat !== null) this.applyTableMat();
       this.scene.add(models.table);
     }
     if (models.tile) {
       for (const mesh of this.meshes.values()) this.scene.remove(mesh);
       this.meshes.clear();
       this.tiles.dispose();
-      this.tiles = new TileFactory(this.atlas, models.tile);
+      this.tiles = new TileFactory(this.atlas, models.tile, this.cosmeticTileBack);
       this.stickGeometry = null;
       this.applyLayout(this.lastLayout);
+    }
+  }
+
+  setCosmetics(c: { tileBack?: string | null; tableMat?: string | null }): void {
+    if (c.tileBack !== undefined) {
+      this.cosmeticTileBack = c.tileBack;
+      this.tiles.setBackColor(c.tileBack);
+    }
+    if (c.tableMat !== undefined) {
+      this.cosmeticTableMat = c.tableMat;
+      this.applyTableMat();
+    }
+  }
+
+  private applyTableMat(): void {
+    this.feltMaterial.color.set(this.cosmeticTableMat ?? DEFAULT_TABLE_MAT_COLOR);
+    for (const entry of this.tableFeltMaterials) {
+      if (this.cosmeticTableMat !== null) {
+        entry.material.color.set(this.cosmeticTableMat);
+        if (entry.dark) entry.material.color.multiplyScalar(0.75);
+      } else {
+        entry.material.color.copy(entry.defaultColor);
+      }
     }
   }
 

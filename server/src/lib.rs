@@ -9,6 +9,7 @@ pub mod db;
 #[cfg(any(test, feature = "dev-deal"))]
 mod dev_deal;
 pub mod economy;
+pub mod matchmaking;
 mod play;
 pub mod progression;
 mod room;
@@ -41,6 +42,7 @@ pub struct AppState {
     /// None when the database could not be opened: guest play only.
     pub auth: Option<auth::Auth>,
     pub economy: Arc<economy::Economy>,
+    pub matchmaking: matchmaking::Matchmaking,
     connections: Arc<AtomicUsize>,
     started: Instant,
 }
@@ -57,6 +59,7 @@ impl AppState {
             config,
             auth: None,
             economy: Arc::new(economy::shared().clone()),
+            matchmaking: matchmaking::Matchmaking::default(),
             connections: Arc::default(),
             started: Instant::now(),
         }
@@ -79,6 +82,7 @@ pub fn app(state: AppState) -> axum::Router {
         .route("/admin/stats", get(stats))
         .merge(auth::routes())
         .merge(progression::routes())
+        .merge(matchmaking::routes())
         .with_state(state)
 }
 

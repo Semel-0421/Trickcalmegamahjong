@@ -3,7 +3,8 @@ import {
   subscribeAccount, type Account, type Providers,
 } from "../account";
 import {
-  DEFAULT_RANK_RULES, getProgress, refreshProgress, setProgress, subscribeProgress, type FullProgress,
+  DEFAULT_RANK_RULES, getProgress, refreshProgress, resolveCosmetics, setProgress, subscribeProgress,
+  type FullProgress,
 } from "../progression";
 import { openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
 import { validNickname } from "../nickname";
@@ -184,8 +185,10 @@ export function accountPanel(): HTMLElement {
       const info = document.createElement("span");
       info.className = "account-summary";
       const rankPart = progress ? formatHudRank(progress) : null;
+      const equippedTitle = progress ? resolveCosmetics(progress).title : null;
+      const titlePart = equippedTitle ? `«${equippedTitle}»` : null;
       const currencyPart = progress ? `${progress.gold}G · 스티커 ${progress.stickers}` : null;
-      const summaryText = [rankPart, account.nickname, statsSummary(account.stats), currencyPart].filter(Boolean).join(" · ");
+      const summaryText = [rankPart, titlePart, account.nickname, statsSummary(account.stats), currencyPart].filter(Boolean).join(" · ");
       info.textContent = summaryText;
       info.title = summaryText;
       const mkBtn = (label: string, attr: string, onClick: () => void) => {

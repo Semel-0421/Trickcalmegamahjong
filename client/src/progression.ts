@@ -211,13 +211,53 @@ export async function equipCosmetic(slot: CosmeticSlot, itemId: string | null): 
   return true;
 }
 
+export type ResolvedCosmetics = {
+  tileBack: string | null;
+  tableMat: string | null;
+  title: string | null;
+};
+
+const DEFAULT_COSMETIC_VALUES: Record<string, string> = {
+  back_gold_coin: "#c9962c",
+  back_royal_plum: "#6b3a6e",
+  back_forest_moss: "#2f6b4f",
+  back_crepe_pink: "#c85b7a",
+  mat_worldtree: "#1b4d3a",
+  mat_midnight: "#1b2b4a",
+  mat_crimson: "#59202b",
+  mat_crepe_cream: "#4a3b2c",
+  title_cheek_pinch: "볼따구 수집가",
+  title_riichi_lover: "리치 애호가",
+  title_worldtree_guard: "세계수 수호자",
+  title_crepe_favorite: "크레페의 애제자",
+  title_elias_master: "엘리아스 대마작사",
+};
+
+function resolveCosmeticValue(id: string | null | undefined, byId: Map<string, ShopItem>): string | null {
+  if (!id) return null;
+  return byId.get(id)?.value ?? DEFAULT_COSMETIC_VALUES[id] ?? null;
+}
+
+/** Resolves equipped cosmetic item IDs to concrete colors/title strings using shop items or built-in defaults. */
+export function resolveCosmetics(progress: FullProgress | null, shop: ShopItem[] = shopCache): ResolvedCosmetics {
+  if (!progress?.equipped) return { tileBack: null, tableMat: null, title: null };
+  const byId = new Map(shop.map(item => [item.id, item]));
+  return {
+    tileBack: resolveCosmeticValue(progress.equipped.tile_back, byId),
+    tableMat: resolveCosmeticValue(progress.equipped.table_mat, byId),
+    title: resolveCosmeticValue(progress.equipped.title, byId),
+  };
+}
+
+/** Returns the currently equipped cosmetic values (colors/title), falling back to default shop IDs before `/shop` loads. */
+export function getEquippedCosmetics(): ResolvedCosmetics {
+  return resolveCosmetics(current, shopCache);
+}
+
 /** Applies equipped cosmetic CSS custom properties & title dataset onto the document root. */
 export function applyCosmeticsToDocument(progress: FullProgress | null, shop: ShopItem[]): void {
   const root = document.documentElement;
-  const byId = new Map(shop.map(item => [item.id, item]));
-  const tileBack = progress?.equipped.tile_back ? byId.get(progress.equipped.tile_back)?.value : undefined;
-  const tableMat = progress?.equipped.table_mat ? byId.get(progress.equipped.table_mat)?.value : undefined;
-  const title = progress?.equipped.title ? byId.get(progress.equipped.title)?.value : undefined;
+  const { tileBack, tableMat, title } = resolveCosmetics(progress, shop);
 
   if (tileBack) root.style.setProperty("--cosmetic-tile-back", tileBack);
   else root.style.removeProperty("--cosmetic-tile-back");

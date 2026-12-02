@@ -84,20 +84,28 @@ export function loadFaceAtlas(
   return tryAt(0);
 }
 
+export const DEFAULT_TILE_BACK_COLOR = "#1a6b4c";
+
 /** Shared resources for all tile meshes. Disposed once with the scene. */
 export class TileFactory {
   readonly geometry: BufferGeometry;
   private fromModel: boolean;
   private side = new MeshStandardMaterial({ color: "#f5e6c2", roughness: 0.5 });
-  private back = new MeshStandardMaterial({ color: "#1a6b4c", roughness: 0.4 });
+  private back = new MeshStandardMaterial({ color: DEFAULT_TILE_BACK_COLOR, roughness: 0.4 });
   private blank = new MeshStandardMaterial({ color: "#f1e6c8", roughness: 0.6 });
   private faces = new Map<number, Texture>();
   private owned: Material[] = [];
 
   /** `model` is the Blender tile (groups: face, ivory, back); without it a rounded box stands in. The atlas is owned by the caller. */
-  constructor(private atlas: Texture | null, model?: BufferGeometry) {
+  constructor(private atlas: Texture | null, model?: BufferGeometry, backColor: string | null = null) {
     this.fromModel = model !== undefined;
     this.geometry = model ?? new RoundedBoxGeometry(TILE_W, TILE_H, TILE_T, 1, 0.08);
+    if (backColor !== null) this.setBackColor(backColor);
+  }
+
+  /** Sets the shared tile-back material color, or resets to the default green when `null`. */
+  setBackColor(hex: string | null): void {
+    this.back.color.set(hex ?? DEFAULT_TILE_BACK_COLOR);
   }
 
   private faceTexture(id: number): Texture | null {

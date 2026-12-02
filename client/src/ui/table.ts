@@ -32,6 +32,7 @@ import {
   updateQuick, type QuickSettings,
 } from "./settings";
 import { optionsButton } from "./options";
+import { getEquippedCosmetics, subscribeProgress } from "../progression";
 
 import { seatName } from "./room";
 
@@ -166,6 +167,10 @@ function getStage(): Stage | null {
       onAutoLowSpec: () => applyLowSpec(true, false),
       sfx,
     });
+    if (scene) {
+      const { tileBack, tableMat } = getEquippedCosmetics();
+      scene.setCosmetics({ tileBack, tableMat });
+    }
     stage = scene ? { canvas, scene, sfx } : null;
     // Layout checks (browser tests) read tile rectangles through this hook.
     if (scene && new URLSearchParams(location.search).has("debug")) {
@@ -308,6 +313,31 @@ subscribeSettings((change, key) => {
   if (change === "quick" || change === "reset") quickChanged?.(key);
 });
 
+function syncLocalSeatTitleBadge(container: Element | null, title: string | null, afterSelector?: string): void {
+  if (!container) return;
+  let badge = container.querySelector<HTMLElement>(".seat-title");
+  if (title) {
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "seat-title";
+      const anchor = afterSelector ? container.querySelector(afterSelector) : null;
+      if (anchor) anchor.after(badge);
+      else container.append(badge);
+    }
+    badge.textContent = `«${title}»`;
+    badge.title = title;
+  } else {
+    badge?.remove();
+  }
+}
+
+subscribeProgress(() => {
+  const { tileBack, tableMat, title } = getEquippedCosmetics();
+  stage?.scene.setCosmetics({ tileBack, tableMat });
+  syncLocalSeatTitleBadge(document.querySelector(".table-screen .seat-card.me"), title, ".seat-nickname");
+  syncLocalSeatTitleBadge(document.querySelector(`.table-screen .table-scores li[data-seat="${mySeat}"]`), title);
+});
+
 type QuickLabel = [keyof QuickSettings, string, string];
 const playLabels: QuickLabel[] = [
   ["autoSort", "자동 패 정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다"],
@@ -413,6 +443,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   const board = document.createElement("div");
   board.className = "board";
   const gl = getStage();
+  const equippedCosmetics = getEquippedCosmetics();
+  gl?.scene.setCosmetics({ tileBack: equippedCosmetics.tileBack, tableMat: equippedCosmetics.tableMat });
   const center = document.createElement("section");
   center.className = "table-center";
   const round = document.createElement("h1");
@@ -429,6 +461,13 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     row.dataset.seat = String(seat);
     const wind = tileLabel(27 + relative(seat, view.dealer));
     row.textContent = `${wind} ${seatName(state.room, seat)}${seat === view.seat ? " (나)" : ""}`;
+    if (seat === view.seat && equippedCosmetics.title) {
+      const badge = document.createElement("span");
+      badge.className = "seat-title";
+      badge.textContent = `«${equippedCosmetics.title}»`;
+      badge.title = equippedCosmetics.title;
+      row.append(" ", badge);
+    }
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) {
       row.prepend(profilePortrait(apostle, state.profiles.motions[seat]), " ");
