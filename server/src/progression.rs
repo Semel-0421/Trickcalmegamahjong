@@ -249,6 +249,9 @@ impl MatchTracker {
                         }
                     }
 
+                    if result.yaku.len() >= 3 {
+                        *c.entry("win_yaku_ge_3").or_insert(0) += 1;
+                    }
                     if result.han >= 5 {
                         *c.entry("win_han_ge_5").or_insert(0) += 1;
                     }
@@ -528,6 +531,9 @@ impl MatchTracker {
         }
         if self.seat_has_apostle(seat, "에피카") && self.dealer_extensions[seat] > 0 {
             out.push(("ach:Q49", self.dealer_extensions[seat]));
+        }
+        if cond_val("win_yaku_ge_3") > 0 {
+            out.push(("ach:Q27", cond_val("win_yaku_ge_3")));
         }
         if cond_val("win_han_ge_8") > 0 {
             out.push(("ach:Q50", cond_val("win_han_ge_8")));

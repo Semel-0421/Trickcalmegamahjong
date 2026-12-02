@@ -237,10 +237,10 @@
     "id": "Q27",
     "name": "볼팝 메들리",
     "meme": "창팝/볼팝 노래 밈",
-    "description": "효과음 테마 3종 모두 사용",
+    "description": "한 번의 화료에 3개 이상 역 동시 달성 3회",
     "target": 3,
-    "reward_gold": 50,
-    "reward_stickers": 0
+    "reward_gold": 80,
+    "reward_stickers": 1
   },
   {
     "id": "Q28",
