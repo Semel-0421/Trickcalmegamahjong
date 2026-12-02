@@ -22,7 +22,7 @@ const resolve = (...yaku: [Yaku, number][]) => resolveYakuman(result(...yaku), y
 const clip: ThemeClip = { webm: "a.webm", mp4: "a.mp4", poster: "a.png", ms: 6000 };
 const plan = (id = "T01", withClip = true): YakumanPlan => {
   const theme = THEMES.find(t => t.id === id)!;
-  return { theme: { ...theme, clip: withClip ? clip : null }, names: ["국사무쌍"], double: false };
+  return { theme: { ...theme, clip: withClip ? clip : null }, names: ["국사무쌍"], multiple: 1 };
 };
 const hand = () => {
   const row = document.createElement("div");
@@ -55,13 +55,13 @@ describe("resolveYakuman", () => {
     const plan = resolve(["Daichisei", 26])!;
     expect(plan.theme.id).toBe("T05");
     expect(plan.names).toEqual(["대칠성"]);
-    expect(plan.double).toBe(true);
+    expect(plan.multiple).toBe(2);
   });
   it("picks the presented theme but names the excluded yakuman too, as a double", () => {
     const plan = resolve(["Daisharin", 13], ["Kokushi", 13])!;
     expect(plan.theme.id).toBe("T01");
     expect(plan.names).toEqual(["국사무쌍", "대차륜"]);
-    expect(plan.double).toBe(true);
+    expect(plan.multiple).toBe(2);
   });
   it("points a variant at its base theme with its own title", () => {
     expect(resolve(["Kokushi13", 13])).toMatchObject({ names: ["국사무쌍 13면"], theme: { id: "T01" } });
@@ -73,7 +73,7 @@ describe("resolveYakuman", () => {
     const plan = resolve(["Tsuuiisou", 13], ["Daisangen", 13])!;
     expect(plan.theme.id).toBe("T03");
     expect(plan.names).toEqual(["대삼원", "자일색"]);
-    expect(plan.double).toBe(true);
+    expect(plan.multiple).toBe(2);
   });
   it("registers ten themes, only T01 with a clip so far", () => {
     expect(THEMES.map(t => t.id)).toHaveLength(10);
@@ -168,9 +168,19 @@ describe("playYakuman", () => {
     await done;
   });
 
+  it("stamps a dealer's thirteen-sided kokushi as triple yakuman", async () => {
+    vi.useFakeTimers();
+    const triple = resolve(["Tenhou", 13], ["Kokushi13", 26])!;
+    const done = playYakuman(document.body, triple, options(Promise.resolve(null)));
+    await vi.advanceTimersByTimeAsync(LEAD_MS + 3600);
+    expect(fx().querySelector(".yakuman-stamp")?.textContent).toBe("3배 역만");
+    await vi.advanceTimersByTimeAsync(TITLE_MS);
+    await done;
+  });
+
   it("stamps 더블 역만 and lists both names", async () => {
     vi.useFakeTimers();
-    const double = { ...plan("T03", false), names: ["대삼원", "자일색"], double: true };
+    const double = { ...plan("T03", false), names: ["대삼원", "자일색"], multiple: 2 };
     const done = playYakuman(document.body, double, options(Promise.resolve(null)));
     await vi.advanceTimersByTimeAsync(4000);
     expect(fx().querySelector(".yakuman-stamp")?.textContent).toBe("더블 역만");
@@ -345,7 +355,7 @@ describe("win screen wiring", () => {
     expect(t07.tileZone?.layout).toBe("fan");
     expect(t09.tileZone?.reflect).toBe(true);
 
-    const p09: YakumanPlan = { theme: { ...t09, clip }, names: ["사깡쯔"], double: false };
+    const p09: YakumanPlan = { theme: { ...t09, clip }, names: ["사깡쯔"], multiple: 1 };
     const done = playYakuman(document.body, p09, options(Promise.resolve(video())));
     await vi.advanceTimersByTimeAsync(SKIP_AFTER_MS);
     fx().click();

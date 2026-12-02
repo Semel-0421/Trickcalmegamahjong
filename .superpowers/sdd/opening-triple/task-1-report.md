@@ -1,0 +1,3 @@
+Clicking the opening background starts playback. The next click dismisses it. The dev-only tenhou_kokushi13 wall deals the dealer all thirteen orphans and a first-draw 9s. The server regression checks Tenhou (13) and Kokushi13 (26), carried scores and a legal discard on East 1, honba 1. The title now uses the actual yakuman multiple.
+
+Desktop Chromium exercised quick start, tsumo, the triple stamp, Next and the next hand. The client received honba=1 and displayed one repeat counter. Scratch holds the recording and screenshot. All 73 server library tests, 43 focused client tests and client typecheck passed. The separate scroll harness timed out waiting for the lobby. Physical devices and release deployment were outside this verification.
