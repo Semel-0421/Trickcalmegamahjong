@@ -22,6 +22,19 @@ export type ApostleQuestState = {
   unlocked: boolean;
 };
 
+export type AchievementState = {
+  id: string;           // "Q1" .. "Q30"
+  name: string;
+  meme: string;
+  description: string;
+  count: number;
+  target: number;
+  reward_gold: number;
+  reward_stickers: number;
+  unlocked: boolean;
+  claimed: boolean;
+};
+
 export type Equipped = {
   tile_back: string | null;
   table_mat: string | null;
@@ -92,6 +105,7 @@ export type FullProgress = {
   last_match_reward?: LastMatchReward | null;
   unlocked_apostles: string[];
   quests: ApostleQuestState[];
+  achievements?: AchievementState[];
   inventory: string[];
   equipped: Equipped;
 };
@@ -110,6 +124,12 @@ export type ShopItem = {
 export type ClaimResult = {
   missions_claimed: number;
   bonus_claimed: boolean;
+  gold_gained: number;
+  stickers_gained: number;
+};
+
+export type AchievementClaimResult = {
+  claimed_count: number;
   gold_gained: number;
   stickers_gained: number;
 };
@@ -186,6 +206,14 @@ export async function claimMissions(): Promise<ClaimResult | null> {
   const res = await post("/me/missions/claim");
   if (!res?.ok) return null;
   const result = (await res.json()) as ClaimResult;
+  await refreshProgress();
+  return result;
+}
+
+export async function claimAchievements(): Promise<AchievementClaimResult | null> {
+  const res = await post("/me/achievements/claim");
+  if (!res?.ok) return null;
+  const result = (await res.json()) as AchievementClaimResult;
   await refreshProgress();
   return result;
 }

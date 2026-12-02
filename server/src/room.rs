@@ -89,6 +89,9 @@ struct Player {
     out: Option<Outbox>,
 }
 
+const EMOTE_COUNT: u8 = 6;
+const EMOTE_COOLDOWN: Duration = Duration::from_secs(2);
+
 struct Room {
     info: RoomInfo,
     players: [Option<Player>; 4],
@@ -105,6 +108,7 @@ struct Room {
     result_deadline: Option<Instant>,
     /// When the next paced bot action is due.
     bot_deadline: Option<Instant>,
+    last_emote: [Option<Instant>; 4],
     ready: [bool; 4],
     tx: mpsc::WeakSender<Command>,
     disconnected_deadline: Option<Instant>,
@@ -168,6 +172,7 @@ pub(crate) fn spawn_room(
         wall_history: Vec::new(),
         result_deadline: None,
         bot_deadline: None,
+        last_emote: [None; 4],
         ready: [false; 4],
         tx: tx.downgrade(),
         disconnected_deadline: None,
@@ -443,11 +448,32 @@ impl Room {
                 self.advance_if_ready()
             }
             ClientMsg::Act { action } => self.apply(seat, action).and_then(|_| self.drive_bots()),
+            ClientMsg::Emote { emote } if emote >= EMOTE_COUNT => Err(ErrorCode::BadMessage),
+            ClientMsg::Emote { emote } => {
+                self.try_emote(seat, emote);
+                Ok(())
+            }
             _ => Err(ErrorCode::BadMessage),
         };
         if let Err(code) = result {
             self.send(seat, error(code));
         }
+    }
+
+    fn try_emote(&mut self, seat: Seat, emote: u8) -> bool {
+        if emote >= EMOTE_COUNT {
+            return false;
+        }
+        let idx = seat.0 as usize;
+        let now = Instant::now();
+        if self.last_emote[idx]
+            .is_some_and(|prev| now.saturating_duration_since(prev) < EMOTE_COOLDOWN)
+        {
+            return false;
+        }
+        self.last_emote[idx] = Some(now);
+        self.broadcast(ServerMsg::Emote { seat, emote });
+        true
     }
 
     fn deliver(&mut self, messages: Vec<Delivery>) {
@@ -478,11 +504,13 @@ impl Room {
             now,
         );
         let mut observed_update = false;
+        let mut bot_emotes: Vec<(Seat, u8)> = Vec::new();
         for (seat, mut msg) in messages {
             if let ServerMsg::Update { timer, events, .. } = &mut msg {
                 **timer = self.clocks.info(now);
                 if !observed_update {
                     self.tracker.observe_events(events);
+                    bot_emotes = bot_emote_candidates(events);
                     observed_update = true;
                 }
             }
@@ -501,6 +529,13 @@ impl Room {
                 self.send(seat, msg);
             } else {
                 self.broadcast(msg);
+            }
+        }
+        for (seat, emote) in bot_emotes {
+            if self.info.seats[seat.0 as usize].kind == SeatKind::Bot
+                && rand::random_range(0..10) < 3
+            {
+                self.try_emote(seat, emote);
             }
         }
     }
@@ -724,5 +759,144 @@ impl Room {
             self.bot_action(seat)?;
         }
         self.drive_bots()
+    }
+}
+
+fn bot_emote_candidates(events: &[engine::event::Event]) -> Vec<(Seat, u8)> {
+    let mut out = Vec::new();
+    for event in events {
+        match event {
+            engine::event::Event::Win { winner, from, .. } => {
+                out.push((*winner, 0));
+                if let Some(loser) = from
+                    && loser != winner
+                {
+                    out.push((*loser, 1));
+                }
+            }
+            engine::event::Event::RiichiAccepted { seat } => {
+                out.push((*seat, 2));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rooms::{Rooms, Session};
+    use engine::event::Event;
+
+    #[tokio::test(start_paused = true)]
+    async fn emote_broadcasts_and_enforces_cooldown_and_bounds() {
+        let rooms = Rooms::new(TimerConfig::default());
+        let (mut host, mut host_rx) = Session::new(rooms.clone());
+        host.send(ClientMsg::CreateRoom {
+            nickname: "host".into(),
+            length: GameLength::Tonpuu,
+            public: false,
+            apostle: None,
+            settings: None,
+        })
+        .await;
+        let ServerMsg::Joined { code, .. } = host_rx.recv().await.unwrap() else {
+            panic!("expected joined");
+        };
+        let (mut guest, mut guest_rx) = Session::new(rooms);
+        guest
+            .send(ClientMsg::JoinRoom {
+                code,
+                nickname: "guest".into(),
+            })
+            .await;
+
+        host.send(ClientMsg::Emote { emote: 2 }).await;
+        let mut host_got = None;
+        while let Ok(msg) = tokio::time::timeout(Duration::from_millis(50), host_rx.recv()).await {
+            if let Some(ServerMsg::Emote { seat, emote }) = msg {
+                host_got = Some((seat, emote));
+                break;
+            }
+        }
+        assert_eq!(host_got, Some((Seat(0), 2)));
+
+        let mut guest_got = None;
+        while let Ok(msg) = tokio::time::timeout(Duration::from_millis(50), guest_rx.recv()).await {
+            if let Some(ServerMsg::Emote { seat, emote }) = msg {
+                guest_got = Some((seat, emote));
+                break;
+            }
+        }
+        assert_eq!(guest_got, Some((Seat(0), 2)));
+
+        // Within 2s cooldown: ignored.
+        host.send(ClientMsg::Emote { emote: 4 }).await;
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), host_rx.recv())
+                .await
+                .is_err()
+        );
+
+        // Out-of-range emote: BadMessage error.
+        host.send(ClientMsg::Emote { emote: 6 }).await;
+        assert!(matches!(
+            host_rx.recv().await,
+            Some(ServerMsg::Error {
+                code: ErrorCode::BadMessage,
+                ..
+            })
+        ));
+
+        // After >= 2s cooldown: allowed again.
+        tokio::time::advance(Duration::from_secs(2)).await;
+        host.send(ClientMsg::Emote { emote: 5 }).await;
+        assert_eq!(
+            host_rx.recv().await,
+            Some(ServerMsg::Emote {
+                seat: Seat(0),
+                emote: 5
+            })
+        );
+    }
+
+    #[test]
+    fn bot_emote_candidates_map_win_deal_in_and_riichi() {
+        let events = vec![
+            Event::RiichiAccepted { seat: Seat(1) },
+            Event::Win {
+                winner: Seat(2),
+                from: Some(Seat(3)),
+                win_tile: engine::tile::TileId(0),
+                hand: vec![],
+                melds: vec![],
+                result: engine::win::WinResult {
+                    yaku: vec![],
+                    dora: 0,
+                    red: 0,
+                    ura: 0,
+                    honba_han: 0,
+                    han: 1,
+                    fu: 30,
+                    base: 300,
+                    wait: None,
+                    kotsu: 0,
+                    shuntsu: 0,
+                    bodies: vec![],
+                },
+                ura_indicators: vec![],
+                dealer: Seat(0),
+                honba: 0,
+                deposits: 0,
+                pao: vec![],
+                deltas: [0; 4],
+                scores_after: [25_000_000; 4],
+            },
+        ];
+        assert_eq!(
+            bot_emote_candidates(&events),
+            vec![(Seat(1), 2), (Seat(2), 0), (Seat(3), 1)]
+        );
     }
 }

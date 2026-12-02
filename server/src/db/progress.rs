@@ -42,6 +42,27 @@ pub struct ApostleQuestState {
     pub unlocked: bool,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct AchievementState {
+    pub id: String,
+    pub name: String,
+    pub meme: String,
+    pub description: String,
+    pub count: i64,
+    pub target: i64,
+    pub reward_gold: i64,
+    pub reward_stickers: i64,
+    pub unlocked: bool,
+    pub claimed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AchievementClaimResult {
+    pub claimed_count: usize,
+    pub gold_gained: i64,
+    pub stickers_gained: i64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct LastMatchReward {
     pub at_unix: i64,
@@ -80,6 +101,7 @@ pub struct FullProgress {
     pub last_match_reward: Option<LastMatchReward>,
     pub unlocked_apostles: Vec<String>,
     pub quests: Vec<ApostleQuestState>,
+    pub achievements: Vec<AchievementState>,
     pub inventory: Vec<String>,
     pub equipped: Equipped,
 }
@@ -325,17 +347,43 @@ impl Db {
             }
         }
 
-        // 3. Daily missions
+        // 3. Daily missions & achievement deltas (prefixed with "ach:", "ach_if_1st:", "ach_yaku:")
+        let mut yaku_seen_changed = false;
         for &(mission_id, delta) in mission_deltas {
             if delta <= 0 {
                 continue;
             }
-            self.conn.execute(
-                "INSERT INTO daily_missions (user_id, day_kst, mission_id, count, claimed) VALUES (?1, ?2, ?3, ?4, 0) \
-                 ON CONFLICT(user_id, day_kst, mission_id) DO UPDATE SET count = count + ?4",
-                params![user_id, day_kst, mission_id, delta],
-            )?;
+            if let Some(ach_id) = mission_id.strip_prefix("ach:") {
+                self.upsert_achievement(user_id, economy, ach_id, delta, now)?;
+            } else if let Some(ach_id) = mission_id.strip_prefix("ach_if_1st:") {
+                if rank_place == 1 {
+                    self.upsert_achievement(user_id, economy, ach_id, delta, now)?;
+                }
+            } else if let Some(yaku_name) = mission_id.strip_prefix("ach_yaku:") {
+                let inserted = self.conn.execute(
+                    "INSERT OR IGNORE INTO achievement_yaku_seen (user_id, yaku_name) VALUES (?1, ?2)",
+                    params![user_id, yaku_name],
+                )?;
+                if inserted > 0 {
+                    yaku_seen_changed = true;
+                }
+            } else {
+                self.conn.execute(
+                    "INSERT INTO daily_missions (user_id, day_kst, mission_id, count, claimed) VALUES (?1, ?2, ?3, ?4, 0) \
+                     ON CONFLICT(user_id, day_kst, mission_id) DO UPDATE SET count = count + ?4",
+                    params![user_id, day_kst, mission_id, delta],
+                )?;
+            }
         }
+        if yaku_seen_changed {
+            let distinct_yaku: i64 = self.conn.query_row(
+                "SELECT COUNT(*) FROM achievement_yaku_seen WHERE user_id = ?1",
+                [user_id],
+                |r| r.get(0),
+            )?;
+            self.set_achievement_min_count(user_id, economy, "Q11", distinct_yaku, now)?;
+        }
+        self.update_play_streak(user_id, economy, &day_kst, now)?;
 
         // 4. Apostle quest progress & auto-unlock
         let mut newly_unlocked = Vec::new();
@@ -470,6 +518,147 @@ impl Db {
         Ok(ClaimResult {
             missions_claimed,
             bonus_claimed,
+            gold_gained,
+            stickers_gained,
+        })
+    }
+
+    fn upsert_achievement(
+        &self,
+        user_id: i64,
+        economy: &Economy,
+        ach_id: &str,
+        delta: i64,
+        now: i64,
+    ) -> Result<()> {
+        let Some(def) = economy.achievements_by_id.get(ach_id) else {
+            return Ok(());
+        };
+        if delta <= 0 {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT INTO achievement_progress (user_id, achievement_id, count, claimed, unlocked_at) \
+             VALUES (?1, ?2, ?3, 0, CASE WHEN ?3 >= ?4 THEN ?5 ELSE NULL END) \
+             ON CONFLICT(user_id, achievement_id) DO UPDATE SET \
+                 count = count + ?3, \
+                 unlocked_at = COALESCE(unlocked_at, CASE WHEN count + ?3 >= ?4 THEN ?5 ELSE NULL END)",
+            params![user_id, ach_id, delta, def.target, now],
+        )?;
+        Ok(())
+    }
+
+    fn set_achievement_min_count(
+        &self,
+        user_id: i64,
+        economy: &Economy,
+        ach_id: &str,
+        value: i64,
+        now: i64,
+    ) -> Result<()> {
+        let Some(def) = economy.achievements_by_id.get(ach_id) else {
+            return Ok(());
+        };
+        if value <= 0 {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT INTO achievement_progress (user_id, achievement_id, count, claimed, unlocked_at) \
+             VALUES (?1, ?2, ?3, 0, CASE WHEN ?3 >= ?4 THEN ?5 ELSE NULL END) \
+             ON CONFLICT(user_id, achievement_id) DO UPDATE SET \
+                 count = MAX(count, ?3), \
+                 unlocked_at = COALESCE(unlocked_at, CASE WHEN MAX(count, ?3) >= ?4 THEN ?5 ELSE NULL END)",
+            params![user_id, ach_id, value, def.target, now],
+        )?;
+        Ok(())
+    }
+
+    fn update_play_streak(
+        &self,
+        user_id: i64,
+        economy: &Economy,
+        day_kst: &str,
+        now: i64,
+    ) -> Result<()> {
+        let prev: Option<(String, i64)> = self
+            .conn
+            .query_row(
+                "SELECT last_day_kst, streak FROM achievement_play_streak WHERE user_id = ?1",
+                [user_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let yesterday = kst_day_string(now.saturating_sub(86_400));
+        let streak = match prev {
+            Some((last, st)) if last == day_kst => st.max(1),
+            Some((last, st)) if last == yesterday => st + 1,
+            _ => 1,
+        };
+        self.conn.execute(
+            "INSERT INTO achievement_play_streak (user_id, last_day_kst, streak) VALUES (?1, ?2, ?3) \
+             ON CONFLICT(user_id) DO UPDATE SET last_day_kst = ?2, streak = ?3",
+            params![user_id, day_kst, streak],
+        )?;
+        self.set_achievement_min_count(user_id, economy, "Q28", streak, now)
+    }
+
+    /// Claim all unlocked & unclaimed achievements (or a single achievement if `target_id` is given).
+    pub fn claim_achievements(
+        &self,
+        user_id: i64,
+        economy: &Economy,
+        target_id: Option<&str>,
+    ) -> std::result::Result<AchievementClaimResult, (ActionError, Option<DbError>)> {
+        if let Some(id) = target_id
+            && !economy.achievements_by_id.contains_key(id)
+        {
+            return Err((ActionError::NotFound, None));
+        }
+
+        let mut claimed_count = 0usize;
+        let mut gold_gained = 0i64;
+        let mut stickers_gained = 0i64;
+
+        for def in &economy.achievements {
+            if let Some(id) = target_id
+                && def.id != id
+            {
+                continue;
+            }
+            let row: Option<(i64, i64)> = self
+                .conn
+                .query_row(
+                    "SELECT count, claimed FROM achievement_progress WHERE user_id = ?1 AND achievement_id = ?2",
+                    params![user_id, def.id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(|e| (ActionError::NotFound, Some(DbError::from(e))))?;
+            let (count, claimed) = row.unwrap_or((0, 0));
+            if count >= def.target && claimed == 0 {
+                self.conn
+                    .execute(
+                        "UPDATE achievement_progress SET claimed = 1 WHERE user_id = ?1 AND achievement_id = ?2",
+                        params![user_id, def.id],
+                    )
+                    .map_err(|e| (ActionError::NotFound, Some(DbError::from(e))))?;
+                claimed_count += 1;
+                gold_gained += def.reward_gold;
+                stickers_gained += def.reward_stickers;
+            }
+        }
+
+        if gold_gained > 0 || stickers_gained > 0 {
+            self.conn
+                .execute(
+                    "UPDATE progress SET gold = gold + ?2, stickers = stickers + ?3 WHERE user_id = ?1",
+                    params![user_id, gold_gained, stickers_gained],
+                )
+                .map_err(|e| (ActionError::NotFound, Some(DbError::from(e))))?;
+        }
+
+        Ok(AchievementClaimResult {
+            claimed_count,
             gold_gained,
             stickers_gained,
         })
@@ -699,6 +888,43 @@ impl Db {
             .collect();
         quests.sort_by(|a, b| a.apostle.cmp(&b.apostle));
 
+        let mut ach_state = HashMap::new();
+        {
+            let mut stmt = self.conn.prepare(
+                "SELECT achievement_id, count, claimed FROM achievement_progress WHERE user_id = ?1",
+            )?;
+            let rows = stmt.query_map([user_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })?;
+            for row in rows {
+                let (id, count, claimed) = row?;
+                ach_state.insert(id, (count, claimed != 0));
+            }
+        }
+        let achievements: Vec<AchievementState> = economy
+            .achievements
+            .iter()
+            .map(|def| {
+                let (count, claimed) = ach_state.get(&def.id).copied().unwrap_or((0, false));
+                AchievementState {
+                    id: def.id.clone(),
+                    name: def.name.clone(),
+                    meme: def.meme.clone(),
+                    description: def.description.clone(),
+                    count,
+                    target: def.target,
+                    reward_gold: def.reward_gold,
+                    reward_stickers: def.reward_stickers,
+                    unlocked: count >= def.target,
+                    claimed,
+                }
+            })
+            .collect();
+
         let mut inventory: Vec<String> = self.inventory(user_id)?.into_iter().collect();
         inventory.sort();
         let equipped = self.equipped(user_id)?;
@@ -720,6 +946,7 @@ impl Db {
             last_match_reward,
             unlocked_apostles,
             quests,
+            achievements,
             inventory,
             equipped,
         }))

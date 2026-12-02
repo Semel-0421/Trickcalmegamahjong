@@ -1,9 +1,15 @@
 /** Outside-match dialogs (Plan 25): Daily Missions, Shop (tile back / table mat / title), and Apostle Unlocks. */
 
 import {
-  buyShopItem, claimMissions, equipCosmetic, getProgress, getShopItems, refreshProgress,
-  unlockApostleWithStickers, type CosmeticSlot, type FullProgress, type ShopItem,
+  buyShopItem, claimAchievements, claimMissions, equipCosmetic, getProgress, getShopItems, refreshProgress,
+  unlockApostleWithStickers, type AchievementState, type CosmeticSlot, type FullProgress, type ShopItem,
 } from "../progression";
+
+function esc(value: string): string {
+  return value.replace(/[&<>"']/g, ch => (
+    ch === "&" ? "&amp;" : ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : ch === '"' ? "&quot;" : "&#39;"
+  ));
+}
 
 function openShell(label: string): HTMLDialogElement {
   const dialog = document.createElement("dialog");
@@ -182,6 +188,80 @@ export function openUnlockDialog(): HTMLDialogElement {
         const msg = r.ok ? `${apostle} 해금 완료! (플레이스홀더 초상으로 바로 선택 가능)` : r.status === 402 ? "스티커가 부족합니다." : "해금하지 못했습니다.";
         render(getProgress(), msg);
       });
+    });
+  };
+
+  render(getProgress());
+  void refreshProgress().then(p => { if (dialog.isConnected) render(p); });
+  return dialog;
+}
+
+function achievementSortRank(a: AchievementState): number {
+  if (a.unlocked && !a.claimed) return 0;
+  if (!a.unlocked) return 1;
+  return 2;
+}
+
+export function openAchievementsDialog(): HTMLDialogElement {
+  const dialog = openShell("업적");
+
+  const render = (prog: FullProgress | null, notice = "") => {
+    if (!prog) {
+      dialog.innerHTML = `<h2>업적</h2><p>로그인 후 이용할 수 있습니다.</p><div class="apostle-dialog-actions"><button type="button" data-close>닫기</button></div>`;
+      dialog.querySelector("[data-close]")!.addEventListener("click", () => closeDialog(dialog));
+      return;
+    }
+
+    const list = [...(prog.achievements ?? [])].sort((a, b) => achievementSortRank(a) - achievementSortRank(b));
+    const unlockedCount = list.filter(a => a.unlocked).length;
+    const claimableCount = list.filter(a => a.unlocked && !a.claimed).length;
+
+    const rows = list
+      .map(a => {
+        const clamped = Math.max(0, Math.min(a.count, a.target));
+        const pct = a.target > 0 ? Math.max(0, Math.min(100, Math.round((clamped / a.target) * 100))) : (a.unlocked ? 100 : 0);
+        const stateCls = a.claimed ? " is-claimed" : a.unlocked ? " is-claimable is-done" : "";
+        const statusLabel = a.claimed ? "수령 완료" : a.unlocked ? "수령 가능" : `${clamped} / ${a.target}`;
+        const rewardParts = [
+          a.reward_gold > 0 ? `${GOLD_ICON} ${a.reward_gold}` : "",
+          a.reward_stickers > 0 ? `${STICKER_ICON} ${a.reward_stickers}` : "",
+        ].filter(Boolean).join(" · ");
+        return `<li class="achievement-row${stateCls}" data-ach-id="${esc(a.id)}">
+          <div class="achievement-main">
+            <div class="achievement-title">
+              <strong class="achievement-name">${esc(a.name)}</strong>
+              <span class="achievement-meme">${esc(a.meme)}</span>
+            </div>
+            <div class="achievement-desc">${esc(a.description)}</div>
+            <div class="achievement-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${a.target}" aria-valuenow="${clamped}">
+              <div class="achievement-bar-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+          <div class="achievement-side">
+            ${rewardParts ? `<span class="achievement-rewards">${rewardParts}</span>` : ""}
+            <strong class="achievement-status">${statusLabel}</strong>
+          </div>
+        </li>`;
+      })
+      .join("");
+
+    dialog.innerHTML = `
+      <h2>업적 (${unlockedCount}/${list.length})</h2>
+      <p class="progression-balances">${GOLD_ICON} ${prog.gold} 골드 · ${STICKER_ICON} ${prog.stickers} 스티커</p>
+      <ul class="achievement-list">${rows || '<li class="achievement-empty">표시할 업적이 없습니다.</li>'}</ul>
+      <p class="form-help" role="status">${esc(notice)}</p>
+      <div class="apostle-dialog-actions">
+        <button type="button" data-claim-achievements ${claimableCount > 0 ? "" : "disabled"}>${claimableCount > 0 ? `보상 수령 (${claimableCount})` : "보상 수령"}</button>
+        <button type="button" data-close>닫기</button>
+      </div>`;
+
+    dialog.querySelector("[data-close]")!.addEventListener("click", () => closeDialog(dialog));
+    dialog.querySelector("[data-claim-achievements]")!.addEventListener("click", async () => {
+      const res = await claimAchievements();
+      const msg = res && res.claimed_count > 0
+        ? `업적 ${res.claimed_count}종 보상 수령 완료: +${res.gold_gained} 골드${res.stickers_gained ? `, +${res.stickers_gained} 스티커` : ""}`
+        : "수령할 업적 보상이 없습니다.";
+      render(getProgress(), msg);
     });
   };
 

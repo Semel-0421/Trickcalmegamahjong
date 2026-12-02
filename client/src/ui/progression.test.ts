@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setAccount } from "../account";
 import {
-  applyCosmeticsToDocument, getProgress, refreshProgress, setProgress,
-  type FullProgress, type ShopItem,
+  applyCosmeticsToDocument, claimAchievements, getProgress, refreshProgress, setProgress,
+  type AchievementState, type FullProgress, type ShopItem,
 } from "../progression";
 import { isSelectableApostle } from "./apostle";
 import { accountDialog, accountPanel } from "./account";
-import { openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
+import { openAchievementsDialog, openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
 import { gameOver } from "./result";
 import { initialState, type AppState } from "../state";
 import type { GameResult } from "../protocol/GameResult";
@@ -233,5 +233,66 @@ describe("outside-match progression UI (Plan 25)", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     const rewards2 = screen2.querySelector(".game-over-rewards")!;
     expect(rewards2.textContent).toContain("승급! 사도 → 이품사도 (100pt 시작)");
+  });
+
+  it("renders 업적 button badge, achievement list/bars, and claims rewards", async () => {
+    const sampleAchievements = (): AchievementState[] => [
+      { id: "Q1", name: "볼따구 인사", meme: "볼을 잡아당겨 보자", description: "대국 1판 완주", count: 1, target: 1, reward_gold: 50, reward_stickers: 0, unlocked: true, claimed: true },
+      { id: "Q2", name: "크레페의 부름", meme: "칭찬스티커 주세요!", description: "화료 5회", count: 2, target: 5, reward_gold: 100, reward_stickers: 1, unlocked: false, claimed: false },
+      { id: "Q3", name: "교주님의 첫 리치", meme: "리치 선언!", description: "리치 1회", count: 1, target: 1, reward_gold: 80, reward_stickers: 1, unlocked: true, claimed: false },
+    ];
+    let currentProg: FullProgress = { ...sampleProgress(), achievements: sampleAchievements() };
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/me/progress") return new Response(JSON.stringify(currentProg), { status: 200 });
+      if (url === "/shop") return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      if (url === "/auth/providers") return new Response(JSON.stringify({ google: false, kakao: false }), { status: 200 });
+      if (url === "/me/achievements/claim" && init?.method === "POST") {
+        currentProg = {
+          ...currentProg,
+          gold: currentProg.gold + 80,
+          stickers: currentProg.stickers + 1,
+          achievements: currentProg.achievements!.map(a => (a.id === "Q3" ? { ...a, claimed: true } : a)),
+        };
+        return new Response(JSON.stringify({ claimed_count: 1, gold_gained: 80, stickers_gained: 1 }), { status: 200 });
+      }
+      return new Response(null, { status: 204 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    setAccount({ nickname: "교주님", stats: { games: 3, firsts: 1, rank_sum: 6 } });
+    setProgress(currentProg);
+
+    const panel = accountPanel();
+    document.body.append(panel);
+    const achBtn = panel.querySelector<HTMLButtonElement>("[data-achievements-menu]")!;
+    expect(achBtn).not.toBeNull();
+    expect(achBtn.textContent).toContain("업적");
+    expect(achBtn.querySelector(".account-badge")?.textContent).toBe("1");
+
+    const dlg = openAchievementsDialog();
+    expect(dlg.querySelector("h2")?.textContent).toContain("업적 (2/3)");
+    const rows = dlg.querySelectorAll<HTMLElement>(".achievement-row");
+    expect(rows).toHaveLength(3);
+    // Claimable first (Q3), then in-progress (Q2), then claimed (Q1)
+    expect(rows[0].dataset.achId).toBe("Q3");
+    expect(rows[1].dataset.achId).toBe("Q2");
+    expect(rows[2].dataset.achId).toBe("Q1");
+    expect(rows[1].querySelector<HTMLElement>(".achievement-bar-fill")?.style.width).toBe("40%");
+
+    const claimBtn = dlg.querySelector<HTMLButtonElement>("[data-claim-achievements]")!;
+    expect(claimBtn.disabled).toBe(false);
+    claimBtn.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(fetchMock).toHaveBeenCalledWith("/me/achievements/claim", expect.objectContaining({ method: "POST" }));
+    expect(dlg.querySelector('[role="status"]')?.textContent).toContain("+80 골드, +1 스티커");
+    expect(dlg.querySelector<HTMLButtonElement>("[data-claim-achievements]")?.disabled).toBe(true);
+    expect(panel.querySelector("[data-achievements-menu] .account-badge")).toBeNull();
+
+    // Direct store helper also handles error gracefully
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+    expect(await claimAchievements()).toBeNull();
   });
 });

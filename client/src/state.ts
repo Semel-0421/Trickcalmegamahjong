@@ -16,6 +16,12 @@ export type HandResult = {
   after: number[];
 };
 
+export type EmoteEvent = {
+  seat: number;
+  emote: number;
+  seq: number;
+};
+
 export type AppState = {
   board: BoardRoom[];
   catalog: ApostleInfo[];
@@ -33,6 +39,7 @@ export type AppState = {
   game?: { result: GameResult; seedHex: string };
   commits: Record<number, string>;
   verification: Record<number, "matched" | "mismatch" | "unavailable">;
+  lastEmote: EmoteEvent | null;
   pending: boolean;
   error?: string;
 };
@@ -40,8 +47,16 @@ export type AppState = {
 export const initialState: AppState = {
   profiles: { motions: {}, abilities: [] },
   board: [], catalog: [],
-  screen: "lobby", nickname: "", log: [], commits: {}, verification: {}, pending: false,
+  screen: "lobby", nickname: "", log: [], commits: {}, verification: {}, lastEmote: null, pending: false,
 };
+
+type EmoteListener = (emote: EmoteEvent) => void;
+const emoteListeners = new Set<EmoteListener>();
+
+export function subscribeEmotes(listener: EmoteListener): () => void {
+  emoteListeners.add(listener);
+  return () => { emoteListeners.delete(listener); };
+}
 
 export function reduce(state: AppState, msg: ServerMsg, now = Date.now()): AppState {
   switch (msg.type) {
@@ -87,6 +102,15 @@ export function reduce(state: AppState, msg: ServerMsg, now = Date.now()): AppSt
       return { ...state, board: msg.rooms };
     case "catalog":
       return { ...state, catalog: msg.apostles };
+    case "emote": {
+      const lastEmote: EmoteEvent = {
+        seat: msg.seat,
+        emote: msg.emote,
+        seq: (state.lastEmote?.seq ?? 0) + 1,
+      };
+      for (const listener of emoteListeners) listener(lastEmote);
+      return { ...state, lastEmote };
+    }
     case "pong":
       return state;
   }

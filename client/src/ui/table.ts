@@ -33,6 +33,7 @@ import {
 } from "./settings";
 import { optionsButton } from "./options";
 import { getEquippedCosmetics, subscribeProgress } from "../progression";
+import { emoteControls, resetEmotes, syncSeatEmotes } from "./emotes";
 
 import { seatName } from "./room";
 
@@ -207,6 +208,7 @@ export function resetStage(): void {
   seated = undefined;
   lastView = undefined;
   closeActionPicker();
+  resetEmotes();
   ownHandOrder = undefined;
   stage?.scene.snap(new Map());
 }
@@ -713,7 +715,8 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   });
   sidebar.append(sidebarToggle, playBar);
   syncSidebar();
-  (screen.querySelector(".table-stage") ?? screen).append(sidebar);
+  (screen.querySelector(".table-stage") ?? screen).append(sidebar, emoteControls(send));
+  syncSeatEmotes(screen, state.lastEmote);
   const settingsRow = document.createElement("div");
   settingsRow.className = "table-settings";
   const bar = quickBar(settings, optionLabels, "표시 및 입력 설정");

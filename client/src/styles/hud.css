@@ -519,3 +519,136 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   pointer-events: auto;
 }
 .table-stage > .ability-prompt button { min-height: 44px; }
+
+/* In-game emotes (corner toggle, 6-emote picker + mute toggle, seat speech bubble). */
+.emote-corner {
+  position: relative;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+}
+.table-screen.is3d .emote-corner {
+  position: absolute;
+  top: .35rem;
+  right: 3.6rem;
+}
+.table-screen:not(.is3d) .emote-corner {
+  margin-top: .4rem;
+}
+.emote-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  padding: .25rem .75rem;
+  border: 1.5px solid var(--gold-trim);
+  border-radius: 999px;
+  background: rgba(18, 34, 29, .88);
+  color: var(--paper);
+  --btn-edge: #101f1a;
+  font-size: .85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.emote-picker[hidden] { display: none; }
+.emote-picker {
+  position: absolute;
+  top: calc(100% + .35rem);
+  right: 0;
+  z-index: 9;
+  display: grid;
+  gap: .35rem;
+  width: max-content;
+  max-width: min(19rem, 90vw);
+  padding: .5rem;
+  border: 1.5px solid var(--gold-trim);
+  border-radius: .75rem;
+  background: rgba(18, 34, 29, .95);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .45);
+}
+.emote-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .3rem;
+}
+.emote-option,
+.emote-mute-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  padding: .25rem .6rem;
+  border: 1px solid rgba(216, 180, 106, .55);
+  border-radius: .55rem;
+  background: linear-gradient(180deg, var(--paper), var(--paper-warm));
+  color: var(--ink);
+  --btn-edge: #c49c52;
+  font-size: .82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.emote-mute-toggle {
+  background: rgba(34, 52, 46, .95);
+  color: var(--paper);
+  --btn-edge: #101f1a;
+}
+.emote-mute-toggle[aria-pressed="true"] {
+  background: #8f2d38;
+  border-color: #f3a4ad;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-screen.is3d .emote-corner {
+    top: 4px;
+    left: 186px;
+    right: auto;
+  }
+  .emote-picker {
+    left: 0;
+    right: auto;
+  }
+}
+
+.seat-area { position: relative; }
+.seat-emote-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + .35rem);
+  z-index: 9;
+  transform: translateX(-50%);
+  padding: .22rem .55rem;
+  border: 1.5px solid var(--gold-trim);
+  border-radius: .75rem;
+  background: rgba(255, 250, 240, .96);
+  color: var(--ink);
+  font-size: .8rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+  pointer-events: none;
+  animation: emote-pop .2s ease-out;
+}
+.seat-card[data-slot="left"] .seat-emote-bubble {
+  left: 0;
+  transform: none;
+}
+.seat-card[data-slot="right"] .seat-emote-bubble {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.seat-card[data-slot="top"] .seat-emote-bubble {
+  top: calc(100% + .35rem);
+  bottom: auto;
+}
+.table-scores li .seat-emote-bubble {
+  position: static;
+  display: inline-block;
+  margin-inline-start: .4rem;
+  transform: none;
+}
+@keyframes emote-pop {
+  from { opacity: 0; scale: .92; }
+  to { opacity: 1; scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-emote-bubble { animation: none; }
+}

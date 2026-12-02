@@ -1,0 +1,272 @@
+[
+  {
+    "id": "Q1",
+    "name": "반성문 3000장",
+    "meme": "에르핀·네르 \"반성문\"",
+    "description": "방총 30회 누적",
+    "target": 30,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q2",
+    "name": "0 네 개 빼먹지 마세요",
+    "meme": "네르",
+    "description": "30000점 이상 화료 1회",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q3",
+    "name": "정신차려라 사제장!",
+    "meme": "네르(빡침) 볼 때리기",
+    "description": "네르(빡침)로 상대 리치 후 론 화료",
+    "target": 1,
+    "reward_gold": 100,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q4",
+    "name": "넌 이제 문이야!",
+    "meme": "에르핀·베니",
+    "description": "에르핀으로 상대를 들통(토비) 종료",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q5",
+    "name": "네르가 만져준 머린데",
+    "meme": "에르핀 볼 당기기",
+    "description": "에르핀으로 볼따구(통수 청일) 화료",
+    "target": 1,
+    "reward_gold": 200,
+    "reward_stickers": 2
+  },
+  {
+    "id": "Q6",
+    "name": "볼따구 수집가",
+    "meme": "볼따구",
+    "description": "볼따구 역 3회 화료",
+    "target": 3,
+    "reward_gold": 200,
+    "reward_stickers": 2
+  },
+  {
+    "id": "Q7",
+    "name": "비비따잇",
+    "meme": "비비",
+    "description": "비비로 연속 2국 화료",
+    "target": 1,
+    "reward_gold": 100,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q8",
+    "name": "코찔찔이 탈출",
+    "meme": "비비",
+    "description": "비비로 4위→1위 역전 종국",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q9",
+    "name": "쵼장님!",
+    "meme": "버터 혀짧은 발음",
+    "description": "버터와 디아나를 같은 대국에 배치하고 1위",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q10",
+    "name": "사골탕 끓이기",
+    "meme": "디아나",
+    "description": "같은 국에서 3번 이상 연장(본장 3)",
+    "target": 1,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q11",
+    "name": "코미는 배움이 부족하구나",
+    "meme": "코미",
+    "description": "도감 역 일람 전부 열람 + 역 10종 화료",
+    "target": 10,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q12",
+    "name": "우는 고양이",
+    "meme": "코미",
+    "description": "코미로 유국 텐파이 5회",
+    "target": 5,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q13",
+    "name": "에헤",
+    "meme": "오팔",
+    "description": "오팔로 1위 3회",
+    "target": 3,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q14",
+    "name": "눈물바다",
+    "meme": "오팔 과한 울음",
+    "description": "오팔로 방총 후 같은 반장에서 1위",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q15",
+    "name": "아줌마 아니거든요",
+    "meme": "란",
+    "description": "란으로 친(동가) 연장 3회",
+    "target": 3,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q16",
+    "name": "란 바이러스",
+    "meme": "란 얼굴 합성",
+    "description": "란 사용 10판",
+    "target": 10,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q17",
+    "name": "꿈쪽이",
+    "meme": "이드",
+    "description": "이드로 텐파이 후 유국 3회",
+    "target": 3,
+    "reward_gold": 100,
+    "reward_stickers": 0
+  },
+  {
+    "id": "Q18",
+    "name": "쌀숭이드 채굴왕",
+    "meme": "이드·나타 채굴",
+    "description": "이드로 도라 8개 이상 화료",
+    "target": 1,
+    "reward_gold": 200,
+    "reward_stickers": 2
+  },
+  {
+    "id": "Q19",
+    "name": "엄마따잇",
+    "meme": "실비아·리뉴아",
+    "description": "실비아·리뉴아 같은 대국에서 실비아 1위",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q20",
+    "name": "개볼빙",
+    "meme": "실비아",
+    "description": "실비아로 오름(리치 일발) 화료",
+    "target": 1,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q21",
+    "name": "스피키 성대모사",
+    "meme": "스피키 대사",
+    "description": "스피키로 대국 5판",
+    "target": 5,
+    "reward_gold": 100,
+    "reward_stickers": 0
+  },
+  {
+    "id": "Q22",
+    "name": "나이아 명대사",
+    "meme": "나이아",
+    "description": "나이아로 리치 10회",
+    "target": 10,
+    "reward_gold": 120,
+    "reward_stickers": 0
+  },
+  {
+    "id": "Q23",
+    "name": "세계수의 축복",
+    "meme": "세계수 엘드르",
+    "description": "세계수 엘드르(더블 역만) 화료",
+    "target": 1,
+    "reward_gold": 200,
+    "reward_stickers": 2
+  },
+  {
+    "id": "Q24",
+    "name": "교주님 강림",
+    "meme": "오리지널 역",
+    "description": "교주님 강림 화료",
+    "target": 1,
+    "reward_gold": 200,
+    "reward_stickers": 2
+  },
+  {
+    "id": "Q25",
+    "name": "일곱 자매",
+    "meme": "오리지널 역",
+    "description": "일곱 자매 화료",
+    "target": 1,
+    "reward_gold": 200,
+    "reward_stickers": 2
+  },
+  {
+    "id": "Q26",
+    "name": "쌀 한 가마니",
+    "meme": "쌀숭이드 파생",
+    "description": "누적 화료 점수 1,000,000",
+    "target": 1000000,
+    "reward_gold": 200,
+    "reward_stickers": 2
+  },
+  {
+    "id": "Q27",
+    "name": "볼팝 메들리",
+    "meme": "창팝/볼팝 노래 밈",
+    "description": "효과음 테마 3종 모두 사용",
+    "target": 3,
+    "reward_gold": 50,
+    "reward_stickers": 0
+  },
+  {
+    "id": "Q28",
+    "name": "교단 출석",
+    "meme": "교주 호칭",
+    "description": "7일 연속 대국",
+    "target": 7,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q29",
+    "name": "버터 장인",
+    "meme": "제작진=버터 드립",
+    "description": "통계 탭에서 100국 달성",
+    "target": 100,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q30",
+    "name": "일발 교주",
+    "meme": "교주",
+    "description": "리치 일발 쯔모 화료",
+    "target": 1,
+    "reward_gold": 100,
+    "reward_stickers": 0
+  }
+]

@@ -14,6 +14,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (2, include_str!("migrations/0002_progress.sql")),
     (3, include_str!("migrations/0003_outside_match.sql")),
     (4, include_str!("migrations/0004_rank_reward_clarity.sql")),
+    (5, include_str!("migrations/0005_achievements.sql")),
 ];
 
 #[derive(Debug)]
