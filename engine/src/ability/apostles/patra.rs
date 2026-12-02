@@ -1,4 +1,4 @@
-//! 파트라 — +2 when a body-family ron comes from a riichi seat.
+//! 파트라 — +2 when a ron comes from a riichi seat (+3 with a body-family yaku).
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
@@ -16,8 +16,13 @@ impl Ability for Patra {
         let Some(snap) = &ctx.snap else {
             return Vec::new();
         };
-        if !snap.tsumo && cond::has_body_yaku(&snap.yaku) && snap.payer_riichi {
-            vec![Effect::AddHan(2)]
+        if !snap.tsumo && snap.payer_riichi {
+            let han = if cond::has_body_yaku(&snap.yaku) {
+                3
+            } else {
+                2
+            };
+            vec![Effect::AddHan(han)]
         } else {
             Vec::new()
         }

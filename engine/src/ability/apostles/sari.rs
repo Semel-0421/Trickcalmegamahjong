@@ -1,4 +1,4 @@
-//! 사리 — a ron before the dealer's second discard gains +2 han.
+//! 사리 — a ron within her first 4 draws/discards gains +2 han.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -15,7 +15,7 @@ impl Ability for Sari {
         let Some(snap) = &ctx.snap else {
             return Vec::new();
         };
-        if !snap.tsumo && snap.first_round {
+        if !snap.tsumo && ctx.draws <= 4 {
             vec![Effect::AddHan(2)]
         } else {
             Vec::new()

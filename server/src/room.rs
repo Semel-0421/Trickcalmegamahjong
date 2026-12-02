@@ -689,7 +689,11 @@ impl Room {
         let play = self.play.as_ref().ok_or(ErrorCode::NotStarted)?;
         let view = play.game.view(seat);
         let apostle = play.apostle_name(seat);
-        let action = choose_with(&view, &BotProfile::standard(), Some(apostle));
+        let action = choose_with(
+            &view,
+            &BotProfile::human_for_seat(seat.0 as usize),
+            Some(apostle),
+        );
         self.apply(seat, action)
     }
 

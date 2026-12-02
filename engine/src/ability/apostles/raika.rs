@@ -1,7 +1,8 @@
-//! 라이카 — while her closed hand is one suit, seal one opponent for 3 of their draws.
+//! 라이카 — while her hand has 8+ tiles of the same suit, seal one opponent for 3 of their draws.
 
+use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect, UseOption};
-use crate::tile::{Seat, TileId};
+use crate::tile::Seat;
 
 pub(super) static RAIKA: &dyn Ability = &Raika;
 
@@ -13,7 +14,7 @@ impl Ability for Raika {
     }
 
     fn active_option(&self, ctx: &AbilityCtx) -> Option<UseOption> {
-        if !one_suit(&ctx.hand) {
+        if cond::max_suit_count(&ctx.hand, &ctx.melds) < 8 {
             return None;
         }
         let targets = (0..4).map(Seat).filter(|seat| *seat != ctx.seat).collect();
@@ -29,19 +30,4 @@ impl Ability for Raika {
             _ => Vec::new(),
         }
     }
-}
-
-/// Closed tiles are one suit. Honors may sit with that suit. Two suits, or honors only, do not.
-fn one_suit(hand: &[TileId]) -> bool {
-    let mut suit = None;
-    for tile in hand {
-        if let Some(next) = tile.kind().suit() {
-            match suit {
-                None => suit = Some(next),
-                Some(prev) if prev != next => return false,
-                _ => {}
-            }
-        }
-    }
-    suit.is_some()
 }

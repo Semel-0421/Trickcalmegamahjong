@@ -929,9 +929,9 @@ fn komi_then_tsumo(prior_calls: bool, sp: u8) -> (Round, Vec<Event>, Vec<Event>)
 }
 
 #[test]
-fn komi_third_call_adds_two_han_with_honba() {
-    // Open tanyao 1 han 30 fu, ability +2, honba +1 → 4 han.
-    // Child tsumo: dealer 3,840, children 1,920.
+fn komi_third_call_adds_three_han_with_honba() {
+    // Open tanyao 1 han 30 fu, ability +3, honba +1 → 5 han.
+    // Child tsumo: dealer 7,700, children 3,900.
     let (r, called, won) = komi_then_tsumo(true, 100);
     assert!(ability_fired(&called, Seat(1), "코미"));
     assert_eq!(r.ability[1].sp, 0);
@@ -939,8 +939,8 @@ fn komi_third_call_adds_two_han_with_honba() {
     let (deltas, result) = expect_win(&won);
     assert_eq!(result.yaku, vec![(Yaku::Tanyao, 1)]);
     assert_eq!(result.honba_han, 1);
-    assert_eq!((result.fu, result.han, result.base), (30, 4, 1_920));
-    assert_eq!(deltas, [-3_900, 7_900, -2_000, -2_000]);
+    assert_eq!((result.fu, result.han, result.base), (30, 5, 3_840));
+    assert_eq!(deltas, [-7_700, 15_500, -3_900, -3_900]);
 }
 
 #[test]
@@ -1518,10 +1518,10 @@ fn boosted_draw_amount(seed: u64, boost: u8) -> (TileId, Vec<Event>) {
 }
 
 #[test]
-fn epica_third_call_boosts_three_draws_from_the_ability_stream() {
+fn epica_third_call_boosts_four_draws_from_the_ability_stream() {
     let (r, called) = epica_chi(true, 100);
     assert!(ability_fired(&called, Seat(1), "에피카"));
-    assert_eq!(r.test_odds(Seat(1)), 3);
+    assert_eq!(r.test_odds(Seat(1)), 4);
     let (r, called) = epica_chi(false, 100);
     assert!(!ability_fired(&called, Seat(1), "에피카"));
     assert_eq!(r.test_odds(Seat(1)), 0);
@@ -1565,6 +1565,115 @@ fn epica_third_call_boosts_three_draws_from_the_ability_stream() {
             .iter()
             .all(|e| !matches!(e, Event::WallSwapped { .. }))
     );
+}
+
+#[test]
+fn pre_win_zero_han_blocks_tsumo() {
+    let (mut r, mut a) = fresh([IDLE, "123m456p234s9s", IDLE, IDLE], "1z9s2z", 0);
+    no_dora(&mut r);
+    r.melds[1].push(pon_meld(&mut a, "5z", 0));
+    r.any_call = true;
+    r.mods.winner_reduce[1] = 1;
+    let d = drawn(&r);
+    act(&mut r, 0, Action::Discard(d));
+    assert_eq!(r.turn_seat(), Some(Seat(1)));
+    assert!(!has(&r, 1, Action::Tsumo));
+    assert_eq!(r.apply(Seat(1), Action::Tsumo), Err(ActionError::Illegal));
+}
+
+#[test]
+fn pre_win_zero_han_blocks_ron() {
+    let (mut r, mut a) = fresh([IDLE9, "123m456p234s9s", IDLE, IDLE], "1z2z3z", 0);
+    no_dora(&mut r);
+    r.melds[1].push(pon_meld(&mut a, "5z", 2));
+    r.any_call = true;
+    r.draws[1] = 1;
+    r.mods.reduce_han[0] = 1;
+    let nine = tile(&r, 0, "9s");
+    act(&mut r, 0, Action::Discard(nine));
+    assert_eq!(r.turn_seat(), Some(Seat(1)));
+    assert!(!has(&r, 1, Action::Ron));
+    assert!(!r.furiten_temp[1]);
+}
+
+#[test]
+fn post_win_zero_han_reduction_draws_and_rotates_for_non_dealer() {
+    let (mut r, mut a) = fresh([IDLE9, "123m456p234s9s", IDLE, IDLE], "1z2z3z", 0);
+    no_dora(&mut r);
+    r.melds[1].push(pon_meld(&mut a, "5z", 2));
+    r.any_call = true;
+    r.draws[1] = 1;
+    r.test_arm([Some("알레트"), None, None, None], 100);
+    let nine = tile(&r, 0, "9s");
+    act(&mut r, 0, Action::Discard(nine));
+    assert!(has(&r, 1, Action::Ron));
+    let ev = act(&mut r, 1, Action::Ron);
+    assert!(ability_fired(&ev, Seat(0), "알레트"));
+    assert!(!ev.iter().any(|e| matches!(e, Event::Win { .. })));
+    let draw = ev
+        .iter()
+        .find_map(|e| match e {
+            Event::Draw {
+                tenpai,
+                deltas,
+                scores_after,
+                ..
+            } => Some((*tenpai, *deltas, *scores_after)),
+            _ => None,
+        })
+        .expect("a Draw event");
+    assert!(!draw.0[0], "dealer must not be tenpai so dealer rotates");
+    assert_eq!(draw.1, [0; 4]);
+    assert_eq!(draw.2, [consts::START_SCORE; 4]);
+    assert!(matches!(r.outcome(), Some(Event::Draw { .. })));
+}
+
+#[test]
+fn post_win_zero_han_reduction_draws_and_extends_for_dealer() {
+    let (mut r, mut a) = fresh(["123m456p234s9s", IDLE9, IDLE, IDLE], "1z2z3z", 0);
+    no_dora(&mut r);
+    r.melds[0].push(pon_meld(&mut a, "5z", 2));
+    r.any_call = true;
+    r.test_arm([None, Some("알레트"), None, None], 100);
+    let d = drawn(&r);
+    act(&mut r, 0, Action::Discard(d));
+    let nine = tile(&r, 1, "9s");
+    act(&mut r, 1, Action::Discard(nine));
+    assert!(has(&r, 0, Action::Ron));
+    let ev = act(&mut r, 0, Action::Ron);
+    assert!(ability_fired(&ev, Seat(1), "알레트"));
+    assert!(!ev.iter().any(|e| matches!(e, Event::Win { .. })));
+    let draw = ev
+        .iter()
+        .find_map(|e| match e {
+            Event::Draw {
+                tenpai,
+                deltas,
+                scores_after,
+                ..
+            } => Some((*tenpai, *deltas, *scores_after)),
+            _ => None,
+        })
+        .expect("a Draw event");
+    assert!(
+        draw.0[0],
+        "dealer declarer must be tenpai so dealer extends"
+    );
+    assert_eq!(draw.1, [0; 4]);
+    assert_eq!(draw.2, [consts::START_SCORE; 4]);
+    assert!(matches!(r.outcome(), Some(Event::Draw { .. })));
+}
+
+#[test]
+fn yakuman_is_immune_to_zero_han_block_and_draw() {
+    let (mut r, _) = fresh(["19m19p19s1234567z", IDLE, IDLE, IDLE], "7z", 0);
+    no_dora(&mut r);
+    r.mods.winner_reduce[0] = 20;
+    assert!(has(&r, 0, Action::Tsumo));
+    let ev = act(&mut r, 0, Action::Tsumo);
+    let (deltas, result) = expect_win(&ev);
+    assert!(result.yaku.iter().any(|&(_, h)| h >= 13));
+    assert!(deltas[0] > 0);
 }
 
 include!("bundle1_tests.rs");

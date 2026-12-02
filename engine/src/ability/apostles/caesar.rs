@@ -1,8 +1,8 @@
-//! 시저 — while the closed hand is one suit, take half of one opponent's SP.
-//! Honors may sit with that suit. The same closed-hand reading as 라이카.
+//! 시저 — while her hand has 8+ tiles of the same suit, take half of one opponent's SP.
 
+use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect, UseOption};
-use crate::tile::{Seat, TileId};
+use crate::tile::Seat;
 
 pub(super) static CAESAR: &dyn Ability = &Caesar;
 
@@ -14,7 +14,7 @@ impl Ability for Caesar {
     }
 
     fn active_option(&self, ctx: &AbilityCtx) -> Option<UseOption> {
-        if !closed_one_suit(&ctx.hand) {
+        if cond::max_suit_count(&ctx.hand, &ctx.melds) < 8 {
             return None;
         }
         let targets: Vec<Seat> = (0..4)
@@ -38,18 +38,4 @@ impl Ability for Caesar {
             _ => Vec::new(),
         }
     }
-}
-
-fn closed_one_suit(hand: &[TileId]) -> bool {
-    let mut suit = None;
-    for tile in hand {
-        if let Some(next) = tile.kind().suit() {
-            match suit {
-                None => suit = Some(next),
-                Some(prev) if prev != next => return false,
-                _ => {}
-            }
-        }
-    }
-    suit.is_some()
 }

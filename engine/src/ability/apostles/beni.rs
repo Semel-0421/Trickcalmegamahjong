@@ -1,4 +1,4 @@
-//! Beni — two or more open calls reduce a deal-in payment by 2 han.
+//! Beni — one or more open calls reduce a deal-in payment by 2 han.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -13,7 +13,7 @@ impl Ability for Beni {
 
     fn on_deal_in(&self, ctx: &AbilityCtx) -> Vec<Effect> {
         let calls = ctx.melds.iter().filter(|m| m.is_open()).count();
-        if calls >= 2 {
+        if calls >= 1 {
             vec![Effect::ReducePaymentHan(2)]
         } else {
             Vec::new()

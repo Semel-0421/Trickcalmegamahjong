@@ -122,13 +122,13 @@ impl Round {
             .iter()
             .filter(|tile| tile.called_by.is_none())
             .count()
-            / 4) as u8;
+            / 6) as u8;
         if groups > self.mods.sion_river_groups[i] {
             self.mods.sion_river_groups[i] = groups;
             self.apply_effect(
                 seat,
                 Effect::GainStack {
-                    cap: 5,
+                    cap: 3,
                     persist: false,
                 },
             );
@@ -362,6 +362,25 @@ impl Round {
         let han = gross.saturating_sub(reduce);
         result.han = han;
         result.base = base_points(result.fu, han);
+    }
+
+    pub(super) fn is_yakuman(result: &WinResult) -> bool {
+        result.yaku.iter().any(|&(_, h)| h >= 13)
+    }
+
+    pub(super) fn pre_win_zero_han(
+        &self,
+        seat: Seat,
+        from: Option<Seat>,
+        result: &WinResult,
+        closed: &[TileId],
+    ) -> bool {
+        if Self::is_yakuman(result) {
+            return false;
+        }
+        let mut preview = result.clone();
+        self.apply_score_mods(seat, from, &mut preview, closed);
+        preview.han == 0
     }
 
     pub(super) fn reveal_ghost(&mut self, seat: Seat) {

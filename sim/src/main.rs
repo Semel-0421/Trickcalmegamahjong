@@ -61,7 +61,7 @@ fn parse() -> Result<Args, String> {
             }
             "--profile" => {
                 a.profile = value()?;
-                if !["standard", "weak", "mixed"].contains(&a.profile.as_str()) {
+                if !["standard", "weak", "mixed", "human"].contains(&a.profile.as_str()) {
                     return Err(format!("--profile: unknown value {}", a.profile));
                 }
             }
@@ -275,6 +275,7 @@ fn main() -> ExitCode {
         "weak" => BotProfile::weak(),
         // seats 0 and 2 standard, seats 1 and 3 weak
         "mixed" if seat % 2 == 1 => BotProfile::weak(),
+        "human" => BotProfile::human_for_seat(seat),
         _ => standard.clone(),
     });
     let started = Instant::now();

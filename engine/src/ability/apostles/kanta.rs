@@ -1,4 +1,4 @@
-//! 칸타 — sanshoku doujun wins gain +2 han.
+//! 칸타 — sanshoku doujun or ittsu wins gain +3 han.
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
@@ -17,8 +17,10 @@ impl Ability for Kanta {
         let Some(snap) = &ctx.snap else {
             return Vec::new();
         };
-        if cond::has_yaku(&snap.yaku, Yaku::SanshokuDoujun) {
-            vec![Effect::AddHan(2)]
+        if cond::has_yaku(&snap.yaku, Yaku::SanshokuDoujun)
+            || cond::has_yaku(&snap.yaku, Yaku::Ittsu)
+        {
+            vec![Effect::AddHan(3)]
         } else {
             Vec::new()
         }

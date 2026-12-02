@@ -23,12 +23,12 @@ const DEAL9P: &str = "147m258s369s9p123z";
 const HON_MAN: &str = "123m456m789m555z9m";
 const IIPEI: &str = "112233m456p78s99s";
 const DEAL6S: &str = "147m258p369s6s123z";
-const K3: &str = "111m222p333s456m9s";
+const K2: &str = "555z222p345s456m9s";
 const K4: &str = "111m222m333m5z";
 const DEAL5Z: &str = "147p258s369s5z123z";
 const EAST: &str = "123m456m789m555z1z";
 const ONE: &str = "123456789m1112z";
-const TWO: &str = "123456789p111m1z";
+const SEVEN: &str = "1234567m147p14s1z";
 const SOU: &str = "123s456s789s555z9s";
 const HATSU: &str = "123s456s222s666z9s";
 const PLAIN: &str = "123m456p789s555z9s";
@@ -81,9 +81,8 @@ fn seat2_leads(r: &mut Round) {
     r.scores[2] = consts::START_SCORE + 5_000;
 }
 
-fn dealer_second_discard(r: &mut Round) {
-    // `play` discards from the dealer, so one previous discard makes that the second.
-    r.discards[0] = 1;
+fn winner1_five_draws(r: &mut Round) {
+    r.draws[1] = 5;
 }
 
 fn winner1_ten_draws(r: &mut Round) {
@@ -200,18 +199,8 @@ fn w1_pon4(r: &mut Round) {
     r.melds[1] = vec![pon_kind(12, 0)];
 }
 
-fn payer_two(r: &mut Round) {
-    r.melds[0] = vec![chi_at(9, 1), chi_at(18, 1)];
-}
-
 fn payer_one(r: &mut Round) {
     r.melds[0] = vec![chi_at(9, 1)];
-}
-
-fn others_open(r: &mut Round) {
-    r.melds[0] = vec![chi_at(9, 1)];
-    r.melds[2] = vec![chi_at(18, 0)];
-    r.melds[3] = vec![chi_at(0, 0)];
 }
 
 fn two_others(r: &mut Round) {
@@ -410,8 +399,8 @@ pair!(
     eshur_condition_not_met,
     "에슈르",
     1,
-    2,
-    [IDLE9, K3, IDLE, IDLE],
+    1,
+    [IDLE9, K2, IDLE, IDLE],
     SHORT,
     "9s",
     1,
@@ -448,14 +437,14 @@ pair!(
     kanta_condition_not_met,
     "칸타",
     1,
-    2,
+    3,
     [IDLE9, SANSHOKU, IDLE, IDLE],
     SHORT,
     "9s",
     1,
     nop,
     nop,
-    [IDLE9, HAKU, IDLE, IDLE],
+    [IDLE9, PLAIN, IDLE, IDLE],
     SHORT,
     "9s",
     1,
@@ -467,7 +456,7 @@ pair!(
     patra_condition_not_met,
     "파트라",
     1,
-    2,
+    3,
     [PINFU_DEAL, PINFU, IDLE, IDLE],
     SHORT,
     "2s",
@@ -714,16 +703,16 @@ pair!(
     nicole_condition_not_met,
     "니콜",
     1,
-    2,
+    3,
     [DEAL9M, NICOLE, IDLE, IDLE],
     SHORT,
     "9m",
     1,
     nop,
     nop,
-    [DEAL9M, HON_MAN, IDLE, IDLE],
+    [DEAL5Z, "123m456m789m222m5z", IDLE, IDLE],
     SHORT,
-    "9m",
+    "5z",
     1,
     nop,
     nop
@@ -896,7 +885,7 @@ pair!(
     SHORT,
     "9s",
     1,
-    dealer_second_discard,
+    winner1_five_draws,
     nop
 );
 pair!(
@@ -1004,13 +993,13 @@ pair!(
     SHORT,
     "9s",
     1,
-    others_open,
+    two_others,
     nop,
     [IDLE9, HAKU, IDLE, IDLE],
     SHORT,
     "9s",
     1,
-    two_others,
+    payer_one,
     nop
 );
 pair!(
@@ -1025,13 +1014,31 @@ pair!(
     1,
     w1_two,
     nop,
-    [IDLE9, OPEN7, IDLE, IDLE],
+    [IDLE9, HAKU, IDLE, IDLE],
     SHORT,
     "9s",
     1,
-    w1_from_other,
+    nop,
     nop
 );
+
+#[test]
+fn rion_open_melds_from_other_seat_still_add_han() {
+    score_ron(RonCase {
+        apostle: "리온",
+        seat: 1,
+        hands: [IDLE9, OPEN7, IDLE, IDLE],
+        live: SHORT,
+        win: "9s",
+        winner: 1,
+        prep: w1_from_other,
+        mid: nop,
+        delta: 2,
+        fired: true,
+        sp_start: 100,
+        sp_after: 0,
+    });
+}
 pair!(
     daya_condition_met,
     daya_condition_not_met,
@@ -1213,13 +1220,13 @@ pair!(
     SHORT,
     "9s",
     1,
-    payer_two,
+    payer_one,
     nop,
     [IDLE9, HAKU, IDLE, IDLE],
     SHORT,
     "9s",
     1,
-    payer_one,
+    nop,
     nop
 );
 pair!(
@@ -1227,18 +1234,18 @@ pair!(
     bana_condition_not_met,
     "바나",
     0,
-    -1,
-    [IDLE9, HAKU, IDLE, IDLE],
-    SHORT,
-    "9s",
-    1,
-    payer_two,
-    nop,
+    -2,
     [IDLE9, HAKU, IDLE, IDLE],
     SHORT,
     "9s",
     1,
     payer_one,
+    nop,
+    [IDLE9, HAKU, IDLE, IDLE],
+    SHORT,
+    "9s",
+    1,
+    nop,
     nop
 );
 pair!(
@@ -1310,7 +1317,7 @@ pair!(
     1,
     nop,
     nop,
-    [TWO, EAST, IDLE, IDLE],
+    [SEVEN, EAST, IDLE, IDLE],
     SHORT,
     "1z",
     1,
@@ -1435,7 +1442,7 @@ fn alette_condition_not_met() {
 }
 
 #[test]
-fn eshur_four_triplets_add_three() {
+fn eshur_four_triplets_add_two() {
     score_ron(RonCase {
         apostle: "에슈르",
         seat: 1,
@@ -1445,7 +1452,7 @@ fn eshur_four_triplets_add_three() {
         winner: 1,
         prep: w1_pon4,
         mid: nop,
-        delta: 3,
+        delta: 2,
         fired: true,
         sp_start: 100,
         sp_after: 0,
@@ -1983,7 +1990,7 @@ fn roni_condition_not_met() {
 fn mute_condition_met() {
     let (mut r, _) = fresh(
         ["123456789m1234z", IDLE, IDLE, IDLE],
-        "5z6z7z5z6z7z5z6z7z5z6z7z8p9p",
+        "5z6z7z5z6z7z5z6z7z5z6z7z8p9p2p3p5p6p2s3s",
         0,
     );
     r.scores[1] = consts::START_SCORE + 1_000;
@@ -2005,9 +2012,9 @@ fn mute_condition_met() {
         },
     );
     assert!(ability_fired(&ev, Seat(0), "뮤트"));
-    until_draws(&mut r, 1, 3, &mut ev);
-    assert!(!ability_fired(&ev, Seat(1), "test-reactive"));
     until_draws(&mut r, 1, 4, &mut ev);
+    assert!(!ability_fired(&ev, Seat(1), "test-reactive"));
+    until_draws(&mut r, 1, 5, &mut ev);
     assert!(ability_fired(&ev, Seat(1), "test-reactive"));
 }
 

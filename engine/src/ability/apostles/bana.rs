@@ -1,4 +1,4 @@
-//! Bana — two or more open melds reduce a deal-in payment by 1 han.
+//! Bana — one or more open melds reduce a deal-in payment by 2 han.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -13,8 +13,8 @@ impl Ability for Bana {
 
     fn on_deal_in(&self, ctx: &AbilityCtx) -> Vec<Effect> {
         let calls = ctx.melds.iter().filter(|m| m.is_open()).count();
-        if calls >= 2 {
-            vec![Effect::ReducePaymentHan(1)]
+        if calls >= 1 {
+            vec![Effect::ReducePaymentHan(2)]
         } else {
             Vec::new()
         }

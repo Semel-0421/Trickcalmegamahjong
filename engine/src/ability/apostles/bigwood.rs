@@ -1,4 +1,4 @@
-//! Bigwood — a one-suit deal-in (honors allowed) is reduced by 1 han.
+//! Bigwood — a deal-in with 8+ tiles of the same suit is reduced by 1 han.
 
 use super::super::cond;
 use super::super::hooks::{Ability, AbilityCtx, Effect};
@@ -13,7 +13,7 @@ impl Ability for Bigwood {
     }
 
     fn on_deal_in(&self, ctx: &AbilityCtx) -> Vec<Effect> {
-        if cond::one_suit(&ctx.hand, &ctx.melds) {
+        if cond::max_suit_count(&ctx.hand, &ctx.melds) >= 8 {
             vec![Effect::ReducePaymentHan(1)]
         } else {
             Vec::new()

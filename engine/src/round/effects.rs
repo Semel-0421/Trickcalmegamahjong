@@ -218,13 +218,13 @@ impl Round {
                 if let Some(tile) = self.wall.swap_live_with_dead_suit(3, suit) {
                     self.mods.reserved[i] = Some(tile);
                     self.ability[i].stacks = self.ability[i].stacks.saturating_sub(1);
-                    self.mods.pond[i] = self.mods.pond[i].saturating_add(1);
+                    self.mods.pond[i] = self.mods.pond[i].saturating_add(1).min(2);
                     self.ability[i].round_flags |= FLAG_DEAD_WALL;
                 }
             }
             Effect::ScorePond => {
                 let pond = std::mem::take(&mut self.mods.pond[i]);
-                self.apply_effect(source, Effect::AddHan(u32::from(pond)));
+                self.apply_effect(source, Effect::AddHan(u32::from(pond.min(2))));
             }
             Effect::SwapIndicator => {
                 self.wall.swap_indicator_with_next(0);

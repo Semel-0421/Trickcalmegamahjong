@@ -1,4 +1,4 @@
-//! 롤렛 — the first menzen tenpai discard becomes a hidden riichi (B19).
+//! 롤렛 — the first menzen tenpai discard becomes a hidden riichi (B19) and grants +1 han on win.
 //! Scoring counts riichi and not ippatsu or ura. The public riichi flag stays
 //! off. Hand lock and kan restrictions follow normal riichi (B19).
 
@@ -21,6 +21,14 @@ impl Ability for Roulette {
         if open || !ctx.tenpai {
             return Vec::new();
         }
-        vec![Effect::HiddenRiichi]
+        vec![Effect::HiddenRiichi, Effect::ArmScore { mark: None }]
+    }
+
+    fn on_score(&self, ctx: &AbilityCtx) -> Vec<Effect> {
+        if ctx.snap.is_some() && ctx.hidden_riichi {
+            vec![Effect::AddHan(1)]
+        } else {
+            Vec::new()
+        }
     }
 }

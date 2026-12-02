@@ -1,4 +1,4 @@
-//! 에슈르 — +2 han for three triplets, +3 for four.
+//! 에슈르 — +1 han for two triplets, +2 for three or more.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -16,8 +16,8 @@ impl Ability for Eshur {
             return Vec::new();
         };
         let han = match snap.kotsu {
-            3 => 2,
-            4.. => 3,
+            2 => 1,
+            3.. => 2,
             _ => 0,
         };
         if han == 0 {

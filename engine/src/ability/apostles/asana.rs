@@ -1,4 +1,4 @@
-//! 아사나 — a menzen ron without riichi gains +2 han.
+//! 아사나 — a menzen win (ron or tsumo) without riichi gains +2 han.
 
 use super::super::hooks::{Ability, AbilityCtx, Effect};
 
@@ -15,7 +15,7 @@ impl Ability for Asana {
         let Some(snap) = &ctx.snap else {
             return Vec::new();
         };
-        if !snap.tsumo && snap.menzen && !ctx.riichi[ctx.seat.0 as usize] {
+        if snap.menzen && !ctx.riichi[ctx.seat.0 as usize] {
             vec![Effect::AddHan(2)]
         } else {
             Vec::new()
