@@ -65,6 +65,17 @@ class AtlasTest(unittest.TestCase):
                         actual = atlas.getpixel(pixel)[:3]
                         self.assertLessEqual(max(abs(a - b) for a, b in zip(actual, color)), 4)
 
+    def test_red_five_pin_has_red_coins(self):
+        from build_faces import PIN, PIN_RADIUS, TONES
+
+        width, height = OUTPUT_CELL_SIZE
+        left, top = 35 % COLS * width, 35 // COLS * height
+        color = tuple(bytes.fromhex(TONES["red"][1][1:]))
+        with Image.open(self.PATH) as atlas:
+            for x, y in PIN[4]:
+                pixel = (left + x * OUTPUT_SCALE, top + round((y + PIN_RADIUS[4] * .55) * OUTPUT_SCALE))
+                self.assertEqual(color, atlas.getpixel(pixel)[:3])
+
     def test_public_build_requires_hungeul_font(self):
         from unittest.mock import patch
         from build_faces import main

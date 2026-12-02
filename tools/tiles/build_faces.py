@@ -119,6 +119,7 @@ TONES = {
     "gold": ("#4a2808", "#e5961c", "#fff1ad"),
     "ink": ("#0e161d", "#22313d", "#a6bece"),
     "highlight": ("#704005", "#ffd66a", "#fff7cd"),
+    "red": ("#681420", "#d62f3b", "#ffc6b2"),
 }
 
 
@@ -412,7 +413,7 @@ def paint(draw, cell, public_font, man_font):
     elif kind < 18:
         radius = PIN_RADIUS[number - 1]
         for index, (x, y) in enumerate(PIN[number - 1]):
-            coin(draw, x, y, radius, "highlight" if red else pin_tone(number, index))
+            coin(draw, x, y, radius, "red" if red else pin_tone(number, index))
     elif kind < 27:
         if number == 1:
             parrot_one_sou(draw)
@@ -440,14 +441,32 @@ def paint(draw, cell, public_font, man_font):
     elif 31 <= kind < 34:
         dragon(draw, kind)
     elif kind >= 34:
-        draw.rectangle((0, 0, 127, 171), fill="#1a6b4c")
-        draw.rounded_rectangle((12, 14, 115, 157), radius=15, outline="#a9be77", width=2)
-        draw.line([(64, 120), (64, 83)], fill="#ead78b", width=5)
+        draw.rectangle((0, 0, 127, 171), fill="#125344")
+        draw.rounded_rectangle((10, 13, 117, 158), radius=15, outline="#88ac70", width=2)
+        draw.rounded_rectangle((15, 18, 112, 153), radius=11, outline="#2b7661")
+        # An original three-leaf inlay after the official Eleaf campaign art.
+        outline = "#093a35"
+        draw.line([(56, 111), (59, 102), (66, 94), (74, 88)], fill="#c8e680", width=5)
+        draw.ellipse((48, 107, 59, 118), fill="#c8e680", outline=outline, width=2)
+        draw.ellipse((51, 110, 56, 115), fill="#1e6554")
         draw.polygon(
-            [(64, 89), (53, 87), (41, 78), (34, 62), (49, 64), (59, 72), (64, 83),
-             (70, 71), (81, 62), (95, 61), (87, 77), (76, 87)],
-            fill="#b9dc75", outline="#ead78b", width=2,
+            [(66, 98), (54, 102), (43, 99), (33, 92), (28, 83), (26, 74),
+             (37, 74), (49, 77), (59, 84)],
+            fill="#429b9d", outline=outline, width=2,
         )
+        draw.polygon([(31, 78), (47, 81), (61, 94), (47, 91)], fill="#8cdbbb")
+        draw.polygon(
+            [(65, 96), (55, 86), (49, 74), (49, 63), (53, 51), (60, 43),
+             (69, 50), (76, 60), (79, 71), (75, 83)],
+            fill="#75cf9c", outline=outline, width=2,
+        )
+        draw.polygon([(60, 48), (70, 59), (72, 71), (65, 88), (57, 67)], fill="#d4ed92")
+        draw.polygon(
+            [(66, 98), (73, 86), (83, 79), (95, 75), (105, 76), (102, 87),
+             (96, 97), (85, 103), (75, 103)],
+            fill="#53bfa4", outline=outline, width=2,
+        )
+        draw.polygon([(73, 94), (88, 83), (100, 80), (91, 91), (82, 96)], fill="#c2eab0")
 
 
 def build(path, public_font, man_font):
