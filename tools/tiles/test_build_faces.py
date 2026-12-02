@@ -4,10 +4,47 @@ from pathlib import Path
 
 from PIL import Image
 
-from build_faces import CELL_SIZE, COLS, FACE_COUNT, OUTPUT_CELL_SIZE
+from build_faces import CELL_SIZE, COLS, FACE_COUNT, INK, OUTPUT_CELL_SIZE, OUTPUT_SCALE, RED
 
 
 class AtlasTest(unittest.TestCase):
+    PATH = Path(__file__).resolve().parents[2] / "client/public/tiles/atlas.png"
+
+    def test_shipped_suited_faces_have_corner_numbers(self):
+        width, height = OUTPUT_CELL_SIZE
+        with Image.open(self.PATH) as atlas:
+            rgb = atlas.convert("RGB")
+            for index in (*range(27), 34, 35, 36):
+                with self.subTest(cell=index):
+                    left = index % COLS * width
+                    top = index // COLS * height
+                    corner = rgb.crop((left + 4 * OUTPUT_SCALE, top + 6 * OUTPUT_SCALE,
+                                       left + 34 * OUTPUT_SCALE, top + 38 * OUTPUT_SCALE))
+                    color = INK if index < 27 else RED
+                    ink = tuple(bytes.fromhex(color[1:]))
+                    self.assertGreater(corner.get_flattened_data().count(ink),
+                                       20 * OUTPUT_SCALE ** 2)
+
+    def test_eight_sou_remains_as_visible_as_six_when_shrunk(self):
+        cell_width, cell_height = OUTPUT_CELL_SIZE
+        with Image.open(self.PATH) as atlas:
+            faces = {}
+            for index in (23, 25):
+                left = index % COLS * cell_width
+                top = index // COLS * cell_height
+                faces[index] = atlas.crop((left, top, left + cell_width, top + cell_height)).convert("RGB")
+
+        def green_ink(face, width):
+            height = round(width * cell_height / cell_width)
+            small = face.resize((width, height), Image.Resampling.LANCZOS)
+            # Count the suit motif below the corner number.
+            pixels = small.crop((0, round(height * .24), width, height)).get_flattened_data()
+            return sum(1 for r, g, b in pixels if g > r * 1.15 and g > b * 1.05 and g < 160)
+
+        for width in (32, 48):
+            with self.subTest(width=width):
+                self.assertGreaterEqual(green_ink(faces[25], width), green_ink(faces[23], width) * .9)
+
     def test_public_build_requires_hungeul_font(self):
         from unittest.mock import patch
         from build_faces import main
@@ -19,8 +56,7 @@ class AtlasTest(unittest.TestCase):
             self.assertFalse((root / 'public/tiles/atlas.png').exists())
 
     def test_public_atlas_has_38_cells_and_two_unused_slots(self):
-        path = Path(__file__).resolve().parents[2] / "client/public/tiles/atlas.png"
-        with Image.open(path) as atlas:
+        with Image.open(self.PATH) as atlas:
             width, height = OUTPUT_CELL_SIZE
             self.assertEqual((256, 344), OUTPUT_CELL_SIZE)
             self.assertEqual((8 * width, 5 * height), atlas.size)
@@ -35,8 +71,7 @@ class AtlasTest(unittest.TestCase):
 
     def test_one_pin_has_no_red_core(self):
         # 1통 must stay plain gold so it does not read like the red 中 seal.
-        path = Path(__file__).resolve().parents[2] / "client/public/tiles/atlas.png"
-        with Image.open(path) as atlas:
+        with Image.open(self.PATH) as atlas:
             width, height = OUTPUT_CELL_SIZE
             index = 9  # 1pin
             left, top = index % COLS * width, index // COLS * height
@@ -45,8 +80,7 @@ class AtlasTest(unittest.TestCase):
             self.assertEqual([], reds)
 
     def test_face_art_is_distinct(self):
-        path = Path(__file__).resolve().parents[2] / "client/public/tiles/atlas.png"
-        with Image.open(path) as atlas:
+        with Image.open(self.PATH) as atlas:
             width, height = OUTPUT_CELL_SIZE
             cells = set()
             for index in range(FACE_COUNT):
@@ -113,22 +147,6 @@ class TileReadabilityTest(CornerNumberTest):
             build(path, self.FONT, self.FONT)
             with Image.open(path) as atlas:
                 self.assertEqual((2048, 1720), atlas.size)
-
-    def test_eight_sou_remains_as_visible_as_six_when_shrunk(self):
-        from PIL import ImageDraw
-        from build_faces import IVORY, paint
-        if not self.FONT.is_file():
-            self.skipTest("public font not installed")
-        def green_ink(cell, width):
-            face = Image.new("RGB", CELL_SIZE, IVORY)
-            paint(ImageDraw.Draw(face), cell, self.FONT, self.FONT)
-            small = face.resize((width, round(width * 172 / 128)), Image.Resampling.LANCZOS)
-            # Exclude the corner number: this measures the readable suit motif itself.
-            pixels = small.crop((0, round(small.height * .24), width, small.height)).get_flattened_data()
-            return sum(1 for r, g, b in pixels if g > r * 1.15 and g > b * 1.05 and g < 160)
-        for width in (32, 48):
-            with self.subTest(width=width):
-                self.assertGreaterEqual(green_ink(25, width), green_ink(23, width) * .9)
 
 class AtlasPolishTest(unittest.TestCase):
     def test_suited_art_respects_corner_number_clearance(self):
