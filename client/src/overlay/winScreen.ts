@@ -298,6 +298,32 @@ export function makeWinScreen(
         lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
       })
       : null;
+    const skip = fx && stage && !plan ? new AbortController() : null;
+    const tap = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && (layer.contains(target) || target.closest(".win-tier-fx"))) {
+        skip?.abort();
+      }
+    };
+    const waitFor = (ms: number): Promise<void> => {
+      if (!skip) return wait(ms);
+      const { signal } = skip;
+      if (signal.aborted) return Promise.resolve();
+      return new Promise(resolve => {
+        const timer = setTimeout(finish, ms);
+        function finish() {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", finish);
+          resolve();
+        }
+        signal.addEventListener("abort", finish, { once: true });
+      });
+    };
+    if (skip) {
+      layer.style.pointerEvents = "auto";
+      layer.style.touchAction = "manipulation";
+      document.addEventListener("pointerdown", tap, true);
+    }
     try {
       const duration = plan && stage && win
         ? (fxRun?.done ?? Promise.resolve()).then(() => wait(LEAD_MS)).then(() => playYakuman(layer, plan, {
@@ -312,12 +338,15 @@ export function makeWinScreen(
             return row;
           },
         }))
-        : wait(PRESENTATION_MS[tier]);
+        : waitFor(PRESENTATION_MS[tier]);
       if (stage) {
         const cut = win
-          ? tier >= 2 && wait(500).then(() => {
+          ? tier >= 2 && waitFor(500).then(() => {
+            if (skip?.signal.aborted) return;
             const action = tsumo ? "tsumo_win" : "ron";
-            return plan ? cutIn(win.winner, "win", tier, action, undefined, true) : cutIn(win.winner, "win", tier, action);
+            if (plan) return cutIn(win.winner, "win", tier, action, undefined, true);
+            if (skip) return cutIn(win.winner, "win", tier, action, undefined, false, skip.signal);
+            return cutIn(win.winner, "win", tier, action);
           })
           : cutIn(mySeat(), "win", tier, "exhaustive");
         await Promise.all([duration, cut]);
@@ -325,6 +354,8 @@ export function makeWinScreen(
         await duration;
       }
     } finally {
+      document.removeEventListener("pointerdown", tap, true);
+      skip?.abort();
       fxRun?.skip();
       layer.remove();
     }

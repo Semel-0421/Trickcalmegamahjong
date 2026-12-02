@@ -2,9 +2,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Event } from "../protocol/Event";
 import type { HandResult } from "../state";
 import { winEvent } from "../scene/fixtures";
+import { apostleLine } from "../lines";
+import { portraitFile } from "../ui/apostle";
+import { makeCutIn } from "./cutin";
 import { makeWinScreen } from "./winScreen";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   document.body.replaceChildren();
 });
@@ -114,4 +118,42 @@ test("round result exhaustive draw: no character, tenpai list on the left, 다�
   expect(panel.classList.contains("has-character")).toBe(false);
   expect(panel.querySelector(".hand-result-content .tenpai-hand")).not.toBeNull();
   expect(panel.querySelector(":scope > button")?.textContent).toBe("다음");
+});
+
+test.each([false, true])("one tap skips a high-score win with cut-in active = %s", async active => {
+  vi.useFakeTimers();
+  const cutIn = vi.fn(async (...args: Parameters<Parameters<typeof makeWinScreen>[1]>) => {
+    const signal = args[6]!;
+    await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+  });
+  const screen = makeWinScreen(() => document.body, cutIn, () => 0);
+  const done = screen(winEvent(2), 2, 0, { tier: "t1" });
+  if (active) await vi.advanceTimersByTimeAsync(500);
+  const layer = document.querySelector(".round-presentation")!;
+  layer.dispatchEvent(new globalThis.Event("pointerdown", { bubbles: true }));
+  await done;
+  expect(cutIn).toHaveBeenCalledTimes(active ? 1 : 0);
+  expect(layer.isConnected).toBe(false);
+});
+
+test("a tap removes the real portrait cut-in before the result screen opens", async () => {
+  vi.useFakeTimers();
+  const name = "죠안";
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  const cutIn = makeCutIn(() => document.body, () => ({ name }), () => 0);
+  const screen = makeWinScreen(() => document.body, cutIn, () => 0);
+  const done = screen(winEvent(2), 2, 0, { tier: "t1" });
+  await vi.advanceTimersByTimeAsync(500);
+  const portrait = document.querySelector(".table-cutin");
+  const image = portrait?.querySelector("img");
+  expect(image?.getAttribute("src")).toContain(`/apostles/portraits/${portraitFile(name)}.webp`);
+  expect(portrait?.querySelector(".cutin-line")?.textContent).toBe(apostleLine(name, "ron", () => 0));
+  image?.dispatchEvent(new globalThis.Event("error"));
+  expect(image?.getAttribute("src")).toContain("/art/placeholder/");
+
+  const layer = document.querySelector(".round-presentation")!;
+  layer.dispatchEvent(new globalThis.Event("pointerdown", { bubbles: true }));
+  await done;
+  expect(portrait?.isConnected).toBe(false);
+  expect(layer.isConnected).toBe(false);
 });

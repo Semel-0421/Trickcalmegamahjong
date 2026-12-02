@@ -1,6 +1,7 @@
 import { ABILITY_NOTICE_MS } from "../profile-motion";
 import type { Seat } from "../protocol/Seat";
 import type { OverlaySink } from "../scene/director";
+import { portraitFile } from "../ui/apostle";
 import { artFor } from "./art";
 import { clipFor, type ClipAction } from "./clips";
 import { apostleLine, type LineSituation } from "../lines";
@@ -25,12 +26,13 @@ export function makeCutIn(
   resolveApostle: ResolveApostle,
   mySeat: () => Seat,
 ): OverlaySink["cutIn"] {
-  return async (seat, kind, tier, action = kind === "win" ? "ron" : kind, notice, yakumanLayer = false) => {
+  return async (seat, kind, tier, action = kind === "win" ? "ron" : kind, notice, yakumanLayer = false, signal) => {
     const apostle = notice ? { name: notice.apostle, ability: notice.ability } : resolveApostle(seat);
     if (kind === "win" && (!tier || (tier < 2 && action !== "exhaustive"))) return;
     const art = artFor(seat, apostle?.name);
     const rel = (seat - mySeat() + 4) % 4;
     const play = (clipAction: ClipAction): Promise<void> => {
+      if (signal?.aborted) return Promise.resolve();
       const stage = host();
       const clip = clipFor(apostle?.name, clipAction);
       if (!stage || (!clip && (calls.has(clipAction) || clipAction === "exhaustive"))) return Promise.resolve();
@@ -55,8 +57,16 @@ export function makeCutIn(
       frame.className = "cutin-frame";
       const image = new Image(352, 352);
       image.alt = "";
-      image.src = !reduced && clip ? clip.url : art.still;
-      image.onerror = () => { image.onerror = null; image.src = art.still; };
+      const portrait = kind === "win" && apostle ? portraitFile(apostle.name) : undefined;
+      const still = portrait ? `${import.meta.env.BASE_URL}apostles/portraits/${portrait}.webp` : art.still;
+      image.onerror = () => {
+        if (image.getAttribute("src") === art.still) {
+          image.onerror = null;
+          return;
+        }
+        image.src = image.getAttribute("src") === still ? art.still : still;
+      };
+      image.src = !reduced && clip ? clip.url : still;
       frame.append(image);
       node.append(frame);
       if (!calls.has(clipAction)) {
@@ -85,7 +95,16 @@ export function makeCutIn(
         node.append(caption);
       }
       document.body.append(node);
-      return new Promise(resolve => setTimeout(() => { node.remove(); resolve(); }, ms));
+      return new Promise(resolve => {
+        const timer = setTimeout(finish, ms);
+        function finish() {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", finish);
+          node.remove();
+          resolve();
+        }
+        signal?.addEventListener("abort", finish, { once: true });
+      });
     };
     await play(action);
     if (kind === "win" && tier === 5 && !yakumanLayer && (action === "ron" || action === "tsumo_win")) {

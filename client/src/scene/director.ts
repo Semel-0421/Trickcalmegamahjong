@@ -34,7 +34,7 @@ export interface SceneSink {
 }
 
 export interface OverlaySink {
-  cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier, clip?: ClipAction, notice?: AbilityNotice, yakumanLayer?: boolean): Promise<void>;
+  cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier, clip?: ClipAction, notice?: AbilityNotice, yakumanLayer?: boolean, signal?: AbortSignal): Promise<void>;
   callPopup(seat: Seat, text: "치" | "퐁" | "깡"): Promise<void>;
   winScreen(event: Event, tier: WinTier, index: number, fx?: WinFxPlan): Promise<void>;
   /** First-dealer dice before the first deal. */
