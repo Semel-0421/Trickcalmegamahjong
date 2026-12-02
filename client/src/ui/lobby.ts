@@ -13,6 +13,15 @@ import { codexButton, setCodexCatalog } from "./codex/codexDialog";
 import { BOT_SPEED_LABELS, liveOptions } from "./settings";
 import { loadApostleChoice, saveApostleChoice } from "../apostleChoice";
 import { apostleLine, linesFor, nextLine } from "../lines";
+import {
+  cancelMatchmaking,
+  fetchMatchmakingStatus,
+  formatMatchmakingStatus,
+  joinMatchmaking,
+  MATCHMAKING_POLL_MS,
+  startMatchmakingNow,
+  type MatchmakingLength,
+} from "../matchmaking";
 
 /** Timer choices offered at room creation (plan 12 task 4). Default 30 + 10. */
 export const BASE_SECONDS = [30, 60, 300] as const;
@@ -61,6 +70,13 @@ export function lobby(
         <h2>빠른 시작</h2>
         <p>열린 공개 방에 바로 들어갑니다. 열린 방이 없으면 봇과 대국합니다.</p>
         <button type="button" data-practice aria-describedby="practice-help">빠른 시작</button>
+        <div class="home-matchmaking-row">
+          <select aria-label="자동 매칭 대국 길이" data-matchmaking-length>
+            <option value="hanchan">반장전</option>
+            <option value="tonpuu">동풍전</option>
+          </select>
+          <button type="button" data-matchmaking aria-haspopup="dialog">자동 매칭</button>
+        </div>
         <p id="practice-help" class="form-help" role="status"></p>
       </section>
       <form class="home-card home-create">
@@ -94,6 +110,15 @@ export function lobby(
         <button type="button" data-apostle-ok>확인</button>
         <button type="button" data-apostle-close>닫기</button>
       </div>
+    </dialog>
+    <dialog class="matchmaking-dialog panel" aria-modal="true" aria-label="자동 매칭">
+      <h2>자동 매칭</h2>
+      <p class="matchmaking-status" role="status"></p>
+      <p class="form-help matchmaking-error" role="alert"></p>
+      <div class="apostle-dialog-actions">
+        <button type="button" data-matchmaking-start-now>현재 인원으로 방 입장</button>
+        <button type="button" data-matchmaking-cancel>취소</button>
+      </div>
     </dialog>`;
   let chosen: ApostleChoice | null = loadApostleChoice();
   const setAvatar = (name: string | undefined) => {
@@ -114,6 +139,13 @@ export function lobby(
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
   const join = screen.querySelector<HTMLButtonElement>("[data-join]")!;
   const practiceButton = screen.querySelector<HTMLButtonElement>("[data-practice]")!;
+  const matchmakingButton = screen.querySelector<HTMLButtonElement>("[data-matchmaking]")!;
+  const matchmakingLengthSelect = screen.querySelector<HTMLSelectElement>("[data-matchmaking-length]")!;
+  const matchmakingDialog = screen.querySelector<HTMLDialogElement>(".matchmaking-dialog")!;
+  const matchmakingStatus = matchmakingDialog.querySelector<HTMLElement>(".matchmaking-status")!;
+  const matchmakingError = matchmakingDialog.querySelector<HTMLElement>(".matchmaking-error")!;
+  const matchmakingStartNow = matchmakingDialog.querySelector<HTMLButtonElement>("[data-matchmaking-start-now]")!;
+  const matchmakingCancel = matchmakingDialog.querySelector<HTMLButtonElement>("[data-matchmaking-cancel]")!;
   const list = screen.querySelector(".board-list")!;
   const boardToggle = screen.querySelector<HTMLButtonElement>("[data-public-rooms]")!;
   const publicDialog = screen.querySelector<HTMLDialogElement>(".public-dialog")!;
@@ -207,9 +239,11 @@ export function lobby(
     screen.classList.toggle("home-needs-nickname", missing);
     create.disabled = !valid;
     practiceButton.disabled = !valid || !catalog.length;
+    matchmakingButton.disabled = !valid;
     homeApostle.disabled = !catalog.length;
     join.disabled = !valid || !/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(code.value);
     const reason = missing ? "닉네임을 먼저 입력하세요" : "";
+    matchmakingButton.title = reason;
     const practiceLabel = "빠른 시작";
     for (const [button, label] of [[practiceButton, practiceLabel], [create, "방 만들기"], [join, "참가"]] as const) {
       button.title = reason;
@@ -313,6 +347,133 @@ export function lobby(
   join.form!.addEventListener("submit", event => {
     event.preventDefault();
     if (!join.disabled) send({ type: "join_room", nickname: nickname.value.trim(), code: code.value });
+  });
+
+  // Auto-matchmaking modal & 1.5s polling (plan: cosmetics-fairytale-matchmaking).
+  let activeTicketId: string | null = null;
+  let activeLength: MatchmakingLength = "hanchan";
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let elapsedTimer: ReturnType<typeof setInterval> | null = null;
+  let matchStartedAt = 0;
+  let lastQueued = 1;
+  let lastNeeded = 4;
+  let lastWaitSecs = 0;
+  let closedMatchmaking = false;
+  const stopMatchmakingTimers = () => {
+    if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
+    if (elapsedTimer !== null) { clearInterval(elapsedTimer); elapsedTimer = null; }
+  };
+  const closeMatchmakingDialog = () => {
+    stopMatchmakingTimers();
+    matchmakingDialog.close?.();
+    matchmakingDialog.removeAttribute("open");
+  };
+  const renderMatchmakingStatus = () => {
+    const elapsed = Math.max(lastWaitSecs, Math.floor((Date.now() - matchStartedAt) / 1000));
+    matchmakingStatus.textContent = formatMatchmakingStatus(activeLength, {
+      queued: lastQueued,
+      needed: lastNeeded,
+      wait_secs: elapsed,
+    });
+  };
+  const finishMatched = (roomCode: string) => {
+    activeTicketId = null;
+    closeMatchmakingDialog();
+    send({ type: "join_room", code: roomCode, nickname: nickname.value.trim() });
+  };
+  const cancelActiveMatchmaking = () => {
+    closedMatchmaking = true;
+    const tid = activeTicketId;
+    activeTicketId = null;
+    closeMatchmakingDialog();
+    matchmakingButton.focus({ preventScroll: true });
+    if (tid) void cancelMatchmaking(tid);
+  };
+  matchmakingButton.addEventListener("click", async () => {
+    if (matchmakingButton.disabled) return;
+    stopMatchmakingTimers();
+    activeTicketId = null;
+    closedMatchmaking = false;
+    activeLength = matchmakingLengthSelect.value === "tonpuu" ? "tonpuu" : "hanchan";
+    matchStartedAt = Date.now();
+    lastQueued = 1;
+    lastNeeded = 4;
+    lastWaitSecs = 0;
+    matchmakingError.textContent = "";
+    matchmakingStartNow.disabled = true;
+    renderMatchmakingStatus();
+    if (matchmakingDialog.showModal) matchmakingDialog.showModal();
+    else matchmakingDialog.setAttribute("open", "");
+    try {
+      const res = await joinMatchmaking(activeLength, nickname.value.trim());
+      if (closedMatchmaking) {
+        if (res.ticket_id) void cancelMatchmaking(res.ticket_id);
+        return;
+      }
+      if (res.status === "matched" && res.code) {
+        finishMatched(res.code);
+        return;
+      }
+      activeTicketId = res.ticket_id;
+      lastQueued = res.queued;
+      lastNeeded = res.needed;
+      lastWaitSecs = res.wait_secs;
+      matchmakingStartNow.disabled = false;
+      renderMatchmakingStatus();
+      elapsedTimer = setInterval(renderMatchmakingStatus, 1000);
+      pollTimer = setInterval(async () => {
+        if (!activeTicketId || closedMatchmaking || (attached && !screen.isConnected)) {
+          stopMatchmakingTimers();
+          return;
+        }
+        try {
+          const next = await fetchMatchmakingStatus(activeTicketId);
+          if (!activeTicketId || closedMatchmaking) return;
+          if (!next) {
+            stopMatchmakingTimers();
+            activeTicketId = null;
+            matchmakingStartNow.disabled = true;
+            matchmakingError.textContent = "매칭 대기 상태가 만료되었습니다.";
+            return;
+          }
+          if (next.status === "matched" && next.code) {
+            finishMatched(next.code);
+            return;
+          }
+          lastQueued = next.queued;
+          lastNeeded = next.needed;
+          lastWaitSecs = next.wait_secs;
+          renderMatchmakingStatus();
+        } catch {
+          // Keep polling on transient network errors until server expires the ticket.
+        }
+      }, MATCHMAKING_POLL_MS);
+    } catch {
+      stopMatchmakingTimers();
+      matchmakingError.textContent = "자동 매칭 연결에 실패했습니다.";
+    }
+  });
+  matchmakingStartNow.addEventListener("click", async () => {
+    if (!activeTicketId || matchmakingStartNow.disabled) return;
+    matchmakingStartNow.disabled = true;
+    matchmakingError.textContent = "";
+    try {
+      const res = await startMatchmakingNow(activeTicketId);
+      if (res && res.status === "matched" && res.code) {
+        finishMatched(res.code);
+        return;
+      }
+      matchmakingStartNow.disabled = false;
+      matchmakingError.textContent = "방 입장에 실패했습니다.";
+    } catch {
+      matchmakingStartNow.disabled = false;
+      matchmakingError.textContent = "방 입장에 실패했습니다.";
+    }
+  });
+  matchmakingCancel.addEventListener("click", cancelActiveMatchmaking);
+  matchmakingDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    cancelActiveMatchmaking();
   });
   // Clicking the home character changes its speech-bubble line (public-test request).
   const hero = screen.querySelector<HTMLElement>("[data-hero]")!;

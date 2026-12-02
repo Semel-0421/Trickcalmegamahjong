@@ -2,6 +2,7 @@ import type { PlayerView } from "../protocol/PlayerView";
 import type { AppState } from "../state";
 import { tileFace } from "../tiles";
 import type { ApostleInfo } from "../protocol/ApostleInfo";
+import { getEquippedCosmetics } from "../progression";
 import { profilePortrait, showProfileAbility } from "./profile";
 import { seatName } from "./room";
 
@@ -137,6 +138,15 @@ export function hud3d(
     label.setAttribute("aria-hidden", "true");
     label.title = nickname;
     card.append(label);
+    if (seat === view.seat) {
+      const equippedTitle = getEquippedCosmetics().title;
+      if (equippedTitle) {
+        const titleBadge = el("span", "seat-title", `«${equippedTitle}»`);
+        titleBadge.setAttribute("aria-hidden", "true");
+        titleBadge.title = equippedTitle;
+        card.append(titleBadge);
+      }
+    }
     const name = nickname + (seat === view.seat ? " (나)" : "");
     card.tabIndex = 0;
     card.setAttribute("role", "button");

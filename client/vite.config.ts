@@ -108,5 +108,5 @@ export default defineConfig({
       output: { manualChunks: (id: string) => (id.includes("node_modules/three/") ? "three" : undefined) },
     },
   },
-  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: wsTarget, ws: true }, "^/auth/": httpTarget, "^/me(/|$)": httpTarget, "^/shop(/|$)": httpTarget } },
+  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: wsTarget, ws: true }, "^/auth/": httpTarget, "^/me(/|$)": httpTarget, "^/shop(/|$)": httpTarget, "^/matchmaking/": httpTarget } },
 });

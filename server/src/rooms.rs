@@ -15,6 +15,7 @@ use rand::{
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock},
+    time::{Duration, Instant},
 };
 use tokio::sync::{mpsc, watch};
 
@@ -60,9 +61,18 @@ pub(crate) async fn run_until_closed<T>(
     }
 }
 
+#[derive(Clone, Copy)]
+struct PendingMatchmade {
+    length: GameLength,
+    created_at: Instant,
+}
+
+const PENDING_MATCHMADE_TTL: Duration = Duration::from_secs(5 * 60);
+
 #[derive(Clone)]
 pub struct Rooms {
     registry: Arc<Registry>,
+    pending: Arc<Mutex<HashMap<String, PendingMatchmade>>>,
     lobby: Arc<OnceLock<Lobby>>,
     timer: TimerConfig,
     max_rooms: Option<usize>,
@@ -82,6 +92,7 @@ impl Rooms {
     pub fn new(timer: TimerConfig) -> Self {
         Self {
             registry: Arc::default(),
+            pending: Arc::default(),
             lobby: Arc::default(),
             timer,
             max_rooms: None,
@@ -144,13 +155,18 @@ impl Rooms {
         let apostle = apostle.map(SeatApostle::validate).transpose()?;
         let mut rng = StdRng::try_from_rng(&mut SysRng).map_err(|_| ErrorCode::BadMessage)?;
         let mut registry = self.registry.lock().expect("registry lock");
+        let mut pending = self.pending.lock().expect("pending lock");
+        let now = Instant::now();
+        pending.retain(|_, p| now.duration_since(p.created_at) < PENDING_MATCHMADE_TTL);
         if let Some(max) = self.max_rooms {
             registry.retain(|_, h| !h.is_closed());
-            if registry.len() >= max {
+            if registry.len() + pending.len() >= max {
                 return Err(ErrorCode::RoomFull);
             }
         }
-        let code = new_code(&mut rng, |code| registry.contains_key(code));
+        let code = new_code(&mut rng, |code| {
+            registry.contains_key(code) || pending.contains_key(code)
+        });
         let handle = spawn_room(
             code.clone(),
             (length, public, apostle, settings),
@@ -167,6 +183,81 @@ impl Rooms {
         )?;
         registry.insert(code, handle.clone());
         Ok((handle, Seat(0)))
+    }
+
+    /// Reserves a private matchmade room code that materializes when the first player joins.
+    pub fn create_matchmade_room(&self, length: GameLength) -> Result<String, ErrorCode> {
+        let mut rng = StdRng::try_from_rng(&mut SysRng).map_err(|_| ErrorCode::BadMessage)?;
+        let mut registry = self.registry.lock().expect("registry lock");
+        let mut pending = self.pending.lock().expect("pending lock");
+        let now = Instant::now();
+        pending.retain(|_, p| now.duration_since(p.created_at) < PENDING_MATCHMADE_TTL);
+        if let Some(max) = self.max_rooms {
+            registry.retain(|_, h| !h.is_closed());
+            if registry.len() + pending.len() >= max {
+                return Err(ErrorCode::RoomFull);
+            }
+        }
+        let code = new_code(&mut rng, |code| {
+            registry.contains_key(code) || pending.contains_key(code)
+        });
+        pending.insert(
+            code.clone(),
+            PendingMatchmade {
+                length,
+                created_at: now,
+            },
+        );
+        Ok(code)
+    }
+
+    async fn join_by_code(
+        &self,
+        code: &str,
+        nickname: (String, Option<i64>),
+        out: Outbox,
+    ) -> Result<(RoomHandle, Seat), ErrorCode> {
+        let existing = {
+            let mut registry = self.registry.lock().expect("registry lock");
+            let mut pending = self.pending.lock().expect("pending lock");
+            let now = Instant::now();
+            pending.retain(|_, p| now.duration_since(p.created_at) < PENDING_MATCHMADE_TTL);
+            if let Some(handle) = registry.get(code).filter(|h| !h.is_closed()).cloned() {
+                Some(Ok(handle))
+            } else if let Some(pend) = pending.remove(code) {
+                let handle = spawn_room(
+                    code.to_string(),
+                    (pend.length, false, None, None),
+                    nickname.clone(),
+                    out.clone(),
+                    self.timer,
+                    #[cfg(test)]
+                    self.seed,
+                    (
+                        Arc::downgrade(&self.registry),
+                        Some(self.lobby().clone()),
+                        self.db.clone(),
+                    ),
+                );
+                match handle {
+                    Ok(h) => {
+                        registry.insert(code.to_string(), h.clone());
+                        return Ok((h, Seat(0)));
+                    }
+                    Err(e) => Some(Err(e)),
+                }
+            } else {
+                None
+            }
+        };
+        match existing {
+            Some(Ok(room)) => {
+                let seat = room.join(nickname, out).await?;
+                Ok((room, seat))
+            }
+            Some(Err(e)) => Err(e),
+            None => Err(ErrorCode::RoomNotFound),
+        }
     }
 
     fn get(&self, code: &str) -> Result<RoomHandle, ErrorCode> {
@@ -276,9 +367,11 @@ impl Session {
                     return Err(ErrorCode::BadMessage);
                 }
                 let nickname = self.nickname(nickname)?;
-                let room = self.rooms.get(&code)?;
-                let seat = room.join(nickname, self.out.clone()).await?;
-                self.joined = Some((room, seat));
+                self.joined = Some(
+                    self.rooms
+                        .join_by_code(&code, nickname, self.out.clone())
+                        .await?,
+                );
             }
             ClientMsg::Reconnect { code, token } => {
                 if self.joined.is_some() {
@@ -309,7 +402,7 @@ impl Session {
     }
 }
 
-pub(crate) fn nickname_checked(nickname: String) -> Result<String, ErrorCode> {
+pub fn nickname_checked(nickname: String) -> Result<String, ErrorCode> {
     let trimmed = nickname.trim();
     if nickname.chars().any(char::is_control) || !(1..=12).contains(&trimmed.chars().count()) {
         return Err(ErrorCode::BadNickname);

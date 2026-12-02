@@ -61,6 +61,16 @@ pub struct SimReport {
     /// Seat-hands behind `quest` (4 per hand).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub quest_seat_hands: u64,
+    /// Deal-in payment breakdown by han tier (including Aotenjou 13+ han outliers).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub deal_in_buckets: BTreeMap<String, DealInBucket>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DealInBucket {
+    pub count: u64,
+    pub score_sum: f64,
+    pub max_score: i64,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -215,6 +225,18 @@ impl SimReport {
             t.han_added += a.han_added;
             t.placement_points += a.placement_points;
             t.rank_sum += a.rank_sum;
+            t.deal_ins += a.deal_ins;
+            t.deal_in_score_sum += a.deal_in_score_sum;
+            t.deal_in_normal_count += a.deal_in_normal_count;
+            t.deal_in_normal_score_sum += a.deal_in_normal_score_sum;
+            t.deal_in_aotenjou_count += a.deal_in_aotenjou_count;
+            t.deal_in_max = t.deal_in_max.max(a.deal_in_max);
+        }
+        for (k, b) in &o.deal_in_buckets {
+            let t = self.deal_in_buckets.entry(k.clone()).or_default();
+            t.count += b.count;
+            t.score_sum += b.score_sum;
+            t.max_score = t.max_score.max(b.max_score);
         }
         for (k, q) in &o.quest {
             let t = self.quest.entry(k.clone()).or_default();
@@ -240,6 +262,18 @@ pub struct ApostleStats {
     pub han_added: i64,
     pub placement_points: f64,
     pub rank_sum: u64,
+    #[serde(default)]
+    pub deal_ins: u64,
+    #[serde(default)]
+    pub deal_in_score_sum: f64,
+    #[serde(default)]
+    pub deal_in_normal_count: u64,
+    #[serde(default)]
+    pub deal_in_normal_score_sum: f64,
+    #[serde(default)]
+    pub deal_in_aotenjou_count: u64,
+    #[serde(default)]
+    pub deal_in_max: i64,
 }
 
 /// Counters of one finished game; merged in seed order into the report.
@@ -250,6 +284,12 @@ pub(crate) struct GameStats {
     tsumo_wins: u64,
     draws: u64,
     deal_ins_by_seat: [u64; 4],
+    deal_in_score_by_seat: [f64; 4],
+    deal_in_normal_by_seat: [u64; 4],
+    deal_in_normal_score_by_seat: [f64; 4],
+    deal_in_aotenjou_by_seat: [u64; 4],
+    deal_in_max_by_seat: [i64; 4],
+    deal_in_buckets: BTreeMap<String, DealInBucket>,
     wins_by_seat: [u64; 4],
     han_histogram: BTreeMap<u32, u64>,
     yaku_counts: BTreeMap<String, u64>,
@@ -307,7 +347,33 @@ impl GameStats {
                     self.han_added_by_seat[winner.0 as usize] +=
                         i64::from(result.han) - i64::from(shown);
                     match from {
-                        Some(f) => self.deal_ins_by_seat[f.0 as usize] += 1,
+                        Some(f) => {
+                            let fi = f.0 as usize;
+                            let paid = (-deltas[fi]).max(0);
+                            self.deal_ins_by_seat[fi] += 1;
+                            self.deal_in_score_by_seat[fi] += paid as f64;
+                            self.deal_in_max_by_seat[fi] = self.deal_in_max_by_seat[fi].max(paid);
+                            let bucket_key = if result.han >= 13 {
+                                self.deal_in_aotenjou_by_seat[fi] += 1;
+                                "13plus_aotenjou"
+                            } else {
+                                self.deal_in_normal_by_seat[fi] += 1;
+                                self.deal_in_normal_score_by_seat[fi] += paid as f64;
+                                if result.han <= 4 {
+                                    "0_4han"
+                                } else if result.han <= 7 {
+                                    "5_7han"
+                                } else {
+                                    "8_12han"
+                                }
+                            };
+                            for key in [bucket_key, "all"] {
+                                let b = self.deal_in_buckets.entry(key.to_string()).or_default();
+                                b.count += 1;
+                                b.score_sum += paid as f64;
+                                b.max_score = b.max_score.max(paid);
+                            }
+                        }
                         None => self.tsumo_wins += 1,
                     }
                     *self.han_histogram.entry(result.han).or_default() += 1;
@@ -481,7 +547,19 @@ impl Accumulator {
                 a.han_added += stats.han_added_by_seat[s];
                 a.placement_points += result.placement_points[s];
                 a.rank_sum += u64::from(result.ranks[s]);
+                a.deal_ins += stats.deal_ins_by_seat[s];
+                a.deal_in_score_sum += stats.deal_in_score_by_seat[s];
+                a.deal_in_normal_count += stats.deal_in_normal_by_seat[s];
+                a.deal_in_normal_score_sum += stats.deal_in_normal_score_by_seat[s];
+                a.deal_in_aotenjou_count += stats.deal_in_aotenjou_by_seat[s];
+                a.deal_in_max = a.deal_in_max.max(stats.deal_in_max_by_seat[s]);
             }
+        }
+        for (k, b) in stats.deal_in_buckets {
+            let t = r.deal_in_buckets.entry(k).or_default();
+            t.count += b.count;
+            t.score_sum += b.score_sum;
+            t.max_score = t.max_score.max(b.max_score);
         }
         if self.quest {
             r.quest_seat_games += 4;
