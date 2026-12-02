@@ -65,6 +65,9 @@
 .riichi-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem; color: var(--paper); }
 .riichi-confirm p { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; margin: 0; flex-basis: 100%; justify-content: center; }
 .riichi-confirm .tile-face { width: 1.7rem; }
+.action-choice-tiles { display: inline-flex; align-items: center; gap: .28rem; }
+.action-choice-tiles .tile-face { width: 1.65rem; }
+.action-choice-tiles .tile-face.is-red { box-shadow: 0 0 0 1.5px #d93848, 0 1px 0 #0006; }
 .riichi-furiten { color: #ffb4a8; font-weight: 700; }
 .furiten-badge {
   position: absolute; left: 0; bottom: calc(100% + .35rem); z-index: 3; margin: 0;
