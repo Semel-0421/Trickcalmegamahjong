@@ -268,5 +268,185 @@
     "target": 1,
     "reward_gold": 100,
     "reward_stickers": 0
+  },
+  {
+    "id": "Q31",
+    "name": "네년 왕관 빼고 모조리 씹어먹어줄게",
+    "meme": "에르핀 멜트다운 패러디",
+    "description": "에르핀으로 화료 5회 누적",
+    "target": 5,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q32",
+    "name": "우쒸... 빠아아앙!",
+    "meme": "에르핀 추임새·간식 집착",
+    "description": "에르핀으로 1위 달성 1회",
+    "target": 1,
+    "reward_gold": 100,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q33",
+    "name": "마대자루 가져와!",
+    "meme": "네르 체벌용 마대자루",
+    "description": "네르로 론 화료 5회 누적",
+    "target": 5,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q34",
+    "name": "지독한 교단 고혈압",
+    "meme": "네르 뒷목·고혈압",
+    "description": "네르로 방총 없이 1위 달성 1회",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q35",
+    "name": "세상아, 들어라! 티그가 여기 있었다!!",
+    "meme": "티그 영웅 서사 명대사",
+    "description": "티그로 5판(만관) 이상 화료 3회",
+    "target": 3,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q36",
+    "name": "능지 버블 KIJUL",
+    "meme": "버터 대가리 꽃밭·기절 밈",
+    "description": "버터로 방총한 대국에서 화료 3회",
+    "target": 3,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q37",
+    "name": "어둠의 마탄의 사수(편순이)",
+    "meme": "시온 중2병·알바 밈",
+    "description": "시온 더 다크불릿으로 능력 발동 10회",
+    "target": 10,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q38",
+    "name": "스핔이! 호박 쪼아요!",
+    "meme": "스피키 발음·메이드 밈",
+    "description": "스피키(메이드)로 화료 3회 누적",
+    "target": 3,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q39",
+    "name": "메롱~ 약 오르지?",
+    "meme": "코미 메롱 도발 밈",
+    "description": "코미로 멘젠 화료 3회 누적",
+    "target": 3,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q40",
+    "name": "순애 주교님의 집착",
+    "meme": "죠안 순애·주교님 밈",
+    "description": "죠안으로 1위 달성 2회",
+    "target": 2,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q41",
+    "name": "시간 여행자의 스포일러",
+    "meme": "리뉴아 미래 예지 밈",
+    "description": "리뉴아로 리치 화료 5회 누적",
+    "target": 5,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q42",
+    "name": "유령 자매의 대척점",
+    "meme": "림(질서)·셰이디(장난) 콤비",
+    "description": "림과 셰이디가 같은 대국에 있을 때 1위",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q43",
+    "name": "나는 짱쎈 유령이다!",
+    "meme": "셰이디 장난꾸러기 밈",
+    "description": "셰이디로 능력 발동 5회 누적",
+    "target": 5,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q44",
+    "name": "마라맛 테마극장",
+    "meme": "우로스 마라맛 밈",
+    "description": "우로스로 1위 달성 1회",
+    "target": 1,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q45",
+    "name": "교주의 애착 인형",
+    "meme": "벨라 애착 인형 밈",
+    "description": "벨라로 쯔모 화료 5회 누적",
+    "target": 5,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q46",
+    "name": "우리는 이제 난민이 아니라오!",
+    "meme": "구릭컬 난민 탈출·부활 밈",
+    "description": "대국 10판 완주",
+    "target": 10,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q47",
+    "name": "기회를 준다고 했지 준다고는 안 했다",
+    "meme": "에피드 가챠 매운맛 밈",
+    "description": "사도 능력 발동 30회 누적",
+    "target": 30,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q48",
+    "name": "볼이 왤케 빵빵해",
+    "meme": "볼따구 정체성 밈",
+    "description": "쯔모 화료 20회 누적",
+    "target": 20,
+    "reward_gold": 150,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q49",
+    "name": "에피카의 인형극장",
+    "meme": "에피카 성우 하드캐리 연극",
+    "description": "에피카로 친(동가) 연장 2회 누적",
+    "target": 2,
+    "reward_gold": 120,
+    "reward_stickers": 1
+  },
+  {
+    "id": "Q50",
+    "name": "역시 에피드답다!",
+    "meme": "에피드 예측불가 대폭발",
+    "description": "8판(배만) 이상 고득점 화료 1회",
+    "target": 1,
+    "reward_gold": 200,
+    "reward_stickers": 2
   }
 ]

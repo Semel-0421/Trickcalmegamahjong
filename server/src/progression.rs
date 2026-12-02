@@ -252,6 +252,9 @@ impl MatchTracker {
                     if result.han >= 5 {
                         *c.entry("win_han_ge_5").or_insert(0) += 1;
                     }
+                    if result.han >= 8 {
+                        *c.entry("win_han_ge_8").or_insert(0) += 1;
+                    }
 
                     if scores_before[w] == min_score {
                         *c.entry("win_while_last").or_insert(0) += 1;
@@ -458,6 +461,76 @@ impl MatchTracker {
         }
         if self.riichi_ippatsu_tsumo[seat] > 0 {
             out.push(("ach:Q30", self.riichi_ippatsu_tsumo[seat]));
+        }
+
+        // Expanded Trickcal meme achievements Q31..Q50
+        let cond_val = |k: &str| self.conditions[seat].get(k).copied().unwrap_or(0);
+        if self.seat_has_apostle(seat, "에르핀") {
+            if self.hands_won[seat] > 0 {
+                out.push(("ach:Q31", self.hands_won[seat]));
+            }
+            out.push(("ach_if_1st:Q32", 1));
+        }
+        if self.seat_has_apostle(seat, "네르") {
+            let rons = cond_val("win_ron");
+            if rons > 0 {
+                out.push(("ach:Q33", rons));
+            }
+            if !self.dealt_in[seat] {
+                out.push(("ach_if_1st:Q34", 1));
+            }
+        }
+        if self.seat_has_apostle(seat, "티그") && cond_val("win_han_ge_5") > 0 {
+            out.push(("ach:Q35", cond_val("win_han_ge_5")));
+        }
+        if self.seat_has_apostle(seat, "버터") && self.dealt_in[seat] && self.hands_won[seat] > 0
+        {
+            out.push(("ach:Q36", self.hands_won[seat]));
+        }
+        if self.apostles[seat].as_deref() == Some("시온 더 다크불릿")
+            && cond_val("ability_used") > 0
+        {
+            out.push(("ach:Q37", cond_val("ability_used")));
+        }
+        if self.apostles[seat].as_deref() == Some("스피키(메이드)") && self.hands_won[seat] > 0
+        {
+            out.push(("ach:Q38", self.hands_won[seat]));
+        }
+        if self.seat_has_apostle(seat, "코미") && cond_val("win_menzen") > 0 {
+            out.push(("ach:Q39", cond_val("win_menzen")));
+        }
+        if self.seat_has_apostle(seat, "죠안") {
+            out.push(("ach_if_1st:Q40", 1));
+        }
+        if self.seat_has_apostle(seat, "리뉴아") && cond_val("win_riichi") > 0 {
+            out.push(("ach:Q41", cond_val("win_riichi")));
+        }
+        if (self.seat_has_apostle(seat, "림") && self.any_has_apostle("셰이디"))
+            || (self.seat_has_apostle(seat, "셰이디") && self.any_has_apostle("림"))
+        {
+            out.push(("ach_if_1st:Q42", 1));
+        }
+        if self.seat_has_apostle(seat, "셰이디") && cond_val("ability_used") > 0 {
+            out.push(("ach:Q43", cond_val("ability_used")));
+        }
+        if self.seat_has_apostle(seat, "우로스") {
+            out.push(("ach_if_1st:Q44", 1));
+        }
+        if self.seat_has_apostle(seat, "벨라") && cond_val("win_tsumo") > 0 {
+            out.push(("ach:Q45", cond_val("win_tsumo")));
+        }
+        out.push(("ach:Q46", 1));
+        if cond_val("ability_used") > 0 {
+            out.push(("ach:Q47", cond_val("ability_used")));
+        }
+        if cond_val("win_tsumo") > 0 {
+            out.push(("ach:Q48", cond_val("win_tsumo")));
+        }
+        if self.seat_has_apostle(seat, "에피카") && self.dealer_extensions[seat] > 0 {
+            out.push(("ach:Q49", self.dealer_extensions[seat]));
+        }
+        if cond_val("win_han_ge_8") > 0 {
+            out.push(("ach:Q50", cond_val("win_han_ge_8")));
         }
 
         out
@@ -834,15 +907,21 @@ mod tests {
         assert!(d0.contains(&("ach:Q26", 1_230_000)));
         assert!(d0.contains(&("ach:Q29", 2)));
         assert!(d0.contains(&("ach:Q30", 1)));
+        assert!(d0.contains(&("ach:Q46", 1)));
+        assert!(d0.contains(&("ach:Q48", 2)));
+        assert!(d0.contains(&("ach:Q50", 1)));
         assert!(d0.contains(&("ach_yaku:WorldTreeEldr", 1)));
 
         let d1 = tracker.mission_deltas(1);
         assert!(d1.contains(&("ach:Q3", 1)));
+        assert!(d1.contains(&("ach:Q33", 1)));
         assert!(d1.contains(&("ach_yaku:Tanyao", 1)));
 
         let d2 = tracker.mission_deltas(2);
         assert!(d2.contains(&("ach:Q4", 1)));
         assert!(d2.contains(&("ach:Q5", 1)));
         assert!(d2.contains(&("ach:Q6", 1)));
+        assert!(d2.contains(&("ach:Q31", 1)));
+        assert!(d2.contains(&("ach_if_1st:Q32", 1)));
     }
 }

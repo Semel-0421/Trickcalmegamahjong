@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(summary.deltas_tonpu, [30, 10, -10, -30]);
         assert_eq!(summary.deltas_hanchan, [45, 15, -15, -45]);
         assert_eq!(eco.config.daily_missions.first_place_daily_stickers, 1);
-        assert_eq!(eco.achievements.len(), 30);
+        assert_eq!(eco.achievements.len(), 50);
         for (idx, ach) in eco.achievements.iter().enumerate() {
             assert_eq!(ach.id, format!("Q{}", idx + 1));
             assert!((50..=200).contains(&ach.reward_gold));

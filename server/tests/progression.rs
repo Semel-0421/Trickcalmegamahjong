@@ -250,9 +250,9 @@ async fn achievements_progress_streak_yaku_and_claim_flow() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let achs = prog["achievements"].as_array().unwrap();
-    assert_eq!(achs.len(), 30);
+    assert_eq!(achs.len(), 50);
     assert_eq!(achs[0]["id"], "Q1");
-    assert_eq!(achs[29]["id"], "Q30");
+    assert_eq!(achs[49]["id"], "Q50");
     assert_eq!(achs[0]["unlocked"], false);
     assert_eq!(achs[0]["claimed"], false);
 
