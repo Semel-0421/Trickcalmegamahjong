@@ -1,0 +1,1 @@
+Fresh helper instructions are in AGENTS.md. Claude Code and Cursor reference it. Codex and Claude user instructions on this PC also include the dispatch rules. A low-effort Codex helper was launched with fork_context=false for browser verification. No Claude worker was launched. Built-in instructions still apply. Token usage was not benchmarked.
