@@ -1,0 +1,6 @@
+# Gold and black pin contrast
+
+- Codex worked in Semel-0421/codex-parallel with agent-bus claims. The previous PNG was d6011fe.
+- Use bright gold on the reference highlight positions and black on the other coins for 1/3/5/6/7/9 pin. One pin has a gold face with black rim and opening. Black-only 2/4/8 pin, red five pin, and the Eleaf back are byte-identical. No scoring implementation changed. The two coin fill colors have nominal relative-luminance contrast of 9.58:1, up from 1.73:1 for the previous gold pair.
+- Compared all 40 cells: only the six requested faces changed. The color regression rejected the previous PNG and passed on the new PNG. All 18 Python tile checks, 36 engine yaku tests (including Kokuiisou and Benikujaku), and the client build passed.
+- Before this change, a normal-deal private east-only bot match reached game_over on a mobile landscape viewport with 60 discard requests including two red-five pin discards. With the new PNG, desktop play discarded one pin and mobile landscape play discarded three pin. The real server acknowledged both in the player's river. Captures and evidence are under ignored scratch folders. New-asset sessions ended after the targeted checks. No physical device or deployment.

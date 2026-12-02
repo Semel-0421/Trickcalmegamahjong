@@ -40,6 +40,19 @@ function mergeByMaterial(root: Object3D, order: string[]): BufferGeometry {
 function flipV(geometry: BufferGeometry): void {
   const uv = geometry.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+  // The Blender back has placeholder UVs. Project its flat surface from the outside.
+  const back = geometry.groups[2];
+  const index = geometry.getIndex();
+  const position = geometry.getAttribute("position");
+  geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox!;
+  const width = bounds.max.x - bounds.min.x;
+  const height = bounds.max.y - bounds.min.y;
+  for (let i = back.start; i < back.start + back.count; i++) {
+    const vertex = index ? index.getX(i) : i;
+    uv.setXY(vertex, (bounds.max.x - position.getX(vertex)) / width,
+      (position.getY(vertex) - bounds.min.y) / height);
+  }
   uv.needsUpdate = true;
 }
 
