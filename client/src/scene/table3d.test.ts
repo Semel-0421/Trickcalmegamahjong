@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture, Vector3 } from "three";
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from "three";
 import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
 import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
@@ -52,6 +52,45 @@ describe("table3d", () => {
     } finally {
       scene.dispose();
       canvas.remove();
+    }
+  });
+
+  it.each([null, 1])("turns over actual winner meshes and restores the table (from %s)", async from => {
+    vi.useFakeTimers();
+    let rendered: Scene | undefined;
+    const canvas = document.createElement("canvas");
+    vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(800);
+    document.body.append(canvas);
+    const scene = createTableScene(canvas, {
+      renderer: { ...fakeRenderer(), render(world) { rendered = world; } },
+      lowSpec: true, autoRun: false, models: () => new Promise(() => undefined),
+      faces: () => new Promise(() => undefined),
+    })!;
+    try {
+      scene.resize(800, 450);
+      scene.snap(layout(dealtView({ my_draw: from === null ? 13 : null })));
+      const event = winEvent(0);
+      if (!("Win" in event)) throw new Error("expected Win");
+      Object.assign(event.Win, { from, win_tile: 13, hand: Array.from({ length: 14 }, (_, i) => i) });
+      const cleanup = scene.revealWin!(event.Win)!;
+      scene.tick(0);
+      scene.tick(16);
+      const tiles = rendered!.children.filter(item => item.name === "win-reveal-tile");
+      expect(tiles).toHaveLength(14);
+      expect(tiles.filter(tile => tile.visible)).toHaveLength(from === null ? 14 : 13);
+      expect(tiles[0].rotation.x).toBe(0);
+      await vi.advanceTimersByTimeAsync(450);
+      scene.tick(450);
+      scene.tick(800);
+      expect(tiles.every(tile => tile.visible && tile.rotation.x === -Math.PI / 2)).toBe(true);
+      expect(tiles[13].userData.tile).toBe(13);
+      cleanup();
+      expect(rendered!.children.some(item => item.name === "win-reveal-tile")).toBe(false);
+      expect(scene.meshVisible("t0")).toBe(false);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+      vi.useRealTimers();
     }
   });
 

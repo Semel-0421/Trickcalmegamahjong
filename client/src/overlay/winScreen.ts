@@ -1,6 +1,6 @@
 import type { Seat } from "../protocol/Seat";
 import type { Yaku } from "../protocol/Yaku";
-import type { OverlaySink } from "../scene/director";
+import { WIN_TILE_IMPACT_MS, type OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
 import { winFxPlan } from "../scene/winFxTier";
@@ -243,7 +243,7 @@ export function makeWinScreen(
   locateWinTile?: WinTileLocator,
 ): OverlaySink["winScreen"] {
   preloadWinFx();
-  return async (event, tier, _index, fx) => {
+  return async (event, tier, _index, fx, tableReveal) => {
     if (!("Win" in event) && !("Draw" in event)) return;
     const win = "Win" in event ? event.Win : undefined;
     const tsumo = win?.from === null;
@@ -280,7 +280,8 @@ export function makeWinScreen(
       }
       if (!reveal.hasChildNodes()) reveal.textContent = "텐파이 없음";
     }
-    layer.append(title, reveal);
+    layer.append(title);
+    if (!tableReveal) layer.append(reveal);
     const stage = host();
     if (stage) {
       const rect = stage.getBoundingClientRect();
@@ -294,7 +295,7 @@ export function makeWinScreen(
     let revealTimer: ReturnType<typeof setTimeout> | undefined;
     let impactFrame = 0;
     if (impact && anchor && win) {
-      if (tsumo) impact.append(tileFace(win.win_tile));
+      if (tsumo && !tableReveal) impact.append(tileFace(win.win_tile));
       impact.classList.add("win-impact-tile");
       impact.setAttribute("aria-hidden", "true");
       const placeImpact = (rect: DOMRect) => {
@@ -320,7 +321,7 @@ export function makeWinScreen(
         impact.remove();
         layer.dataset.win = "reveal";
         reveal.hidden = false;
-      }, 450);
+      }, WIN_TILE_IMPACT_MS);
     }
     // Tile-anchored effect (docs/design/27 6a); a yakuman scene follows it, anything else runs alongside.
     const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
@@ -373,7 +374,7 @@ export function makeWinScreen(
         : waitFor(PRESENTATION_MS[tier]);
       if (stage) {
         const cut = win
-          ? tier >= 2 && waitFor(500).then(() => {
+          ? tier >= 2 && waitFor(tableReveal ? 800 : 500).then(() => {
             if (skip?.signal.aborted) return;
             const action = tsumo ? "tsumo_win" : "ron";
             if (plan) return cutIn(win.winner, "win", tier, action, undefined, true);

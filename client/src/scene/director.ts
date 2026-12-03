@@ -22,7 +22,10 @@ export type Step =
   | { kind: "dice"; event: Event; /** The undealt wall, put on the table under the dice. */ preview?: Layout };
 
 /** `setSpeed` and `flush` are additions to the plan's interface: the Director needs them for catch-up. */
+export const WIN_TILE_IMPACT_MS = 450;
+
 export interface SceneSink {
+  revealWin?(win: Extract<Event, { Win: unknown }>["Win"]): (() => void) | undefined;
   snap(l: Layout): void;
   animate(step: Step): Promise<void>;
   /** Playback speed multiplier for running and future animations. */
@@ -36,7 +39,7 @@ export interface SceneSink {
 export interface OverlaySink {
   cutIn(seat: Seat, kind: "riichi" | "ability" | "win", tier?: WinTier, clip?: ClipAction, notice?: AbilityNotice, yakumanLayer?: boolean, signal?: AbortSignal): Promise<void>;
   callPopup(seat: Seat, text: "치" | "퐁" | "깡"): Promise<void>;
-  winScreen(event: Event, tier: WinTier, index: number, fx?: WinFxPlan): Promise<void>;
+  winScreen(event: Event, tier: WinTier, index: number, fx?: WinFxPlan, tableReveal?: boolean): Promise<void>;
   /** First-dealer dice before the first deal. */
   dice?(dice: DiceInfo, mySeat: Seat): Promise<void>;
   /** The dealer's wall-break dice before a later deal. */
@@ -287,7 +290,16 @@ export class Director {
       return;
     }
     if (step.kind === "win" || step.kind === "draw-end") {
-      await Promise.all([this.sink.animate(step), this.overlay.winScreen(step.event, step.tier, step.index, step.fx)]);
+      const cleanup = "Win" in step.event ? this.sink.revealWin?.(step.event.Win) : undefined;
+      try {
+        const args = [step.event, step.tier, step.index, step.fx] as const;
+        await Promise.all([
+          this.sink.animate(step),
+          cleanup ? this.overlay.winScreen(...args, true) : this.overlay.winScreen(...args),
+        ]);
+      } finally {
+        cleanup?.();
+      }
       return;
     }
     const scene = step.kind === "ability" ? Promise.resolve() : this.sink.animate(step);

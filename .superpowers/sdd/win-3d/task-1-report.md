@@ -1,0 +1,3 @@
+# Tabletop win reveal
+The win scene makes the winner's 3D concealed tiles visible at their hand slots. After the 450 ms tile impact, they fall toward the centre and show their faces. Ron adds a separated winning tile to the revealed hand while keeping the discard on the river. The DOM hand remains hidden; the 2D reveal is kept for the fallback board. The portrait waits until the flip has had time to play. Temporary meshes are removed when the presentation ends or the table resets.
+Unit tests checked own tsumo and ron. Local Chromium captures tested own tsumo and a bot ron, including 14 visible tiles, intermediate rotation and the flat final state. The reception lighting and art changes in the shared worktree were excluded from this commit.

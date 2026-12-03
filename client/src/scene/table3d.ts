@@ -5,13 +5,13 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { TileId } from "../protocol/TileId";
-import type { SceneSink, Step } from "./director";
+import { WIN_TILE_IMPACT_MS, type SceneSink, type Step } from "./director";
 import { cameraFor, lerp, slotPose, TABLE_CAMERA, type Pose, type Slot } from "./layout";
 import { drawPanel, panelTextureSize, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
 import { tileKind } from "../tiles";
-import { createAtlas, loadFaceAtlas, TileFactory } from "./tileMesh";
+import { createAtlas, loadFaceAtlas, TILE_H, TILE_T, TileFactory } from "./tileMesh";
 import { DICE_REST_Y, DiceRig, restingQuaternion, topFaceValue } from "./dice3d";
 import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 import { PRESENTATION_MS, type WinTier } from "./winTier";
@@ -426,6 +426,7 @@ class Table3D implements TableScene, SceneSink {
 
   /** Re-lays the table without touching the dice: late asset loads call this too. */
   private snapLayout(layout: Map<string, Slot>): void {
+    this.clearWinReveal?.();
     this.epoch++;
     this.tweens.finishAll();
     this.applyLayout(layout);
@@ -712,6 +713,76 @@ class Table3D implements TableScene, SceneSink {
   }
 
   // ---- win presentation effects ---------------------------------------------------------
+
+  private clearWinReveal?: () => void;
+
+  revealWin(win: Parameters<NonNullable<SceneSink["revealWin"]>>[0]): (() => void) | undefined {
+    this.clearWinReveal?.();
+    const slots = [...this.lastLayout.entries()].filter(([, slot]) =>
+      slot.seat === win.winner && (slot.zone === "hand" || slot.zone === "draw"));
+    const concealed = win.hand.filter(id => id !== win.win_tile);
+    const standing = slots.filter(([, slot]) => slot.zone === "hand");
+    if (standing.length !== concealed.length || !standing.length) return;
+
+    const [firstKey, first] = standing[0];
+    const mine = firstKey.startsWith("t");
+    const draw = slots.find(([, slot]) => slot.zone === "draw")?.[1];
+    const offset = first.scale * (standing.length + 0.5);
+    const winSlot: Slot = draw ?? { ...first, pos: [
+      first.pos[0] + offset * Math.cos(first.rotY),
+      first.pos[1],
+      first.pos[2] - offset * Math.sin(first.rotY),
+    ] };
+    const tiles = [...standing.map(([key, slot], i) => ({
+      slot, id: slot.tile ?? concealed[i], original: this.meshes.get(key),
+    })), { slot: winSlot, id: win.win_tile, original: this.meshes.get(slots.find(([, slot]) => slot === draw)?.[0] ?? "") }];
+    const meshes = tiles.map(({ slot, id, original }, i) => {
+      const mesh = this.tiles.create(id, false);
+      const pose = this.pose(slot);
+      mesh.name = "win-reveal-tile";
+      mesh.castShadow = !this.lowSpec;
+      this.setPose(mesh, pose);
+      mesh.visible = mine && (win.from === null || i < standing.length);
+      const visible = original?.visible ?? false;
+      if (mesh.visible && original) original.visible = false;
+      this.scene.add(mesh);
+      return { mesh, pose, original, visible };
+    });
+    let active = true;
+    const start = setTimeout(() => {
+      for (const { mesh, original } of meshes) {
+        if (original) original.visible = false;
+        mesh.visible = true;
+      }
+      const flop = (k: number) => {
+        if (!active || this.disposed) return;
+        for (const { mesh, pose } of meshes) {
+          const tilt = k * Math.PI / 2;
+          const forward = Math.sin(tilt) * TILE_H * pose.s / 2;
+          this.setPose(mesh, {
+            ...pose, rx: -tilt,
+            x: pose.x - forward * Math.sin(pose.ry),
+            z: pose.z - forward * Math.cos(pose.ry),
+            y: (Math.cos(tilt) * TILE_H + Math.sin(tilt) * TILE_T) * pose.s / 2,
+          });
+        }
+      };
+      if (reducedMotionOn()) flop(1);
+      else void this.tweens.add(280, flop, easeOutCubic);
+    }, WIN_TILE_IMPACT_MS);
+    const cleanup = () => {
+      if (!active) return;
+      active = false;
+      this.clearWinReveal = undefined;
+      clearTimeout(start);
+      for (const { mesh, original, visible } of meshes) {
+        this.scene.remove(mesh);
+        if (original) original.visible = visible;
+      }
+    };
+    this.clearWinReveal = cleanup;
+    return cleanup;
+  }
 
   private async animateWin(tier: WinTier): Promise<void> {
     this.sfx.play("win", tier);
@@ -1061,6 +1132,7 @@ class Table3D implements TableScene, SceneSink {
   };
 
   dispose(): void {
+    this.clearWinReveal?.();
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.tiles.dispose();
