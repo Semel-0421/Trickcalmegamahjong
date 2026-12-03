@@ -1,3 +1,4 @@
+import { fullscreenSupported, isFullscreen, toggleFullscreen } from "../fullscreen";
 import { FULL_FAN_NOTICE } from "../notice";
 import {
   BOT_SPEED_LABELS, SFX_THEME_LABELS, clampPercent, liveOptions, liveQuick, lowSpecOn, reducedMotionOn, resetAllSettings, setLowSpecOption,
@@ -13,7 +14,7 @@ import { deleteAccount, getAccount, PRIVACY_PATH } from "../account";
  * It lives on <body> like the other popups, because the table DOM is rebuilt on every server update.
  */
 
-const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex='-1'])";
+const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [href], [tabindex]:not([tabindex='-1'])";
 
 const playToggles: Array<[keyof QuickSettings, string, string]> = [
   ["autoSort", "자동 패 정리", "손패를 종류와 숫자 순으로 정리합니다. 끄면 남은 패의 위치를 유지합니다."],
@@ -104,7 +105,7 @@ function section(title: string, ...children: HTMLElement[]): HTMLElement {
 }
 
 /** Open the options window. A second call while it is open just returns focus to it. */
-export function openOptions(opener: Element | null = document.activeElement): HTMLDialogElement {
+export function openOptions(opener: Element | null = document.activeElement, lobbyBackground?: HTMLElement): HTMLDialogElement {
   if (open) {
     open.dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     return open.dialog;
@@ -205,6 +206,11 @@ export function openOptions(opener: Element | null = document.activeElement): HT
   });
   yes.addEventListener("click", () => {
     resetAllSettings();
+    const background = lobbyBackground?.querySelector("select");
+    if (background) {
+      background.selectedIndex = 0;
+      background.dispatchEvent(new Event("change"));
+    }
     confirm.hidden = true;
     reset.hidden = false;
     reset.focus();
@@ -266,8 +272,69 @@ export function openOptions(opener: Element | null = document.activeElement): HT
 
   const body = document.createElement("div");
   body.className = "options-body";
-  body.append(sound, play, screen, other);
-  frame.append(head, body);
+  let fullscreenCleanup: (() => void) | undefined;
+  let fullscreen: HTMLButtonElement | undefined;
+  if (lobbyBackground) {
+    dialog.classList.add("lobby-options-dialog");
+    fullscreen = document.createElement("button");
+    fullscreen.type = "button";
+    fullscreen.className = "opt-action";
+    fullscreen.disabled = !fullscreenSupported(document);
+    const fullscreenButton = fullscreen;
+    const syncFullscreen = () => {
+      const active = isFullscreen(document);
+      fullscreenButton.textContent = active ? "창 모드" : "전체화면";
+      fullscreenButton.setAttribute("aria-pressed", String(active));
+    };
+    syncFullscreen();
+    fullscreen.addEventListener("click", async () => {
+      await toggleFullscreen(document);
+      syncFullscreen();
+    });
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    document.addEventListener("webkitfullscreenchange", syncFullscreen);
+    fullscreenCleanup = () => {
+      document.removeEventListener("fullscreenchange", syncFullscreen);
+      document.removeEventListener("webkitfullscreenchange", syncFullscreen);
+    };
+    screen.prepend(fullscreen, lobbyBackground);
+    const categories = document.createElement("div");
+    categories.className = "opt-categories";
+    categories.setAttribute("role", "group");
+    categories.setAttribute("aria-label", "옵션 카테고리");
+    const more = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "기타 설정";
+    other.querySelector("h3")!.hidden = true;
+    more.append(summary, other);
+    screen.append(more);
+    const panels = [screen, sound, play];
+    const tabs = panels.map((panel, index) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "opt-action";
+      tab.textContent = panel.querySelector("h3")!.textContent;
+      panel.querySelector("h3")!.hidden = true;
+      panel.id = `lobby-option-panel-${index}`;
+      panel.hidden = index !== 0;
+      tab.setAttribute("aria-pressed", String(index === 0));
+      tab.setAttribute("aria-controls", panel.id);
+      tab.addEventListener("click", () => {
+        for (const [i, item] of panels.entries()) {
+          item.hidden = i !== index;
+          tabs[i].setAttribute("aria-pressed", String(i === index));
+        }
+        body.scrollTop = 0;
+      });
+      return tab;
+    });
+    categories.append(...tabs);
+    body.append(...panels);
+    frame.append(head, categories, body);
+  } else {
+    body.append(sound, play, screen, other);
+    frame.append(head, body);
+  }
   dialog.append(frame);
 
   const sync = () => syncs.forEach(fn => fn());
@@ -278,6 +345,7 @@ export function openOptions(opener: Element | null = document.activeElement): HT
     if (closed) return;
     closed = true;
     unsubscribe();
+    fullscreenCleanup?.();
     open = null;
     try { dialog.close?.(); } catch { /* not open */ }
     dialog.remove();
@@ -296,7 +364,7 @@ export function openOptions(opener: Element | null = document.activeElement): HT
       return;
     }
     if (event.key !== "Tab") return;
-    const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(item => !item.closest("[hidden]"));
+    const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(item => !item.closest("[hidden]") && (item.tagName === "SUMMARY" || !item.closest("details:not([open])")));
     if (items.length === 0) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -319,7 +387,7 @@ export function openOptions(opener: Element | null = document.activeElement): HT
   }
   open = { dialog, close: closeDialog };
   sync();
-  dialog.querySelector<HTMLElement>(".opt-range")?.focus();
+  (fullscreen && !fullscreen.disabled ? fullscreen : dialog.querySelector<HTMLElement>(lobbyBackground ? ".opt-categories button" : ".opt-range"))?.focus();
   return dialog;
 }
 
@@ -329,7 +397,7 @@ export function closeOptions(): void {
 }
 
 /** The gear that opens the window. `compact` is the icon-only 44x44 button for the table corner. */
-export function optionsButton({ compact = false }: { compact?: boolean } = {}): HTMLButtonElement {
+export function optionsButton({ compact = false, lobbyBackground }: { compact?: boolean; lobbyBackground?: HTMLElement } = {}): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = compact ? "options-gear is-compact" : "options-gear";
@@ -340,7 +408,8 @@ export function optionsButton({ compact = false }: { compact?: boolean } = {}): 
   const icon = document.createElement("span");
   icon.className = "options-gear-icon";
   icon.setAttribute("aria-hidden", "true");
-  icon.textContent = "⚙";
+  if (lobbyBackground) icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+  else icon.textContent = "⚙";
   button.append(icon);
   if (!compact) {
     const label = document.createElement("span");
@@ -348,6 +417,6 @@ export function optionsButton({ compact = false }: { compact?: boolean } = {}): 
     label.textContent = "설정";
     button.append(label);
   }
-  button.addEventListener("click", () => openOptions(button));
+  button.addEventListener("click", () => openOptions(button, lobbyBackground));
   return button;
 }
