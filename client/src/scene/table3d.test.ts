@@ -58,12 +58,14 @@ describe("table3d", () => {
   it.each([null, 1])("turns over actual winner meshes and restores the table (from %s)", async from => {
     vi.useFakeTimers();
     let rendered: Scene | undefined;
+    const setPixelRatio = vi.fn();
+    vi.stubGlobal("devicePixelRatio", 1);
     const canvas = document.createElement("canvas");
     vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(800);
     document.body.append(canvas);
     const scene = createTableScene(canvas, {
-      renderer: { ...fakeRenderer(), render(world) { rendered = world; } },
-      lowSpec: true, autoRun: false, models: () => new Promise(() => undefined),
+      renderer: { ...fakeRenderer(), setPixelRatio, render(world) { rendered = world; } },
+      lowSpec: false, autoRun: false, models: () => new Promise(() => undefined),
       faces: () => new Promise(() => undefined),
     })!;
     try {
@@ -79,18 +81,25 @@ describe("table3d", () => {
       expect(tiles).toHaveLength(14);
       expect(tiles.filter(tile => tile.visible)).toHaveLength(from === null ? 14 : 13);
       expect(tiles[0].rotation.x).toBe(0);
+      expect(setPixelRatio).toHaveBeenLastCalledWith(1.5);
+      const width = tiles[0].scale.x;
+      const spacing = tiles[1].position.distanceTo(tiles[0].position);
       await vi.advanceTimersByTimeAsync(450);
       scene.tick(450);
       scene.tick(800);
       expect(tiles.every(tile => tile.visible && tile.rotation.x === -Math.PI / 2)).toBe(true);
       expect(tiles[13].userData.tile).toBe(13);
+      expect(tiles[0].scale.x).toBeCloseTo(width * 1.1);
+      expect(tiles[1].position.distanceTo(tiles[0].position)).toBeCloseTo(spacing * 1.1);
       cleanup();
+      expect(setPixelRatio).toHaveBeenLastCalledWith(1);
       expect(rendered!.children.some(item => item.name === "win-reveal-tile")).toBe(false);
       expect(scene.meshVisible("t0")).toBe(false);
     } finally {
       scene.dispose();
       canvas.remove();
       vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 

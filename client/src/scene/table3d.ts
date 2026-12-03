@@ -408,15 +408,21 @@ class Table3D implements TableScene, SceneSink {
     if (this.renderer.shadowMap) this.renderer.shadowMap.enabled = !lowSpec;
     this.light.castShadow = !lowSpec;
     for (const mesh of this.meshes.values()) mesh.castShadow = !lowSpec;
-    this.renderer.setPixelRatio?.(lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
+    this.applyPixelRatio();
     if (lowSpec) this.clearSparks();
     this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
+  }
+
+  private applyPixelRatio(): void {
+    const native = globalThis.devicePixelRatio || 1;
+    const minimum = this.clearWinReveal ? 1.5 : 1;
+    this.renderer.setPixelRatio?.(this.lowSpec ? 1 : Math.min(2, Math.max(native, minimum)));
   }
 
   resize(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.renderer.setPixelRatio?.(this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
+    this.applyPixelRatio();
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     const phone = this.height < TABLE_CAMERA.phone.maxHeight && this.camera.aspect >= TABLE_CAMERA.narrowBelow;
@@ -783,6 +789,12 @@ class Table3D implements TableScene, SceneSink {
       mesh.visible = true;
       return [{ mesh, visible }];
     });
+    const rowBounds = new Map<number, { first: Slot; last: Slot }>();
+    for (const { slot } of tiles) {
+      const row = rowBounds.get(slot.seat);
+      if (row) row.last = slot;
+      else rowBounds.set(slot.seat, { first: slot, last: slot });
+    }
     const meshes = tiles.map(({ slot, id, original, visibleAtStart }) => {
       const mesh = this.tiles.create(id, false);
       const pose = this.pose(slot);
@@ -793,7 +805,10 @@ class Table3D implements TableScene, SceneSink {
       const visible = original?.visible ?? false;
       if (mesh.visible && original) original.visible = false;
       this.scene.add(mesh);
-      return { mesh, pose, original, visible };
+      const row = rowBounds.get(slot.seat)!;
+      const centerX = (row.first.pos[0] + row.last.pos[0]) / 2;
+      const centerZ = (row.first.pos[2] + row.last.pos[2]) / 2;
+      return { mesh, pose, centerX, centerZ, original, visible };
     });
     let active = true;
     const start = setTimeout(() => {
@@ -803,14 +818,16 @@ class Table3D implements TableScene, SceneSink {
       }
       const flop = (k: number) => {
         if (!active || this.disposed) return;
-        for (const { mesh, pose } of meshes) {
+        for (const { mesh, pose, centerX, centerZ } of meshes) {
+          const grow = 0.1 * k;
+          const scale = pose.s * (1 + grow);
           const tilt = k * Math.PI / 2;
-          const forward = Math.sin(tilt) * TILE_H * pose.s / 2;
+          const forward = Math.sin(tilt) * TILE_H * scale / 2;
           this.setPose(mesh, {
-            ...pose, rx: -tilt,
-            x: pose.x - forward * Math.sin(pose.ry),
-            z: pose.z - forward * Math.cos(pose.ry),
-            y: (Math.cos(tilt) * TILE_H + Math.sin(tilt) * TILE_T) * pose.s / 2,
+            ...pose, rx: -tilt, s: scale,
+            x: pose.x + (pose.x - centerX) * grow - forward * Math.sin(pose.ry),
+            z: pose.z + (pose.z - centerZ) * grow - forward * Math.cos(pose.ry),
+            y: (Math.cos(tilt) * TILE_H + Math.sin(tilt) * TILE_T) * scale / 2,
           });
         }
       };
@@ -821,6 +838,7 @@ class Table3D implements TableScene, SceneSink {
       if (!active) return;
       active = false;
       this.clearWinReveal = undefined;
+      this.applyPixelRatio();
       clearTimeout(start);
       for (const { mesh, visible } of own) mesh.visible = visible;
       for (const { mesh, original, visible } of meshes) {
@@ -829,6 +847,7 @@ class Table3D implements TableScene, SceneSink {
       }
     };
     this.clearWinReveal = cleanup;
+    this.applyPixelRatio();
     return cleanup;
   }
 
