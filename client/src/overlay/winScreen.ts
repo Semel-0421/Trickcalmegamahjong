@@ -187,19 +187,18 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
 /** Screen rect of another seat's winning tile on the table (ron discard / tsumo draw); null when it cannot be found. */
 export type WinTileLocator = (winner: Seat, from: Seat | null) => DOMRect | null;
 
-/** Where the winner's winning tile sits: right end of the own hand, else the located tile, else a spot on that seat's side. */
-function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, from: Seat | null, locate?: WinTileLocator): DOMRect | null {
-  const rect = stage.getBoundingClientRect();
-  if (winner === me) {
-    const tiles = stage.querySelectorAll(".own-hand .hand-tile");
-    const last = tiles[tiles.length - 1] ?? stage.querySelector(".own-hand");
-    const r = last?.getBoundingClientRect();
-    if (r && r.width > 0) return tiles.length ? r : new DOMRect(r.right - r.height * 0.7, r.top, r.height * 0.7, r.height);
-    return new DOMRect(rect.left + rect.width * 0.6, rect.bottom - rect.height * 0.12, rect.width / 24, rect.height / 8);
-  }
+/** Locate the actual draw or discard before hiding the interactive hand. */
+function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, from: Seat | null, id: number, locate?: WinTileLocator): DOMRect {
+  const table = stage.closest(".table-screen") ?? stage;
+  let selector = `[data-seat="${winner}"] .backs > :last-child`;
+  if (from !== null) selector = `[data-seat="${from}"] .river [data-tile="${id}"]`;
+  else if (winner === me) selector = `.own-hand .hand-tile[data-tile="${id}"]`;
+  const tile = table.querySelector(selector)?.getBoundingClientRect();
+  if (tile && tile.width > 0) return tile;
   const found = locate?.(winner, from);
   if (found && found.width > 0) return found;
-  const side = (winner - me + 4) % 4;
+  const rect = stage.getBoundingClientRect();
+  const side = ((from ?? winner) - me + 4) % 4;
   const [fx, fy] = [[0.5, 0.85], [0.85, 0.5], [0.5, 0.2], [0.15, 0.5]][side];
   const w = rect.width / 24;
   return new DOMRect(rect.left + rect.width * fx - w / 2, rect.top + rect.height * fy - w * 0.7, w, w * 1.4);
@@ -290,11 +289,30 @@ export function makeWinScreen(
       });
       document.body.append(layer);
     }
+    const anchor = win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile) : null;
+    const impact = win && anchor ? tileFace(win.win_tile) : null;
+    let revealTimer: ReturnType<typeof setTimeout> | undefined;
+    if (impact && anchor) {
+      impact.classList.add("win-impact-tile");
+      impact.setAttribute("aria-hidden", "true");
+      Object.assign(impact.style, {
+        left: `${anchor.left + anchor.width / 2}px`, top: `${anchor.top + anchor.height / 2}px`,
+        width: `${anchor.width}px`,
+      });
+      layer.dataset.win = "impact";
+      reveal.hidden = true;
+      document.body.append(impact);
+      revealTimer = setTimeout(() => {
+        impact.remove();
+        layer.dataset.win = "reveal";
+        reveal.hidden = false;
+      }, 450);
+    }
     // Tile-anchored effect (docs/design/27 6a); a yakuman scene follows it, anything else runs alongside.
     const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
     const fxRun = fx && tiers
       ? playWinTierFx({
-        host: layer, tile: win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, locateWinTile) : null, plan: fx, tiers,
+        host: layer, tile: anchor, plan: fx, tiers,
         lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
       })
       : null;
@@ -356,6 +374,8 @@ export function makeWinScreen(
     } finally {
       document.removeEventListener("pointerdown", tap, true);
       skip?.abort();
+      clearTimeout(revealTimer);
+      impact?.remove();
       fxRun?.skip();
       layer.remove();
     }

@@ -765,3 +765,28 @@
   }
 }
 
+
+/* The presentation is mounted on body, so a table refresh keeps the hand hidden. */
+body:has(> .round-presentation[data-win]) .table-screen .own-hand { visibility: hidden; }
+.round-presentation[data-win] .presentation-reveal { margin-top: auto; }
+.round-presentation .presentation-reveal[hidden] { display: none; }
+.win-impact-tile {
+  position: fixed;
+  z-index: 2147483001;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  height: auto;
+  aspect-ratio: 128 / 172;
+  outline: 2px solid #ffe9a8;
+  box-shadow: 0 0 .8rem .25rem #ffc55c;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .win-impact-tile { animation: winning-tile-pulse 450ms ease-out both; }
+  .round-presentation[data-win="reveal"] .presentation-reveal { animation: winning-hand-reveal 280ms ease-out both; }
+  @keyframes winning-tile-pulse {
+    50% { transform: translate(-50%, -50%) scale(1.12); filter: brightness(1.35); }
+  }
+  @keyframes winning-hand-reveal {
+    from { opacity: 0; transform: perspective(24rem) translateY(.6rem) rotateX(-35deg); }
+  }
+}

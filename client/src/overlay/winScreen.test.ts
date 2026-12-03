@@ -157,3 +157,28 @@ test("a tap removes the real portrait cut-in before the result screen opens", as
   expect(portrait?.isConnected).toBe(false);
   expect(layer.isConnected).toBe(false);
 });
+
+test.each([null, 1])("win tile impact precedes hand reveal (from %s)", async from => {
+  vi.useFakeTimers();
+  const event = winEvent(0);
+  if (!("Win" in event)) throw new Error("expected win fixture");
+  Object.assign(event.Win, { from, hand: [0, 5] });
+  const own = document.createElement("div");
+  own.className = "own-hand";
+  own.innerHTML = '<button class="hand-tile" data-tile="5"></button>';
+  document.body.append(own);
+  vi.spyOn(own.firstElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 20, 24, 32));
+  const locate = vi.fn(() => new DOMRect(110, 20, 24, 32));
+  const done = makeWinScreen(() => document.body, async () => {}, () => 0, undefined, undefined, locate)(event, 1, 0);
+  const layer = document.querySelector<HTMLElement>(".round-presentation")!;
+  const reveal = layer.querySelector<HTMLElement>(".presentation-reveal")!;
+  expect(document.querySelector<HTMLElement>(".win-impact-tile")?.style.left).toBe(from === null ? "22px" : "122px");
+  expect(reveal.hidden).toBe(true);
+  await vi.advanceTimersByTimeAsync(450);
+  expect(reveal.hidden).toBe(false);
+  expect(reveal.querySelector(".winning-tile")).not.toBeNull();
+  expect(document.querySelector(".win-impact-tile")).toBeNull();
+  await vi.runAllTimersAsync();
+  await done;
+  expect(layer.isConnected).toBe(false);
+});
