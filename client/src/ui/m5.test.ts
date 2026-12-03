@@ -71,9 +71,9 @@ test("public rooms button shows the count and opens the room list", () => {
   expect(root.textContent).toContain("2/4");
 });
 
-test("quick start joins a random open public room", () => {
+test("quick join joins a random open public room", () => {
   const { send, button, practice } = setup();
-  button("[data-practice]").click();
+  button("[data-quick-join]").click();
   expect(send).toHaveBeenCalledWith({ type: "join_room", nickname: "참가자", code: "ABC234" });
   expect(practice).not.toHaveBeenCalled();
 });

@@ -82,15 +82,14 @@ test("card actions show the nickname requirement and restore their labels on inp
   screen.refresh([{ code: "ABC234", host: "방장", length: "Tonpuu", humans: 2 }], []);
   const reason = "닉네임을 먼저 입력하세요";
   const actions = Array.from(screen.querySelectorAll<HTMLButtonElement>(
-    "[data-practice], [data-create], [data-join], [data-board-code]",
+    "[data-create], [data-quick-join], [data-practice], [data-join], [data-board-code]",
   ));
   for (const action of actions) {
     expect(action.disabled).toBe(true);
     expect(action.title).toBe(reason);
-    expect(action.textContent).toBe(reason);
   }
   enter(screen.querySelector<HTMLInputElement>("#nickname")!, "손님");
-  expect(actions.map(action => action.textContent)).toEqual(["빠른 시작", "방 만들기", "참가", "참가"]);
+  expect(actions.map(action => action.textContent)).toEqual(["방 만들기", "즉시 참가", "봇과 대전", "참가", "참가"]);
   expect(actions.every(action => !action.title)).toBe(true);
 });
 
@@ -157,7 +156,7 @@ test("home_apostle_button_picks_and_preapplies", () => {
     name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
     ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
   }];
-  screen.refresh([], catalog);
+  screen.refresh([{ code: "ABC234", host: "방장", length: "Tonpuu", humans: 2 }], catalog);
   const open = screen.querySelector<HTMLButtonElement>("[data-home-apostle]")!;
   // Directly under the nickname field.
   expect(open.previousElementSibling?.getAttribute("name")).toBe("nickname");
@@ -177,7 +176,8 @@ test("home_apostle_button_picks_and_preapplies", () => {
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ apostle: { apostle: "클로에", personality: null } }));
   screen.querySelector<HTMLButtonElement>("[data-practice]")!.click();
-  expect(practice).toHaveBeenCalledWith(expect.objectContaining({ apostle: { apostle: "클로에", personality: null } }));
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(practice).toHaveBeenCalledWith(expect.objectContaining({ public: false, apostle: { apostle: "클로에", personality: null } }));
   screen.remove();
   localStorage.clear();
 });
@@ -280,4 +280,39 @@ test("a chosen apostle is shown and its home lines are used instead of a random 
   expect(screen.querySelector<HTMLImageElement>(".home-apostle")!.alt).toBe("실비아");
   expect(homeLines["실비아"].home).toContain(screen.querySelector(".home-speech")!.textContent);
   localStorage.clear();
+});
+
+
+test("quick join opens a public room with an empty seat and reports when none is available", () => {
+  const send = vi.fn();
+  const practice = vi.fn();
+  const screen = lobby("손님", send, practice);
+  const quickJoin = screen.querySelector<HTMLButtonElement>("[data-quick-join]")!;
+  quickJoin.click();
+  expect(document.querySelector(".toast")!.textContent).toBe("참가할 공개 방이 없습니다.");
+  expect(send).not.toHaveBeenCalled();
+  expect(practice).not.toHaveBeenCalled();
+  screen.refresh([
+    { code: "ABC234", host: "방장", length: "Tonpuu", humans: 4 },
+    { code: "DEF234", host: "방장", length: "Hanchan", humans: 2 },
+  ], []);
+  quickJoin.click();
+  expect(send).toHaveBeenCalledWith({ type: "join_room", code: "DEF234", nickname: "손님" });
+});
+
+test("lobby background defaults to the plaza and restores a saved built-in choice", () => {
+  const key = "trickcal.lobbyBackground";
+  localStorage.setItem(key, "unknown");
+  try {
+    const screen = lobby("손님", vi.fn());
+    const select = screen.querySelector<HTMLSelectElement>(".home-background")!;
+    expect(select.value).toBe("plaza");
+    expect(select.options).toHaveLength(3);
+    select.value = "lantern-street";
+    select.dispatchEvent(new Event("change"));
+    expect(screen.querySelector(".home-sky")!.getAttribute("src")).toContain("lantern-street.webp");
+    expect(lobby("손님", vi.fn()).querySelector<HTMLSelectElement>(".home-background")!.value).toBe("lantern-street");
+  } finally {
+    localStorage.removeItem(key);
+  }
 });

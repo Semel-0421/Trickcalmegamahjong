@@ -376,3 +376,54 @@ main:has(> .lobby) { padding: 0; }
   border: 1px solid #fff2c6;
   --btn-edge: var(--honey-edge);
 }
+/* Lobby art and primary actions. Keep these colors local to the home screen. */
+.lobby {
+  --lobby-cream: #fff3da;
+  --lobby-ink: #392b35;
+  --lobby-peach: #f3a88b;
+  --lobby-butter: #f7d778;
+  --lobby-mint: #a7d6ab;
+  --lobby-sky: #a9c6f2;
+  --lobby-lilac: #cab9e8;
+}
+.lobby .home-sky { width: 100%; height: 100%; object-fit: cover; object-position: 62% center; }
+.lobby .home-title {
+  padding: .35rem .65rem; border-radius: .65rem; background: var(--lobby-cream); color: var(--lobby-ink);
+}
+.lobby .home-options { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.home-background {
+  min-height: 44px; padding: .3rem; border: 1px solid var(--lobby-ink); border-radius: .65rem;
+  background: var(--lobby-cream); color: var(--lobby-ink); font: inherit;
+}
+.lobby .home-actions {
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: .6rem;
+  padding: .85rem; border: 2px solid var(--lobby-ink); border-radius: 1.25rem;
+  background: var(--lobby-cream); box-shadow: 0 4px var(--lobby-ink);
+}
+.lobby .home-create { margin: 0; background: none; }
+.lobby .home-action {
+  display: flex; gap: .55rem; align-items: center; justify-content: flex-start;
+  width: 100%; min-height: 44px; min-width: 44px; padding: .35rem .75rem;
+  border: 2px solid var(--lobby-ink); border-radius: .85rem; color: var(--lobby-ink);
+  --btn-edge: var(--lobby-ink);
+  font-size: 1rem; font-weight: 800;
+}
+.lobby [data-create] { background: var(--lobby-peach); }
+.lobby [data-quick-join] { background: var(--lobby-butter); }
+.lobby [data-practice] { background: var(--lobby-mint); }
+.lobby .home-action:focus-visible, .home-background:focus-visible {
+  outline: 2px solid var(--lobby-ink); outline-offset: 3px;
+}
+.home-action svg {
+  width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.home-matchmaking-row button { min-height: 44px; }
+.home-actions .form-help { margin: 0; }
+.home-actions .form-help:empty { display: none; }
+@media (max-width: 760px), (max-height: 480px) {
+  .lobby .home-top { gap: .35rem .5rem; }
+  .lobby .home-options { margin: 0; }
+  .lobby .home-actions { gap: .4rem; padding: .5rem; }
+  .home-matchmaking-row button { padding-inline: .5rem; }
+}
