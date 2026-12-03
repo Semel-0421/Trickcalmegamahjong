@@ -67,6 +67,7 @@ describe("resolveYakuman", () => {
     expect(resolve(["Kokushi13", 13])).toMatchObject({ names: ["국사무쌍 13면"], theme: { id: "T01" } });
     expect(resolve(["SuuankouTanki", 13])).toMatchObject({ names: ["스안커 단기"], theme: { id: "T02" } });
     expect(resolve(["Daisuushii", 13])).toMatchObject({ names: ["대사희"], theme: { id: "T04" } });
+    expect(resolve(["JunseiRyuuiisou", 26])).toMatchObject({ names: ["순정녹일색"], theme: { id: "T06" }, multiple: 2 });
     expect(resolve(["JunseiChuuren", 13])).toMatchObject({ names: ["순정구련보등"], theme: { id: "T08" } });
   });
   it("takes the higher theme and lists every name for two yakuman, as a double", () => {

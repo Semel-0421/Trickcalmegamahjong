@@ -63,7 +63,7 @@ export const YAKUMAN: readonly { yaku: Yaku; theme: ThemeId }[] = [
   { yaku: "Daisangen", theme: "T03" },
   { yaku: "Shousuushii", theme: "T04" }, { yaku: "Daisuushii", theme: "T04" },
   { yaku: "Tsuuiisou", theme: "T05" }, { yaku: "Daichisei", theme: "T05" },
-  { yaku: "Ryuuiisou", theme: "T06" },
+  { yaku: "Ryuuiisou", theme: "T06" }, { yaku: "JunseiRyuuiisou", theme: "T06" },
   { yaku: "Chinroutou", theme: "T07" },
   { yaku: "Chuuren", theme: "T08" }, { yaku: "JunseiChuuren", theme: "T08" },
   { yaku: "Suukantsu", theme: "T09" },
