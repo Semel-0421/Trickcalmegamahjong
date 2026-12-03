@@ -205,7 +205,7 @@ pub fn settle_win_adjusted(
         }
         let seat = Seat(s);
         let scaled = personalities.scale(ordinary[s as usize], winner, seat);
-        delta[s as usize] -= scaled;
+        delta[s as usize] = delta[s as usize].saturating_sub(scaled);
     }
 
     // Liable part. Both halves of a split use the winner / liable-seat relation.
@@ -218,15 +218,18 @@ pub fn settle_win_adjusted(
         match from {
             Some(d) if d != payer => {
                 let half = round_up_100(amount / 2 + amount % 2);
-                stored_weights[payer.0 as usize] += half;
-                stored_weights[d.0 as usize] += half;
+                stored_weights[payer.0 as usize] =
+                    stored_weights[payer.0 as usize].saturating_add(half);
+                stored_weights[d.0 as usize] = stored_weights[d.0 as usize].saturating_add(half);
                 let half = personalities.scale(half, winner, payer);
-                delta[payer.0 as usize] -= half;
-                delta[d.0 as usize] -= half;
+                delta[payer.0 as usize] = delta[payer.0 as usize].saturating_sub(half);
+                delta[d.0 as usize] = delta[d.0 as usize].saturating_sub(half);
             }
             _ => {
-                stored_weights[payer.0 as usize] += amount;
-                delta[payer.0 as usize] -= personalities.scale(amount, winner, payer);
+                stored_weights[payer.0 as usize] =
+                    stored_weights[payer.0 as usize].saturating_add(amount);
+                delta[payer.0 as usize] = delta[payer.0 as usize]
+                    .saturating_sub(personalities.scale(amount, winner, payer));
             }
         }
     }
@@ -234,11 +237,12 @@ pub fn settle_win_adjusted(
         .iter_mut()
         .zip(split_stored(pay.stored, &stored_weights))
     {
-        *payment -= stored_share;
+        *payment = payment.saturating_sub(stored_share);
     }
 
-    let paid: i64 = delta.iter().sum();
-    delta[w] = -paid + deposits;
+    delta[w] = delta
+        .iter()
+        .fold(deposits, |total, &payment| total.saturating_sub(payment));
     ScoreDelta {
         delta,
         deposits_taken: deposits,
@@ -287,7 +291,11 @@ fn split_stored(stored: i64, weights: &[i64; 4]) -> [i64; 4] {
     if stored <= 0 {
         return shares;
     }
-    let weight: i64 = weights.iter().filter(|&&n| n > 0).sum();
+    let weight: i128 = weights
+        .iter()
+        .filter(|&&n| n > 0)
+        .map(|&n| i128::from(n))
+        .sum();
     if weight <= 0 {
         return shares;
     }
@@ -298,7 +306,7 @@ fn split_stored(stored: i64, weights: &[i64; 4]) -> [i64; 4] {
         let share = if n + 1 == order.len() {
             stored.saturating_sub(given)
         } else {
-            stored.saturating_mul(weights[i]) / weight
+            (i128::from(stored) * i128::from(weights[i]) / weight) as i64
         };
         given = given.saturating_add(share);
         shares[i] = share;
@@ -310,7 +318,7 @@ fn split_stored(stored: i64, weights: &[i64; 4]) -> [i64; 4] {
 /// (nothing when none or all are tenpai).
 pub fn settle_draw(tenpai: [bool; 4]) -> ScoreDelta {
     let n = tenpai.iter().filter(|&&t| t).count() as i64;
-    let mut delta = [0i64; 4];
+    let mut delta = [0; 4];
     if n != 0 && n != 4 {
         for (d, &t) in delta.iter_mut().zip(&tenpai) {
             *d = if t {

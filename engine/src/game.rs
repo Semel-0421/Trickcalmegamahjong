@@ -40,12 +40,12 @@ pub fn finalize_from(scores: [i64; 4], deposits: i64, first_dealer: Seat) -> Gam
         )
     });
     let mut final_scores = scores;
-    final_scores[order[0]] += deposits;
+    final_scores[order[0]] = final_scores[order[0]].saturating_add(deposits);
     let mut ranks = [0u8; 4];
     let mut placement_points = [0f64; 4];
     for (pos, &seat) in order.iter().enumerate() {
         ranks[seat] = pos as u8 + 1;
-        placement_points[seat] = (final_scores[seat] - consts::START_SCORE) as f64
+        placement_points[seat] = final_scores[seat].saturating_sub(consts::START_SCORE) as f64
             / consts::PLACEMENT_DIVISOR as f64
             + consts::UMA[pos] as f64;
     }

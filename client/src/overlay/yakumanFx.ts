@@ -1,3 +1,4 @@
+import { yakumanMultiple } from "../scene/winFxTier";
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
 import { loadShots, playShots, shotTimeline, yakumanMode, type LoadedShots, type Shot, type ShotPalette } from "./yakumanShots";
@@ -85,14 +86,13 @@ export function resolveYakuman(result: WinResult, nameOf: (yaku: Yaku) => string
   const counted = result.yaku.filter(([, han]) => han >= 13);
   const hits = YAKUMAN.filter(entry => counted.some(([yaku]) => yaku === entry.yaku));
   if (!hits.length) return null;
-  const total = counted.reduce((sum, [, han]) => sum + han, 0);
   // Every yakuman is named (excluded local ones too); presented ones come first and pick the theme.
   const shown = new Set(hits.map(entry => entry.yaku));
   const rest = counted.map(([yaku]) => yaku).filter(yaku => !shown.has(yaku));
   return {
     theme: THEMES.find(theme => theme.id === hits[0].theme)!,
     names: [...hits.map(entry => entry.yaku), ...rest].map(nameOf),
-    multiple: Math.floor(total / 13),
+    multiple: yakumanMultiple(result),
   };
 }
 

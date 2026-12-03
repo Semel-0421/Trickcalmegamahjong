@@ -1,3 +1,4 @@
+import "../styles/yakuman-stamp.css";
 import { winFxLabel, type WinFxPlan } from "../scene/winFxTier";
 import { loadWinFx, visibleLayers } from "./winTierFx";
 
@@ -11,6 +12,10 @@ export function resultStamp(plan: WinFxPlan): HTMLElement {
   const label = winFxLabel(plan);
   stamp.setAttribute("aria-label", label);
   stamp.textContent = label;
+  if ((plan.yakumanMultiple ?? 0) > 1) {
+    stamp.classList.add("result-stamp-multiple");
+    return stamp;
+  }
   void loadWinFx(plan.tier).then(tiers => {
     const layer = tiers && visibleLayers(tiers.def, plan.variant, false).find(l => l.id.startsWith("stamp"));
     const image = layer && tiers.images.get(layer.sheet);

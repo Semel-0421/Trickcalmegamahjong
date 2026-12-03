@@ -174,7 +174,7 @@ impl Event {
             _ => unreachable!("only round outcomes are settled"),
         };
         *deltas = delta;
-        *scores_after = std::array::from_fn(|i| scores[i] + delta[i]);
+        *scores_after = std::array::from_fn(|i| scores[i].saturating_add(delta[i]));
     }
 
     pub(crate) fn settle_adjusted(
@@ -216,6 +216,6 @@ impl Event {
             _ => unreachable!("only round outcomes are settled"),
         };
         *deltas = delta;
-        *scores_after = std::array::from_fn(|i| scores[i] + delta[i]);
+        *scores_after = std::array::from_fn(|i| scores[i].saturating_add(delta[i]));
     }
 }
