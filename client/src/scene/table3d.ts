@@ -717,7 +717,6 @@ class Table3D implements TableScene, SceneSink {
   private clearWinReveal?: () => void;
 
   revealWin(win: Parameters<NonNullable<SceneSink["revealWin"]>>[0]): (() => void) | undefined {
-    this.clearWinReveal?.();
     const slots = [...this.lastLayout.entries()].filter(([, slot]) =>
       slot.seat === win.winner && (slot.zone === "hand" || slot.zone === "draw"));
     const concealed = win.hand.filter(id => id !== win.win_tile);
@@ -734,15 +733,47 @@ class Table3D implements TableScene, SceneSink {
       first.pos[2] - offset * Math.sin(first.rotY),
     ] };
     const tiles = [...standing.map(([key, slot], i) => ({
-      slot, id: slot.tile ?? concealed[i], original: this.meshes.get(key),
-    })), { slot: winSlot, id: win.win_tile, original: this.meshes.get(slots.find(([, slot]) => slot === draw)?.[0] ?? "") }];
-    const meshes = tiles.map(({ slot, id, original }, i) => {
+      slot, id: slot.tile ?? concealed[i], original: this.meshes.get(key), visibleAtStart: mine,
+    })), {
+      slot: winSlot, id: win.win_tile, original: this.meshes.get(slots.find(([, slot]) => slot === draw)?.[0] ?? ""),
+      visibleAtStart: mine && win.from === null,
+    }];
+    return this.presentHands(tiles);
+  }
+
+  revealDraw(draw: Parameters<NonNullable<SceneSink["revealDraw"]>>[0]): (() => void) | undefined {
+    const tiles = [];
+    for (let seat = 0; seat < draw.tenpai.length; seat++) {
+      if (!draw.tenpai[seat]) continue;
+      const hand = draw.hands[seat];
+      const slots = [...this.lastLayout.entries()].filter(([, slot]) =>
+        slot.seat === seat && (slot.zone === "hand" || slot.zone === "draw"));
+      if (slots.length !== hand.length || !slots.length) return;
+      tiles.push(...slots.map(([key, slot], i) => ({
+        slot, id: slot.tile ?? hand[i], original: this.meshes.get(key), visibleAtStart: slot.tile !== null,
+      })));
+    }
+    if (tiles.length) return this.presentHands(tiles);
+  }
+
+  private presentHands(tiles: { slot: Slot; id: TileId; original?: Mesh; visibleAtStart: boolean }[]): () => void {
+    this.clearWinReveal?.();
+    const replaced = new Set(tiles.map(tile => tile.original));
+    const own = [...this.lastLayout.entries()].flatMap(([key, slot]) => {
+      if (slot.tile === null || (slot.zone !== "hand" && slot.zone !== "draw")) return [];
+      const mesh = this.meshes.get(key);
+      if (!mesh || replaced.has(mesh)) return [];
+      const visible = mesh.visible;
+      mesh.visible = true;
+      return [{ mesh, visible }];
+    });
+    const meshes = tiles.map(({ slot, id, original, visibleAtStart }) => {
       const mesh = this.tiles.create(id, false);
       const pose = this.pose(slot);
       mesh.name = "win-reveal-tile";
       mesh.castShadow = !this.lowSpec;
       this.setPose(mesh, pose);
-      mesh.visible = mine && (win.from === null || i < standing.length);
+      mesh.visible = visibleAtStart;
       const visible = original?.visible ?? false;
       if (mesh.visible && original) original.visible = false;
       this.scene.add(mesh);
@@ -775,6 +806,7 @@ class Table3D implements TableScene, SceneSink {
       active = false;
       this.clearWinReveal = undefined;
       clearTimeout(start);
+      for (const { mesh, visible } of own) mesh.visible = visible;
       for (const { mesh, original, visible } of meshes) {
         this.scene.remove(mesh);
         if (original) original.visible = visible;

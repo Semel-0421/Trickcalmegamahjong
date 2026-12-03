@@ -25,6 +25,7 @@ export type Step =
 export const WIN_TILE_IMPACT_MS = 450;
 
 export interface SceneSink {
+  revealDraw?(draw: Extract<Event, { Draw: unknown }>["Draw"]): (() => void) | undefined;
   revealWin?(win: Extract<Event, { Win: unknown }>["Win"]): (() => void) | undefined;
   snap(l: Layout): void;
   animate(step: Step): Promise<void>;
@@ -290,7 +291,9 @@ export class Director {
       return;
     }
     if (step.kind === "win" || step.kind === "draw-end") {
-      const cleanup = "Win" in step.event ? this.sink.revealWin?.(step.event.Win) : undefined;
+      const cleanup = "Win" in step.event
+        ? this.sink.revealWin?.(step.event.Win)
+        : "Draw" in step.event ? this.sink.revealDraw?.(step.event.Draw) : undefined;
       try {
         const args = [step.event, step.tier, step.index, step.fx] as const;
         await Promise.all([

@@ -94,6 +94,51 @@ describe("table3d", () => {
     }
   });
 
+  it.each(["ron", "draw"] as const)("keeps my tiles standing when only another seat reveals (%s)", async kind => {
+    vi.useFakeTimers();
+    let rendered: Scene | undefined;
+    const canvas = document.createElement("canvas");
+    vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(800);
+    document.body.append(canvas);
+    const scene = createTableScene(canvas, {
+      renderer: { ...fakeRenderer(), render(world) { rendered = world; } },
+      lowSpec: true, autoRun: false, models: () => new Promise(() => undefined),
+      faces: () => new Promise(() => undefined),
+    })!;
+    try {
+      scene.resize(800, 450);
+      scene.snap(layout(dealtView({ my_draw: null })));
+      const hand = Array.from({ length: 13 }, (_, i) => i + 20);
+      const cleanup = kind === "draw"
+        ? scene.revealDraw!({ tenpai: [false, false, true, false], hands: [[], [], hand, []],
+          deltas: [0, 0, 0, 0], scores_after: [0, 0, 0, 0] })
+        : (() => {
+          const event = winEvent(2);
+          if (!("Win" in event)) throw new Error("expected Win");
+          return scene.revealWin!({ ...event.Win, from: 1, hand: [...hand, event.Win.win_tile] });
+        })();
+      expect(scene.meshVisible("t0")).toBe(true);
+      scene.tick(0);
+      scene.tick(16);
+      expect(scene.meshVisible("h1-0")).toBe(true);
+      await vi.advanceTimersByTimeAsync(450);
+      scene.tick(450);
+      scene.tick(800);
+      const tiles = rendered!.children.filter(item => item.name === "win-reveal-tile");
+      expect(tiles).toHaveLength(kind === "draw" ? 13 : 14);
+      expect(tiles.every(tile => tile.visible && tile.rotation.x === -Math.PI / 2)).toBe(true);
+      expect(scene.meshVisible("h2-0")).toBe(false);
+      expect(scene.meshVisible("h1-0")).toBe(true);
+      cleanup!();
+      expect(scene.meshVisible("t0")).toBe(false);
+      expect(scene.meshVisible("h2-0")).toBe(true);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+      vi.useRealTimers();
+    }
+  });
+
   it("restores the camera after the tier-four watchdog finishes without frames", async () => {
     vi.useFakeTimers();
     const canvas = document.createElement("canvas");

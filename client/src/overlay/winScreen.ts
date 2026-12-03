@@ -280,6 +280,7 @@ export function makeWinScreen(
       }
       if (!reveal.hasChildNodes()) reveal.textContent = "텐파이 없음";
     }
+    if (tableReveal && !win) layer.dataset.win = "reveal";
     layer.append(title);
     if (!tableReveal) layer.append(reveal);
     const stage = host();
@@ -381,7 +382,9 @@ export function makeWinScreen(
             if (skip) return cutIn(win.winner, "win", tier, action, undefined, false, skip.signal);
             return cutIn(win.winner, "win", tier, action);
           })
-          : cutIn(mySeat(), "win", tier, "exhaustive");
+          : tableReveal
+            ? waitFor(800).then(() => cutIn(mySeat(), "win", tier, "exhaustive"))
+            : cutIn(mySeat(), "win", tier, "exhaustive");
         await Promise.all([duration, cut]);
       } else {
         await duration;
