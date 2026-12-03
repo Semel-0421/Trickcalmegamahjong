@@ -80,8 +80,8 @@ test("apostle tab shows loading until the catalog arrives", () => {
 test("lobby has a 도감 button that opens the dialog", () => {
   const screen = lobby("", vi.fn());
   document.body.append(screen);
-  const button = screen.querySelector<HTMLButtonElement>(".home-options [data-open-codex]")!;
-  expect(button.textContent).toBe("도감");
+  const button = screen.querySelector<HTMLButtonElement>(".home-tools [data-open-codex]")!;
+  expect(button.getAttribute("aria-label")).toBe("도감");
   button.click();
   expect(selectedTab()).toBe("역 일람");
 });

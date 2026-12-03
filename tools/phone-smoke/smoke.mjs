@@ -322,13 +322,13 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
     const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, vis: b.width > 0 && getComputedStyle(e).visibility !== "hidden" }; };
     return {
       hero: r(".home-apostle"), speech: r(".home-speech"),
-      practice: r("[data-practice]"), create: r("[data-create]"), pub: r("[data-public-rooms]"),
+      match: r("[data-open-matchmaking]"), create: r("[data-create]"), pub: r("[data-public-rooms]"),
       profile: r(".home-profile"),
     };
   });
   const hits = [];
   for (const a of ["hero", "speech"]) {
-    for (const b of ["practice", "create", "pub", "profile"]) {
+    for (const b of ["match", "create", "pub", "profile"]) {
       if (g[a]?.vis && g[b] && overlaps(g[a], g[b])) hits.push(`${a}/${b}`);
     }
   }
@@ -370,6 +370,7 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
   await page.waitForSelector("[data-home-apostle]:not([disabled])", { timeout: 15000 }).catch(() => {});
   await sleep(600);
   if (startGame) {
+    await page.locator("[data-public-rooms]").tap();
     await page.locator("[data-practice]").tap();
     return true;
   }

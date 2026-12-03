@@ -1,3 +1,4 @@
+import { closeOptions } from "./options";
 import { afterEach, expect, test, vi } from "vitest";
 import apostleLines from "../apostle-lines.json";
 import { lobby } from "./lobby";
@@ -82,15 +83,14 @@ test("card actions show the nickname requirement and restore their labels on inp
   screen.refresh([{ code: "ABC234", host: "방장", length: "Tonpuu", humans: 2 }], []);
   const reason = "닉네임을 먼저 입력하세요";
   const actions = Array.from(screen.querySelectorAll<HTMLButtonElement>(
-    "[data-practice], [data-create], [data-join], [data-board-code]",
+    "[data-create], [data-open-matchmaking], [data-join], [data-board-code], [data-practice]",
   ));
   for (const action of actions) {
     expect(action.disabled).toBe(true);
     expect(action.title).toBe(reason);
-    expect(action.textContent).toBe(reason);
   }
   enter(screen.querySelector<HTMLInputElement>("#nickname")!, "손님");
-  expect(actions.map(action => action.textContent)).toEqual(["빠른 시작", "방 만들기", "참가", "참가"]);
+  expect(actions.map(action => action.textContent)).toEqual(["방 만들기", "자동 매칭", "참가", "참가", "봇과 대전"]);
   expect(actions.every(action => !action.title)).toBe(true);
 });
 
@@ -157,7 +157,7 @@ test("home_apostle_button_picks_and_preapplies", () => {
     name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
     ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
   }];
-  screen.refresh([], catalog);
+  screen.refresh([{ code: "ABC234", host: "방장", length: "Tonpuu", humans: 2 }], catalog);
   const open = screen.querySelector<HTMLButtonElement>("[data-home-apostle]")!;
   // Directly under the nickname field.
   expect(open.previousElementSibling?.getAttribute("name")).toBe("nickname");
@@ -177,7 +177,8 @@ test("home_apostle_button_picks_and_preapplies", () => {
   screen.querySelector<HTMLButtonElement>("[data-create]")!.click();
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ apostle: { apostle: "클로에", personality: null } }));
   screen.querySelector<HTMLButtonElement>("[data-practice]")!.click();
-  expect(practice).toHaveBeenCalledWith(expect.objectContaining({ apostle: { apostle: "클로에", personality: null } }));
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(practice).toHaveBeenCalledWith(expect.objectContaining({ public: false, apostle: { apostle: "클로에", personality: null } }));
   screen.remove();
   localStorage.clear();
 });
@@ -280,4 +281,32 @@ test("a chosen apostle is shown and its home lines are used instead of a random 
   expect(screen.querySelector<HTMLImageElement>(".home-apostle")!.alt).toBe("실비아");
   expect(homeLines["실비아"].home).toContain(screen.querySelector(".home-speech")!.textContent);
   localStorage.clear();
+});
+
+
+test("lobby background defaults to the plaza and restores a saved built-in choice", () => {
+  const key = "trickcal.lobbyBackground";
+  localStorage.setItem(key, "unknown");
+  try {
+    const screen = lobby("손님", vi.fn());
+    screen.querySelector<HTMLButtonElement>("[data-open-options]")!.click();
+    const select = document.querySelector<HTMLSelectElement>(".home-background")!;
+    const dialog = document.querySelector(".lobby-options-dialog")!;
+    expect(dialog.querySelector('.opt-categories [aria-pressed="true"]')!.textContent).toBe("화면");
+    dialog.querySelectorAll<HTMLButtonElement>(".opt-categories button")[1].click();
+    expect(select.closest("section")!.hidden).toBe(true);
+    expect(select.value).toBe("plaza");
+    expect(select.options).toHaveLength(3);
+    select.value = "lantern-street";
+    select.dispatchEvent(new Event("change"));
+    expect(screen.querySelector(".home-sky")!.getAttribute("src")).toContain("lantern-street.webp");
+    closeOptions();
+    const reopened = lobby("손님", vi.fn());
+    expect(reopened.querySelector(".home-sky")!.getAttribute("src")).toContain("lantern-street.webp");
+    reopened.querySelector<HTMLButtonElement>("[data-open-options]")!.click();
+    expect(document.querySelector('.opt-categories [aria-pressed="true"]')!.textContent).toBe("화면");
+  } finally {
+    closeOptions();
+    localStorage.removeItem(key);
+  }
 });

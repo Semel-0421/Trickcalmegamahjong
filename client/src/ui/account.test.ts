@@ -78,6 +78,8 @@ test("logged in: nickname, record summary, and the account nickname fills the fi
   setAccount(member);
   const screen = await mount();
   expect(logins(screen)).toHaveLength(0);
+  expect([...screen.querySelectorAll(".home-tools button")].map(button => button.getAttribute("aria-label")))
+    .toEqual(["도감", "상점", "임무", "업적", "해금"]);
   expect(screen.querySelector(".account-summary")!.textContent).toBe("마작왕 · 대국 4 · 1위 1 · 평균 순위 2.50");
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   expect(nickname.value).toBe("마작왕");
