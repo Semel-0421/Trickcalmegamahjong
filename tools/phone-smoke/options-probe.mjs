@@ -53,6 +53,7 @@ for (const v of VIEWS.filter(x => !only || x.name === only)) {
   note("dialog-fits", db.x >= 0 && db.y >= 0 && db.x + db.width <= vp.width + 0.5 && db.y + db.height <= vp.height + 0.5, `dialog ${Math.round(db.width)}x${Math.round(db.height)} in ${vp.width}x${vp.height}`);
   if (/1280|812/.test(v.name)) await page.screenshot({ path: resolve(out, `options-dialog-${v.name}.png`) });
   // effects slider changes saved value, Escape returns focus
+  await page.getByRole("button", { name: "소리", exact: true }).click();
   await page.locator(".opt-range").nth(1).fill("40");
   note("persist", (await page.evaluate(() => JSON.parse(localStorage.getItem("trickcal.options")).sfxVolume)) === 40, "sfxVolume saved 40");
   await page.keyboard.press("Escape");
@@ -92,6 +93,7 @@ for (const v of VIEWS.filter(x => !only || x.name === only)) {
   await page.locator(".apostle-dialog [data-apostle-ok]").click();
   await page.waitForSelector(".apostle-dialog:not([open])", { state: "attached", timeout: 15000 });
   await sleep(800);
+  await page.locator("[data-public-rooms]").click();
   await page.locator("[data-practice]").click();
   await page.waitForSelector(".table-screen.is3d, .table-screen", { timeout: 20000 }).catch(async e => { await page.screenshot({ path: resolve(out, "probe-fail.png") }); throw e; });
   await sleep(4000);

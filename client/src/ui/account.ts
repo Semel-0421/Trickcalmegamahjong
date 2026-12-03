@@ -175,12 +175,22 @@ export function accountDialog(account: Account): HTMLDialogElement {
  * Home-screen account strip. Logged out: provider login links (only for configured providers) beside the
  * unchanged guest start. Logged in: nickname, record summary and a menu. Always: the privacy notice link.
  */
-export function accountPanel(): HTMLElement {
+export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
   const root = document.createElement("div");
   root.className = "home-account";
+  const progression = document.createElement("span");
+  progression.className = "home-tools-account";
+  lobbyTools?.append(progression);
+  const iconPaths = {
+    missionsMenu: "M9 5H5v16h14V5h-4m-6 0V3h6v4H9Zm-1 9 2 2 5-5",
+    achievementsMenu: "M8 4h8v6a4 4 0 0 1-8 0zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8",
+    shopMenu: "M5 10v10h14V10M3 10l2-5h14l2 5c-1 3-4 3-5 0-1 3-4 3-5 0-1 3-4 3-5 0H3m7 10v-5h4v5",
+    unlockMenu: "M5 11h14v10H5zm3 0V7a4 4 0 0 1 8 0m-4 8v2",
+  } as const;
   let providers: Providers = { google: false, kakao: false };
   const render = (account: Account | null, progress: FullProgress | null = getProgress()) => {
     const nodes: HTMLElement[] = [];
+    progression.replaceChildren();
     if (account) {
       const info = document.createElement("span");
       info.className = "account-summary";
@@ -197,7 +207,13 @@ export function accountPanel(): HTMLElement {
         b.className = "account-button";
         b.dataset[attr] = "";
         b.setAttribute("aria-haspopup", "dialog");
-        b.textContent = label;
+        if (lobbyTools && Object.hasOwn(iconPaths, attr)) {
+          b.title = label;
+          b.setAttribute("aria-label", label);
+          b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[attr as keyof typeof iconPaths]}"/></svg>`;
+        } else {
+          b.textContent = label;
+        }
         b.addEventListener("click", onClick);
         return b;
       };
@@ -209,6 +225,7 @@ export function accountPanel(): HTMLElement {
         badge.className = "account-badge";
         badge.textContent = String(claimableAchievements);
         badge.setAttribute("aria-label", `수령 가능한 업적 ${claimableAchievements}개`);
+        if (lobbyTools) achievementsBtn.setAttribute("aria-label", `업적, 수령 가능 ${claimableAchievements}개`);
         achievementsBtn.append(badge);
       }
       const shopBtn = mkBtn("상점", "shopMenu", () => openShopDialog());
@@ -217,7 +234,12 @@ export function accountPanel(): HTMLElement {
         const latest = getAccount();
         if (latest) openDialog(accountDialog(latest));
       });
-      nodes.push(info, missionsBtn, achievementsBtn, shopBtn, unlockBtn, menu);
+      if (lobbyTools) {
+        progression.append(shopBtn, missionsBtn, achievementsBtn, unlockBtn);
+        nodes.push(info, menu);
+      } else {
+        nodes.push(info, missionsBtn, achievementsBtn, shopBtn, unlockBtn, menu);
+      }
     } else {
       for (const [key, label] of [["google", "Google로 로그인"], ["kakao", "카카오로 로그인"]] as const) {
         if (!providers[key]) continue;

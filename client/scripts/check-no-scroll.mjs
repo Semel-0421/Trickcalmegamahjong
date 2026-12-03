@@ -107,7 +107,9 @@ async function runSize(browser, w, h, fsPass) {
         await page.locator("dialog.nickname-modal[open] button").first().click();
       }
       if (fsPass) {
-        await page.locator(".fullscreen-toggle").click({ timeout: 3000 }).catch(() => {});
+        await page.locator(".lobby [data-open-options]").click({ timeout: 3000 }).catch(() => {});
+        await page.getByRole("button", { name: "전체화면", exact: true }).click({ timeout: 3000 }).catch(() => {});
+        await page.getByRole("button", { name: "설정 닫기" }).click({ timeout: 3000 }).catch(() => {});
       }
       await page.waitForFunction(() => document.querySelector("#nickname") && !document.querySelector("dialog[open]"), null, { timeout: 5000 }).catch(() => {});
     };

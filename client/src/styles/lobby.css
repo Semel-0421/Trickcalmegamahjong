@@ -427,3 +427,59 @@ main:has(> .lobby) { padding: 0; }
   .lobby .home-actions { gap: .4rem; padding: .5rem; }
   .home-matchmaking-row button { padding-inline: .5rem; }
 }
+
+/* Main lobby controls, kept independent of table and room layouts. */
+body:has(.lobby) > .fullscreen-toggle { display: none; }
+.lobby .home-top { padding-right: 3.5rem; }
+.lobby .home-options { position: absolute; inset: 0 0 auto auto; margin: 0; }
+.lobby .home-actions {
+  align-self: center; justify-self: end; width: min(100%, 158px);
+  padding: 0; gap: 9px; border: 0; background: none; box-shadow: none;
+}
+.lobby .home-action { justify-content: center; font-size: .9rem; }
+.lobby [data-open-matchmaking] { background: var(--lobby-butter); }
+.lobby [data-public-rooms] { background: var(--lobby-mint); }
+.lobby .home-tools {
+  position: absolute; left: clamp(.8rem, 3vw, 2.25rem); bottom: .7rem;
+  display: flex; align-items: center; gap: 7px; z-index: 2;
+}
+.home-tools-account { display: flex; gap: 7px; }
+.home-tools .account-button, .home-tools .codex-button, .home-options .options-gear {
+  position: relative; padding: 0; border-radius: .75rem;
+  border: 1.5px solid var(--lobby-ink); color: var(--lobby-ink);
+  background: var(--lobby-cream); --btn-edge: var(--lobby-ink);
+}
+.home-tools svg, .home-options svg {
+  display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.home-options svg circle { fill: var(--lobby-cream); }
+.home-tools .account-badge { position: absolute; top: 0; right: 0; }
+.lobby .home-hero { padding-bottom: 3.25rem; }
+.lobby .account-link, .lobby .account-summary {
+  background: var(--lobby-cream); border-radius: .5rem; padding-inline: .45rem;
+}
+.options-dialog.lobby-options-dialog { width: min(20rem, calc(100vw - 1.5rem)); margin: .7rem .8rem auto auto; }
+.lobby-options-dialog .options-frame { grid-template-rows: auto auto minmax(0, 1fr); }
+.lobby-options-dialog .options-body { grid-template-columns: minmax(0, 1fr); }
+.lobby-options-dialog .opt-section[hidden] { display: none; }
+.lobby-options-dialog .opt-categories { display: flex; gap: .35rem; flex-wrap: wrap; padding: .5rem .65rem 0; }
+.lobby-options-dialog .opt-categories button { flex: 1; padding-inline: .35rem; }
+.lobby-options-dialog .opt-categories [aria-pressed="true"] { color: var(--paper); background: var(--green); }
+.lobby-options-dialog .opt-help { display: none; }
+.home-matchmaking-row > form { margin: 0; }
+@media (max-width: 560px) and (min-height: 481px) {
+  .lobby { padding-bottom: 4rem; }
+  .lobby .home-hero { padding-bottom: 0; }
+}
+
+.lobby-options-dialog summary { min-height: 44px; padding: .7rem .3rem; cursor: pointer; }
+.lobby-options-dialog summary + .opt-section { margin-top: .4rem; }
+.matchmaking-setup { width: min(26rem, calc(100% - 1.5rem)); color: var(--ink); }
+.matchmaking-setup::backdrop { background: rgba(45, 31, 24, .56); }
+.lobby .home-apostle-button, .lobby-options-dialog :is(.options-close, .opt-action, .opt-switch) {
+  background: #fff3da; color: #392b35; --btn-edge: #a68975;
+}
+.lobby-options-dialog .opt-switch[aria-checked="true"] { background: #e5f3ea; }
+.lobby-options-dialog .opt-danger { background: #a82b37; color: #fff; }
+.lobby-options-dialog .home-background { min-width: 5rem; }

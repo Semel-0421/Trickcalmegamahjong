@@ -46,7 +46,6 @@ test("board_renders_rows_and_empty_state", () => {
 });
 
 test("picker opens as dialog and Esc closes it returning focus", () => {
-  // No open room: quick start falls back to a bot game and its picker.
   const { root, button } = setup({ board: [] });
   const trigger = button("[data-practice]");
   trigger.click();
@@ -55,27 +54,20 @@ test("picker opens as dialog and Esc closes it returning focus", () => {
   expect(document.activeElement).toBe(dialog.querySelector("input[type=search]"));
   dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   expect(dialog.open).toBe(false);
-  expect(document.activeElement).toBe(trigger);
+  expect(document.activeElement).toBe(button("[data-public-rooms]"));
 });
 
-test("public rooms button shows the count and opens the room list", () => {
+test("public rooms button keeps its label and the room list refreshes", () => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   const { root, button, send, practice } = setup();
   const toggle = button("[data-public-rooms]");
-  expect(toggle?.textContent).toBe("공개 방 1개");
+  expect(toggle?.textContent).toBe("공개 방 목록");
   toggle.click();
   expect(root.querySelector<HTMLDialogElement>(".public-dialog")!.open).toBe(true);
   render({ ...initialState, board: [...board, { ...board[0]!, code: "XYZ234" }] },
     root, send, "test", vi.fn(), practice);
-  expect(toggle.textContent).toBe("공개 방 2개");
+  expect(toggle.textContent).toBe("공개 방 목록");
   expect(root.textContent).toContain("2/4");
-});
-
-test("quick join joins a random open public room", () => {
-  const { send, button, practice } = setup();
-  button("[data-quick-join]").click();
-  expect(send).toHaveBeenCalledWith({ type: "join_room", nickname: "참가자", code: "ABC234" });
-  expect(practice).not.toHaveBeenCalled();
 });
 
 test("join_from_board_sends_join_room", () => {

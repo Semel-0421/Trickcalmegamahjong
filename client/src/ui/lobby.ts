@@ -5,7 +5,6 @@ import type { ClientMsg } from "../protocol/ClientMsg";
 import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
-import { showToast } from "../toast";
 import { optionsButton } from "./options";
 import { accountPanel } from "./account";
 import { getAccount, subscribeAccount } from "../account";
@@ -67,11 +66,7 @@ export function lobby(
         <p id="nickname-help" class="form-help home-help"></p>
       </div>
       <h1 class="home-title">트릭컬 메가 마작</h1>
-      <div class="home-options">
-        <select class="home-background" aria-label="로비 배경">
-          ${Object.entries(BACKGROUNDS).map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}
-        </select>
-      </div>
+      <div class="home-options"></div>
     </header>
     <div class="home-hero" role="button" tabindex="0" aria-label="캐릭터를 눌러 대사 바꾸기" data-hero>
       <img class="home-apostle" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="352" height="352">
@@ -79,20 +74,12 @@ export function lobby(
     </div>
     <div class="home-modes lobby-options home-actions">
       <form class="home-create">
-        <button class="home-action" data-create aria-describedby="nickname-help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v11h14V9m-7 3v5m-2.5-2.5h5"/></svg>방 만들기</button>
+        <button class="home-action" data-create aria-describedby="nickname-help">방 만들기</button>
       </form>
-      <button class="home-action" type="button" data-quick-join aria-describedby="nickname-help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h6v16h-6M3 12h12m-4-4 4 4-4 4"/></svg>즉시 참가</button>
-      <button class="home-action" type="button" data-practice aria-describedby="nickname-help practice-help"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V4m-3 8v1m6-1v1m-6 3h6"/></svg>봇과 대전</button>
-      <div class="home-matchmaking-row">
-        <button type="button" data-public-rooms aria-haspopup="dialog" aria-controls="public-rooms">공개 방</button>
-        <select aria-label="자동 매칭 대국 길이" data-matchmaking-length>
-          <option value="hanchan">반장전</option>
-          <option value="tonpuu">동풍전</option>
-        </select>
-        <button type="button" data-matchmaking aria-haspopup="dialog">자동 매칭</button>
-      </div>
-      <p id="practice-help" class="form-help" role="status"></p>
+      <button class="home-action" type="button" data-open-matchmaking aria-haspopup="dialog">자동 매칭</button>
+      <button class="home-action" type="button" data-public-rooms aria-haspopup="dialog" aria-controls="public-rooms">공개 방 목록</button>
     </div>
+    <div class="home-tools"></div>
     <dialog class="public-dialog panel" aria-modal="true" aria-label="공개 방 목록">
       <h2>공개 방</h2>
       <ul id="public-rooms" class="board-list"></ul>
@@ -101,7 +88,11 @@ export function lobby(
         <input id="room-code" name="code" maxlength="6" placeholder="6자리" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button data-join>참가</button>
       </form>
-      <div class="apostle-dialog-actions"><button type="button" data-close-public>닫기</button></div>
+      <p id="practice-help" class="form-help" role="status"></p>
+      <div class="apostle-dialog-actions">
+        <button type="button" data-practice aria-describedby="nickname-help practice-help">봇과 대전</button>
+        <button type="button" data-close-public>닫기</button>
+      </div>
     </dialog>
     <dialog class="practice-picker panel" role="dialog" aria-modal="true" aria-label="사도 선택">
       <button type="button" data-close-practice>닫기</button>
@@ -114,6 +105,17 @@ export function lobby(
         <button type="button" data-apostle-close>닫기</button>
       </div>
     </dialog>
+    <dialog class="matchmaking-setup panel" data-matchmaking-setup aria-label="자동 매칭 설정">
+      <h2>자동 매칭</h2>
+      <div class="home-matchmaking-row">
+        <select aria-label="자동 매칭 대국 길이" data-matchmaking-length>
+          <option value="hanchan">반장전</option>
+          <option value="tonpuu">동풍전</option>
+        </select>
+        <button type="button" data-matchmaking>매칭 시작</button>
+        <form method="dialog"><button type="submit">닫기</button></form>
+      </div>
+    </dialog>
     <dialog class="matchmaking-dialog panel" aria-modal="true" aria-label="자동 매칭">
       <h2>자동 매칭</h2>
       <p class="matchmaking-status" role="status"></p>
@@ -123,7 +125,12 @@ export function lobby(
         <button type="button" data-matchmaking-cancel>취소</button>
       </div>
     </dialog>`;
-  const background = screen.querySelector<HTMLSelectElement>(".home-background")!;
+  const background = document.createElement("select");
+  background.className = "home-background";
+  for (const [key, label] of Object.entries(BACKGROUNDS)) background.add(new Option(label, key));
+  const backgroundRow = document.createElement("label");
+  backgroundRow.className = "opt-row";
+  backgroundRow.append("로비 배경", background);
   const backdrop = screen.querySelector<HTMLImageElement>(".home-sky")!;
   try {
     const saved = localStorage.getItem(BACKGROUND_KEY);
@@ -153,14 +160,25 @@ export function lobby(
     avatar.replaceChildren(image);
   };
   setAvatar(chosen?.apostle ?? lastApostle);
-  screen.querySelector(".home-options")!.append(codexButton("yaku"), optionsButton());
-  screen.querySelector(".home-top")!.insertBefore(accountPanel(), screen.querySelector(".home-options"));
+  const tools = screen.querySelector<HTMLElement>(".home-tools")!;
+  const codex = codexButton("yaku");
+  codex.setAttribute("aria-label", "도감");
+  codex.title = "도감";
+  codex.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/></svg>';
+  tools.append(codex);
+  screen.querySelector(".home-options")!.append(optionsButton({ compact: true, lobbyBackground: backgroundRow }));
+  screen.querySelector(".home-profile")!.after(accountPanel(tools));
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
   const join = screen.querySelector<HTMLButtonElement>("[data-join]")!;
-  const quickJoin = screen.querySelector<HTMLButtonElement>("[data-quick-join]")!;
   const practiceButton = screen.querySelector<HTMLButtonElement>("[data-practice]")!;
+  const matchmakingSetup = screen.querySelector<HTMLDialogElement>("[data-matchmaking-setup]")!;
+  const openMatchmaking = screen.querySelector<HTMLButtonElement>("[data-open-matchmaking]")!;
+  openMatchmaking.addEventListener("click", () => {
+    if (matchmakingSetup.showModal) matchmakingSetup.showModal();
+    else matchmakingSetup.setAttribute("open", "");
+  });
   const matchmakingButton = screen.querySelector<HTMLButtonElement>("[data-matchmaking]")!;
   const matchmakingLengthSelect = screen.querySelector<HTMLSelectElement>("[data-matchmaking-length]")!;
   const matchmakingDialog = screen.querySelector<HTMLDialogElement>(".matchmaking-dialog")!;
@@ -180,7 +198,6 @@ export function lobby(
   const speech = screen.querySelector<HTMLElement>(".home-speech")!;
   const BLANK_GIF = heroArt.getAttribute("src")!;
   let catalog: ApostleInfo[] = [];
-  let openRooms: BoardRoom[] = [];
   // Feedback 2026-11-22 item 7: with no chosen apostle, one implemented apostle is featured per visit.
   let featured: string | undefined;
   const speaker = () => chosen?.apostle ?? featured;
@@ -260,14 +277,14 @@ export function lobby(
     screen.querySelector("#practice-help")!.textContent = !missing && !catalog.length ? "사도 목록을 기다리는 중입니다." : "";
     screen.classList.toggle("home-needs-nickname", missing);
     create.disabled = !valid;
-    quickJoin.disabled = !valid;
+    openMatchmaking.disabled = !valid;
     practiceButton.disabled = !valid || !catalog.length;
     matchmakingButton.disabled = !valid;
     homeApostle.disabled = !catalog.length;
     join.disabled = !valid || !/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/.test(code.value);
     const reason = missing ? "닉네임을 먼저 입력하세요" : "";
     matchmakingButton.title = reason;
-    for (const button of [practiceButton, quickJoin, create, join]) button.title = reason;
+    for (const button of [practiceButton, openMatchmaking, create, join]) button.title = reason;
     join.textContent = reason || "참가";
     for (const button of list.querySelectorAll<HTMLButtonElement>("button")) {
       button.disabled = !valid;
@@ -289,7 +306,7 @@ export function lobby(
     practicePicker.close();
     practicePicker.querySelector(".apostle-picker")?.remove();
     practiceButton.setAttribute("aria-expanded", "false");
-    practiceButton.focus({ preventScroll: true });
+    boardToggle.focus({ preventScroll: true });
   };
   closeButton.addEventListener("click", closePicker);
   practicePicker.addEventListener("keydown", event => {
@@ -338,18 +355,10 @@ export function lobby(
     event.preventDefault();
     closeApostleDialog();
   });
-  quickJoin.addEventListener("click", () => {
-    const open = openRooms.filter(room => room.humans < 4);
-    if (!open.length) {
-      showToast("참가할 공개 방이 없습니다.");
-      return;
-    }
-    const room = open[Math.floor(Math.random() * open.length)];
-    send({ type: "join_room", nickname: nickname.value.trim(), code: room.code });
-  });
   practiceButton.addEventListener("click", () => {
     if (practiceButton.disabled) return;
     const length = selectedLength();
+    closePublic();
     // A home-screen apostle skips the picker (plan 12 task 10).
     if (chosen && catalog.some(entry => entry.name === chosen!.apostle)) {
       practice({ type: "create_room", nickname: nickname.value.trim(), length, public: false, apostle: chosen, settings: settings() });
@@ -408,11 +417,15 @@ export function lobby(
     const tid = activeTicketId;
     activeTicketId = null;
     closeMatchmakingDialog();
-    matchmakingButton.focus({ preventScroll: true });
+    openMatchmaking.focus({ preventScroll: true });
     if (tid) void cancelMatchmaking(tid);
   };
   matchmakingButton.addEventListener("click", async () => {
     if (matchmakingButton.disabled) return;
+    if (matchmakingSetup.open) {
+      matchmakingSetup.close?.();
+      matchmakingSetup.removeAttribute("open");
+    }
     stopMatchmakingTimers();
     activeTicketId = null;
     closedMatchmaking = false;
@@ -519,7 +532,6 @@ export function lobby(
   function refresh(rooms: BoardRoom[], apostles: ApostleInfo[]): void {
     catalog = apostles;
     setCodexCatalog(apostles);
-    openRooms = rooms;
     if (!featured && !chosen) {
       // Implemented apostles: a portrait and written home lines (21 in the client data).
       const pool = apostles.filter(entry => Boolean(portraitFile(entry.name)) && apostleLine(entry.name, "home", () => 0) !== null);
@@ -528,7 +540,6 @@ export function lobby(
         showHero();
       }
     }
-    boardToggle.textContent = `공개 방 ${rooms.length}개`;
     const rows = rooms.map(room => {
       const row = document.createElement("li");
       const summary = document.createElement("span");
