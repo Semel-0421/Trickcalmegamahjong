@@ -3,23 +3,39 @@
 use crate::rules::consts::HONBA_HAN_CAP;
 use crate::tile::Seat;
 
-/// `fu * 2^(han + 2)`. Never panics: the result saturates at `i64::MAX`
-/// (for 20 fu from han 57 on).
-pub fn base_points(fu: u32, han: u32) -> i64 {
+fn as_points<E: serde::de::Error>(number: serde_json::Number) -> Result<i128, E> {
+    number
+        .as_i128()
+        .ok_or_else(|| E::custom("expected integer points in i128 range"))
+}
+
+// The tagged protocol buffers its payload before reading the score fields.
+pub(crate) fn deserialize_points<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i128, D::Error> {
+    as_points(serde::Deserialize::deserialize(d)?)
+}
+
+pub(crate) fn deserialize_scores<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<[i128; 4], D::Error> {
+    let [a, b, c, d] = serde::Deserialize::deserialize(d)?;
+    Ok([as_points(a)?, as_points(b)?, as_points(c)?, as_points(d)?])
+}
+
+/// `fu * 2^(han + 2)`, saturating only when the result exceeds 128-bit points.
+pub fn base_points(fu: u32, han: u32) -> i128 {
+    let shift = han.saturating_add(2);
     if fu == 0 {
         return 0;
     }
-    let shift = han as u64 + 2;
-    // fu < 2^32, so any shift above 90 certainly exceeds i64::MAX and would overflow i128.
-    if shift > 90 {
-        return i64::MAX;
+    if shift >= 127 || i128::from(fu) > (i128::MAX >> shift) {
+        i128::MAX
+    } else {
+        i128::from(fu) << shift
     }
-    let v = (fu as i128) << shift;
-    i64::try_from(v).unwrap_or(i64::MAX)
 }
 
-/// Round up to the next multiple of 100 (saturating near `i64::MAX`).
-pub fn round_up_100(x: i64) -> i64 {
+/// Round up to the next multiple of 100 (saturating near `i128::MAX`).
+pub fn round_up_100(x: i128) -> i128 {
     let r = x.rem_euclid(100);
     if r == 0 { x } else { x.saturating_add(100 - r) }
 }
@@ -33,13 +49,13 @@ pub fn honba_han(honba: u32) -> u32 {
 pub enum Payment {
     Ron {
         from: Seat,
-        amount: i64,
+        amount: i128,
     },
     /// Per-payer amounts. When the winner is the dealer, all three children pay
     /// `child_pays` and `dealer_pays` is set equal to it (there is no dealer payer).
     Tsumo {
-        dealer_pays: i64,
-        child_pays: i64,
+        dealer_pays: i128,
+        child_pays: i128,
     },
 }
 
@@ -47,8 +63,8 @@ pub enum Payment {
 /// Ron: child x4, dealer x6. Tsumo: dealer-paid x2 / child-paid x1 (dealer win: x2 each).
 /// Every amount is rounded up to 100. A ron without `from` is a caller bug and
 /// is attributed to seat 0 rather than panicking.
-pub fn win_payment(base: i64, winner_is_dealer: bool, tsumo: bool, from: Option<Seat>) -> Payment {
-    let mul = |k: i64| round_up_100(base.saturating_mul(k));
+pub fn win_payment(base: i128, winner_is_dealer: bool, tsumo: bool, from: Option<Seat>) -> Payment {
+    let mul = |k: i128| round_up_100(base.saturating_mul(k));
     if tsumo {
         if winner_is_dealer {
             let each = mul(2);
@@ -74,7 +90,7 @@ pub fn win_payment(base: i64, winner_is_dealer: bool, tsumo: bool, from: Option<
 mod tests {
     use super::*;
 
-    fn child_ron(fu: u32, han: u32) -> i64 {
+    fn child_ron(fu: u32, han: u32) -> i128 {
         match win_payment(base_points(fu, han), false, false, Some(Seat(1))) {
             Payment::Ron { amount, .. } => amount,
             _ => unreachable!(),
@@ -146,12 +162,12 @@ mod tests {
 
     #[test]
     fn huge_han_saturates_without_panic() {
-        assert_eq!(base_points(30, 200), i64::MAX);
-        assert_eq!(base_points(20, 56), 20i64 << 58);
-        assert_eq!(base_points(20, 57), i64::MAX);
-        assert_eq!(base_points(20, 61), i64::MAX);
+        assert_eq!(base_points(30, 200), i128::MAX);
+        assert_eq!(base_points(20, 56), 20i128 << 58);
+        assert_eq!(base_points(20, 100), 20i128 << 102);
+        assert_eq!(base_points(20, 121), i128::MAX);
         assert!(matches!(
-            win_payment(i64::MAX, true, false, Some(Seat(1))),
+            win_payment(i128::MAX, true, false, Some(Seat(1))),
             Payment::Ron { .. }
         ));
         assert_eq!(base_points(0, 5), 0);

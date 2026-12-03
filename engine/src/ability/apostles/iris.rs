@@ -62,7 +62,7 @@ mod tests {
     use super::*;
     use crate::ability::hooks::ScoreSnap;
 
-    fn ctx(scores: [i64; 4]) -> AbilityCtx {
+    fn ctx(scores: [i128; 4]) -> AbilityCtx {
         AbilityCtx {
             seat: Seat(0),
             dealer: Seat(0),
@@ -152,7 +152,7 @@ mod tests {
     }
 
     // Seat 1 = 아이리스. Seat 3 leads, seat 0 second.
-    const SCORES: [i64; 4] = [30_000, 20_000, 10_000, 40_000];
+    const SCORES: [i128; 4] = [30_000, 20_000, 10_000, 40_000];
 
     fn iris_ctx() -> AbilityCtx {
         AbilityCtx {

@@ -67,7 +67,7 @@ fn han_of(events: &[Event]) -> u32 {
     expect_win(events).1.han
 }
 
-fn deltas_of(events: &[Event]) -> [i64; 4] {
+fn deltas_of(events: &[Event]) -> [i128; 4] {
     expect_win(events).0
 }
 
@@ -329,7 +329,7 @@ fn festa_call_still_clears_ippatsu() {
 
 #[test]
 fn varie_menzen_rank_rise_adds_one() {
-    let run = |on: bool, behind: i64| {
+    let run = |on: bool, behind: i128| {
         let (mut r, _) = fresh([IDLE, HAKU, IDLE, IDLE], "1z9s", 0);
         no_dora(&mut r);
         r.scores[1] = consts::START_SCORE - behind;
@@ -439,7 +439,7 @@ fn mayo_one_payer_pays_an_extra_han() {
         }
     }
     assert_eq!(changed, 1);
-    assert_eq!(with.iter().sum::<i64>(), 0);
+    assert_eq!(with.iter().sum::<i128>(), 0);
     assert!(with[0] > plain[0]);
 }
 
@@ -555,7 +555,7 @@ fn ide_stores_the_deal_in_and_collects_it_from_the_next_payer() {
 
 #[test]
 fn ide_stored_tsumo_follows_the_payment_ratio() {
-    let run = |stored: i64| {
+    let run = |stored: i128| {
         let (mut r, _) = fresh([HAKU, IDLE, IDLE, IDLE], "9s", 0);
         no_dora(&mut r);
         if stored > 0 {

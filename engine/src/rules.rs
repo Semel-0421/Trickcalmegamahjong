@@ -4,17 +4,17 @@ use serde::{Deserialize, Serialize};
 
 /// Numbers from the implementation rules (docs/design/09_구현규칙.md).
 pub mod consts {
-    pub const START_SCORE: i64 = 25_000_000;
-    pub const RIICHI_DEPOSIT: i64 = 1_000_000;
+    pub const START_SCORE: i128 = 25_000_000;
+    pub const RIICHI_DEPOSIT: i128 = 1_000_000;
     /// Total moved by the noten penalty.
-    pub const NOTEN_PENALTY_TOTAL: i64 = 3_000_000;
+    pub const NOTEN_PENALTY_TOTAL: i128 = 3_000_000;
     /// Honba adds `min(honba, HONBA_HAN_CAP)` han.
     pub const HONBA_HAN_CAP: u32 = 3;
     /// Uma added to the placement score for 1st..4th.
-    pub const UMA: [i64; 4] = [30, 10, -10, -30];
-    pub const PLACEMENT_DIVISOR: i64 = 500_000;
+    pub const UMA: [i128; 4] = [30, 10, -10, -30];
+    pub const PLACEMENT_DIVISOR: i128 = 500_000;
     /// Sum of all scores plus deposits on the table, always.
-    pub const TOTAL_POINTS: i64 = 4 * START_SCORE;
+    pub const TOTAL_POINTS: i128 = 4 * START_SCORE;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn constants_match_design() {
         assert_eq!(consts::TOTAL_POINTS, 100_000_000);
-        assert_eq!(consts::UMA.iter().sum::<i64>(), 0);
+        assert_eq!(consts::UMA.iter().sum::<i128>(), 0);
     }
 
     #[test]

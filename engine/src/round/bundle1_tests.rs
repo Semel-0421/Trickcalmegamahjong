@@ -222,16 +222,16 @@ fn ghost(tile: TileId) -> RiverTile {
     }
 }
 
-fn ron_deltas(base: i64, winner: u8, from: u8, deposits: i64) -> [i64; 4] {
+fn ron_deltas(base: i128, winner: u8, from: u8, deposits: i128) -> [i128; 4] {
     let factor = if winner == 0 { 6 } else { 4 };
     let amount = round_up_100(base.saturating_mul(factor));
-    let mut deltas = [0i64; 4];
+    let mut deltas = [0i128; 4];
     deltas[from as usize] -= amount;
     deltas[winner as usize] += amount + deposits;
     deltas
 }
 
-fn tsumo_deltas(base: i64) -> [i64; 4] {
+fn tsumo_deltas(base: i128) -> [i128; 4] {
     let each = round_up_100(base.saturating_mul(2));
     [each * 3, -each, -each, -each]
 }
@@ -1542,7 +1542,7 @@ fn assert_delta(
     delta: i32,
     winner: u8,
     from: u8,
-    deposits: i64,
+    deposits: i128,
     tsumo: bool,
 ) {
     let (deltas, res) = expect_win(ev);

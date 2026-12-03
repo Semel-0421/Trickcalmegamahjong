@@ -407,5 +407,5 @@ fn bundle3_aila_does_not_add_a_charge_to_an_immune_seat() {
     .delta;
     assert_eq!(delta[2], 0);
     assert!(delta[3] < 0);
-    assert_eq!(delta.iter().sum::<i64>(), 0);
+    assert_eq!(delta.iter().sum::<i128>(), 0);
 }

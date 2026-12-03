@@ -15,23 +15,36 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct GameResult {
     /// Scores after leftover deposits went to 1st.
-    pub final_scores: [i64; 4],
+    #[serde(deserialize_with = "crate::points::deserialize_scores")]
+    pub final_scores: [i128; 4],
     /// Unclaimed riichi deposits awarded to first place at game end.
-    pub leftover_deposits: i64,
+    #[serde(deserialize_with = "crate::points::deserialize_points")]
+    pub leftover_deposits: i128,
     /// Placement per seat, 1..=4.
     pub ranks: [u8; 4],
     /// `(score - 25,000,000) / 500,000 + uma`.
+    #[serde(deserialize_with = "deserialize_placement_points")]
     pub placement_points: [f64; 4],
 }
 
+fn deserialize_placement_points<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<[f64; 4], D::Error> {
+    let decimal: [serde_json::Number; 4] = Deserialize::deserialize(d)?;
+    let [Some(a), Some(b), Some(c), Some(d)] = decimal.map(|n| n.as_f64()) else {
+        return Err(serde::de::Error::custom("expected finite placement points"));
+    };
+    Ok([a, b, c, d])
+}
+
 /// Final standings with seat 0 as the first dealer.
-pub fn finalize(scores: [i64; 4], deposits: i64) -> GameResult {
+pub fn finalize(scores: [i128; 4], deposits: i128) -> GameResult {
     finalize_from(scores, deposits, Seat(0))
 }
 
 /// Final standings. Leftover deposits go to 1st; ties go to the seat closer to the first
 /// dealer (counting on from `first_dealer`).
-pub fn finalize_from(scores: [i64; 4], deposits: i64, first_dealer: Seat) -> GameResult {
+pub fn finalize_from(scores: [i128; 4], deposits: i128, first_dealer: Seat) -> GameResult {
     let mut order: [usize; 4] = [0, 1, 2, 3];
     order.sort_by_key(|&i| {
         (
@@ -82,8 +95,8 @@ pub struct Game {
 
 #[derive(Clone, Debug)]
 struct SettledRound {
-    scores: [i64; 4],
-    deposits: i64,
+    scores: [i128; 4],
+    deposits: i128,
     renchan: bool,
     next_honba: u32,
 }
@@ -227,7 +240,7 @@ impl Game {
         Ok(events)
     }
 
-    pub fn scores(&self) -> [i64; 4] {
+    pub fn scores(&self) -> [i128; 4] {
         match &self.result {
             Some(r) => r.final_scores,
             None => self
@@ -238,7 +251,7 @@ impl Game {
     }
 
     /// Riichi sticks on the table, in points.
-    pub fn deposits(&self) -> i64 {
+    pub fn deposits(&self) -> i128 {
         match self.result {
             Some(_) => 0,
             None => self
@@ -392,7 +405,7 @@ mod tests {
         )
     }
 
-    fn win(winner: u8, from: Option<u8>, deposits: i64) -> Event {
+    fn win(winner: u8, from: Option<u8>, deposits: i128) -> Event {
         Event::Win {
             winner: Seat(winner),
             from: from.map(Seat),
@@ -561,7 +574,7 @@ mod tests {
         else {
             unreachable!()
         };
-        assert_eq!(deltas.iter().sum::<i64>(), 500_000);
+        assert_eq!(deltas.iter().sum::<i128>(), 500_000);
         assert_eq!(
             scores_after,
             deltas.map(|delta| consts::START_SCORE + delta)
@@ -630,7 +643,7 @@ mod tests {
         advance(&mut g, win(1, Some(2), 0));
         assert_eq!(g.round_label(), (TileKind(27), 2));
         assert_eq!(g.honba(), 0);
-        assert_eq!(g.scores().iter().sum::<i64>() + g.deposits(), 100_000_000);
+        assert_eq!(g.scores().iter().sum::<i128>() + g.deposits(), 100_000_000);
         // dealer win keeps the deal and adds honba
         advance(&mut g, win(1, None, 0));
         assert_eq!(g.round_label(), (TileKind(27), 2));
@@ -704,13 +717,13 @@ mod tests {
             r.final_scores,
             [24_000_000, 28_000_000, 24_000_000, 24_000_000]
         );
-        assert_eq!(r.final_scores.iter().sum::<i64>(), 100_000_000);
+        assert_eq!(r.final_scores.iter().sum::<i128>(), 100_000_000);
         // through the game: deposits left on the table at the end are paid out too
         let mut g = at(game(GameLength::Tonpuu), 3);
         advance(&mut g, draw([false; 4]));
         assert!(g.result().is_some());
         assert_eq!(g.deposits(), 0);
-        assert_eq!(g.scores().iter().sum::<i64>(), 100_000_000);
+        assert_eq!(g.scores().iter().sum::<i128>(), 100_000_000);
     }
 
     /// Play until the round index reaches `target` (or the game ends), taking the first

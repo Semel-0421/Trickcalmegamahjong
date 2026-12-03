@@ -98,7 +98,7 @@ async fn play(mut ws: Socket, seat: Seat) {
                 assert!(round >= 3);
                 assert!(commits.is_empty());
                 assert_eq!(seed_hex.len(), 64);
-                assert_eq!(result.final_scores.iter().sum::<i64>(), 100_000_000);
+                assert_eq!(result.final_scores.iter().sum::<i128>(), 100_000_000);
                 ws.close(None).await.unwrap();
                 return;
             }

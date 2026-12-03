@@ -9,8 +9,8 @@ impl Round {
         dealer: Seat,
         round_wind: TileKind,
         honba: u32,
-        scores: [i64; 4],
-        deposits: i64,
+        scores: [i128; 4],
+        deposits: i128,
         apostles: &[Option<SeatApostle>; 4],
         ability: [AbilityState; 4],
         seed: &GameSeed,
@@ -41,8 +41,8 @@ impl Round {
         first_dealer: Seat,
         round_wind: TileKind,
         honba: u32,
-        scores: [i64; 4],
-        deposits: i64,
+        scores: [i128; 4],
+        deposits: i128,
         apostles: &[Option<SeatApostle>; 4],
         mut ability: [AbilityState; 4],
         seed: &GameSeed,
@@ -91,8 +91,8 @@ impl Round {
         dealer: Seat,
         round_wind: TileKind,
         honba: u32,
-        scores: [i64; 4],
-        deposits: i64,
+        scores: [i128; 4],
+        deposits: i128,
     ) -> Round {
         Round {
             rules,
@@ -313,12 +313,12 @@ impl Round {
         }
     }
 
-    pub fn scores(&self) -> [i64; 4] {
+    pub fn scores(&self) -> [i128; 4] {
         self.scores
     }
 
     /// Riichi sticks on the table (carried in plus accepted this round), in points.
-    pub fn deposits(&self) -> i64 {
+    pub fn deposits(&self) -> i128 {
         self.deposits
     }
 

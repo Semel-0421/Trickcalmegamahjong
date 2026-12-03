@@ -85,6 +85,8 @@ fn four_wind_ankan_after_double_riichi_win_on_last_discard() {
         units += entry.1 / 13;
     }
     assert_eq!(units, 7);
-    assert_eq!(scores_after[0], i64::MAX);
+    assert!(scores_after[0] > i128::from(i64::MAX));
+    assert!(scores_after[0] < i128::MAX);
+    assert_eq!(scores_after.iter().sum::<i128>(), 4 * START_SCORE);
     assert_eq!(result.yaku.iter().filter(|(_, han)| *han >= 13).count(), 5);
 }

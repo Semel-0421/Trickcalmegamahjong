@@ -22,7 +22,7 @@ impl PersonalityCtx {
         Self::default()
     }
 
-    fn scale(self, amount: i64, winner: Seat, payer: Seat) -> i64 {
+    fn scale(self, amount: i128, winner: Seat, payer: Seat) -> i128 {
         scale_payment(
             amount,
             self.abilities,
@@ -36,8 +36,8 @@ impl PersonalityCtx {
 /// already includes the riichi sticks taken from the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScoreDelta {
-    pub delta: [i64; 4],
-    pub deposits_taken: i64,
+    pub delta: [i128; 4],
+    pub deposits_taken: i128,
 }
 
 /// Atamahane: of several ron claimants only the first seat after the discarder wins.
@@ -69,7 +69,7 @@ pub fn settle_win(
     from: Option<Seat>,
     dealer: Seat,
     result: &WinResult,
-    deposits: i64,
+    deposits: i128,
     pao: &[(PaoYaku, Seat)],
 ) -> ScoreDelta {
     settle_win_with(
@@ -93,11 +93,11 @@ pub struct PaymentMods {
     /// Like `extra_han`, but only when this seat is the discarder.
     pub extra_ron_han: [u32; 4],
     /// Fixed points this seat pays the winner, before personality.
-    pub fixed: [i64; 4],
+    pub fixed: [i128; 4],
     /// Extra points split across the payers in their pre-personality payment ratio.
     /// The remainder goes to the lowest seat index. Personality does not scale it:
     /// the amount was already a settled payment.
-    pub stored: i64,
+    pub stored: i128,
     /// Ron only: the two seats who are not the discarder each pay half of the
     /// discarder's unadjusted ron amount.
     pub spread_ron: bool,
@@ -110,7 +110,7 @@ pub fn settle_win_with(
     from: Option<Seat>,
     dealer: Seat,
     result: &WinResult,
-    deposits: i64,
+    deposits: i128,
     pao: &[(PaoYaku, Seat)],
     personalities: PersonalityCtx,
 ) -> ScoreDelta {
@@ -133,16 +133,16 @@ pub fn settle_win_adjusted(
     from: Option<Seat>,
     dealer: Seat,
     result: &WinResult,
-    deposits: i64,
+    deposits: i128,
     pao: &[(PaoYaku, Seat)],
     personalities: PersonalityCtx,
     pay: &PaymentMods,
 ) -> ScoreDelta {
     let w = winner.0 as usize;
     let winner_is_dealer = winner == dealer;
-    let mut delta = [0i64; 4];
+    let mut delta = [0i128; 4];
 
-    let mut liabilities: Vec<(Seat, i64)> = Vec::new();
+    let mut liabilities: Vec<(Seat, i128)> = Vec::new();
     let mut seen: Vec<PaoYaku> = Vec::new();
     for &(p, payer) in pao {
         if payer == winner || seen.contains(&p) {
@@ -160,14 +160,14 @@ pub fn settle_win_adjusted(
         };
         liabilities.push((payer, base_points(result.fu, yaku_han(y, false) + extra)));
     }
-    let liable: i64 = liabilities
+    let liable: i128 = liabilities
         .iter()
-        .fold(0i64, |a, &(_, b)| a.saturating_add(b))
+        .fold(0i128, |a, &(_, b)| a.saturating_add(b))
         .min(result.base);
     let rest = result.base - liable;
 
     // Ordinary part, then payment adjustments, then personality (A13).
-    let mut ordinary = [0i64; 4];
+    let mut ordinary = [0i128; 4];
     for s in 0..4u8 {
         if s == winner.0 {
             continue;
@@ -250,12 +250,12 @@ pub fn settle_win_adjusted(
 }
 
 fn payer_share(
-    base: i64,
+    base: i128,
     winner_is_dealer: bool,
     from: Option<Seat>,
     dealer: Seat,
     seat: Seat,
-) -> i64 {
+) -> i128 {
     match win_payment(base, winner_is_dealer, from.is_none(), from) {
         Payment::Tsumo {
             dealer_pays,
@@ -277,36 +277,40 @@ fn payer_share(
     }
 }
 
-fn boosted_base(base: i64, han: u32) -> i64 {
+fn boosted_base(base: i128, han: u32) -> i128 {
     let shift = han.min(16);
-    match 1i64.checked_shl(shift) {
+    match 1i128.checked_shl(shift).filter(|&factor| factor > 0) {
         Some(factor) => base.saturating_mul(factor),
-        None => i64::MAX,
+        None => i128::MAX,
     }
 }
 
 /// Split `stored` by the positive payment weights. Remainder goes to the lowest seat.
-fn split_stored(stored: i64, weights: &[i64; 4]) -> [i64; 4] {
-    let mut shares = [0i64; 4];
+fn split_stored(stored: i128, weights: &[i128; 4]) -> [i128; 4] {
+    let mut shares = [0i128; 4];
     if stored <= 0 {
         return shares;
     }
-    let weight: i128 = weights
+    // shortcut: halve extreme weights before multiplying, revisit if score precision grows again.
+    let mut weights = *weights;
+    while weights
         .iter()
-        .filter(|&&n| n > 0)
-        .map(|&n| i128::from(n))
-        .sum();
+        .any(|&weight| weight > i128::MAX / stored.max(4))
+    {
+        weights = weights.map(|weight| weight / 2);
+    }
+    let weight: i128 = weights.iter().filter(|&&n| n > 0).copied().sum();
     if weight <= 0 {
         return shares;
     }
     let mut order: Vec<usize> = (0..4).filter(|&i| weights[i] > 0).collect();
     order.sort_by_key(|&i| std::cmp::Reverse(i));
-    let mut given = 0i64;
+    let mut given = 0i128;
     for (n, &i) in order.iter().enumerate() {
         let share = if n + 1 == order.len() {
             stored.saturating_sub(given)
         } else {
-            (i128::from(stored) * i128::from(weights[i]) / weight) as i64
+            stored.saturating_mul(weights[i]) / weight
         };
         given = given.saturating_add(share);
         shares[i] = share;
@@ -317,7 +321,7 @@ fn split_stored(stored: i64, weights: &[i64; 4]) -> [i64; 4] {
 /// Noten payments of an exhaustive draw: 3,000,000 moves from noten to tenpai seats
 /// (nothing when none or all are tenpai).
 pub fn settle_draw(tenpai: [bool; 4]) -> ScoreDelta {
-    let n = tenpai.iter().filter(|&&t| t).count() as i64;
+    let n = tenpai.iter().filter(|&&t| t).count() as i128;
     let mut delta = [0; 4];
     if n != 0 && n != 4 {
         for (d, &t) in delta.iter_mut().zip(&tenpai) {
@@ -426,7 +430,7 @@ mod tests {
         assert_eq!(s.delta[2], -14_418_000);
         assert_eq!(s.delta[3], -9_175_100);
         assert_eq!(s.delta[1], 18_350_100 + 14_418_000 + 9_175_100);
-        assert_eq!(s.delta.iter().sum::<i64>(), 0);
+        assert_eq!(s.delta.iter().sum::<i128>(), 0);
     }
 
     #[test]
@@ -538,7 +542,7 @@ mod tests {
         assert_eq!(s.delta[2], -300);
         assert_eq!(s.delta[3], -300);
         assert_eq!(s.delta[1], 600 + 300 + 300 + 3_000_000);
-        assert_eq!(s.delta.iter().sum::<i64>(), 3_000_000);
+        assert_eq!(s.delta.iter().sum::<i128>(), 3_000_000);
     }
 
     #[test]
@@ -648,8 +652,8 @@ mod tests {
             pay.halve[(x as usize) % 4] = x.is_multiple_of(5);
             pay.extra_han[((x >> 3) as usize) % 4] = (x % 3) as u32;
             pay.extra_ron_han[((x >> 7) as usize) % 4] = ((x >> 1) % 3) as u32;
-            pay.fixed[((x >> 5) as usize) % 4] = ((x % 4) as i64) * 500_000;
-            pay.stored = ((x % 7) as i64) * 1_000;
+            pay.fixed[((x >> 5) as usize) % 4] = ((x % 4) as i128) * 500_000;
+            pay.stored = ((x % 7) as i128) * 1_000;
             pay.spread_ron = from.is_some() && x.is_multiple_of(3);
             let d = settle_win_adjusted(
                 winner,
@@ -661,7 +665,7 @@ mod tests {
                 PersonalityCtx::off(),
                 &pay,
             );
-            assert_eq!(d.delta.iter().sum::<i64>(), d.deposits_taken);
+            assert_eq!(d.delta.iter().sum::<i128>(), d.deposits_taken);
             assert!(d.delta[winner.0 as usize] >= 0);
             for s in 0..4 {
                 if s != winner.0 as usize {
@@ -693,7 +697,7 @@ mod tests {
                     1 => pay.extra_han[((x >> 3) as usize) % 4] = 1 + (x % 2) as u32,
                     2 => pay.extra_ron_han[((x >> 4) as usize) % 4] = 1,
                     3 => pay.fixed[((x >> 5) as usize) % 4] = 500_000,
-                    4 => pay.stored = 1_000 + ((x % 9) as i64) * 100,
+                    4 => pay.stored = 1_000 + ((x % 9) as i128) * 100,
                     _ => pay.spread_ron = from.is_some(),
                 }
                 let d = settle_win_adjusted(
@@ -706,7 +710,7 @@ mod tests {
                     PersonalityCtx::off(),
                     &pay,
                 );
-                assert_eq!(d.delta.iter().sum::<i64>(), d.deposits_taken);
+                assert_eq!(d.delta.iter().sum::<i128>(), d.deposits_taken);
                 for s in 0..4 {
                     if s != winner.0 as usize {
                         assert!(d.delta[s] <= 0);

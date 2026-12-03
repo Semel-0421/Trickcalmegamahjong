@@ -11,7 +11,7 @@ fn from_first_dealer(seat: usize, first_dealer: Seat) -> usize {
 
 /// Ranks 1..=4. A tied score goes to the seat closer to the first dealer (counting on from
 /// `first_dealer`), the same rule as the final ranking.
-pub fn ranks(scores: [i64; 4], first_dealer: Seat) -> [u8; 4] {
+pub fn ranks(scores: [i128; 4], first_dealer: Seat) -> [u8; 4] {
     let mut order = [0usize, 1, 2, 3];
     order.sort_by_key(|&i| {
         (
@@ -27,14 +27,14 @@ pub fn ranks(scores: [i64; 4], first_dealer: Seat) -> [u8; 4] {
 }
 
 /// Seat in first place under [`ranks`].
-pub fn leader(scores: [i64; 4], first_dealer: Seat) -> Seat {
+pub fn leader(scores: [i128; 4], first_dealer: Seat) -> Seat {
     let order = ranks(scores, first_dealer);
     Seat(order.iter().position(|&r| r == 1).unwrap_or(0) as u8)
 }
 
 /// Highest-scoring payer other than `winner`. A tie goes to the seat closer to the first dealer.
-pub fn best_payer(scores: [i64; 4], winner: Seat, first_dealer: Seat) -> (Seat, i64) {
-    let mut best: Option<(usize, i64)> = None;
+pub fn best_payer(scores: [i128; 4], winner: Seat, first_dealer: Seat) -> (Seat, i128) {
+    let mut best: Option<(usize, i128)> = None;
     for (i, &score) in scores.iter().enumerate() {
         if i == winner.0 as usize {
             continue;

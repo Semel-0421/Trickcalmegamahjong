@@ -21,7 +21,8 @@ pub struct WinResult {
     pub han: u32,
     pub fu: u32,
     /// `fu x 2^(han+2)`
-    pub base: i64,
+    #[serde(deserialize_with = "crate::points::deserialize_points")]
+    pub base: i128,
     /// Winning wait of the chosen reading. Omitted from the protocol.
     #[serde(skip)]
     #[cfg_attr(feature = "typescript", ts(skip))]
@@ -197,7 +198,7 @@ mod tests {
         ("567m222s678p44p", [chi], ctx("7p", false, false))
     }
 
-    fn ron_amount(base: i64) -> i64 {
+    fn ron_amount(base: i128) -> i128 {
         match win_payment(base, false, false, Some(Seat(1))) {
             Payment::Ron { amount, .. } => amount,
             _ => unreachable!(),
@@ -256,7 +257,7 @@ mod tests {
         let w = eval("19m19p19s12345677z", &[], &c, &[kind("7z")], &[], 0).expect("kokushi");
         assert_eq!(w.yaku, vec![(Yaku::Kokushi, 13)]);
         assert_eq!((w.dora, w.han, w.fu), (2, 15, 25));
-        assert_eq!(w.base, 25 * (1i64 << 17));
+        assert_eq!(w.base, 25 * (1i128 << 17));
     }
 
     #[test]
@@ -280,7 +281,7 @@ mod tests {
         let c = ctx("8p", false, true);
         let w = eval("22334455667788p", &[], &c, &[], &[], 0).expect("daisharin");
         assert_eq!((w.han, w.fu), (24, 30));
-        let chiitoi_base = 25 * (1i64 << (20 + 2));
+        let chiitoi_base = 25 * (1i128 << (20 + 2));
         assert!(w.base > chiitoi_base);
         let names: Vec<Yaku> = w.yaku.iter().map(|(y, _)| *y).collect();
         assert!(names.contains(&Yaku::Ryanpeikou) && names.contains(&Yaku::Pinfu));
