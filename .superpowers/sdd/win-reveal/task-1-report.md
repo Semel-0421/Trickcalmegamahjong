@@ -1,0 +1,3 @@
+# Win tile and hand reveal
+Tsumo uses the drawn tile; ron uses the discard. The focused tile pulses for 450 ms, then the winner's hand flips into view. The local hand is hidden throughout the presentation and restored on cleanup. Reduced motion shows the highlight and hand without motion.
+Real desktop Chromium runs used the tenhou_kokushi13 and ron deals. Both captured impact before reveal, hidden local hand, 14 revealed winning tiles and local hand restoration. Recordings and computed-style traces are in scratch. The worktree-wide client suite had one cosmetics failure against a pre-existing uncommitted table3d change.

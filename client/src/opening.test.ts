@@ -48,6 +48,18 @@ describe("playOpening", () => {
     expect(document.querySelector(".opening")).toBeNull();
   });
 
+  it("starts on the background and skips on the next background click", async () => {
+    vi.stubGlobal("fetch", head(true));
+    const done = playOpening();
+    await tick();
+    const overlay = document.querySelector<HTMLElement>(".opening")!;
+    overlay.click();
+    expect(overlay.querySelector("video")).not.toBeNull();
+    overlay.click();
+    await done;
+    expect(overlay.isConnected).toBe(false);
+  });
+
   it("ends on error", async () => {
     vi.stubGlobal("fetch", head(true));
     const p = playOpening();

@@ -216,7 +216,7 @@ fn play(config: &SimConfig, seed: u64) -> Outcome {
             .unwrap_or_else(|e| panic!("bot action {action:?} of {seat:?} refused: {e:?}"));
         stats.record(&events);
         stats.record(&game.start_next_round());
-        let mut total = game.scores().iter().sum::<i64>() + game.deposits();
+        let mut total = game.scores().iter().sum::<i128>() + game.deposits();
         if fault == Some(FaultKind::BreakConservation) && actions == 7 {
             total += 1;
         }

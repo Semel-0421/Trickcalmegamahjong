@@ -13,18 +13,18 @@ export async function playOpening(doc: Document = document, src = "/opening/open
     overlay.className = "opening";
     const btn = doc.createElement("button");
     btn.className = "opening-start";
-    btn.textContent = "탭해서 시작";
+    btn.textContent = "화면 어디든 눌러 시작";
     overlay.appendChild(btn);
     doc.body.appendChild(overlay);
 
-        const skip = doc.createElement("button");
+    const skip = doc.createElement("button");
     skip.className = "opening-skip";
-    skip.textContent = "스킵 ▶▶";
+    skip.textContent = "화면 어디든 눌러 스킵";
     const swallow = (e: Event) => {
       e.stopPropagation(); e.preventDefault();
-      if (e.type === "click" && e.target === skip) finish();
+      if (e.type === "click") finish();
     };
-    const events = ["click", "pointerdown", "keydown"];
+    const events = ["click", "pointerdown"];
     let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => {
       clearTimeout(timer);
@@ -33,7 +33,7 @@ export async function playOpening(doc: Document = document, src = "/opening/open
       resolve();
     };
 
-    btn.addEventListener("click", () => {
+    overlay.addEventListener("click", () => {
       btn.remove();
       events.forEach((t) => doc.addEventListener(t, swallow, true));
       const video = doc.createElement("video");

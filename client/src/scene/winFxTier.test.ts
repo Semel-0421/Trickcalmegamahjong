@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resultStamp } from "../overlay/resultStamp";
 import type { WinResult } from "../protocol/WinResult";
 import { highestWinFx, winFxLabel, winFxPlan } from "./winFxTier";
 
@@ -23,9 +24,20 @@ describe("winFxPlan", () => {
   it("sanbaiman is t3", () => expect(winFxPlan(result({ han: 12 }))).toEqual({ tier: "t3" }));
   it("counted yakuman and yakuman yaku are t4", () => {
     expect(winFxPlan(result({ han: 13 }))).toEqual({ tier: "t4" });
-    expect(winFxPlan(result({ han: 26, yaku: [["Kokushi", 13], ["Suuankou", 13]] }))).toEqual({ tier: "t4" });
+    expect(winFxPlan(result({ han: 26, yaku: [["Kokushi", 13], ["Suuankou", 13]] }))).toEqual({ tier: "t4", yakumanMultiple: 2 });
   });
   it("honba han does not count", () => expect(winFxPlan(result({ han: 6, honba_han: 1 }))).toEqual({ tier: "t1" }));
+  it("labels seven stacked yakuman independently of dora and honba", () => {
+    const plan = winFxPlan(result({
+      yaku: [["Daisuushii", 26], ["SuuankouTanki", 26], ["Tsuuiisou", 13], ["Suukantsu", 13], ["SekijouSannen", 13]],
+      han: 104, dora: 10, honba_han: 3,
+    }))!;
+    expect(winFxLabel(plan)).toBe("7배 역만");
+    const stamp = resultStamp(plan);
+    expect(stamp.getAttribute("aria-label")).toBe("7배 역만");
+    expect(stamp.textContent).toBe("7배 역만");
+    expect(stamp.classList.contains("result-stamp-multiple")).toBe(true);
+  });
   it("labels", () => {
     expect(winFxLabel({ tier: "t2", variant: "baiman" })).toBe("倍満");
     expect(winFxLabel({ tier: "t2", variant: "haneman" })).toBe("跳満");

@@ -244,6 +244,25 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn update_sends_large_scores_as_decimal_json_numbers() {
+        let game = engine::game::Game::new(Default::default(), engine::seed::GameSeed::from(1));
+        let mut view = game.view(Seat(0));
+        let score = (1i128 << 100) + 25_000_000;
+        view.scores = [score, -score, 0, 0];
+        let msg = ServerMsg::Update {
+            view,
+            events: Vec::new(),
+            timer: Box::default(),
+        };
+        let json = serde_json::to_string(&msg).unwrap();
+        assert!(json.contains(&format!(r#""scores":[{score},-{score},0,0]"#)));
+        let ServerMsg::Update { view, .. } = serde_json::from_str(&json).unwrap() else {
+            panic!("expected update");
+        };
+        assert_eq!(view.scores, [score, -score, 0, 0]);
+    }
+
+    #[test]
     fn client_msg_round_trip() {
         let cases = [
             (

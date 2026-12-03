@@ -96,12 +96,15 @@ pub enum Event {
         dealer: Seat,
         honba: u32,
         /// Every riichi stick on the table (carried in plus this round), taken by the winner.
-        deposits: i64,
+        #[serde(deserialize_with = "crate::points::deserialize_points")]
+        deposits: i128,
         /// Liabilities incurred by the winner's calls; settlement checks the matching yakuman.
         pao: Vec<(PaoYaku, Seat)>,
         /// Settled transfers, including deposits taken from the table.
-        deltas: [i64; 4],
-        scores_after: [i64; 4],
+        #[serde(deserialize_with = "crate::points::deserialize_scores")]
+        deltas: [i128; 4],
+        #[serde(deserialize_with = "crate::points::deserialize_scores")]
+        scores_after: [i128; 4],
     },
     /// An ability fired. Public, including for seats that cannot see the hand.
     AbilityUsed {
@@ -128,17 +131,19 @@ pub enum Event {
     Draw {
         tenpai: [bool; 4],
         hands: [Vec<TileId>; 4],
-        deltas: [i64; 4],
-        scores_after: [i64; 4],
+        #[serde(deserialize_with = "crate::points::deserialize_scores")]
+        deltas: [i128; 4],
+        #[serde(deserialize_with = "crate::points::deserialize_scores")]
+        scores_after: [i128; 4],
     },
 }
 
 impl Event {
-    pub(crate) fn settle(&mut self, scores: [i64; 4]) {
+    pub(crate) fn settle(&mut self, scores: [i128; 4]) {
         self.settle_with(scores, PersonalityCtx::off());
     }
 
-    pub(crate) fn settle_with(&mut self, scores: [i64; 4], personalities: PersonalityCtx) {
+    pub(crate) fn settle_with(&mut self, scores: [i128; 4], personalities: PersonalityCtx) {
         let (delta, deltas, scores_after) = match self {
             Self::Win {
                 winner,
@@ -174,12 +179,12 @@ impl Event {
             _ => unreachable!("only round outcomes are settled"),
         };
         *deltas = delta;
-        *scores_after = std::array::from_fn(|i| scores[i] + delta[i]);
+        *scores_after = std::array::from_fn(|i| scores[i].saturating_add(delta[i]));
     }
 
     pub(crate) fn settle_adjusted(
         &mut self,
-        scores: [i64; 4],
+        scores: [i128; 4],
         personalities: PersonalityCtx,
         pay: &PaymentMods,
     ) {
@@ -216,6 +221,6 @@ impl Event {
             _ => unreachable!("only round outcomes are settled"),
         };
         *deltas = delta;
-        *scores_after = std::array::from_fn(|i| scores[i] + delta[i]);
+        *scores_after = std::array::from_fn(|i| scores[i].saturating_add(delta[i]));
     }
 }

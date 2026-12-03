@@ -782,7 +782,7 @@ fn no_dora(r: &mut Round) {
     r.wall.set_indicators(TileId(120), TileId(120));
 }
 
-fn expect_win(events: &[Event]) -> ([i64; 4], WinResult) {
+fn expect_win(events: &[Event]) -> ([i128; 4], WinResult) {
     events
         .iter()
         .find_map(|e| match e {

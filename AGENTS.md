@@ -52,12 +52,11 @@ Agent shells started by the Claude desktop app (an MSIX package) see a virtualiz
 
 ### Helpers (subagents)
 
-- The Planner may call a Helper on its own judgment for a small, fully specified task (search, summary, mechanical edit, test run).
-- A Helper starts with no context: no conversation history, no memory, no project notes. The prompt carries only the task, the exact files or paths, and the skills or plugins that task needs.
-- Default: lowest effort and the cheapest model that can do the task (Haiku first, then Sonnet).
-- Exception: only a task that needs Opus-level reasoning over the wider context may run on Opus and receive the relevant memory or context, limited to what the task needs.
-- Only the main session merges Helper results.
-- The Helper returns a short result; the Planner checks it before use.
+- Delegate independent work when it saves effort. Batch simple checks locally. Give parallel writers disjoint files.
+- Start a fresh helper without parent history (Codex: `fork_context=false`; Claude Code: fresh subagent). Pass the goal, owned paths, essential facts and constraints, required tools or skills, and one acceptance check. Use low effort for routine work.
+- Discover only tools needed for the assignment. Read named symbols or line ranges first. Filter large tool results in code and return counts, relevant failures and artifact paths. Request a specific missing fact if needed.
+- Return the outcome, evidence and unresolved risks to the lead for integration. Launch Claude workers only with the user's explicit approval.
+- The Planner may delegate a bounded task. Use the cheapest suitable model available under the active runtime rules. Preserve file claims and branch approvals.
 
 ## Rules
 

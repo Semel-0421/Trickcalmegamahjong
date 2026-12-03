@@ -172,7 +172,7 @@ async fn one_human_three_bots_progress() {
             }
             ServerMsg::GameOver { result, seed_hex } => {
                 unhex::<32>(&seed_hex);
-                assert_eq!(result.final_scores.iter().sum::<i64>(), 100_000_000);
+                assert_eq!(result.final_scores.iter().sum::<i128>(), 100_000_000);
                 assert_eq!(commits.len(), revealed.len());
                 assert!(commits.len() >= 4);
                 break;

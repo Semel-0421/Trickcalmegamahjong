@@ -7,6 +7,7 @@
 //!
 //! - `ron`: seat 1 (a bot) is dealer and discards 9m on the very first turn; seat 2 (a bot)
 //!   rons it with a closed chinitsu (6 han, haneman). The discard lands in seat 1's river.
+//! - `tenhou_kokushi13`: seat 0 is dealer and draws 9s on a thirteen-sided kokushi wait.
 //! - `ron_self`: you (seat 0) are dealer; discard the 9m you draw first (your 14th tile) and
 //!   seat 1 (a bot) rons it.
 //!
@@ -55,7 +56,7 @@ pub(crate) fn build(name: &str, seed: &GameSeed) -> Option<DevDeal> {
     // The first roll makes seat 1 the roller; the second picks the dealer counted from it.
     let dealer = match name {
         "ron" => Seat(1),
-        "ron_self" => Seat(0),
+        "ron_self" | "tenhou_kokushi13" => Seat(0),
         _ => return None,
     };
     let dice = DiceRoll::from_rolls([[1, 1], [2, if dealer == Seat(1) { 3 } else { 2 }]]);
@@ -64,7 +65,9 @@ pub(crate) fn build(name: &str, seed: &GameSeed) -> Option<DevDeal> {
     let mut spare = [kinds("1357p2468s12345z"), kinds("2468p1357s34567z")].into_iter();
     let mut hands: [Vec<TileKind>; 4] = Default::default();
     for seat in 0..4u8 {
-        hands[seat as usize] = if Seat(seat) == dealer {
+        hands[seat as usize] = if Seat(seat) == dealer && name == "tenhou_kokushi13" {
+            kinds("19m19p19s1234567z")
+        } else if Seat(seat) == dealer {
             kinds("123p456p789p12s55s")
         } else if Seat(seat) == winner {
             kinds("234m567m789m11m99m")
@@ -73,8 +76,14 @@ pub(crate) fn build(name: &str, seed: &GameSeed) -> Option<DevDeal> {
         };
     }
     let mut front: Vec<TileKind> = (0..52).map(|k| hands[k % 4][k / 4]).collect();
-    // The dealer's first draw: the 9m the winner waits on.
-    front.push(kinds("9m")[0]);
+    // The dealer completes kokushi or draws the tile to discard for ron.
+    front.push(
+        kinds(if name == "tenhou_kokushi13" {
+            "9s"
+        } else {
+            "9m"
+        })[0],
+    );
     let wall = Wall::with_front(&mut round_rng(seed, STREAM_WALL, 0), &front);
     Some(DevDeal { dice, wall })
 }
@@ -156,6 +165,66 @@ mod tests {
         let (discards, winner, from, result) = run("ron_self");
         assert_eq!((discards, winner, from), (1, Seat(1), Seat(0)));
         assert_mangan_plus(&result);
+    }
+
+    #[test]
+    fn tenhou_kokushi13_then_dealer_continues() {
+        use engine::{action::Action, yaku::Yaku};
+        use protocol::ServerMsg;
+
+        let seed = GameSeed::from(7);
+        let deal = build("tenhou_kokushi13", &seed).unwrap();
+        let mut play = Play::new_rigged(
+            GameLength::Tonpuu,
+            seed,
+            apostles(),
+            true,
+            deal.dice,
+            deal.wall,
+        )
+        .unwrap();
+        let messages = play.apply(Seat(0), Action::Tsumo).unwrap();
+        let result = messages
+            .iter()
+            .find_map(|(_, msg)| {
+                let ServerMsg::Update { events, .. } = msg else {
+                    return None;
+                };
+                events.iter().find_map(|event| match event {
+                    Event::Win {
+                        winner: Seat(0),
+                        from: None,
+                        result,
+                        ..
+                    } => Some(result),
+                    _ => None,
+                })
+            })
+            .unwrap();
+        assert!(result.yaku.contains(&(Yaku::Tenhou, 13)));
+        assert!(result.yaku.contains(&(Yaku::Kokushi13, 26)));
+        assert_eq!(
+            result
+                .yaku
+                .iter()
+                .filter(|(_, h)| *h >= 13)
+                .map(|(_, h)| h)
+                .sum::<u32>(),
+            39
+        );
+        let scores = play.game.scores();
+        assert!(play.game.is_between_rounds());
+        assert!(!play.start_next_round(|| Ok([1; 16])).unwrap().is_empty());
+        assert_eq!(play.game.round_label(), (TileKind(27), 1));
+        assert_eq!(play.game.honba(), 1);
+        assert_eq!(play.game.scores(), scores);
+        let discard = play
+            .game
+            .legal_actions(Seat(0))
+            .into_iter()
+            .find(|a| matches!(a, Action::Discard(_)))
+            .unwrap();
+        play.apply(Seat(0), discard).unwrap();
     }
 
     #[test]

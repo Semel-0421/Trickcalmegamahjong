@@ -7,7 +7,7 @@ pub(super) static POSHER: &dyn Ability = &Posher;
 struct Posher;
 
 /// What her riichi still pays into the deposit pool.
-const COST: i64 = 100_000;
+const COST: i128 = 100_000;
 
 impl Ability for Posher {
     fn name(&self) -> &'static str {

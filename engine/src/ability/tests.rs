@@ -269,7 +269,7 @@ fn play_dummy(game_seed: u64, choice_seed: u64, length: GameLength) {
         game.apply(seat, action)
             .unwrap_or_else(|e| panic!("{action:?} by {seat:?} refused: {e:?}"));
         assert_eq!(
-            game.scores().iter().sum::<i64>() + game.deposits(),
+            game.scores().iter().sum::<i128>() + game.deposits(),
             consts::TOTAL_POINTS
         );
         for sp in game.view(Seat(0)).sp {
@@ -281,7 +281,7 @@ fn play_dummy(game_seed: u64, choice_seed: u64, length: GameLength) {
         .result()
         .expect("dummy abilities still finish the game");
     assert_eq!(
-        result.final_scores.iter().sum::<i64>(),
+        result.final_scores.iter().sum::<i128>(),
         consts::TOTAL_POINTS
     );
 }

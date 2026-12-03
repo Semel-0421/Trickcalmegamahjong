@@ -1,6 +1,6 @@
 import type { Seat } from "../protocol/Seat";
 import type { Yaku } from "../protocol/Yaku";
-import type { OverlaySink } from "../scene/director";
+import { WIN_TILE_IMPACT_MS, type OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
 import { winFxPlan } from "../scene/winFxTier";
@@ -187,19 +187,18 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
 /** Screen rect of another seat's winning tile on the table (ron discard / tsumo draw); null when it cannot be found. */
 export type WinTileLocator = (winner: Seat, from: Seat | null) => DOMRect | null;
 
-/** Where the winner's winning tile sits: right end of the own hand, else the located tile, else a spot on that seat's side. */
-function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, from: Seat | null, locate?: WinTileLocator): DOMRect | null {
-  const rect = stage.getBoundingClientRect();
-  if (winner === me) {
-    const tiles = stage.querySelectorAll(".own-hand .hand-tile");
-    const last = tiles[tiles.length - 1] ?? stage.querySelector(".own-hand");
-    const r = last?.getBoundingClientRect();
-    if (r && r.width > 0) return tiles.length ? r : new DOMRect(r.right - r.height * 0.7, r.top, r.height * 0.7, r.height);
-    return new DOMRect(rect.left + rect.width * 0.6, rect.bottom - rect.height * 0.12, rect.width / 24, rect.height / 8);
-  }
+/** Locate the actual draw or discard before hiding the interactive hand. */
+function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, from: Seat | null, id: number, locate?: WinTileLocator): DOMRect {
   const found = locate?.(winner, from);
   if (found && found.width > 0) return found;
-  const side = (winner - me + 4) % 4;
+  const table = stage.closest(".table-screen") ?? stage;
+  let selector = `[data-seat="${winner}"] .backs > :last-child`;
+  if (from !== null) selector = `[data-seat="${from}"] .river [data-tile="${id}"]`;
+  else if (winner === me) selector = `.own-hand .hand-tile[data-tile="${id}"]`;
+  const tile = table.querySelector(selector)?.getBoundingClientRect();
+  if (tile && tile.width > 0) return tile;
+  const rect = stage.getBoundingClientRect();
+  const side = ((from ?? winner) - me + 4) % 4;
   const [fx, fy] = [[0.5, 0.85], [0.85, 0.5], [0.5, 0.2], [0.15, 0.5]][side];
   const w = rect.width / 24;
   return new DOMRect(rect.left + rect.width * fx - w / 2, rect.top + rect.height * fy - w * 0.7, w, w * 1.4);
@@ -244,7 +243,7 @@ export function makeWinScreen(
   locateWinTile?: WinTileLocator,
 ): OverlaySink["winScreen"] {
   preloadWinFx();
-  return async (event, tier, _index, fx) => {
+  return async (event, tier, _index, fx, tableReveal) => {
     if (!("Win" in event) && !("Draw" in event)) return;
     const win = "Win" in event ? event.Win : undefined;
     const tsumo = win?.from === null;
@@ -281,7 +280,9 @@ export function makeWinScreen(
       }
       if (!reveal.hasChildNodes()) reveal.textContent = "텐파이 없음";
     }
-    layer.append(title, reveal);
+    if (tableReveal && !win) layer.dataset.win = "reveal";
+    layer.append(title);
+    if (!tableReveal) layer.append(reveal);
     const stage = host();
     if (stage) {
       const rect = stage.getBoundingClientRect();
@@ -290,14 +291,73 @@ export function makeWinScreen(
       });
       document.body.append(layer);
     }
+    const anchor = win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile) : null;
+    const impact = win && anchor ? document.createElement("div") : null;
+    let revealTimer: ReturnType<typeof setTimeout> | undefined;
+    let impactFrame = 0;
+    if (impact && anchor && win) {
+      if (tsumo && !tableReveal) impact.append(tileFace(win.win_tile));
+      impact.classList.add("win-impact-tile");
+      impact.setAttribute("aria-hidden", "true");
+      const placeImpact = (rect: DOMRect) => {
+        Object.assign(impact.style, {
+          left: `${rect.left + rect.width / 2}px`, top: `${rect.top + rect.height / 2}px`,
+          width: `${rect.width}px`,
+        });
+      };
+      placeImpact(anchor);
+      if (locateWinTile) {
+        const followTile = () => {
+          const rect = locateWinTile(win.winner, win.from);
+          if (rect && rect.width > 0) placeImpact(rect);
+          impactFrame = requestAnimationFrame(followTile);
+        };
+        impactFrame = requestAnimationFrame(followTile);
+      }
+      layer.dataset.win = "impact";
+      reveal.hidden = true;
+      document.body.append(impact);
+      revealTimer = setTimeout(() => {
+        cancelAnimationFrame(impactFrame);
+        impact.remove();
+        layer.dataset.win = "reveal";
+        reveal.hidden = false;
+      }, WIN_TILE_IMPACT_MS);
+    }
     // Tile-anchored effect (docs/design/27 6a); a yakuman scene follows it, anything else runs alongside.
     const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
     const fxRun = fx && tiers
       ? playWinTierFx({
-        host: layer, tile: win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, locateWinTile) : null, plan: fx, tiers,
+        host: layer, tile: anchor, plan: fx, tiers,
         lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
       })
       : null;
+    const skip = fx && stage && !plan ? new AbortController() : null;
+    const tap = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && (layer.contains(target) || target.closest(".win-tier-fx"))) {
+        skip?.abort();
+      }
+    };
+    const waitFor = (ms: number): Promise<void> => {
+      if (!skip) return wait(ms);
+      const { signal } = skip;
+      if (signal.aborted) return Promise.resolve();
+      return new Promise(resolve => {
+        const timer = setTimeout(finish, ms);
+        function finish() {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", finish);
+          resolve();
+        }
+        signal.addEventListener("abort", finish, { once: true });
+      });
+    };
+    if (skip) {
+      layer.style.pointerEvents = "auto";
+      layer.style.touchAction = "manipulation";
+      document.addEventListener("pointerdown", tap, true);
+    }
     try {
       const duration = plan && stage && win
         ? (fxRun?.done ?? Promise.resolve()).then(() => wait(LEAD_MS)).then(() => playYakuman(layer, plan, {
@@ -312,19 +372,29 @@ export function makeWinScreen(
             return row;
           },
         }))
-        : wait(PRESENTATION_MS[tier]);
+        : waitFor(PRESENTATION_MS[tier]);
       if (stage) {
         const cut = win
-          ? tier >= 2 && wait(500).then(() => {
+          ? tier >= 2 && waitFor(tableReveal ? 800 : 500).then(() => {
+            if (skip?.signal.aborted) return;
             const action = tsumo ? "tsumo_win" : "ron";
-            return plan ? cutIn(win.winner, "win", tier, action, undefined, true) : cutIn(win.winner, "win", tier, action);
+            if (plan) return cutIn(win.winner, "win", tier, action, undefined, true);
+            if (skip) return cutIn(win.winner, "win", tier, action, undefined, false, skip.signal);
+            return cutIn(win.winner, "win", tier, action);
           })
-          : cutIn(mySeat(), "win", tier, "exhaustive");
+          : tableReveal
+            ? waitFor(800).then(() => cutIn(mySeat(), "win", tier, "exhaustive"))
+            : cutIn(mySeat(), "win", tier, "exhaustive");
         await Promise.all([duration, cut]);
       } else {
         await duration;
       }
     } finally {
+      document.removeEventListener("pointerdown", tap, true);
+      skip?.abort();
+      clearTimeout(revealTimer);
+      cancelAnimationFrame(impactFrame);
+      impact?.remove();
       fxRun?.skip();
       layer.remove();
     }

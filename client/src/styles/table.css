@@ -765,3 +765,56 @@
   }
 }
 
+
+/* The presentation is mounted on body, so a table refresh keeps the hand hidden. */
+body:has(> .round-presentation[data-win]) .table-screen .own-hand { visibility: hidden; }
+.round-presentation[data-win] .presentation-reveal { margin-top: auto; }
+.round-presentation .presentation-reveal[hidden] { display: none; }
+.win-impact-tile {
+  position: fixed;
+  z-index: 2147483001;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  aspect-ratio: 128 / 172;
+}
+.win-impact-tile > .tile {
+  width: 100%;
+  height: auto;
+  box-shadow: none;
+}
+.win-impact-tile::before,
+.win-impact-tile::after {
+  content: "";
+  position: absolute;
+  width: clamp(7rem, 28vmin, 15rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    #fff1b650 0%, #ffd47424 21%, transparent 34%,
+    #ffdc7b00 39%, #ffe3a7a0 46%, #ffe3a700 57%);
+  opacity: .6;
+  transform: scale(.42);
+}
+.win-impact-tile::after {
+  opacity: 0;
+  background: radial-gradient(circle, transparent 38%, #fff0bbb0 46%, transparent 55%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .win-impact-tile > .tile { animation: winning-tile-pulse 450ms ease-out both; }
+  .win-impact-tile::before { animation: winning-ring 450ms ease-out both; }
+  .win-impact-tile::after { animation: winning-ring 360ms 85ms ease-out both; }
+  .round-presentation[data-win="reveal"] .presentation-reveal { animation: winning-hand-reveal 280ms ease-out both; }
+  @keyframes winning-ring {
+    from { opacity: .9; transform: scale(.25); }
+    to { opacity: 0; transform: scale(1.55); }
+  }
+  @keyframes winning-tile-pulse {
+    35% { filter: brightness(1.25); }
+    to { opacity: 0; }
+  }
+  @keyframes winning-hand-reveal {
+    from { opacity: 0; transform: perspective(24rem) translateY(.6rem) rotateX(-35deg); }
+  }
+}

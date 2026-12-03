@@ -541,8 +541,8 @@ impl Db {
             "INSERT INTO achievement_progress (user_id, achievement_id, count, claimed, unlocked_at) \
              VALUES (?1, ?2, ?3, 0, CASE WHEN ?3 >= ?4 THEN ?5 ELSE NULL END) \
              ON CONFLICT(user_id, achievement_id) DO UPDATE SET \
-                 count = count + ?3, \
-                 unlocked_at = COALESCE(unlocked_at, CASE WHEN count + ?3 >= ?4 THEN ?5 ELSE NULL END)",
+                 count = MIN(count, 9223372036854775807 - ?3) + ?3, \
+                 unlocked_at = COALESCE(unlocked_at, CASE WHEN count >= ?4 - ?3 THEN ?5 ELSE NULL END)",
             params![user_id, ach_id, delta, def.target, now],
         )?;
         Ok(())

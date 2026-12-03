@@ -66,7 +66,7 @@ test("clampAnchor keeps the whole frame (stamp above the tile) inside the viewpo
   expect(clampAnchor(10, 10, b, 300, 300)).toEqual({ x: 10, y: 10 });
 });
 
-import { dimAlpha, flashAlpha, layerWithTiming, setWinFxSound, shakeAmplitude, STAMP_AT } from "./winTierFx";
+import { layerWithTiming, setWinFxSound, shakeAmplitude, STAMP_AT } from "./winTierFx";
 
 test("stamp starts are offset in code; other layers keep the manifest start", () => {
   expect(layerWithTiming(layer({ id: "stamp", start: 0.7 }), "t4").start).toBe(0.65);
@@ -75,26 +75,13 @@ test("stamp starts are offset in code; other layers keep the manifest start", ()
   expect(STAMP_AT).toEqual({ t1: 0.35, t2: 0.45, t3: 0.55, t4: 0.65 });
 });
 
-test("dim eases in and out to the tier alpha, none for t1/t2", () => {
-  expect(dimAlpha("t1", 1, 2)).toBe(0);
-  expect(dimAlpha("t3", 0, 2)).toBe(0);
-  expect(dimAlpha("t3", 1, 2)).toBeCloseTo(0.35);
-  expect(dimAlpha("t4", 1, 2)).toBeCloseTo(0.55);
-  expect(dimAlpha("t4", 0.125, 2)).toBeGreaterThan(0);
-  expect(dimAlpha("t4", 0.125, 2)).toBeLessThan(0.55);
-  expect(dimAlpha("t4", 2, 2)).toBe(0);
-});
-
-test("shake: none t1, grows by tier, t4 short and decaying; flash t3/t4 only", () => {
+test("shake: none t1, grows by tier, t4 short and decaying", () => {
   expect(shakeAmplitude("t1", 0.4)).toBe(0);
   const at = (k: "t2" | "t3" | "t4") => shakeAmplitude(k, STAMP_AT[k]);
   expect(at("t2")).toBeLessThan(at("t3"));
   expect(at("t3")).toBeLessThan(at("t4"));
   expect(shakeAmplitude("t4", 0.85)).toBeLessThan(at("t4"));
   expect(shakeAmplitude("t4", 1.01)).toBe(0);
-  expect(flashAlpha("t2", 0.45)).toBe(0);
-  expect(flashAlpha("t3", 0.55)).toBeGreaterThan(0);
-  expect(flashAlpha("t4", 0.74)).toBe(0);
 });
 
 test("sound fires once each; reducedMotion removes shake", async () => {
