@@ -5,7 +5,16 @@
     { "id": 2, "name": "삼품사도", "promo_points": 300, "start_points": 150, "bot_allowed": false, "demote_allowed": true },
     { "id": 3, "name": "사제", "promo_points": 400, "start_points": 200, "bot_allowed": false, "demote_allowed": true },
     { "id": 4, "name": "사제장", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
-    { "id": 5, "name": "교주", "promo_points": null, "start_points": 250, "bot_allowed": false, "demote_allowed": true }
+    { "id": 5, "name": "교주", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 6, "name": "교주 一段", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 7, "name": "교주 二段", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 8, "name": "교주 三段", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 9, "name": "교주 四段", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 10, "name": "교주 五段", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 11, "name": "교주 六段", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 12, "name": "교주 七段", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 13, "name": "교주 八段", "promo_points": 500, "start_points": 250, "bot_allowed": false, "demote_allowed": true },
+    { "id": 14, "name": "교주 九段", "promo_points": null, "start_points": 250, "bot_allowed": false, "demote_allowed": true }
   ],
   "rank_deltas": [30, 10, -10, -30],
   "rank_deltas_hanchan": [45, 15, -15, -45],

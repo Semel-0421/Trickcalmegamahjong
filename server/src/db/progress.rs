@@ -286,7 +286,7 @@ impl Db {
             } else {
                 raw
             };
-            prog.rank_points += rank_delta;
+            prog.rank_points = prog.rank_points.saturating_add(rank_delta);
             if let Some(promo) = stage_def.promo_points
                 && prog.rank_points >= promo
                 && (prog.rank_stage as usize + 1) < economy.config.ranks.len()
@@ -967,6 +967,40 @@ mod tests {
     use super::*;
 
     const KEY: [u8; 32] = [9; 32];
+
+    #[test]
+    fn rank_leader_dan_promotes_and_demotes_without_moving_past_ninth() {
+        let eco = Economy::load_default().unwrap();
+        let db = Db::open_in_memory(KEY).unwrap();
+        let uid = db
+            .find_or_create_user("google", "leader", "tester", 1)
+            .unwrap();
+        let cases = [
+            // stage, points, place, has bots, expected stage, expected points
+            (5, 470, 1, false, 6, 250),
+            (6, 470, 1, true, 6, 470),
+            (6, 30, 4, false, 6, 0),
+            (6, 0, 4, false, 5, 250),
+            (13, 480, 1, false, 14, 250),
+            (14, 495, 1, false, 14, 525),
+            (14, 5, 4, false, 13, 250),
+        ];
+        for (stage, points, place, bots, expected_stage, expected_points) in cases {
+            db.conn
+                .execute(
+                    "UPDATE progress SET rank_stage = ?1, rank_points = ?2 WHERE user_id = ?3",
+                    params![stage, points, uid],
+                )
+                .unwrap();
+            let result = db
+                .settle_match_progress(uid, &eco, place, false, bots, &[], &[], 1)
+                .unwrap();
+            assert_eq!(
+                (result.rank_stage, result.rank_points),
+                (expected_stage, expected_points)
+            );
+        }
+    }
 
     #[test]
     fn rank_promotion_bot_rules_and_bot_gold_cap() {

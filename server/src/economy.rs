@@ -312,7 +312,23 @@ mod tests {
         let names: Vec<&str> = eco.config.ranks.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(
             names,
-            vec!["사도", "이품사도", "삼품사도", "사제", "사제장", "교주"]
+            vec![
+                "사도",
+                "이품사도",
+                "삼품사도",
+                "사제",
+                "사제장",
+                "교주",
+                "교주 一段",
+                "교주 二段",
+                "교주 三段",
+                "교주 四段",
+                "교주 五段",
+                "교주 六段",
+                "교주 七段",
+                "교주 八段",
+                "교주 九段"
+            ]
         );
         assert!(eco.config.ranks[0].bot_allowed);
         assert!(!eco.config.ranks[0].demote_allowed);

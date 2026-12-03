@@ -15,6 +15,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (3, include_str!("migrations/0003_outside_match.sql")),
     (4, include_str!("migrations/0004_rank_reward_clarity.sql")),
     (5, include_str!("migrations/0005_achievements.sql")),
+    (6, include_str!("migrations/0006_leader_dan.sql")),
 ];
 
 #[derive(Debug)]
@@ -299,6 +300,42 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM schema_version", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, expected);
+    }
+
+    #[test]
+    fn rank_migration_reuses_accumulated_leader_points() {
+        let path = tmp_db("db-leader-dan");
+        let fixtures = [
+            (5, 499, 5, 499),
+            (5, 500, 6, 250),
+            (5, 800, 7, 300),
+            (5, 2500, 14, 250),
+            (5, 3000, 14, 750),
+            (4, 480, 4, 480),
+        ];
+        let db = Db::open(&path, KEY).unwrap();
+        let mut ids = Vec::new();
+        for (index, (stage, points, _, _)) in fixtures.iter().copied().enumerate() {
+            let uid = db
+                .find_or_create_user("google", &format!("user{index}"), "tester", 1)
+                .unwrap();
+            db.conn
+                .execute(
+                    "UPDATE progress SET rank_stage = ?1, rank_points = ?2 WHERE user_id = ?3",
+                    params![stage, points, uid],
+                )
+                .unwrap();
+            ids.push(uid);
+        }
+        db.conn
+            .execute("DELETE FROM schema_version WHERE version = 6", [])
+            .unwrap();
+        drop(db);
+        let db = Db::open(&path, KEY).unwrap();
+        for (uid, (_, _, stage, points)) in ids.into_iter().zip(fixtures) {
+            let progress = db.progress(uid).unwrap().unwrap();
+            assert_eq!((progress.rank_stage, progress.rank_points), (stage, points));
+        }
     }
 
     #[test]

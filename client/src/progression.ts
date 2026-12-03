@@ -82,7 +82,11 @@ export const DEFAULT_RANK_RULES: RankRules = {
     { id: 2, name: "삼품사도", start_points: 150, promo_points: 300, bot_allowed: false, demote_allowed: true },
     { id: 3, name: "사제", start_points: 200, promo_points: 400, bot_allowed: false, demote_allowed: true },
     { id: 4, name: "사제장", start_points: 250, promo_points: 500, bot_allowed: false, demote_allowed: true },
-    { id: 5, name: "교주", start_points: 250, promo_points: null, bot_allowed: false, demote_allowed: true },
+    { id: 5, name: "교주", start_points: 250, promo_points: 500, bot_allowed: false, demote_allowed: true },
+    ...Array.from("一二三四五六七八九", (digit, index) => ({
+      id: index + 6, name: `교주 ${digit}段`, start_points: 250,
+      promo_points: index < 8 ? 500 : null, bot_allowed: false, demote_allowed: true,
+    })),
   ],
   deltas_tonpu: [30, 10, -10, -30],
   deltas_hanchan: [45, 15, -15, -45],
