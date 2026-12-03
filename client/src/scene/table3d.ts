@@ -142,7 +142,7 @@ export const LOW_SPEC_WINDOW_MS = 3000;
 
 function makeRenderer(canvas: HTMLCanvasElement, lowSpec: boolean): RendererLike | null {
   try {
-    return new WebGLRenderer({ canvas, antialias: !lowSpec });
+    return new WebGLRenderer({ canvas, alpha: true, antialias: !lowSpec });
   } catch {
     return null;
   }
@@ -181,7 +181,8 @@ class Table3D implements TableScene, SceneSink {
   private meshes = new Map<string, Mesh>();
   private stickGeometry: BufferGeometry | null = null;
   private stickMaterials: Material | Material[] | null = null;
-  private light = new DirectionalLight(0xffffff, 2.0);
+  private light = new DirectionalLight();
+  private receptionPeriod: "morning" | "noon" | "evening" = "noon";
   private raycaster = new Raycaster();
   private feltMaterial: MeshStandardMaterial;
   private felt: Mesh;
@@ -225,13 +226,25 @@ class Table3D implements TableScene, SceneSink {
       this.useAtlas(atlas);
     }).catch(() => undefined);
     canvas.setAttribute("aria-label", "마작 탁");
-    this.scene.background = new Color("#0a1a17");
-    this.scene.add(new AmbientLight(0xffffff, 1.0));
-    this.light.position.set(6, 30, 10);
+    const hour = new Date().getHours();
+    this.receptionPeriod = hour < 11 ? "morning" : hour < 17 ? "noon" : "evening";
+    const daylight = {
+      morning: { ambient: 0xf3f6ff, fill: 1.65, sun: 0xffe7bf, strength: 1.2, height: 26 },
+      noon: { ambient: 0xfffaf0, fill: 1.7, sun: 0xffedcf, strength: 1.3, height: 38 },
+      evening: { ambient: 0xf3f2ff, fill: 1.65, sun: 0xffdbad, strength: 1.1, height: 23 },
+    }[this.receptionPeriod];
+    this.scene.add(new AmbientLight(daylight.ambient, daylight.fill));
+    this.light.color.setHex(daylight.sun);
+    this.light.intensity = daylight.strength;
+    this.light.position.set(-20, daylight.height, -15);
+    Object.assign(this.light.shadow.camera, { left: -37, right: 37, top: 37, bottom: -37, far: 100 });
+    this.light.shadow.camera.updateProjectionMatrix();
+    this.light.shadow.mapSize.set(1024, 1024);
+    this.light.shadow.normalBias = 0.035;
     this.scene.add(this.light);
     this.feltMaterial = new MeshStandardMaterial({ color: DEFAULT_TABLE_MAT_COLOR, roughness: 0.95 });
     this.felt = new Mesh(
-      new PlaneGeometry(90, 90),
+      new PlaneGeometry(40, 40),
       this.feltMaterial,
     );
     this.felt.rotation.x = -Math.PI / 2;
@@ -289,7 +302,7 @@ class Table3D implements TableScene, SceneSink {
               (material.name === "table_felt" || material.name === "table_felt_dark") &&
               !seen.has(material)) {
             seen.add(material);
-            material.color.multiplyScalar(1.35);
+            material.color.set(material.name === "table_felt_dark" ? "#416863" : "#527975");
             this.tableFeltMaterials.push({
               material,
               defaultColor: material.color.clone(),
@@ -406,9 +419,12 @@ class Table3D implements TableScene, SceneSink {
     this.renderer.setPixelRatio?.(this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1));
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
+    const phone = this.height < TABLE_CAMERA.phone.maxHeight && this.camera.aspect >= TABLE_CAMERA.narrowBelow;
+    const backdrop = `${phone ? "mobile" : "desktop"}-${this.receptionPeriod}`;
+    this.canvas.style.background = `#e6dfd0 url("${import.meta.env.BASE_URL}art/reception/${backdrop}.webp") center / 100% 100% no-repeat`;
     // keep the whole table in view on narrow canvases
     const view = cameraFor(this.width, this.height);
-    this.camera.fov = view.fov;
+    this.camera.fov = view.fov + 12;
     this.camera.position.set(...view.position);
     this.camera.lookAt(...view.lookAt);
     this.camera.updateProjectionMatrix();
@@ -1167,6 +1183,7 @@ class Table3D implements TableScene, SceneSink {
     this.clearWinReveal?.();
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    this.light.shadow.dispose();
     this.tiles.dispose();
     this.atlas?.dispose();
     this.panelTexture.dispose();
