@@ -70,7 +70,7 @@ pub struct SimReport {
 pub struct DealInBucket {
     pub count: u64,
     pub score_sum: f64,
-    pub max_score: i64,
+    pub max_score: i128,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -273,7 +273,7 @@ pub struct ApostleStats {
     #[serde(default)]
     pub deal_in_aotenjou_count: u64,
     #[serde(default)]
-    pub deal_in_max: i64,
+    pub deal_in_max: i128,
 }
 
 /// Counters of one finished game; merged in seed order into the report.
@@ -288,7 +288,7 @@ pub(crate) struct GameStats {
     deal_in_normal_by_seat: [u64; 4],
     deal_in_normal_score_by_seat: [f64; 4],
     deal_in_aotenjou_by_seat: [u64; 4],
-    deal_in_max_by_seat: [i64; 4],
+    deal_in_max_by_seat: [i128; 4],
     deal_in_buckets: BTreeMap<String, DealInBucket>,
     wins_by_seat: [u64; 4],
     han_histogram: BTreeMap<u32, u64>,
@@ -414,11 +414,11 @@ impl GameStats {
         from: Option<Seat>,
         result: &WinResult,
         melds: &[Meld],
-        deltas: &[i64; 4],
-        scores_after: &[i64; 4],
+        deltas: &[i128; 4],
+        scores_after: &[i128; 4],
     ) {
         let w = winner.0 as usize;
-        let before: [i64; 4] = std::array::from_fn(|i| scores_after[i] - deltas[i]);
+        let before: [i128; 4] = std::array::from_fn(|i| scores_after[i] - deltas[i]);
         // Rank before the payment; ties go to the lower seat index.
         let rank = |i: usize| {
             1 + (0..4)

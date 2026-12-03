@@ -27,8 +27,10 @@ pub struct PlayerView {
     pub rivers: [Vec<RiverTile>; 4],
     pub riichi: [bool; 4],
     pub dora_indicators: Vec<TileId>,
-    pub scores: [i64; 4],
-    pub deposits: i64,
+    #[serde(deserialize_with = "crate::points::deserialize_scores")]
+    pub scores: [i128; 4],
+    #[serde(deserialize_with = "crate::points::deserialize_points")]
+    pub deposits: i128,
     pub honba: u32,
     /// Round wind tile and dealer number 1..=4.
     pub round: (TileKind, u8),

@@ -155,8 +155,8 @@ describe("3D table & HUD cosmetics", () => {
       expect((tileMesh.material as MeshStandardMaterial[])[5].color.getHexString()).toBe(new Color("#c85b7a").getHexString());
 
       scene.setCosmetics({ tileBack: null, tableMat: null });
-      const expectedDefault = new Color("#204a3d").multiplyScalar(1.35);
-      expect(felt.color.getHexString()).toBe(expectedDefault.getHexString());
+      expect(felt.color.getHexString()).toBe("527975");
+      expect(feltDark.color.getHexString()).toBe("416863");
       expect((tileMesh.material as MeshStandardMaterial[])[5].color.getHexString()).toBe(new Color(DEFAULT_TILE_BACK_COLOR).getHexString());
     } finally {
       scene.dispose();

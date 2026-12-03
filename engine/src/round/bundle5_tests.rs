@@ -17,7 +17,7 @@ fn ron5(hand0: &str, live: &str, setup: impl Fn(&mut Round)) -> Vec<Event> {
 
 /// Han difference only: the winner here is not the dealer, so the point split differs.
 #[allow(clippy::too_many_arguments)]
-fn assert_delta5(label: &str, ev: &[Event], plain: &[Event], delta: i32, _w: u8, _f: u8, _d: i64, _t: bool) {
+fn assert_delta5(label: &str, ev: &[Event], plain: &[Event], delta: i32, _w: u8, _f: u8, _d: i128, _t: bool) {
     assert_eq!(win_han(ev) as i32, win_han(plain) as i32 + delta, "{label}");
 }
 
@@ -479,7 +479,7 @@ fn joan_does_not_fire_when_the_tile_is_not_in_the_next_three() {
 
 // ---- 란 ----
 
-fn ran_start(scores: [i64; 4]) -> (Round, Vec<Event>) {
+fn ran_start(scores: [i128; 4]) -> (Round, Vec<Event>) {
     let (mut r, _) = prepared([IDLE, IDLE, IDLE, IDLE], "9s1z2z3z", 0);
     r.scores = scores;
     r.test_arm([Some("란"), None, None, None], 100);

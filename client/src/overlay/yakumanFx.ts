@@ -1,3 +1,4 @@
+import { yakumanMultiple } from "../scene/winFxTier";
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
 import { loadShots, playShots, shotTimeline, yakumanMode, type LoadedShots, type Shot, type ShotPalette } from "./yakumanShots";
@@ -78,21 +79,20 @@ export const LEAD_MS = 1400;
 /** Generic presentation: LEAD_MS + gold band + TITLE_MS = PRESENTATION_MS[5]. */
 export const GENERIC_BAND_MS = 3600;
 
-export type YakumanPlan = { theme: Theme; names: string[]; double: boolean };
+export type YakumanPlan = { theme: Theme; names: string[]; multiple: number };
 
 /** Null when the win has no presented yakuman (today's win presentation then stays). */
 export function resolveYakuman(result: WinResult, nameOf: (yaku: Yaku) => string): YakumanPlan | null {
   const counted = result.yaku.filter(([, han]) => han >= 13);
   const hits = YAKUMAN.filter(entry => counted.some(([yaku]) => yaku === entry.yaku));
   if (!hits.length) return null;
-  const total = counted.reduce((sum, [, han]) => sum + han, 0);
   // Every yakuman is named (excluded local ones too); presented ones come first and pick the theme.
   const shown = new Set(hits.map(entry => entry.yaku));
   const rest = counted.map(([yaku]) => yaku).filter(yaku => !shown.has(yaku));
   return {
     theme: THEMES.find(theme => theme.id === hits[0].theme)!,
     names: [...hits.map(entry => entry.yaku), ...rest].map(nameOf),
-    double: total >= 26 || hits.length >= 2,
+    multiple: yakumanMultiple(result),
   };
 }
 
@@ -185,7 +185,7 @@ function titleCard(plan: YakumanPlan, hand: HTMLElement, zone?: TileZone): HTMLE
   card.className = "yakuman-title";
   const stamp = document.createElement("strong");
   stamp.className = "yakuman-stamp";
-  stamp.textContent = plan.double ? "더블 역만" : "역만";
+  stamp.textContent = plan.multiple > 2 ? `${plan.multiple}배 역만` : plan.multiple === 2 ? "더블 역만" : "역만";
   const names = document.createElement("div");
   names.className = "yakuman-names";
   for (const name of plan.names) {

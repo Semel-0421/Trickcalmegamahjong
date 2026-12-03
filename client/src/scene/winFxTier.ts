@@ -4,15 +4,21 @@ import type { WinResult } from "../protocol/WinResult";
 export type WinFxKey = "t1" | "t2" | "t3" | "t4";
 export interface WinFxPlan {
   tier: WinFxKey;
+  yakumanMultiple?: number;
   /** Only for t2: picks the haneman or baiman stamp sheet. */
   variant?: "haneman" | "baiman";
 }
 
 const ORDER: WinFxKey[] = ["t1", "t2", "t3", "t4"];
 
+export function yakumanMultiple(result: WinResult): number {
+  return result.yaku.reduce((sum, [, han]) => sum + Math.floor(han / 13), 0);
+}
+
 /** Reads the score result only; below mangan returns null. Honba han never counts. */
 export function winFxPlan(r: WinResult): WinFxPlan | null {
-  if (r.yaku.some(([, han]) => han >= 13)) return { tier: "t4" };
+  const multiple = yakumanMultiple(r);
+  if (multiple > 0) return { tier: "t4", yakumanMultiple: multiple };
   const h = r.han - r.honba_han;
   if (h >= 13) return { tier: "t4" };
   if (h >= 11) return { tier: "t3" };
@@ -37,5 +43,6 @@ export function highestWinFx(results: WinResult[]): number {
 
 export const WIN_FX_LABEL: Record<WinFxKey, string> = { t1: "満貫", t2: "跳満", t3: "三倍満", t4: "役満" };
 export function winFxLabel(p: WinFxPlan): string {
+  if (p.yakumanMultiple && p.yakumanMultiple > 1) return `${p.yakumanMultiple}배 역만`;
   return p.tier === "t2" && p.variant === "baiman" ? "倍満" : WIN_FX_LABEL[p.tier];
 }

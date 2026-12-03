@@ -36,31 +36,26 @@ fn cycle_index(p: Personality) -> Option<u8> {
 }
 
 /// Multiply an already-rounded payment, then round up to 100 again.
-pub fn apply_multiplier(amount: i64, winner: Personality, payer: Personality) -> i64 {
+pub fn apply_multiplier(amount: i128, winner: Personality, payer: Personality) -> i128 {
     let (num, den) = multiplier(winner, payer);
     if num == den || amount <= 0 {
         return amount;
     }
-    // Smallest multiple of 100 that is >= amount * num / den.
-    // Integer division of a multiple of 100 is exact; the second round-up still
-    // lifts 270 to 300 and 360 to 400. i128 keeps a saturated hand inside i64.
-    let numer = i128::from(amount).saturating_mul(i128::from(num));
-    let step = i128::from(den).saturating_mul(100);
-    let units = if numer % step == 0 {
-        numer / step
-    } else {
-        numer / step + 1
-    };
-    i64::try_from(units.saturating_mul(100)).unwrap_or(i64::MAX)
+    // Split before multiplying so a discounted payment near the ceiling still fits.
+    let num = i128::from(num);
+    let step = i128::from(den) * 100;
+    let remainder = (amount % step) * num;
+    let rounded = (remainder + step - 1) / step;
+    ((amount / step).saturating_mul(num).saturating_add(rounded)).saturating_mul(100)
 }
 
 /// Apply the multiplier when abilities are on and both seats have a concrete personality.
 pub fn scale_payment(
-    amount: i64,
+    amount: i128,
     abilities: bool,
     winner: Option<Personality>,
     payer: Option<Personality>,
-) -> i64 {
+) -> i128 {
     match (abilities, winner, payer) {
         (true, Some(w), Some(p)) => apply_multiplier(amount, w, p),
         _ => amount,

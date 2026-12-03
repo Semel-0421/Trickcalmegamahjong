@@ -48,7 +48,7 @@ fn play(game_seed: u64, choice_seed: u64, length: GameLength) -> Vec<Event> {
             .apply(seat, action)
             .unwrap_or_else(|e| panic!("legal action {action:?} of {seat:?} refused: {e:?}"));
         assert_eq!(
-            game.scores().iter().sum::<i64>() + game.deposits(),
+            game.scores().iter().sum::<i128>() + game.deposits(),
             consts::TOTAL_POINTS,
             "points not conserved after {action:?} by {seat:?}"
         );
@@ -68,7 +68,7 @@ fn play(game_seed: u64, choice_seed: u64, length: GameLength) -> Vec<Event> {
         .result()
         .expect("the game ends within the action limit");
     assert_eq!(
-        result.final_scores.iter().sum::<i64>(),
+        result.final_scores.iter().sum::<i128>(),
         consts::TOTAL_POINTS
     );
     assert_eq!(game.deposits(), 0);

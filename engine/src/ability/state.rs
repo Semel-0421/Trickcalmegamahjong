@@ -40,7 +40,7 @@ pub struct AbilityState {
     pub sealed_draws: u8,
     pub round_flags: u32,
     /// Points remembered by 이드(재활). Carries across rounds. 0 when unset.
-    pub stored: i64,
+    pub stored: i128,
     /// The next win by this seat collects `stored` from that win's payers.
     pub collect_stored: bool,
     /// Stack resource (leaves, bullets, coffee, boasts, …). 0 when unset.
@@ -130,7 +130,7 @@ pub(crate) struct AbilityMods {
     pub extra_han: [u32; 4],
     /// Extra han this payer owes only when they are the discarder.
     pub extra_ron_han: [u32; 4],
-    pub fixed: [i64; 4],
+    pub fixed: [i128; 4],
     pub spread_ron: [bool; 4],
     pub store_payment: [bool; 4],
     /// Confirmed rank-rise han. Pending requests are not spent until confirmed.

@@ -55,13 +55,13 @@ pub struct ScoreSnap {
     /// Before the dealer's second discard. That discard itself is outside.
     pub first_round: bool,
     pub payer: Option<Seat>,
-    pub payer_score: i64,
+    pub payer_score: i128,
     pub payer_rank: u8,
     pub payer_open: bool,
     pub payer_riichi: bool,
     pub declare_tile: bool,
     pub chase: bool,
-    pub best_payer_score: i64,
+    pub best_payer_score: i128,
     pub calls_from_payer: u8,
     /// Copies of the winning kind already in rivers, excluding the tile just discarded.
     pub prior_win_copies: u8,
@@ -103,7 +103,7 @@ pub struct AbilityCtx {
     pub river: Vec<TileId>,
     /// Last live-wall tile. `None` when the live wall is empty.
     pub live_back: Option<TileId>,
-    pub scores: [i64; 4],
+    pub scores: [i128; 4],
     /// Seat of the first dealer; tie-breaks count on from it.
     pub first_dealer: Seat,
     /// Riichi or double riichi, per seat.
@@ -302,7 +302,7 @@ pub enum Effect {
     /// `from` pays `points` to the winner, before the personality multiplier.
     FixedTransfer {
         from: Seat,
-        points: i64,
+        points: i128,
     },
     /// After this deal-in is settled, remember the amount this seat paid.
     StorePayment,
@@ -342,7 +342,7 @@ pub enum Effect {
     },
     /// Give back the riichi deposit just taken.
     RiichiDepositRefund {
-        refund: i64,
+        refund: i128,
     },
     /// Score as riichi. No ippatsu, no ura, and the public riichi flag stays off.
     HiddenRiichi,

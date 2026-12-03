@@ -135,7 +135,7 @@ impl MatchTracker {
         *self = Self::default();
     }
 
-    fn record_4th_place(&mut self, scores_after: [i64; 4]) {
+    fn record_4th_place(&mut self, scores_after: [i128; 4]) {
         let mut order: [usize; 4] = [0, 1, 2, 3];
         order.sort_by_key(|&i| (std::cmp::Reverse(scores_after[i]), i));
         if scores_after[order[3]] < scores_after[order[0]] {
@@ -200,8 +200,8 @@ impl MatchTracker {
                     let c = &mut self.conditions[w];
                     *c.entry("win").or_insert(0) += 1;
 
-                    let scores_before: [i64; 4] =
-                        std::array::from_fn(|i| scores_after[i] - deltas[i]);
+                    let scores_before: [i128; 4] =
+                        std::array::from_fn(|i| scores_after[i].saturating_sub(deltas[i]));
                     let max_score = *scores_before.iter().max().unwrap_or(&0);
                     let min_score = *scores_before.iter().min().unwrap_or(&0);
 
@@ -276,7 +276,8 @@ impl MatchTracker {
                         self.win_30k[w] += 1;
                     }
                     if deltas[w] > 0 {
-                        self.total_win_points[w] += deltas[w];
+                        self.total_win_points[w] = self.total_win_points[w]
+                            .saturating_add(i64::try_from(deltas[w]).unwrap_or(i64::MAX));
                     }
                     if scores_after
                         .iter()
