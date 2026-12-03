@@ -272,9 +272,11 @@ impl Db {
         let prev_rank_name = stage_def.name.clone();
         let prev_points = prog.rank_points;
         let deltas = if is_hanchan {
-            economy.config.rank_deltas_hanchan
+            stage_def
+                .deltas_hanchan
+                .unwrap_or(economy.config.rank_deltas_hanchan)
         } else {
-            economy.config.rank_deltas
+            stage_def.deltas_tonpu.unwrap_or(economy.config.rank_deltas)
         };
         let mut rank_delta = 0;
         let mut promoted = false;
@@ -969,6 +971,35 @@ mod tests {
     const KEY: [u8; 32] = [9; 32];
 
     #[test]
+    fn rank_entry_deltas_apply_by_stage_and_match_length() {
+        let eco = Economy::load_default().unwrap();
+        let db = Db::open_in_memory(KEY).unwrap();
+        let uid = db
+            .find_or_create_user("google", "entry-deltas", "tester", 1)
+            .unwrap();
+        for (stage, place, hanchan, expected) in [
+            (0, 2, true, 38),
+            (1, 3, false, 0),
+            (1, 4, true, -23),
+            (2, 1, true, 60),
+            (2, 4, false, -20),
+            (3, 4, true, -45),
+        ] {
+            db.conn
+                .execute(
+                    "UPDATE progress SET rank_stage = ?1, rank_points = 50 WHERE user_id = ?2",
+                    params![stage, uid],
+                )
+                .unwrap();
+            let result = db
+                .settle_match_progress(uid, &eco, place, hanchan, false, &[], &[], 1)
+                .unwrap();
+            assert_eq!(result.rank_delta, expected);
+            assert_eq!(result.rank_points, 50 + expected);
+        }
+    }
+
+    #[test]
     fn rank_leader_dan_promotes_and_demotes_without_moving_past_ninth() {
         let eco = Economy::load_default().unwrap();
         let db = Db::open_in_memory(KEY).unwrap();
@@ -1021,11 +1052,12 @@ mod tests {
         assert_eq!(r0.gold_gained, 30);
         assert_eq!(r0.stickers_gained, 0);
 
-        // Four 1st-place bot games (+30 * 4 = 120 >= 100) promote 사도 -> 이품사도 (start_points).
-        for i in 0..4 {
+        // Two first-place bot games at +50pt reach the entry promotion threshold.
+        for i in 0..2 {
             let r = db
                 .settle_match_progress(uid, &eco, 1, false, true, &[], &[], now)
                 .unwrap();
+            assert_eq!(r.rank_delta, 50);
             assert_eq!(r.stickers_gained, if i == 0 { 1 } else { 0 });
         }
         let p = db.progress(uid).unwrap().unwrap();
@@ -1040,8 +1072,8 @@ mod tests {
         assert_eq!(r_bot.rank_delta, 0);
         assert_eq!(r_bot.rank_points, stage1_start);
 
-        // Human 4-player 4th place (-30 per game) demotes 이품사도 -> 사도 (start 0).
-        let demote_games = (stage1_start / 30) + 1;
+        // Human 4-player 4th place (-15 per game) demotes 이품사도 -> 사도 (start 0).
+        let demote_games = (stage1_start / 15) + 1;
         let mut r_demote = None;
         for _ in 0..demote_games {
             r_demote = Some(
@@ -1053,8 +1085,8 @@ mod tests {
         assert_eq!(r_demote.rank_stage, 0);
         assert_eq!(r_demote.rank_points, 0);
 
-        // Bot gold daily cap: we already rewarded 6 bot games above; 4 more succeed, 11th gives 0 gold.
-        for _ in 0..4 {
+        // Four bot games above counted toward the daily cap.
+        for _ in 0..6 {
             let r = db
                 .settle_match_progress(uid, &eco, 1, false, true, &[], &[], now)
                 .unwrap();

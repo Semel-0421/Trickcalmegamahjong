@@ -27,6 +27,10 @@ pub struct RankStage {
     pub start_points: i64,
     pub bot_allowed: bool,
     pub demote_allowed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deltas_tonpu: Option<[i64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deltas_hanchan: Option<[i64; 4]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -280,6 +284,11 @@ fn validate_config(cfg: &EconomyConfig) -> Result<(), String> {
     for (idx, r) in cfg.ranks.iter().enumerate() {
         if r.id != idx as i64 {
             return Err(format!("rank stage id {} does not match index {idx}", r.id));
+        }
+        for deltas in [r.deltas_tonpu, r.deltas_hanchan].into_iter().flatten() {
+            if deltas[0] <= 0 || deltas[3] > 0 || deltas.windows(2).any(|pair| pair[0] < pair[1]) {
+                return Err(format!("rank stage {idx} has invalid placement deltas"));
+            }
         }
     }
     if cfg.rank_deltas[0] <= 0 || cfg.rank_deltas[3] >= 0 {

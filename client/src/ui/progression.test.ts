@@ -138,6 +138,8 @@ describe("outside-match progression UI (Plan 25)", () => {
     expect(details.textContent).toContain("사도(0→100)");
     expect(details.textContent).toContain("교주(250→500)");
     expect(details.textContent).toContain("교주 九段(250~)");
+    expect(details.textContent).toContain("+50 / +25 / 0 / 0pt");
+    expect(details.textContent).toContain("+68 / +38 / 0 / -23pt");
     expect(details.textContent).toContain("+30 / +10 / -10 / -30pt");
     expect(details.textContent).toContain("+45 / +15 / -15 / -45pt");
   });
