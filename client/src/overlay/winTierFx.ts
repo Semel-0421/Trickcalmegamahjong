@@ -50,7 +50,7 @@ export function loadWinFx(key: WinFxKey): Promise<LoadedFxTier | null> {
     pending = loadManifest().then(async m => {
       const def = m?.[key];
       if (!def) return null;
-      const sheets = [...new Set(def.layers.map(l => l.sheet))];
+      const sheets = [...new Set(def.layers.filter(l => l.id.startsWith("stamp")).map(l => l.sheet))];
       const images = await Promise.all(sheets.map(sheet => loadImage(BASE + sheet)));
       const tier = { def, images: new Map(sheets.map((s, i) => [s, images[i]] as const)) };
       loaded.set(key, tier);
@@ -138,21 +138,13 @@ export function clampAnchor(
 
 /** Where the stamp lands (s), slightly after the pillar peaks. Applied in code so the manifest stays untouched. */
 export const STAMP_AT: Record<WinFxKey, number> = { t1: 0.35, t2: 0.45, t3: 0.55, t4: 0.65 };
-const DIM_ALPHA: Record<WinFxKey, number> = { t1: 0, t2: 0, t3: 0.35, t4: 0.55 };
 const SHAKE: Record<WinFxKey, { px: number; dur: number }> = {
   t1: { px: 0, dur: 0 }, t2: { px: 3, dur: 0.3 }, t3: { px: 7, dur: 0.35 }, t4: { px: 14, dur: 0.35 },
 };
-const FLASH_S = 0.08;
-const smooth = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 
 /** The stamp layers start at STAMP_AT[tier]; every other layer keeps its manifest start. */
 export function layerWithTiming(layer: FxLayer, tier: WinFxKey): FxLayer {
   return layer.id.startsWith("stamp") ? { ...layer, start: STAMP_AT[tier] } : layer;
-}
-
-/** Screen dim alpha: 0.25 s ease-in, 0.3 s ease-out ending at `end`, never a hard cut. */
-export function dimAlpha(tier: WinFxKey, t: number, end: number): number {
-  return DIM_ALPHA[tier] * Math.min(smooth(t / 0.25), smooth((end - t) / 0.3));
 }
 
 /** Shake amplitude in px at `t`: 0 for t1 and outside the short decaying window after the stamp impact. */
@@ -160,13 +152,6 @@ export function shakeAmplitude(tier: WinFxKey, t: number): number {
   const { px, dur } = SHAKE[tier];
   const k = (t - STAMP_AT[tier]) / (dur || 1);
   return px > 0 && k >= 0 && k < 1 ? px * (1 - k) ** 2 : 0;
-}
-
-/** White flash alpha (t3 and t4 only): 0.08 s fade starting at the stamp impact. */
-export function flashAlpha(tier: WinFxKey, t: number): number {
-  if (tier !== "t3" && tier !== "t4") return 0;
-  const k = (t - STAMP_AT[tier]) / FLASH_S;
-  return k >= 0 && k < 1 ? 0.7 * (1 - k) : 0;
 }
 
 /** Sound hook (set by the table to its Sfx); `rise` fires when the effect starts, `impact` at the stamp. */
@@ -185,11 +170,13 @@ export interface PlayOptions {
 }
 export interface FxRun { done: Promise<void>; skip(): void }
 
-/** Plays one tier on a canvas covering `host`. Tap skips; the canvas and any shake are always cleaned up. */
+/** Plays the tier stamp; the tile-centred light is rendered separately by the win screen. */
 export function playWinTierFx(o: PlayOptions): FxRun {
   const { def } = o.tiers;
   const tierKey = o.plan.tier;
-  const layers = visibleLayers(def, o.plan.variant, o.lowGraphics).map(l => layerWithTiming(l, tierKey));
+  const layers = visibleLayers(def, o.plan.variant, o.lowGraphics)
+    .filter(l => l.id.startsWith("stamp"))
+    .map(l => layerWithTiming(l, tierKey));
   const impactAt = STAMP_AT[tierKey];
   let rose = false;
   let hit = false;
@@ -242,20 +229,10 @@ export function playWinTierFx(o: PlayOptions): FxRun {
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      const a = dimAlpha(tierKey, t, total + 0.3);
-      if (a > 0) {
-        ctx.fillStyle = `rgba(0,0,0,${a})`;
-        ctx.fillRect(0, 0, width, height);
-      }
       for (const layer of layers) {
         const f = layerFrame(layer, t);
         const image = o.tiers.images.get(layer.sheet);
         if (f !== null && image) drawLayer(ctx, image, layer, f, tile, Math.min(width, height * 1.2) * 0.28);
-      }
-      const flash = o.reducedMotion ? 0 : flashAlpha(tierKey, t);
-      if (flash > 0) {
-        ctx.fillStyle = `rgba(255,255,255,${flash})`;
-        ctx.fillRect(0, 0, width, height);
       }
     }
     const amp = o.reducedMotion ? 0 : shakeAmplitude(tierKey, t);

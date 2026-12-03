@@ -172,7 +172,7 @@ test.each([null, 1])("win tile impact precedes hand reveal (from %s)", async fro
   const done = makeWinScreen(() => document.body, async () => {}, () => 0, undefined, undefined, locate)(event, 1, 0);
   const layer = document.querySelector<HTMLElement>(".round-presentation")!;
   const reveal = layer.querySelector<HTMLElement>(".presentation-reveal")!;
-  expect(document.querySelector<HTMLElement>(".win-impact-tile")?.style.left).toBe(from === null ? "22px" : "122px");
+  expect(document.querySelector<HTMLElement>(".win-impact-tile")?.style.left).toBe("122px");
   expect(reveal.hidden).toBe(true);
   await vi.advanceTimersByTimeAsync(450);
   expect(reveal.hidden).toBe(false);

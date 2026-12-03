@@ -189,14 +189,14 @@ export type WinTileLocator = (winner: Seat, from: Seat | null) => DOMRect | null
 
 /** Locate the actual draw or discard before hiding the interactive hand. */
 function winTileRect(winner: Seat, me: Seat, stage: HTMLElement, from: Seat | null, id: number, locate?: WinTileLocator): DOMRect {
+  const found = locate?.(winner, from);
+  if (found && found.width > 0) return found;
   const table = stage.closest(".table-screen") ?? stage;
   let selector = `[data-seat="${winner}"] .backs > :last-child`;
   if (from !== null) selector = `[data-seat="${from}"] .river [data-tile="${id}"]`;
   else if (winner === me) selector = `.own-hand .hand-tile[data-tile="${id}"]`;
   const tile = table.querySelector(selector)?.getBoundingClientRect();
   if (tile && tile.width > 0) return tile;
-  const found = locate?.(winner, from);
-  if (found && found.width > 0) return found;
   const rect = stage.getBoundingClientRect();
   const side = ((from ?? winner) - me + 4) % 4;
   const [fx, fy] = [[0.5, 0.85], [0.85, 0.5], [0.5, 0.2], [0.15, 0.5]][side];
@@ -290,19 +290,33 @@ export function makeWinScreen(
       document.body.append(layer);
     }
     const anchor = win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile) : null;
-    const impact = win && anchor ? tileFace(win.win_tile) : null;
+    const impact = win && anchor ? document.createElement("div") : null;
     let revealTimer: ReturnType<typeof setTimeout> | undefined;
-    if (impact && anchor) {
+    let impactFrame = 0;
+    if (impact && anchor && win) {
+      if (tsumo) impact.append(tileFace(win.win_tile));
       impact.classList.add("win-impact-tile");
       impact.setAttribute("aria-hidden", "true");
-      Object.assign(impact.style, {
-        left: `${anchor.left + anchor.width / 2}px`, top: `${anchor.top + anchor.height / 2}px`,
-        width: `${anchor.width}px`,
-      });
+      const placeImpact = (rect: DOMRect) => {
+        Object.assign(impact.style, {
+          left: `${rect.left + rect.width / 2}px`, top: `${rect.top + rect.height / 2}px`,
+          width: `${rect.width}px`,
+        });
+      };
+      placeImpact(anchor);
+      if (locateWinTile) {
+        const followTile = () => {
+          const rect = locateWinTile(win.winner, win.from);
+          if (rect && rect.width > 0) placeImpact(rect);
+          impactFrame = requestAnimationFrame(followTile);
+        };
+        impactFrame = requestAnimationFrame(followTile);
+      }
       layer.dataset.win = "impact";
       reveal.hidden = true;
       document.body.append(impact);
       revealTimer = setTimeout(() => {
+        cancelAnimationFrame(impactFrame);
         impact.remove();
         layer.dataset.win = "reveal";
         reveal.hidden = false;
@@ -375,6 +389,7 @@ export function makeWinScreen(
       document.removeEventListener("pointerdown", tap, true);
       skip?.abort();
       clearTimeout(revealTimer);
+      cancelAnimationFrame(impactFrame);
       impact?.remove();
       fxRun?.skip();
       layer.remove();
