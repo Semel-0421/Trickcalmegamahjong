@@ -36,20 +36,20 @@ const fxClip = (id: string, ms: number): ThemeClip => ({
 
 /** docs/design/20_역만테마_배정표.md & 25_역만연출_AI제작_기획.md §4. A theme without a clip plays the generic presentation. */
 export const THEMES: readonly Theme[] = [
-  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 8000), palette: { main: "#f2b33d", sub: "#c8321e" }, tileZone: { x: 50, y: 52, w: 86, angle: 0, layout: "row", enter: "spread" }, shots: [
+  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 10000), palette: { main: "#f2b33d", sub: "#c8321e" }, tileZone: { x: 50, y: 52, w: 86, angle: 0, layout: "row", enter: "spread" }, shots: [
     { img: "T01-A", ms: 2000, pan: { from: [0, 0, 1.0], to: [-0.03, 0, 1.1] }, particles: "embers" },
     { img: "T01-B", ms: 1600, pan: { from: [0, 0, 1.0], to: [0, 0, 1.15] }, glow: [{ at: [0.5, 0.42], color: "sub" }], particles: "embers", transitionIn: "flash" },
     { img: "T01-C", ms: 1400, panMs: 450, pan: { from: [0, 0, 1.4], to: [0, 0, 1.0] }, particles: "debris", shake: "hard", transitionIn: "invert" },
   ] },
-  { id: "T02", cast: "이드", color: "#8a6bd1", clip: null, tileZone: { x: 50, y: 74, w: 84, angle: 0, layout: "row", enter: "rise" } },
-  { id: "T03", cast: "다야 · 비비 · 실비아", color: "#e9c75a", clip: null },
-  { id: "T04", cast: "아야 · 시온 · 우이 · 클로에", color: "#7fc4e8", clip: null },
-  { id: "T05", cast: "요미", color: "#b9a2f2", clip: null, tileZone: { x: 50, y: 24, w: 84, angle: 0, layout: "arc", enter: "stars" } },
-  { id: "T06", cast: "우이(기억)", color: "#5fcf80", clip: null },
-  { id: "T07", cast: "벨라", color: "#9aa7bd", clip: null, tileZone: { x: 50, y: 58, w: 88, angle: 0, layout: "fan", enter: "spread" } },
-  { id: "T08", cast: "에르핀(왕도) · 네르(빡침) · 귀빈", color: "#e85a6e", clip: null },
-  { id: "T09", cast: "란 · 우로스 · 에다 · 에피카", color: "#4fb3c9", clip: null, tileZone: { x: 50, y: 50, w: 86, angle: 0, layout: "row", enter: "float", reflect: true } },
-  { id: "T10", cast: "비비(신성) · 겨우살이", color: "#9bd86a", clip: null },
+  { id: "T02", cast: "이드", color: "#8a6bd1", clip: fxClip("T02", 10000), tileZone: { x: 50, y: 74, w: 84, angle: 0, layout: "row", enter: "rise" } },
+  { id: "T03", cast: "다야 · 비비 · 실비아", color: "#e9c75a", clip: fxClip("T03", 10000) },
+  { id: "T04", cast: "아야 · 시온 · 우이 · 클로에", color: "#7fc4e8", clip: fxClip("T04", 10000) },
+  { id: "T05", cast: "요미", color: "#b9a2f2", clip: fxClip("T05", 10000), tileZone: { x: 50, y: 24, w: 84, angle: 0, layout: "arc", enter: "stars" } },
+  { id: "T06", cast: "우이(기억)", color: "#5fcf80", clip: fxClip("T06", 10000) },
+  { id: "T07", cast: "벨라", color: "#9aa7bd", clip: fxClip("T07", 10000), tileZone: { x: 50, y: 58, w: 88, angle: 0, layout: "fan", enter: "spread" } },
+  { id: "T08", cast: "에르핀(왕도) · 네르(빡침) · 귀빈", color: "#e85a6e", clip: fxClip("T08", 10000) },
+  { id: "T09", cast: "란 · 우로스 · 에다 · 에피카", color: "#4fb3c9", clip: fxClip("T09", 10000), tileZone: { x: 50, y: 50, w: 86, angle: 0, layout: "row", enter: "float", reflect: true } },
+  { id: "T10", cast: "비비(신성) · 겨우살이", color: "#9bd86a", clip: fxClip("T10", 10000) },
 ];
 
 /**

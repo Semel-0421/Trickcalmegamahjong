@@ -76,12 +76,17 @@ describe("resolveYakuman", () => {
     expect(plan.names).toEqual(["대삼원", "자일색"]);
     expect(plan.multiple).toBe(2);
   });
-  it("registers ten themes, only T01 with a clip so far", () => {
+  it("registers ten themes with both video formats and a poster within the asset limit", () => {
     expect(THEMES.map(t => t.id)).toHaveLength(10);
-    expect(THEMES.filter(t => t.clip).map(t => t.id)).toEqual(["T01"]);
-    const t01 = THEMES[0].clip!;
-    expect(t01.ms).toBe(8000);
-    for (const url of [t01.webm, t01.mp4, t01.poster]) expect(statSync(`public/${url.replace(import.meta.env.BASE_URL, "")}`).size).toBeLessThan(5_000_000);
+    for (const { clip } of THEMES) {
+      expect(clip).not.toBeNull();
+      expect(clip!.ms).toBe(10_000);
+      for (const url of [clip!.webm, clip!.mp4, clip!.poster]) {
+        const { size } = statSync(`public/${url.replace(import.meta.env.BASE_URL, "")}`);
+        expect(size).toBeGreaterThan(0);
+        expect(size).toBeLessThan(5_000_000);
+      }
+    }
   });
 });
 
@@ -294,11 +299,6 @@ describe("win screen wiring", () => {
     await vi.advanceTimersByTimeAsync(1);
     await done;
     expect(layer.isConnected).toBe(false);
-  });
-
-  it("does not load a clip for a win whose theme has none (nothing is fetched at all)", async () => {
-    expect(THEMES.filter(t => t.clip).length).toBe(1);
-    await expect(loadThemeClip(THEMES.find(t => t.id === "T03")!.clip)).resolves.toBeNull();
   });
 
   it("plays the T01 clip for kokushi, allows skip from 3 s, then the 3 s title card with the real hand", async () => {
