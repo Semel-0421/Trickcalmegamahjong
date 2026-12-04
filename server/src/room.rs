@@ -254,6 +254,12 @@ pub(crate) fn spawn_room(
 }
 
 impl Room {
+    fn update_recipients(&self) -> [bool; 4] {
+        self.players
+            .each_ref()
+            .map(|player| player.as_ref().is_some_and(|p| p.out.is_some()))
+    }
+
     fn update_board(&self) {
         if let Some(lobby) = &self.lobby {
             lobby.update(&self.info);
@@ -627,7 +633,7 @@ impl Room {
             )?,
             None => Play::new(self.info.length, seed, choices.clone(), local_yakuman)?,
         };
-        let opening = play.opening();
+        let opening = play.opening(self.update_recipients());
         self.play = Some(play);
         self.info.started = true;
         self.info.locked = true;
@@ -646,11 +652,12 @@ impl Room {
     }
 
     fn apply(&mut self, seat: Seat, action: Action) -> Result<(), ErrorCode> {
+        let recipients = self.update_recipients();
         let messages = self
             .play
             .as_mut()
             .ok_or(ErrorCode::NotStarted)?
-            .apply(seat, action)?;
+            .apply(seat, action, recipients)?;
         self.clocks.finish(seat, Instant::now());
         self.deliver(messages);
         Ok(())
@@ -671,11 +678,12 @@ impl Room {
     }
 
     fn next_round(&mut self) -> Result<(), ErrorCode> {
+        let recipients = self.update_recipients();
         let messages = self
             .play
             .as_mut()
             .ok_or(ErrorCode::NotStarted)?
-            .start_next_round(random_bytes)?;
+            .start_next_round(random_bytes, recipients)?;
         self.result_deadline = None;
         self.deliver(messages);
         self.drive_bots()

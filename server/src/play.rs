@@ -125,14 +125,18 @@ impl Play {
         }
     }
 
-    pub fn opening(&self) -> Vec<Delivery> {
+    pub fn opening(&self, recipients: [bool; 4]) -> Vec<Delivery> {
         let mut messages = vec![(None, self.commitment())];
-        self.updates(self.game.opening_events(), &mut messages);
+        self.updates(self.game.opening_events(), recipients, &mut messages);
         messages
     }
 
-    pub fn apply(&mut self, seat: Seat, action: Action) -> Result<Vec<Delivery>, ErrorCode> {
-        let (round_index, notation) = self.game.wall_commitment_inputs();
+    pub fn apply(
+        &mut self,
+        seat: Seat,
+        action: Action,
+        recipients: [bool; 4],
+    ) -> Result<Vec<Delivery>, ErrorCode> {
         let events = self.game.apply(seat, action).map_err(|e| match e {
             ActionError::NotYourTurn => ErrorCode::NotYourTurn,
             ActionError::Illegal => ErrorCode::IllegalAction,
@@ -142,6 +146,7 @@ impl Play {
             .iter()
             .any(|e| matches!(e, Event::Win { .. } | Event::Draw { .. }))
         {
+            let (round_index, notation) = self.game.wall_commitment_inputs();
             messages.push((
                 None,
                 ServerMsg::WallReveal {
@@ -151,7 +156,7 @@ impl Play {
                 },
             ));
         }
-        self.updates(&events, &mut messages);
+        self.updates(&events, recipients, &mut messages);
         if let Some(result) = self.game.result() {
             messages.push((
                 None,
@@ -167,6 +172,7 @@ impl Play {
     pub fn start_next_round(
         &mut self,
         entropy: impl FnOnce() -> Result<[u8; 16], ErrorCode>,
+        recipients: [bool; 4],
     ) -> Result<Vec<Delivery>, ErrorCode> {
         if !self.game.is_between_rounds() {
             return Ok(Vec::new());
@@ -174,13 +180,20 @@ impl Play {
         self.salt = entropy()?;
         let events = self.game.start_next_round();
         let mut messages = vec![(None, self.commitment())];
-        self.updates(&events, &mut messages);
+        self.updates(&events, recipients, &mut messages);
         Ok(messages)
     }
 
-    fn updates(&self, events: &[Event], messages: &mut Vec<Delivery>) {
-        for i in 0..4 {
-            let seat = Seat(i);
+    fn updates(&self, events: &[Event], mut recipients: [bool; 4], messages: &mut Vec<Delivery>) {
+        if !recipients.contains(&true) {
+            // Room delivery still consumes the events for progression when all seats are offline.
+            recipients[0] = true;
+        }
+        for (i, connected) in recipients.into_iter().enumerate() {
+            if !connected {
+                continue;
+            }
+            let seat = Seat(i as u8);
             let view = self.game.view(seat);
             messages.push((
                 Some(seat),
@@ -211,6 +224,15 @@ mod tests {
                 personality: protocol::Personality::Pure,
             }),
         };
+        let opening = play.opening([false, true, false, false]);
+        let updates: Vec<_> = opening
+            .iter()
+            .filter_map(|(seat, msg)| match msg {
+                ServerMsg::Update { view, .. } => Some((*seat, view.seat)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(updates, [(Some(Seat(1)), Seat(1))]);
         for _ in 0..10_000 {
             let seat = (0..4)
                 .map(Seat)
@@ -225,19 +247,20 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::Win { .. } | Event::Draw { .. }))
             {
-                let messages = play.apply(seat, action).unwrap();
-                assert!(
-                    messages
-                        .iter()
-                        .any(|(_, msg)| matches!(msg, ServerMsg::WallReveal { .. }))
-                );
+                let (reveal_index, reveal_notation) = play.game.wall_commitment_inputs();
+                let messages = play.apply(seat, action, [true; 4]).unwrap();
+                assert!(messages.iter().any(|(_, msg)| matches!(
+                    msg,
+                    ServerMsg::WallReveal { round_index, notation, .. }
+                        if *round_index == reveal_index && *notation == reveal_notation
+                )));
                 let before = (
                     play.game.wall_commitment_inputs(),
                     play.game.view(seat),
                     play.commitment(),
                 );
                 assert_eq!(
-                    play.start_next_round(|| Err(ErrorCode::BadMessage))
+                    play.start_next_round(|| Err(ErrorCode::BadMessage), [true; 4])
                         .unwrap_err(),
                     ErrorCode::BadMessage
                 );
@@ -249,7 +272,7 @@ mod tests {
                     ),
                     before
                 );
-                let messages = play.start_next_round(|| Ok([7; 16])).unwrap();
+                let messages = play.start_next_round(|| Ok([7; 16]), [true; 4]).unwrap();
                 assert!(
                     messages
                         .iter()
