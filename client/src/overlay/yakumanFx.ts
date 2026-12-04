@@ -62,7 +62,7 @@ const CLIP_PANELS: Record<ThemeId, readonly [y: number, width: number]> = {
   T06: [23, 89],
   T07: [30, 76],
   T08: [16, 90],
-  T09: [21, 72],
+  T09: [21, 64],
   T10: [80, 83],
 };
 

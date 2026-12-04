@@ -359,6 +359,7 @@ describe("win screen wiring", () => {
     await vi.advanceTimersByTimeAsync(0);
     const card = fx().querySelector<HTMLElement>(".yakuman-title")!;
     expect(card.style.getPropertyValue("--panel-y")).toBe("21%");
+    expect(card.style.getPropertyValue("--panel-width")).toBe("64cqw");
     expect(fx().querySelector(".yakuman-tile-reflect")).toBeNull();
     expect(fx().querySelectorAll(".presentation-hand .tile")).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(TITLE_MS);
