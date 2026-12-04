@@ -328,7 +328,7 @@ describe("win screen wiring", () => {
     vi.restoreAllMocks();
   });
 
-  it("overlays tileZone on top of the frozen clip instead of replacing the stage", async () => {
+  it("uses the final frame and the clip panel after a skip", async () => {
     vi.useFakeTimers();
     const v = video();
     v.pause = vi.fn();
@@ -337,31 +337,29 @@ describe("win screen wiring", () => {
     fx().click();
     await vi.advanceTimersByTimeAsync(0);
     expect(v.pause).toHaveBeenCalled();
-    expect(fx().querySelector(".yakuman-stage")?.getAttribute("data-frozen")).toBe("true");
-    expect(fx().querySelector(".yakuman-title")?.getAttribute("data-overlay")).toBe("tile-zone");
-    const zone = fx().querySelector<HTMLElement>(".yakuman-tile-zone")!;
-    expect(zone.dataset.layout).toBe("row");
-    expect(zone.dataset.enter).toBe("spread");
-    expect(fx().querySelector(".yakuman-tile-reflect")).toBeNull();
+    const stage = fx().querySelector(".yakuman-stage")!;
+    expect(stage.querySelector("video")).toBeNull();
+    expect(stage.querySelector("img")?.getAttribute("src")).toBe(clip.poster);
+    const card = stage.querySelector<HTMLElement>(".yakuman-title")!;
+    expect(card.dataset.overlay).toBe("clip-panel");
+    expect(card.style.getPropertyValue("--panel-y")).toBe("53%");
+    expect(card.querySelector(".yakuman-name")?.textContent).toBe("국사무쌍");
     await vi.advanceTimersByTimeAsync(TITLE_MS);
     await done;
   });
 
-  it("renders arc/fan tilt vars and a flipped reflection for T09 water boundary", async () => {
+  it("places the four-kans clip result above the character without a second row", async () => {
     vi.useFakeTimers();
-    const t05 = THEMES.find(t => t.id === "T05")!;
-    const t07 = THEMES.find(t => t.id === "T07")!;
     const t09 = THEMES.find(t => t.id === "T09")!;
-    expect(t05.tileZone?.layout).toBe("arc");
-    expect(t07.tileZone?.layout).toBe("fan");
-    expect(t09.tileZone?.reflect).toBe(true);
 
     const p09: YakumanPlan = { theme: { ...t09, clip }, names: ["사깡쯔"], multiple: 1 };
     const done = playYakuman(document.body, p09, options(Promise.resolve(video())));
     await vi.advanceTimersByTimeAsync(SKIP_AFTER_MS);
     fx().click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(fx().querySelector(".yakuman-tile-reflect")).not.toBeNull();
+    const card = fx().querySelector<HTMLElement>(".yakuman-title")!;
+    expect(card.style.getPropertyValue("--panel-y")).toBe("21%");
+    expect(fx().querySelector(".yakuman-tile-reflect")).toBeNull();
     expect(fx().querySelectorAll(".presentation-hand .tile")).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(TITLE_MS);
     await done;

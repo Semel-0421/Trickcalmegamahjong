@@ -52,6 +52,20 @@ export const THEMES: readonly Theme[] = [
   { id: "T10", cast: "비비(신성) · 겨우살이", color: "#9bd86a", clip: fxClip("T10", 10000) },
 ];
 
+// Centers and widths of the display bands painted into the 16:9 final frames.
+const CLIP_PANELS: Record<ThemeId, readonly [y: number, width: number]> = {
+  T01: [53, 54],
+  T02: [85, 84],
+  T03: [88, 94],
+  T04: [88, 94],
+  T05: [23, 72],
+  T06: [23, 89],
+  T07: [30, 76],
+  T08: [16, 90],
+  T09: [21, 72],
+  T10: [80, 83],
+};
+
 /**
  * Presented yakuman in table order (the higher entry picks the theme when a hand has several).
  * Variants point at their base theme; only the title (the engine's yaku name) differs.
@@ -206,6 +220,29 @@ function titleCard(plan: YakumanPlan, hand: HTMLElement, zone?: TileZone): HTMLE
   return card;
 }
 
+function clipTitle(plan: YakumanPlan, hand: HTMLElement): HTMLElement {
+  const [y, width] = CLIP_PANELS[plan.theme.id];
+  const card = titleCard(plan, hand);
+  card.dataset.overlay = "clip-panel";
+  card.style.setProperty("--panel-y", `${y}%`);
+  card.style.setProperty("--panel-width", `${width}cqw`);
+  card.style.setProperty("--panel-tiles", String(hand.querySelectorAll(".tile").length + 2));
+  const header = document.createElement("div");
+  header.className = "yakuman-clip-caption";
+  const [stamp, names] = card.children;
+  header.append(stamp, names);
+  card.prepend(header);
+  return card;
+}
+
+function clipPoster(clip: ThemeClip): HTMLImageElement {
+  const poster = new Image();
+  poster.className = "yakuman-poster";
+  poster.alt = "";
+  poster.src = clip.poster;
+  return poster;
+}
+
 /**
  * Plays the yakuman layer inside `host`: theme clip (or generic band) then the 3 s title card.
  * Clip phase: tap/click/Enter skips to the title card once SKIP_AFTER_MS has passed. The title card
@@ -240,11 +277,7 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     phaseMs = clip.ms;
   } else if (clip && options.reducedMotion) {
     stage.dataset.mode = "poster";
-    const poster = new Image();
-    poster.className = "yakuman-poster";
-    poster.alt = "";
-    poster.src = clip.poster;
-    stage.append(poster);
+    stage.append(clipPoster(clip));
     phaseMs = POSTER_MS;
   } else {
     stage.dataset.mode = "generic";
@@ -272,11 +305,12 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     document.removeEventListener("keydown", onKey);
     stopShots();
   }
-  const overlayZone = plan.theme.tileZone && stage.dataset.mode !== "generic" ? plan.theme.tileZone : undefined;
-  if (overlayZone) {
+  if (clip && (stage.dataset.mode === "clip" || stage.dataset.mode === "poster")) {
     video?.pause?.();
+    stage.replaceChildren(clipPoster(clip), clipTitle(plan, options.hand()));
+  } else if (loaded && plan.theme.tileZone) {
     stage.dataset.frozen = "true";
-    fx.append(titleCard(plan, options.hand(), overlayZone));
+    fx.append(titleCard(plan, options.hand(), plan.theme.tileZone));
   } else {
     fx.replaceChildren(titleCard(plan, options.hand()));
   }
