@@ -1,0 +1,406 @@
+{
+  "human_proxy": {
+    "20261203": {
+      "snapshots": {
+        "10": {
+          "0": 6,
+          "1": 109,
+          "2": 83,
+          "3": 2
+        },
+        "20": {
+          "1": 17,
+          "2": 121,
+          "3": 62
+        },
+        "40": {
+          "1": 1,
+          "2": 35,
+          "3": 153,
+          "4": 11
+        },
+        "60": {
+          "2": 23,
+          "3": 137,
+          "4": 39,
+          "5": 1
+        }
+      },
+      "reached": {
+        "1": {
+          "count": 200,
+          "earliest": 2,
+          "median": 5.0
+        },
+        "2": {
+          "count": 200,
+          "earliest": 4,
+          "median": 11.0
+        },
+        "3": {
+          "count": 193,
+          "earliest": 9,
+          "median": 25
+        },
+        "4": {
+          "count": 41,
+          "earliest": 25,
+          "median": 45
+        },
+        "5": {
+          "count": 1,
+          "earliest": 56,
+          "median": 56
+        }
+      },
+      "mean_stage_ordinal": 4.09,
+      "median_stage": 3.0,
+      "top": [
+        {
+          "stage": 5,
+          "points": 210,
+          "placements": [
+            22,
+            18,
+            10,
+            10
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 405,
+          "placements": [
+            18,
+            18,
+            12,
+            12
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 390,
+          "placements": [
+            20,
+            19,
+            11,
+            10
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 360,
+          "placements": [
+            20,
+            17,
+            16,
+            7
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 350,
+          "placements": [
+            21,
+            16,
+            15,
+            8
+          ]
+        }
+      ]
+    },
+    "20261204": {
+      "snapshots": {
+        "10": {
+          "0": 7,
+          "1": 105,
+          "2": 88
+        },
+        "20": {
+          "1": 11,
+          "2": 124,
+          "3": 65
+        },
+        "40": {
+          "1": 1,
+          "2": 26,
+          "3": 162,
+          "4": 11
+        },
+        "60": {
+          "2": 19,
+          "3": 145,
+          "4": 36
+        }
+      },
+      "reached": {
+        "1": {
+          "count": 200,
+          "earliest": 2,
+          "median": 4.0
+        },
+        "2": {
+          "count": 200,
+          "earliest": 4,
+          "median": 11.0
+        },
+        "3": {
+          "count": 198,
+          "earliest": 11,
+          "median": 24.0
+        },
+        "4": {
+          "count": 37,
+          "earliest": 24,
+          "median": 48
+        }
+      },
+      "mean_stage_ordinal": 4.085,
+      "median_stage": 3.0,
+      "top": [
+        {
+          "stage": 4,
+          "points": 455,
+          "placements": [
+            22,
+            12,
+            17,
+            9
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 435,
+          "placements": [
+            19,
+            16,
+            16,
+            9
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 400,
+          "placements": [
+            16,
+            26,
+            9,
+            9
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 380,
+          "placements": [
+            23,
+            15,
+            11,
+            11
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 330,
+          "placements": [
+            20,
+            15,
+            17,
+            8
+          ]
+        }
+      ]
+    },
+    "20261205": {
+      "snapshots": {
+        "10": {
+          "0": 6,
+          "1": 114,
+          "2": 75,
+          "3": 5
+        },
+        "20": {
+          "1": 19,
+          "2": 119,
+          "3": 62
+        },
+        "40": {
+          "2": 30,
+          "3": 161,
+          "4": 9
+        },
+        "60": {
+          "2": 22,
+          "3": 140,
+          "4": 38
+        }
+      },
+      "reached": {
+        "1": {
+          "count": 200,
+          "earliest": 2,
+          "median": 5.0
+        },
+        "2": {
+          "count": 200,
+          "earliest": 4,
+          "median": 12.0
+        },
+        "3": {
+          "count": 198,
+          "earliest": 8,
+          "median": 25.0
+        },
+        "4": {
+          "count": 40,
+          "earliest": 26,
+          "median": 48.0
+        }
+      },
+      "mean_stage_ordinal": 4.08,
+      "median_stage": 3.0,
+      "top": [
+        {
+          "stage": 4,
+          "points": 430,
+          "placements": [
+            24,
+            14,
+            13,
+            9
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 360,
+          "placements": [
+            21,
+            14,
+            13,
+            12
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 355,
+          "placements": [
+            20,
+            19,
+            13,
+            8
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 330,
+          "placements": [
+            23,
+            11,
+            16,
+            10
+          ]
+        },
+        {
+          "stage": 4,
+          "points": 315,
+          "placements": [
+            22,
+            15,
+            13,
+            10
+          ]
+        }
+      ]
+    }
+  },
+  "bot_rules": {
+    "snapshots": {
+      "10": {
+        "0": 6,
+        "1": 194
+      },
+      "20": {
+        "1": 200
+      },
+      "40": {
+        "1": 200
+      },
+      "60": {
+        "1": 200
+      }
+    },
+    "reached": {
+      "1": {
+        "count": 200,
+        "earliest": 2,
+        "median": 5.0
+      }
+    },
+    "mean_stage_ordinal": 2,
+    "median_stage": 1.0,
+    "top": [
+      {
+        "stage": 1,
+        "points": 100,
+        "placements": [
+          13,
+          13,
+          14,
+          20
+        ]
+      },
+      {
+        "stage": 1,
+        "points": 100,
+        "placements": [
+          21,
+          17,
+          12,
+          10
+        ]
+      },
+      {
+        "stage": 1,
+        "points": 100,
+        "placements": [
+          14,
+          15,
+          19,
+          12
+        ]
+      },
+      {
+        "stage": 1,
+        "points": 100,
+        "placements": [
+          16,
+          24,
+          12,
+          8
+        ]
+      },
+      {
+        "stage": 1,
+        "points": 100,
+        "placements": [
+          16,
+          18,
+          10,
+          16
+        ]
+      }
+    ]
+  },
+  "hands": {
+    "east": 5.594666666666667,
+    "south": 11.090666666666667
+  },
+  "all_wins_east": {
+    "leader": 25,
+    "first_dan": 34,
+    "ninth_dan": 106
+  },
+  "all_wins_south": {
+    "leader": 18,
+    "first_dan": 24,
+    "ninth_dan": 72
+  }
+}

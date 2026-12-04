@@ -1,0 +1,141 @@
+{
+  "completed": 1000000,
+  "errors": [],
+  "hands": 8377837,
+  "wins": 7818924,
+  "tsumo": 2190908,
+  "kazoe": 4086,
+  "named": 7529,
+  "stacked": 1,
+  "multiples": {
+    "1": 7364,
+    "2": 165
+  },
+  "combos": [
+    [
+      [
+        "Kokushi",
+        "Renhou"
+      ],
+      1
+    ]
+  ],
+  "pairs": [
+    [
+      [
+        "Kokushi",
+        "Renhou"
+      ],
+      1
+    ]
+  ],
+  "first": {
+    "Kokushi": 2026121002,
+    "Daisangen": 2026121301,
+    "Suuankou": 2026123746,
+    "Kinmonkyou": 2026123993,
+    "Kokushi13": 2026124303,
+    "SevenSisters": 2026125517,
+    "Tenhou": 2026146329,
+    "Shousuushii": 2026146445,
+    "SuuankouTanki": 2026148080,
+    "Chiihou": 2026149830,
+    "WorldTreeEldr": 2026151026,
+    "Renhou": 2026156533,
+    "SekijouSannen": 2026219701,
+    "Tsuuiisou": 2026348507,
+    "Chuuren": 2026660160
+  },
+  "missing": [
+    "Daisuushii",
+    "Chinroutou",
+    "Ryuuiisou",
+    "JunseiChuuren",
+    "Suukantsu",
+    "Daisharin",
+    "Daichikurin",
+    "Daisuurin",
+    "Benikujaku",
+    "Hyakumangoku",
+    "Suurenkou",
+    "Kokuiisou",
+    "Daichisei",
+    "Bolttagu"
+  ],
+  "counts": {
+    "Riichi": 5898951,
+    "DoubleRiichi": 17275,
+    "Ippatsu": 1596764,
+    "MenzenTsumo": 1679203,
+    "Haitei": 16901,
+    "Houtei": 40055,
+    "Rinshan": 1295,
+    "Chankan": 0,
+    "Pinfu": 1497503,
+    "Tanyao": 749760,
+    "Iipeikou": 299334,
+    "YakuhaiSeatWind": 511576,
+    "YakuhaiRoundWind": 508551,
+    "Haku": 526240,
+    "Hatsu": 537129,
+    "Chun": 549658,
+    "Chiitoitsu": 406234,
+    "SanshokuDoujun": 105434,
+    "Ittsu": 46435,
+    "Chanta": 12096,
+    "SanshokuDoukou": 101,
+    "Sanankou": 32420,
+    "Sankantsu": 2,
+    "Toitoi": 5458,
+    "Shousangen": 1448,
+    "Honroutou": 83,
+    "Honitsu": 31691,
+    "Junchan": 1915,
+    "Ryanpeikou": 1104,
+    "Chinitsu": 691,
+    "Kokushi": 5215,
+    "Kokushi13": 103,
+    "Suuankou": 216,
+    "SuuankouTanki": 45,
+    "Daisangen": 966,
+    "Shousuushii": 5,
+    "Daisuushii": 0,
+    "Tsuuiisou": 4,
+    "Chinroutou": 0,
+    "Ryuuiisou": 0,
+    "Chuuren": 3,
+    "JunseiChuuren": 0,
+    "Suukantsu": 0,
+    "Tenhou": 19,
+    "Chiihou": 66,
+    "Renhou": 79,
+    "SekijouSannen": 12,
+    "Daisharin": 0,
+    "Daichikurin": 0,
+    "Daisuurin": 0,
+    "Benikujaku": 0,
+    "Hyakumangoku": 0,
+    "Kinmonkyou": 243,
+    "Suurenkou": 0,
+    "Kokuiisou": 0,
+    "Daichisei": 0,
+    "SevenSisters": 538,
+    "WorldTreeEldr": 16,
+    "Bolttagu": 0,
+    "CultLeaderAdvent": 55
+  },
+  "by_length": {
+    "동풍전": {
+      "games": 500000,
+      "hands": 2782285,
+      "wins": 2600455,
+      "named": 2495
+    },
+    "반장전": {
+      "games": 500000,
+      "hands": 5595552,
+      "wins": 5218469,
+      "named": 5034
+    }
+  }
+}
