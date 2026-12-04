@@ -146,11 +146,19 @@ test("joined saves the session and a replacement socket reconnects", () => {
   expect(JSON.parse(sessionStorage.getItem(SESSION_KEY)!)).toEqual({
     code: room.code, token: "token", seat: 0,
   });
+  sockets[0].onmessage?.({ data: JSON.stringify({
+    ...update, view: { ...view, wall_choice: [1] },
+  }) });
+  const delta = { type: "view_delta", patch: { wall_choice: null, my_draw: 4 }, events: [], timer: update.timer };
+  sockets[0].onmessage?.({ data: JSON.stringify(delta) });
+  expect(receive).toHaveBeenLastCalledWith({ ...update, view: { ...view, my_draw: 4 } });
   vi.advanceTimersByTime(20_000);
   expect(sockets[0].send).toHaveBeenCalledWith('{"type":"ping"}');
   sockets[0].onclose?.();
   vi.advanceTimersByTime(1_000);
   sockets[1].onopen?.();
   expect(sockets[1].send).toHaveBeenCalledWith('{"type":"reconnect","code":"ABCDEF","token":"token"}');
+  sockets[1].onmessage?.({ data: JSON.stringify(delta) });
+  expect(sockets[1].close).toHaveBeenCalledOnce();
   net.close();
 });

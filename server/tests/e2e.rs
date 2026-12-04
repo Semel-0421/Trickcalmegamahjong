@@ -2,6 +2,7 @@ use bot::{BotProfile, choose};
 use engine::{event::Event, rules::GameLength, tile::Seat};
 use futures_util::{SinkExt, StreamExt};
 use protocol::{ClientMsg, ServerMsg};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, time::Duration};
 use tokio::net::{TcpListener, TcpStream};
@@ -15,21 +16,54 @@ async fn send(ws: &mut Socket, msg: ClientMsg) {
         .unwrap();
 }
 
-async fn recv(ws: &mut Socket) -> ServerMsg {
-    let frame = tokio::time::timeout(Duration::from_secs(5), ws.next())
+async fn recv_frame(ws: &mut Socket) -> Message {
+    tokio::time::timeout(Duration::from_secs(5), ws.next())
         .await
         .unwrap()
         .unwrap()
-        .unwrap();
-    serde_json::from_str(frame.to_text().unwrap()).unwrap()
+        .unwrap()
 }
 
-async fn play(mut ws: Socket, seat: Seat) {
+async fn recv(ws: &mut Socket) -> ServerMsg {
+    serde_json::from_str(recv_frame(ws).await.to_text().unwrap()).unwrap()
+}
+
+async fn play(mut ws: Socket, seat: Seat, use_deltas: bool) {
     let mut commits = BTreeMap::new();
     let mut round = 0;
     let mut prompt = None;
+    let mut previous: Option<serde_json::Map<String, Value>> = None;
+    let mut delta_count = 0;
+    let mut actual_bytes = 0;
+    let mut full_bytes = 0;
     for _ in 0..20_000 {
-        match recv(&mut ws).await {
+        let frame = recv_frame(&mut ws).await;
+        let json = frame.to_text().unwrap();
+        let mut packet: Value = serde_json::from_str(json).unwrap();
+        if packet["type"] == "view_delta" {
+            assert!(use_deltas, "legacy connection received a delta");
+            let view = previous.as_mut().expect("full update must come first");
+            let fields = packet["patch"].as_object().unwrap();
+            for (key, value) in fields {
+                if value.is_null()
+                    && matches!(key.as_str(), "wall_choice" | "private_notes" | "prompt")
+                {
+                    view.remove(key);
+                } else {
+                    view.insert(key.clone(), value.clone());
+                }
+            }
+            packet["view"] = Value::Object(view.clone());
+            packet["type"] = Value::from("update");
+            packet.as_object_mut().unwrap().remove("patch");
+            delta_count += 1;
+        }
+        if packet["type"] == "update" {
+            previous = Some(packet["view"].as_object().unwrap().clone());
+            actual_bytes += json.len();
+            full_bytes += serde_json::to_vec(&packet).unwrap().len();
+        }
+        match serde_json::from_value::<ServerMsg>(packet).unwrap() {
             ServerMsg::WallCommit {
                 round_index,
                 hash_hex,
@@ -99,6 +133,12 @@ async fn play(mut ws: Socket, seat: Seat) {
                 assert!(commits.is_empty());
                 assert_eq!(seed_hex.len(), 64);
                 assert_eq!(result.final_scores.iter().sum::<i128>(), 100_000_000);
+                if use_deltas {
+                    assert!(delta_count > 0 && actual_bytes < full_bytes);
+                    println!(
+                        "view updates: {actual_bytes} wire bytes vs {full_bytes} full, {delta_count} deltas"
+                    );
+                }
                 ws.close(None).await.unwrap();
                 return;
             }
@@ -119,7 +159,9 @@ async fn full_game_over_websocket() {
             .unwrap()
     });
     let (mut host, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
-    let (mut guest, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
+    let (mut guest, _) = connect_async(format!("ws://{addr}/ws?view_delta=1"))
+        .await
+        .unwrap();
     send(
         &mut host,
         ClientMsg::CreateRoom {
@@ -170,7 +212,7 @@ async fn full_game_over_websocket() {
     }
     send(&mut host, ClientMsg::StartGame).await;
     tokio::time::timeout(Duration::from_secs(30), async {
-        tokio::join!(play(host, Seat(0)), play(guest, Seat(1)));
+        tokio::join!(play(host, Seat(0), false), play(guest, Seat(1), true));
     })
     .await
     .unwrap();
