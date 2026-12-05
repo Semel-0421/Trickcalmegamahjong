@@ -27,8 +27,9 @@ const CLIENT_ADDR: &str = "127.0.0.1:5173";
 
 /// Vite must bind IPv4 loopback explicitly: by default it can listen on [::1] only,
 /// which leaves http://127.0.0.1:5173 and the tunnel unreachable (incident 2026-11-29).
-fn client_args() -> [&'static str; 6] {
-    ["run", "dev", "--", "--strictPort", "--host", "127.0.0.1"]
+fn client_args() -> [&'static str; 8] {
+    // `serve` builds once and serves the static bundle (vite preview), not the dev server.
+    ["run", "serve", "--", "--strictPort", "--host", "127.0.0.1", "--port", "5173"]
 }
 
 /// Pure rule: restart a part after enough consecutive probe failures.
@@ -832,6 +833,7 @@ mod tests {
     #[test]
     fn client_binds_ipv4_loopback() {
         let args = client_args();
+        assert_eq!(args[1], "serve", "live client must serve the static build");
         let host = args.iter().position(|a| *a == "--host").expect("--host");
         assert_eq!(args[host + 1], "127.0.0.1");
     }
