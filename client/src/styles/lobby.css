@@ -1,6 +1,6 @@
 /* Home (lobby) screen: apostle on the left, mode cards on the right
    (layout after Mahjong Soul / Mahjong Ichibangai home screens). */
-:is(:root, body):has(#app > main > .lobby) { --home-sky-color: #fdf6e9; background: var(--home-sky-color); }
+:is(:root, body):has(#app > main > .lobby) { --home-sky-color: var(--paper); background: var(--home-sky-color); }
 main:has(> .lobby) { padding: 0; }
 .lobby {
   position: relative; min-height: calc(100dvh - 3rem); overflow: hidden;
@@ -18,9 +18,9 @@ main:has(> .lobby) { padding: 0; }
   box-shadow: var(--shadow-1);
 }
 .home-avatar { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 3px solid var(--gold-trim);
-  background: #fbe1e6 url(/art/placeholder/icon_3.png) center / cover; overflow: hidden;
-  box-shadow: 0 2px 6px rgba(59, 42, 34, .18); }
-.home-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; background: #fbe1e6; }
+  background: color-mix(in srgb, var(--berry) 18%, var(--paper)) url(/art/placeholder/icon_3.png) center / cover; overflow: hidden;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 18%, transparent); }
+.home-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; background: color-mix(in srgb, var(--berry) 18%, var(--paper)); }
 .home-name { display: grid; }
 /* Plan 12 task 10: apostle picker button right under the nickname field. */
 .home-apostle-button {
@@ -44,7 +44,7 @@ main:has(> .lobby) { padding: 0; }
 .home-name input:not([type]) { width: 10rem; min-height: 44px; padding: .2rem .4rem; border-radius: .5rem; font-weight: 700; }
 .home-title { margin: 0; font-size: clamp(1.2rem, 2.4vw, 1.8rem); color: var(--ink); }
 .home-help { position: absolute; top: 100%; left: .5rem; margin: .15rem 0 0; white-space: nowrap; }
-.home-needs-nickname #nickname { outline: 2px solid #9b5226; outline-offset: 1px; }
+.home-needs-nickname #nickname { outline: 2px solid var(--gold-deep); outline-offset: 1px; }
 @media (prefers-reduced-motion: no-preference) {
   .home-needs-nickname #nickname:not(:focus) { animation: nickname-pulse 900ms ease-in-out 3; }
 }
@@ -54,14 +54,14 @@ main:has(> .lobby) { padding: 0; }
 .home-hero { position: relative; grid-column: 1; grid-row: 3; display: grid; place-items: end center; min-height: 0; }
 .home-apostle {
   height: min(78vh, 38rem); width: auto; max-width: 100%; object-fit: contain;
-  filter: drop-shadow(0 10px 18px rgba(59, 42, 34, .2));
+  filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--ink) 20%, transparent));
 }
 .home-speech {
   position: absolute; top: 13%; left: 57%; max-width: 15rem; margin: 0;
   padding: .6rem .9rem; border-radius: 1rem 1rem 1rem .25rem;
   border: 1.5px solid var(--gold-trim);
   background: var(--paper); color: var(--ink);
-  box-shadow: 0 6px 18px rgba(59, 42, 34, .14);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 14%, transparent);
 }
 .home-speech::after {
   content: ""; position: absolute; top: 100%; left: .8rem;
@@ -87,7 +87,7 @@ main:has(> .lobby) { padding: 0; }
 .home-check { justify-self: start; }
 .home-check::before {
   content: ""; width: 2rem; height: 1.1rem; border-radius: 999px;
-  background: #4e3b30; border: 1px solid var(--paper);
+  background: var(--ink); border: 1px solid var(--paper);
 }
 .home-check::after {
   content: ""; position: absolute; left: .2rem; width: .7rem; height: .7rem;
@@ -159,15 +159,15 @@ main:has(> .lobby) { padding: 0; }
 .account-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 1.25em; height: 1.25em; padding: 0 .32em; border-radius: 999px;
-  background: #c9472b; color: #fffaf0; font-size: .72rem; font-weight: 800; line-height: 1;
+  background: var(--berry); color: var(--paper); font-size: .72rem; font-weight: 800; line-height: 1;
 }
-.account-login-kakao { background: #fee500; border-color: #5e4a00; color: #191600; --btn-edge: #bfa900; }
+.account-login-kakao { background: var(--gold-soft); border-color: var(--gold-deep); color: var(--ink); --btn-edge: var(--bronze); }
 .account-summary { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; color: var(--ink); font-weight: 600; }
 .account-link {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 .4rem;
   color: var(--green); font-size: .8rem; font-weight: 700; text-decoration: underline;
 }
-.account-button:focus-visible, .account-link:focus-visible, .opt-link:focus-visible { outline: 3px solid #c96a2b; outline-offset: 2px; }
+.account-button:focus-visible, .account-link:focus-visible, .opt-link:focus-visible { outline: 3px solid var(--gold-deep); outline-offset: 2px; }
 .account-dialog { width: min(27rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); overflow-y: auto; color: var(--ink); }
 .account-dialog::backdrop { background: var(--backdrop); }
 .account-dialog h2 { margin-top: 0; }
@@ -182,7 +182,7 @@ main:has(> .lobby) { padding: 0; }
   display: inline-block; padding: .12rem .55rem; border-radius: 999px;
   background: var(--felt); color: var(--paper); font-size: .78rem; font-weight: 800;
 }
-.rank-progress-bar { height: .55rem; border-radius: 999px; background: #eadbbc; overflow: hidden; margin-bottom: .4rem; }
+.rank-progress-bar { height: .55rem; border-radius: 999px; background: var(--gold-soft); overflow: hidden; margin-bottom: .4rem; }
 .rank-progress-fill { height: 100%; border-radius: 999px; background: var(--felt-light); }
 .rank-rules-details { font-size: .78rem; line-height: 1.4; }
 .rank-rules-details > summary { cursor: pointer; font-weight: 700; color: var(--green); padding: .2rem 0; }
@@ -204,47 +204,47 @@ main:has(> .lobby) { padding: 0; }
   display: flex; align-items: center; justify-content: space-between; gap: .6rem;
   padding: .45rem .6rem; border-radius: .65rem; background: var(--paper); border: 1px solid var(--line);
 }
-.mission-row.is-done { background: #e3f3e8; border-color: #9ec8ae; }
+.mission-row.is-done { background: var(--paper); border-color: color-mix(in srgb, var(--ink) 40%, var(--paper)); }
 .mission-reward {
   display: inline-block; margin-left: .35rem; padding: .08rem .42rem; border-radius: 999px;
-  background: #f6e7c1; color: #6e4505; font-size: .75rem; font-weight: 700;
+  background: var(--gold-soft); color: var(--gold-deep); font-size: .75rem; font-weight: 700;
 }
 .mission-bonus { margin: .35rem 0; font-size: .85rem; }
 .shop-tabs { display: flex; gap: .35rem; margin-bottom: .5rem; }
 .shop-tab { min-height: 44px; padding: .3rem .75rem; }
 .shop-tab { background: var(--paper); color: var(--ink); }
 .shop-tab.is-active { background: var(--gold); border-color: var(--bronze); }
-.shop-swatch { width: 1.6rem; height: 1.6rem; border-radius: .35rem; border: 1px solid rgba(59, 42, 34, .22); flex: none; }
+.shop-swatch { width: 1.6rem; height: 1.6rem; border-radius: .35rem; border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); flex: none; }
 .shop-title-preview {
   padding: .15rem .55rem; border-radius: 999px;
   background: var(--gold-soft); border: 1px solid var(--bronze);
-  color: #5c3a06; font-size: .8rem; font-weight: 700;
+  color: var(--gold-deep); font-size: .8rem; font-weight: 700;
 }
 .shop-name { flex: 1; }
 .unlock-search { width: 100%; box-sizing: border-box; margin-bottom: .45rem; padding: .4rem .6rem; }
 .unlock-meta { flex: 1; min-width: 0; }
 .unlock-desc { font-size: .82rem; color: var(--ink-soft); }
-.unlock-done { color: #1e6b43; font-weight: 700; font-size: .85rem; }
+.unlock-done { color: var(--ink-soft); font-weight: 700; font-size: .85rem; }
 .achievement-list { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .45rem; max-height: 50vh; overflow-y: auto; }
 .achievement-row {
   display: flex; align-items: center; justify-content: space-between; gap: .7rem;
   padding: .55rem .65rem; border-radius: .65rem; background: var(--paper); border: 1px solid var(--line);
 }
-.achievement-row.is-claimable { background: #fff7df; border-color: var(--gold-trim); }
-.achievement-row.is-claimed { background: #eef6f0; border-color: #b7d7c3; opacity: .88; }
+.achievement-row.is-claimable { background: var(--paper); border-color: var(--gold-trim); }
+.achievement-row.is-claimed { background: var(--paper); border-color: color-mix(in srgb, var(--ink) 40%, var(--paper)); opacity: .88; }
 .achievement-main { flex: 1; min-width: 0; display: grid; gap: .2rem; }
 .achievement-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem; }
 .achievement-name { font-size: .92rem; }
-.achievement-meme { font-size: .76rem; color: #8c5a18; font-weight: 700; }
+.achievement-meme { font-size: .76rem; color: var(--gold-deep); font-weight: 700; }
 .achievement-desc { font-size: .8rem; color: var(--ink-soft); }
-.achievement-bar { height: .45rem; border-radius: 999px; background: #eadbbc; overflow: hidden; margin-top: .15rem; }
+.achievement-bar { height: .45rem; border-radius: 999px; background: var(--gold-soft); overflow: hidden; margin-top: .15rem; }
 .achievement-bar-fill { height: 100%; border-radius: 999px; background: var(--felt-light); }
 .achievement-row.is-claimable .achievement-bar-fill { background: var(--honey); }
 .achievement-side { display: grid; justify-items: end; gap: .2rem; flex: none; text-align: right; }
-.achievement-rewards { display: inline-flex; align-items: center; gap: .25rem; font-size: .78rem; font-weight: 700; color: #6e4505; }
+.achievement-rewards { display: inline-flex; align-items: center; gap: .25rem; font-size: .78rem; font-weight: 700; color: var(--gold-deep); }
 .achievement-status { font-size: .82rem; font-variant-numeric: tabular-nums; }
-.achievement-row.is-claimable .achievement-status { color: #9b5226; }
-.achievement-row.is-claimed .achievement-status { color: #1e6b43; }
+.achievement-row.is-claimable .achievement-status { color: var(--gold-deep); }
+.achievement-row.is-claimed .achievement-status { color: var(--ink-soft); }
 .achievement-empty { padding: .6rem; text-align: center; color: var(--ink-soft); }
 
 /* Auto-matchmaking waiting modal */
@@ -286,7 +286,7 @@ main:has(> .lobby) { padding: 0; }
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.matchmaking-error { color: #9b3526; font-weight: 700; min-height: 1.2em; }
+.matchmaking-error { color: color-mix(in srgb, var(--berry) 55%, var(--ink)); font-weight: 700; min-height: 1.2em; }
 .matchmaking-dialog .apostle-dialog-actions { position: static; flex-wrap: wrap; }
 /* Lobby art and primary actions. Keep these colors local to the home screen. */
 .lobby .home-sky { width: 100%; height: 100%; object-fit: cover; object-position: 62% center; }
@@ -370,5 +370,5 @@ body:has(.lobby) > .fullscreen-toggle { display: none; }
 .lobby-options-dialog summary + .opt-section { margin-top: .4rem; }
 .matchmaking-setup { width: min(26rem, calc(100% - 1.5rem)); color: var(--ink); }
 .matchmaking-setup::backdrop { background: var(--backdrop); }
-.lobby-options-dialog .opt-danger { background: var(--berry-edge); color: #fff; }
+.lobby-options-dialog .opt-danger { background: var(--berry-edge); color: var(--paper); }
 .lobby-options-dialog .home-background { min-width: 5rem; }

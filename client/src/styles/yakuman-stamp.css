@@ -1,11 +1,11 @@
 .result-stamp.result-stamp-multiple {
   margin: 0 0 0 .4rem;
   padding: .18em .65em;
-  border: double .22em #e6b766;
+  border: double .22em var(--gold);
   border-radius: .35em;
-  background: linear-gradient(145deg, #472b25, #200f1d 70%);
-  box-shadow: 0 .1em .3em #210d17a0;
-  color: #fff0bf;
+  background: linear-gradient(145deg, var(--ink), var(--ink) 70%);
+  box-shadow: 0 .1em .3em color-mix(in srgb, var(--ink) 63%, transparent);
+  color: var(--paper);
   font-size: clamp(.95rem, 2.6vw, 1.5rem);
   line-height: 1.2;
   white-space: nowrap;

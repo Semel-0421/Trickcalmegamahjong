@@ -22,7 +22,7 @@
   background-repeat: no-repeat;
   background-size: 800% 500%;
   border-radius: .15rem;
-  box-shadow: 0 1px 0 #0006;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 40%, transparent);
   vertical-align: middle;
 }
 .tile-sideways { transform: rotate(-90deg) scale(.84); }
@@ -30,28 +30,33 @@
 
 :root {
   color-scheme: light;
-  color: #3b2a22;
-  background: #fbf7ed;
+  color: var(--ink);
+  background: var(--ivory);
   font: 16px system-ui, sans-serif;
-  /* Color roles: paper (surface), ink (text), felt (primary action / table), gold (selected state), bronze (lines), berry (danger). */
-  --paper: #fffdf7;
-  --paper-warm: #fdf4e3;
-  --ink: #3b2a22;
-  --ink-soft: #6a5244;
-  --felt: #2d6b54;
-  --felt-light: #3a7d64;
-  --felt-deep: #173c32;
-  --green: var(--felt);
-  --gold: #ffd677;
-  --bronze: #c49c52;
+  /* Six-color palette (plan 27, user decision 2026-12-06). Every UI color is one of these or a mix of two.
+     Felt green is NOT a UI color: it exists only as the 3D table material. */
+  --ivory: #fbf7ed;   /* page */
+  --paper: #fffdf7;   /* panels, secondary buttons */
+  --ink: #3b2a22;     /* text, dark chrome */
+  --gold: #ffd677;    /* primary action, selected state */
+  --bronze: #c49c52;  /* lines, button edges */
+  --berry: #c94c7c;   /* danger, riichi */
+
+  /* Derived (mixes of the six). Legacy names kept as aliases so old rules follow the palette. */
+  --paper-warm: var(--ivory);
+  --ink-soft: color-mix(in srgb, var(--ink) 75%, var(--paper));
+  --line: color-mix(in srgb, var(--bronze) 55%, var(--paper));
+  --gold-soft: color-mix(in srgb, var(--gold) 35%, var(--paper));
   --gold-trim: var(--bronze);
-  --line: #e6cc93;
-  --gold-soft: #f6e7c1;
-  --berry: #c94c7c;
-  --berry-edge: #922e56;
-  --honey: #f3b84c;
-  --honey-edge: #b77b1d;
-  --mint-edge: #173c32;
+  --gold-deep: color-mix(in srgb, var(--bronze) 70%, var(--ink));
+  --berry-edge: color-mix(in srgb, var(--berry) 70%, var(--ink));
+  --honey: var(--gold);
+  --honey-edge: var(--bronze);
+  --felt: var(--ink);
+  --felt-light: var(--bronze);
+  --felt-deep: var(--ink);
+  --green: var(--ink);
+  --mint-edge: var(--ink);
 
   /* Radius, type scale and shadows. */
   --r-sm: .4rem;
@@ -62,24 +67,24 @@
   --fs-3: 1rem;
   --fs-4: 1.25rem;
   --fs-5: 1.75rem;
-  --shadow-1: 0 2px 6px rgba(59, 42, 34, .14);
-  --shadow-2: 0 12px 30px rgba(59, 42, 34, .3);
-  --backdrop: rgba(45, 31, 24, .6);
+  --shadow-1: 0 2px 6px color-mix(in srgb, var(--ink) 14%, transparent);
+  --shadow-2: 0 12px 30px color-mix(in srgb, var(--ink) 30%, transparent);
+  --backdrop: color-mix(in srgb, var(--ink) 60%, transparent);
 
   --sp-ring-size: 56px;
   --sp-ring-thick: 4px;
   --sp-ring-color: var(--honey);
-  --sp-ring-bg: rgba(243, 184, 76, .18);
+  --sp-ring-bg: color-mix(in srgb, var(--gold) 20%, transparent);
 
-  --surface: #fffaf0;
-  --surface-tint: rgba(255, 250, 240, .9);
-  --on-surface: #3b2a22;
+  --surface: var(--paper);
+  --surface-tint: color-mix(in srgb, var(--paper) 90%, transparent);
+  --on-surface: var(--ink);
 }
 
 [data-theme="table"] {
-  --surface: #1a4731;
-  --surface-tint: rgba(26, 71, 49, .82);
-  --on-surface: #f8fafc;
+  --surface: var(--ink);
+  --surface-tint: color-mix(in srgb, var(--ink) 82%, transparent);
+  --on-surface: var(--paper);
 }
 
 * { box-sizing: border-box; }
@@ -103,7 +108,7 @@ button {
 }
 button:disabled { opacity: .55; cursor: default; }
 /* Three button tiers (tiles excluded). Default = secondary: flat paper face, bronze outline, 2px bottom edge.
-   .btn-primary = the one main action per screen (solid felt green). .btn-text = minor action, no frame.
+   .btn-primary = the one main action per screen (solid gold, ink text). .btn-text = minor action, no frame.
    :where() keeps these at element specificity, so any screen class can still restyle a button. */
 button:where(:not(.hand-tile)) {
   --btn-edge: var(--bronze);
@@ -120,17 +125,18 @@ button:where(:not(.hand-tile):not(:disabled):hover) { filter: brightness(.95); }
 button:where(:not(.hand-tile):not(:disabled):active) { transform: translateY(2px); box-shadow: none; }
 button:where(:not(.hand-tile):disabled) { box-shadow: none; }
 button.btn-primary:where(:not(.hand-tile)) {
-  --btn-edge: var(--felt-deep);
-  border-color: var(--felt-deep);
-  color: var(--paper);
-  background: var(--felt);
+  --btn-edge: var(--gold-deep);
+  border: 2px solid var(--gold-deep);
+  color: var(--ink);
+  background: var(--gold);
+  box-shadow: 0 3px 0 var(--btn-edge);
 }
-button.btn-primary:where(:not(.hand-tile):not(:disabled):hover) { filter: brightness(1.14); }
+button.btn-primary:where(:not(.hand-tile):not(:disabled):hover) { filter: brightness(1.05); }
 button.btn-text:where(:not(.hand-tile)) {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
-  color: var(--felt);
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: .2em;
 }
@@ -145,14 +151,14 @@ button.btn-text:where(:not(.hand-tile):not(:disabled):active) { transform: none;
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
   button:not(.hand-tile) { transition: none; }
 }
-:focus-visible { outline: 3px solid var(--honey-edge); outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 input:not([type="radio"]):not([type="checkbox"]) {
   min-width: 0;
   width: 100%;
   border: 1.5px solid var(--gold-trim);
   border-radius: var(--r-sm);
   padding: .65rem .75rem;
-  background: #fffdf7;
+  background: var(--paper);
   color: var(--ink);
 }
 input[type="radio"], input[type="checkbox"] { accent-color: var(--green); }
@@ -195,9 +201,9 @@ dialog.panel::backdrop { background: var(--backdrop); }
 }
 .game-over-rewards-title { font-size: .85rem; color: var(--green); margin: 0 0 .25rem; }
 .game-over-rewards .reward-line { margin: .2rem 0; font-variant-numeric: tabular-nums; }
-.game-over-rewards .reward-rank.is-promoted { color: #1b6b43; font-weight: 800; }
-.game-over-rewards .reward-rank.is-demoted { color: #9b3526; font-weight: 700; }
-.game-over-rewards .reward-unlock { color: #8c5607; font-weight: 700; }
+.game-over-rewards .reward-rank.is-promoted { color: var(--ink-soft); font-weight: 800; }
+.game-over-rewards .reward-rank.is-demoted { color: color-mix(in srgb, var(--berry) 55%, var(--ink)); font-weight: 700; }
+.game-over-rewards .reward-unlock { color: var(--gold-deep); font-weight: 700; }
 @media (max-height: 420px) {
   .game-over-rewards { margin: .25rem 0; padding: .35rem .55rem; font-size: .78rem; }
   .game-over-rewards-title { font-size: .78rem; margin-bottom: .1rem; }

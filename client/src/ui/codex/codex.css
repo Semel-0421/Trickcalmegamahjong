@@ -7,25 +7,25 @@
   border-radius: var(--r-sm) var(--r-sm) 0 0; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; box-shadow: none;
 }
 .codex-tab[aria-selected="true"] { background: var(--gold); border-bottom-color: var(--bronze); color: var(--ink); font-weight: 700; }
-.codex-tab:focus-visible { outline: 3px solid #ffd677; outline-offset: 2px; }
+.codex-tab:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .codex-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .75rem 1rem 1rem; }
 .codex-body input[type="search"] { width: 100%; min-height: 44px; margin: .4rem 0; box-sizing: border-box; font: inherit; }
 .codex-section { display: grid; gap: .3rem; margin: .6rem 0; }
-.codex-section h3 { margin: 0; font-size: .95rem; color: #245547; border-bottom: 1px solid #24554733; padding-bottom: .2rem; }
-.codex-note { color: #4a5b54; font-size: .82rem; line-height: 1.4; margin: .2rem 0; }
+.codex-section h3 { margin: 0; font-size: .95rem; color: var(--ink); border-bottom: 1px solid color-mix(in srgb, var(--bronze) 45%, transparent); padding-bottom: .2rem; }
+.codex-note { color: var(--ink-soft); font-size: .82rem; line-height: 1.4; margin: .2rem 0; }
 .codex-yaku-row { display: grid; grid-template-columns: 9rem 11rem 1fr; gap: .1rem .6rem; align-items: baseline; padding: .15rem 0; font-size: .9rem; }
-.codex-han { color: #694430; font-weight: 700; font-size: .85rem; }
+.codex-han { color: var(--gold-deep); font-weight: 700; font-size: .85rem; }
 .codex-fu table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.codex-fu th, .codex-fu td { border: 1px solid #24554733; padding: .25rem .5rem; text-align: left; }
-.codex-fu th { background: #e3f1ea; }
-.codex-example { padding: .4rem .6rem; background: #f4efe3; border-radius: .4rem; }
+.codex-fu th, .codex-fu td { border: 1px solid color-mix(in srgb, var(--bronze) 45%, transparent); padding: .25rem .5rem; text-align: left; }
+.codex-fu th { background: var(--paper); }
+.codex-example { padding: .4rem .6rem; background: var(--paper); border-radius: .4rem; }
 .codex-example p { margin: .15rem 0; }
 .codex-total { font-weight: 700; }
-.codex-apostle { margin: .4rem 0; padding: .4rem; border: 1px solid #24554733; border-radius: .5rem; }
+.codex-apostle { margin: .4rem 0; padding: .4rem; border: 1px solid color-mix(in srgb, var(--bronze) 45%, transparent); border-radius: .5rem; }
 .codex-apostle header { display: flex; align-items: center; gap: .5rem; margin-bottom: .3rem; }
 .codex-apostle .apostle-portrait { width: 2.4rem; height: 2.4rem; flex: none; }
 .codex-apostle.is-unimplemented { opacity: .6; }
-.codex-badge { margin-left: auto; padding: .1rem .5rem; border-radius: 999px; background: #c9d2ce; color: #1d2b26; font-size: .75rem; font-weight: 700; }
+.codex-badge { margin-left: auto; padding: .1rem .5rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 40%, var(--paper)); color: var(--ink); font-size: .75rem; font-weight: 700; }
 @media (max-width: 640px) {
   .codex-yaku-row { grid-template-columns: 1fr; }
 }
