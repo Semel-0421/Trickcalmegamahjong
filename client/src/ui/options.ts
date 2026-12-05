@@ -228,7 +228,16 @@ export function openOptions(opener: Element | null = document.activeElement, lob
   privacy.rel = "noopener";
   privacy.dataset.privacyLink = "";
   privacy.textContent = "개인정보 처리 안내";
-  const other = section("기타", reset, confirm, status, privacy, notice);
+  const fontCredit = document.createElement("p");
+  fontCredit.className = "opt-help font-credit";
+  fontCredit.append("글꼴: 주아(우아한형제들), 고운돋움(류양희) · SIL OFL 1.1 ");
+  const fontLicense = document.createElement("a");
+  fontLicense.href = "/licenses/fonts-OFL.txt";
+  fontLicense.target = "_blank";
+  fontLicense.rel = "noopener";
+  fontLicense.textContent = "라이선스";
+  fontCredit.append(fontLicense);
+  const other = section("기타", reset, confirm, status, privacy, notice, fontCredit);
 
   // 계정 삭제: only for a logged-in account. Asks first, then DELETE /me removes everything on the server.
   if (getAccount()) {

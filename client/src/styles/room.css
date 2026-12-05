@@ -4,7 +4,7 @@
 .room-seat.is-me { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 .room-seat-art {
   display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: .6rem;
-  background: var(--paper); color: color-mix(in srgb, var(--ink) 40%, var(--paper)); font: 800 3rem/1 system-ui, sans-serif;
+  background: var(--paper); color: color-mix(in srgb, var(--ink) 40%, var(--paper)); font: 800 3rem/1 var(--font-body);
 }
 .room-seat-pose { width: 100%; aspect-ratio: 1; background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; }
 .room-seat.is-empty .room-seat-art { background: var(--gold-soft); color: color-mix(in srgb, var(--ink) 40%, var(--paper)); }
@@ -80,7 +80,7 @@
   inset: 0 0 auto auto;
   color: white;
   background: color-mix(in srgb, var(--berry) 55%, var(--ink));
-  font: bold .7rem system-ui, sans-serif;
+  font: bold .7rem var(--font-body);
 }
 .table-center {
   grid-area: center;
@@ -144,7 +144,7 @@ button.hand-tile:not(:disabled):hover { background: var(--gold); }
   border-radius: .4rem;
   background: var(--gold);
   color: var(--ink);
-  font: 700 .95rem system-ui, sans-serif;
+  font: 700 .95rem var(--font-body);
   cursor: pointer;
 }
 .is3d .action-bar button[data-action="Ron"],

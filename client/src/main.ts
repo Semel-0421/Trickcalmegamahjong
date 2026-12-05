@@ -14,6 +14,10 @@ import type { Event } from "./protocol/Event";
 import { watchRotateGate } from "./rotateGate";
 import { mountFullscreenToggle } from "./fullscreen";
 import { playOpening } from "./opening";
+import "@fontsource/jua/korean-400.css";
+import "@fontsource/jua/latin-400.css";
+import "@fontsource/gowun-dodum/korean-400.css";
+import "@fontsource/gowun-dodum/latin-400.css";
 import "./style.css";
 import "./table-sidebar.css";
 // --- BGM (dev build only, docs/plans/12_bgm-riichi-remix.md) ---

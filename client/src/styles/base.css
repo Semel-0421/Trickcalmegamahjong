@@ -32,7 +32,10 @@
   color-scheme: light;
   color: var(--ink);
   background: var(--ivory);
-  font: 16px system-ui, sans-serif;
+  font: 16px var(--font-body);
+  /* Fonts (OFL 1.1, served unmodified from @fontsource): Jua for titles and buttons, Gowun Dodum for text. */
+  --font-body: "Gowun Dodum", system-ui, sans-serif;
+  --font-display: "Jua", "Gowun Dodum", system-ui, sans-serif;
   /* Six-color palette (plan 27, user decision 2026-12-06). Every UI color is one of these or a mix of two.
      Felt green is NOT a UI color: it exists only as the 3D table material. */
   --ivory: #fbf7ed;   /* page */
@@ -208,4 +211,9 @@ dialog.panel::backdrop { background: var(--backdrop); }
   .game-over-rewards { margin: .25rem 0; padding: .35rem .55rem; font-size: .78rem; }
   .game-over-rewards-title { font-size: .78rem; margin-bottom: .1rem; }
   .game-over-rewards .reward-line { margin: .1rem 0; }
+}
+
+/* Display face: titles, buttons and stamps. Jua has one weight, so no faux bold. */
+h1, h2, h3, button:where(:not(.hand-tile)), summary, .home-title, .dice-title, .yakuman-stamp, .result-nameplate {
+  font-family: var(--font-display); font-weight: 400; font-synthesis: none;
 }

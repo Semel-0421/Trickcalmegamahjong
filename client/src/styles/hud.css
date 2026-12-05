@@ -54,7 +54,7 @@
   background: color-mix(in srgb, var(--ink) 94%, transparent); box-shadow: 0 6px 16px color-mix(in srgb, var(--ink) 42%, transparent);
 }
 .wait-hint-panel[hidden] { display: none; }
-.wait-hint-tile { display: grid; justify-items: center; gap: .1rem; color: var(--paper); font: 700 .8rem/1 system-ui, sans-serif; }
+.wait-hint-tile { display: grid; justify-items: center; gap: .1rem; color: var(--paper); font: 700 .8rem/1 var(--font-body); }
 .wait-hint-tile .tile-face { width: 1.9rem; }
 .wait-hint-tile.is-dead { opacity: .45; }
 .hand-tile.tenpai-discard { position: relative; }
@@ -76,7 +76,7 @@
 }
 .wait-hint-panel { flex-wrap: wrap; max-width: 22rem; justify-content: flex-end; }
 .wait-hint-han { font-size: .7rem; color: var(--gold); }
-.wait-hint-yaku { flex-basis: 100%; margin: .2rem 0 0; color: var(--paper); font: 600 .78rem/1.35 system-ui, sans-serif; text-align: left; }
+.wait-hint-yaku { flex-basis: 100%; margin: .2rem 0 0; color: var(--paper); font: 600 .78rem/1.35 var(--font-body); text-align: left; }
 
 /* Public test: 3 home buttons on the right, room settings in the waiting room. */
 .home-actions { grid-template-columns: minmax(0, 1fr); }
@@ -118,10 +118,10 @@
 .dice-overlay.dice-calm { animation: none; }
 /* Compact: one row (title + dice) and a caption, so it fits the open felt between the plate and the near wall. */
 .dice-overlay { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 .6em; }
-.dice-title { font: 800 clamp(.9rem, 2vw, 1.1rem) system-ui, sans-serif; }
+.dice-title { font: 800 clamp(.9rem, 2vw, 1.1rem) var(--font-body); }
 .dice-row { font-size: clamp(1.6rem, 3.6vw, 2.6rem); line-height: 1.1; }
 .dice-gap { display: inline-block; width: .3em; }
-.dice-caption { flex-basis: 100%; min-height: 1.2em; font: 700 clamp(.8rem, 1.8vw, 1rem) system-ui, sans-serif; }
+.dice-caption { flex-basis: 100%; min-height: 1.2em; font: 700 clamp(.8rem, 1.8vw, 1rem) var(--font-body); }
 @keyframes dice-in {
   0% { opacity: 0; transform: translateY(-.5em); }
   12% { opacity: 1; transform: none; }
