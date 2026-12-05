@@ -17,7 +17,7 @@ use crate::tunnel::{
 
 /// Caps the game server applies while shared through the tunnel (plan 13).
 const MAX_CONNECTIONS: &str = "32";
-const MAX_ROOMS: &str = "8";
+const MAX_ROOMS: &str = "32";
 const PROCS: [&str; 3] = ["server", "client", "tunnel"];
 const FUNNEL_PROBE_EVERY: Duration = Duration::from_secs(15);
 const HEALTH_PROBE_EVERY: Duration = Duration::from_secs(15);
