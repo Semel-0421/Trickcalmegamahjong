@@ -115,7 +115,7 @@ main:has(> .lobby) { padding: 0; }
     grid-template-rows: auto auto minmax(0, 1fr); column-gap: .8rem; padding: .35rem .8rem;
   }
   .home-apostle { max-height: 100%; max-width: 100%; width: auto; object-fit: contain; min-height: 0; }
-  .home-title, .lobby .home-title { margin: 0; padding: .15rem .45rem; font-size: var(--fs-2); line-height: 1.2; white-space: nowrap; }
+  .home-title, .lobby.lobby .home-title { margin: 0; padding: .15rem .45rem; font-size: var(--fs-2); line-height: 1.2; white-space: nowrap; }
   .home-speech { display: block; top: 0; left: 0; max-width: 100%; padding: .3rem .5rem; font-size: .72rem; line-height: 1.25; z-index: 1; }
   .home-speech::after { left: 1.2rem; }
   .home-top { margin-bottom: .35rem; }
