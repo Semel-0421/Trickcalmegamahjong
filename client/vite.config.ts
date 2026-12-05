@@ -54,6 +54,7 @@ const tunnel = process.env.TUNNEL === "1";
 const wsTarget = process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787";
 /** Login and account endpoints live on the same game server as the websocket (plan 21 task 5). */
 const httpTarget = wsTarget.replace(/^ws/, "http");
+const gameProxy = { "/ws": { target: wsTarget, ws: true }, "^/auth/": httpTarget, "^/me(/|$)": httpTarget, "^/shop(/|$)": httpTarget, "^/matchmaking/": httpTarget };
 
 /**
  * `/privacy` (no extension) must resolve to the static privacy page: Google's consent screen links to it.
@@ -108,5 +109,7 @@ export default defineConfig({
       output: { manualChunks: (id: string) => (id.includes("node_modules/three/") ? "three" : undefined) },
     },
   },
-  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: { "/ws": { target: wsTarget, ws: true }, "^/auth/": httpTarget, "^/me(/|$)": httpTarget, "^/shop(/|$)": httpTarget, "^/matchmaking/": httpTarget } },
+  server: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"], fs: { deny: ["**/assets-private/**", "**/dev-assets/**", ".env", ".env.*", "*.pem", "*.key", "**/.git/**"] } } : {}), proxy: gameProxy },
+  // Always-on server serves the static build through `vite preview` (same proxy and host rules).
+  preview: { ...(tunnel ? { allowedHosts: [".trycloudflare.com", ".ts.net"] } : {}), proxy: gameProxy },
 });
