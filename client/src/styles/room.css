@@ -1,10 +1,10 @@
 /* Waiting room: four slots left to right with each player's illustration (public test). */
 .room-seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; padding: 0; margin: .8rem 0; list-style: none; }
 .room-seat { display: grid; align-content: start; gap: .3rem; padding: .5rem; border-radius: .8rem; background: #fffdf5; border: 1px solid var(--line); min-width: 0; }
-.room-seat.is-me { border-color: #b79bff; box-shadow: 0 0 0 2px #b79bff55; }
+.room-seat.is-me { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 .room-seat-art {
   display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: .6rem;
-  background: linear-gradient(160deg, #e9f3ee, #d8e8f3); color: #8aa59b; font: 800 3rem/1 system-ui, sans-serif;
+  background: #e3f1ea; color: #7f9a90; font: 800 3rem/1 system-ui, sans-serif;
 }
 .room-seat-pose { width: 100%; aspect-ratio: 1; background-size: 400% 400%; background-position: 0 0; background-repeat: no-repeat; }
 .room-seat.is-empty .room-seat-art { background: #eee8da; color: #b9ad94; }
@@ -261,7 +261,7 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
   .apostle-sheet .ability-card { overflow: auto; min-height: 0; }
   .apostle-sheet [data-select-apostle] { flex: none; }
 }
-.apostle-grid [aria-pressed="true"], .race-filters [aria-pressed="true"] { background: var(--green); color: var(--paper); }
+.apostle-grid [aria-pressed="true"], .race-filters [aria-pressed="true"] { background: var(--gold); color: var(--ink); border-color: var(--bronze); }
 .apostle-portrait { display: inline-grid; place-items: center; vertical-align: middle; width: 1.5rem; height: 1.5rem; border-radius: 50%; overflow: hidden; flex: none; color: white; font-weight: 700; }
 .apostle-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .profile-portrait { position: relative; }
@@ -330,10 +330,10 @@ button.hand-tile:not(:disabled):hover { background: #ffcf8d; }
 .table-abilities summary { cursor: pointer; }
 
 .notice-modal { width: min(30rem, calc(100% - 2rem)); color: var(--ink); }
-.notice-modal::backdrop { background: rgb(20 31 25 / 62%); }
+.notice-modal::backdrop { background: var(--backdrop); }
 .notice-modal p { margin: 0 0 1rem; line-height: 1.65; }
 .nickname-modal { width: min(24rem, calc(100% - 2rem)); color: var(--ink); }
-.nickname-modal::backdrop { background: rgb(20 31 25 / 62%); }
+.nickname-modal::backdrop { background: var(--backdrop); }
 .nickname-modal form { display: grid; gap: .5rem; }
 .nickname-modal h2 { margin: 0 0 .25rem; font-size: 1.15rem; }
 .nickname-modal input { font-size: 1rem; padding: .5rem .6rem; }

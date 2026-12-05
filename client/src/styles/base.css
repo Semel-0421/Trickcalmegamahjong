@@ -31,50 +31,49 @@
 :root {
   color-scheme: light;
   color: #3b2a22;
-  background: #fdf6e9;
+  background: #fbf7ed;
   font: 16px system-ui, sans-serif;
-  --paper: #fffaf0;
+  /* Color roles: paper (surface), ink (text), felt (primary action / table), gold (selected state), bronze (lines), berry (danger). */
+  --paper: #fffdf7;
   --paper-warm: #fdf4e3;
   --ink: #3b2a22;
   --ink-soft: #6a5244;
-  --green: #2d6a54;
+  --felt: #2d6b54;
+  --felt-light: #3a7d64;
+  --felt-deep: #173c32;
+  --green: var(--felt);
+  --gold: #ffd677;
+  --bronze: #c49c52;
+  --gold-trim: var(--bronze);
   --line: #e6cc93;
-  --gold-trim: #d8b46a;
   --gold-soft: #f6e7c1;
   --berry: #c94c7c;
   --berry-edge: #922e56;
   --honey: #f3b84c;
   --honey-edge: #b77b1d;
-  --mint-edge: #1e4b3b;
+  --mint-edge: #173c32;
 
-  /* Trickcal & Claymorphism Design Tokens */
-  --tc-primary: #ec4899;
-  --tc-primary-soft: #fdf2f8;
-  --tc-secondary: #8b5cf6;
-  --tc-gold-accent: #d8b46a;
-  --tc-riichi-red: #ef4444;
-  --tc-tactile-ivory: #fffaf0;
-  --tc-table-felt: #1a4731;
-
-  --clay-radius: 18px;
-  --clay-shadow: 0 6px 14px -2px rgba(59, 42, 34, .12),
-                 0 2px 6px  -2px rgba(59, 42, 34, .08),
-                 inset 0 1.5px 0 rgba(255, 255, 255, .75);
-  --clay-shadow-hover: 0 10px 22px -4px rgba(59, 42, 34, .18),
-                       inset 0 1.5px 0 rgba(255, 255, 255, .82);
-  --clay-press-transform: translateY(2px) scale(0.975);
-  --clay-transition: transform 120ms cubic-bezier(.22, 1, .36, 1),
-                     box-shadow 120ms ease;
+  /* Radius, type scale and shadows. */
+  --r-sm: .4rem;
+  --r-md: .8rem;
+  --r-pill: 999px;
+  --fs-1: .75rem;
+  --fs-2: .875rem;
+  --fs-3: 1rem;
+  --fs-4: 1.25rem;
+  --fs-5: 1.75rem;
+  --shadow-1: 0 2px 6px rgba(59, 42, 34, .14);
+  --shadow-2: 0 12px 30px rgba(59, 42, 34, .3);
+  --backdrop: rgba(45, 31, 24, .6);
 
   --sp-ring-size: 56px;
   --sp-ring-thick: 4px;
-  --sp-ring-color: #f59e0b;
-  --sp-ring-bg: rgba(245, 158, 11, .18);
+  --sp-ring-color: var(--honey);
+  --sp-ring-bg: rgba(243, 184, 76, .18);
 
   --surface: #fffaf0;
   --surface-tint: rgba(255, 250, 240, .9);
   --on-surface: #3b2a22;
-  --overlay-blur: blur(14px);
 }
 
 [data-theme="table"] {
@@ -86,10 +85,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body {
-  background:
-    radial-gradient(circle at 18% 12%, rgba(255, 224, 194, .55), transparent 44%),
-    radial-gradient(circle at 86% 18%, rgba(196, 238, 220, .5), transparent 42%),
-    linear-gradient(165deg, #fdf6e9 0%, #f6ead6 100%);
+  background: var(--paper-warm);
   color: var(--ink);
 }
 #app { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
@@ -98,41 +94,47 @@ h1 { margin: 0 0 1.25rem; font-size: clamp(1.7rem, 4vw, 2.6rem); line-height: 1.
 h2 { margin: 0; font-size: 1rem; }
 button, input { font: inherit; }
 button {
-  border: 1px solid var(--green);
-  border-radius: .45rem;
+  border: 1.5px solid var(--bronze);
+  border-radius: var(--r-sm);
   padding: .58rem .9rem;
-  color: var(--paper);
-  background: var(--green);
+  color: var(--ink);
+  background: var(--paper);
   cursor: pointer;
 }
 button:disabled { opacity: .55; cursor: default; }
-/* Cozy fairytale tactile buttons: soft glossy top highlight & gentle bottom bevel (tiles excluded). */
-button:not(.hand-tile) {
-  --btn-edge: var(--mint-edge);
-  border-width: 0;
-  border-radius: .95rem;
+/* Three button tiers (tiles excluded). Default = secondary: flat paper face, bronze outline, 2px bottom edge.
+   .btn-primary = the one main action per screen (solid felt green). .btn-text = minor action, no frame.
+   :where() keeps these at element specificity, so any screen class can still restyle a button. */
+button:where(:not(.hand-tile)) {
+  --btn-edge: var(--bronze);
+  border: 1.5px solid var(--bronze);
+  border-radius: var(--r-sm);
   padding: .62rem 1.05rem;
-  font-weight: 800;
-  background: linear-gradient(180deg, #3a7d64 0%, var(--green) 100%);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, .42),
-    inset 0 -2px 0 rgba(0, 0, 0, .12),
-    0 4px 0 var(--btn-edge),
-    0 6px 12px rgba(59, 42, 34, .18);
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 2px 0 var(--btn-edge);
   transition: transform 50ms ease-in, box-shadow 50ms ease-in, filter 120ms ease-out;
 }
-button:not(.hand-tile):not(:disabled):hover { filter: brightness(1.06); }
-button:not(.hand-tile):not(:disabled):active {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .35),
-    0 1px 0 var(--btn-edge),
-    0 2px 4px rgba(59, 42, 34, .18);
+button:where(:not(.hand-tile):not(:disabled):hover) { filter: brightness(.95); }
+button:where(:not(.hand-tile):not(:disabled):active) { transform: translateY(2px); box-shadow: none; }
+button:where(:not(.hand-tile):disabled) { box-shadow: none; }
+button.btn-primary:where(:not(.hand-tile)) {
+  --btn-edge: var(--felt-deep);
+  border-color: var(--felt-deep);
+  color: var(--paper);
+  background: var(--felt);
 }
-button:not(.hand-tile):disabled {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 var(--btn-edge);
+button.btn-primary:where(:not(.hand-tile):not(:disabled):hover) { filter: brightness(1.14); }
+button.btn-text:where(:not(.hand-tile)) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--felt);
+  text-decoration: underline;
+  text-underline-offset: .2em;
 }
-.lobby [data-create], .apostle-grid button, .race-filters button { --btn-edge: var(--gold-trim); }
+button.btn-text:where(:not(.hand-tile):not(:disabled):active) { transform: none; }
 
 /* Screen changes fade the old screen out, then the new one in (View Transitions). */
 ::view-transition-old(root) { animation: 180ms ease-in both screen-fade-out; }
@@ -143,12 +145,12 @@ button:not(.hand-tile):disabled {
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
   button:not(.hand-tile) { transition: none; }
 }
-:focus-visible { outline: 3px solid #c96a2b; outline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--honey-edge); outline-offset: 3px; }
 input:not([type="radio"]):not([type="checkbox"]) {
   min-width: 0;
   width: 100%;
   border: 1.5px solid var(--gold-trim);
-  border-radius: .55rem;
+  border-radius: var(--r-sm);
   padding: .65rem .75rem;
   background: #fffdf7;
   color: var(--ink);
@@ -158,7 +160,7 @@ footer {
   padding: .8rem 1rem;
   border-top: 1px solid var(--line);
   color: var(--ink-soft);
-  background: linear-gradient(180deg, var(--paper) 0%, var(--paper-warm) 100%);
+  background: var(--paper);
   font-size: .75rem;
   text-align: center;
   white-space: nowrap;
@@ -167,35 +169,29 @@ footer {
 }
 .room { width: min(100%, 36rem); margin: 4vh auto 0; }
 .panel {
-  border: 1.5px solid var(--gold-trim);
-  border-radius: 1rem;
-  background: linear-gradient(180deg, var(--paper) 0%, var(--paper-warm) 100%);
+  border: 1.5px solid var(--bronze);
+  border-radius: var(--r-md);
+  background: var(--paper);
   color: var(--ink);
   padding: clamp(1rem, 4vw, 1.6rem);
-  box-shadow: 0 8px 22px rgba(59, 42, 34, .12), inset 0 1px 0 rgba(255, 255, 255, .85);
+  box-shadow: var(--shadow-1);
 }
 dialog.panel {
-  border: 2px solid var(--gold-trim);
-  border-radius: 1.15rem;
-  background: linear-gradient(180deg, var(--paper) 0%, var(--paper-warm) 100%);
+  border: 1.5px solid var(--bronze);
+  border-radius: var(--r-md);
+  background: var(--paper);
   color: var(--ink);
-  box-shadow:
-    inset 0 0 0 3px var(--paper),
-    inset 0 0 0 4.5px var(--line),
-    0 16px 38px rgba(59, 42, 34, .28);
+  box-shadow: var(--shadow-2);
 }
-dialog.panel::backdrop {
-  background: rgba(45, 31, 24, .56);
-  backdrop-filter: blur(4px);
-}
+dialog.panel::backdrop { background: var(--backdrop); }
 .room-code { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
 .room-code strong { font: 700 2rem ui-monospace, monospace; letter-spacing: .08em; }
 
 /* Post-match account rank & currency reward summary inside .game-over */
 .game-over { overflow-y: auto; overscroll-behavior: contain; }
 .game-over-rewards {
-  margin: .55rem 0; padding: .55rem .75rem; border-radius: .75rem;
-  border: 1.5px solid var(--gold-trim); background: var(--paper-warm); font-size: .88rem;
+  margin: .55rem 0; padding: .55rem .75rem; border-radius: var(--r-md);
+  border: 1.5px solid var(--bronze); background: var(--paper-warm); font-size: .88rem;
 }
 .game-over-rewards-title { font-size: .85rem; color: var(--green); margin: 0 0 .25rem; }
 .game-over-rewards .reward-line { margin: .2rem 0; font-variant-numeric: tabular-nums; }

@@ -222,7 +222,7 @@
 .rotate-prompt { display: none; }
 @media (height > 520px) {
   @supports selector(::details-content) {
-    .stage-menu summary { display: none; }
+    .table-screen .stage-menu summary { display: none; }
     .stage-menu::details-content { content-visibility: visible; }
   }
 }
@@ -272,15 +272,7 @@
   .table-screen.is3d { position: relative; }
   .table-screen.is3d .stage-menu { position: absolute; z-index: 6; top: .35rem; right: .35rem; }
   .table-stage .table-hint { right: 5.5rem; }
-  .stage-menu summary {
-    display: list-item;
-    padding: .35rem .7rem;
-    border: 1.5px solid var(--gold-trim);
-    border-radius: 999px;
-    background: var(--paper);
-    color: var(--ink);
-    cursor: pointer;
-  }
+  .stage-menu summary { display: flex; justify-content: center; align-items: center; cursor: pointer; }
   .stage-menu:not([open]) .quick-settings { display: none; }
   .stage-menu[open] .quick-settings {
     position: absolute;
@@ -295,7 +287,7 @@
   }
   .stage-menu[open] .quick-toggle { color: var(--paper); background: transparent; --btn-edge: transparent; }
   .stage-menu .codex-button { flex-basis: 100%; min-height: 44px; margin: 0; }
-  .stage-menu[open] .quick-toggle[aria-pressed="true"] { background: var(--green); }
+  .stage-menu[open] .quick-toggle[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -322,17 +314,15 @@
 .quick-settings .quick-toggle {
   padding: .25rem .7rem;
   border: 1.5px solid var(--gold-trim);
-  border-radius: 999px;
-  background: linear-gradient(180deg, var(--paper), var(--paper-warm));
+  border-radius: var(--r-pill);
+  background: var(--paper);
   color: var(--ink);
-  --btn-edge: #c49c52;
   font-size: .8rem;
 }
 .quick-settings .quick-toggle[aria-pressed="true"] {
-  background: linear-gradient(180deg, #3a7d64, var(--green));
-  border-color: var(--mint-edge);
-  color: var(--paper);
-  --btn-edge: var(--mint-edge);
+  background: var(--gold);
+  border-color: var(--bronze);
+  color: var(--ink);
 }
 
 /* Body-level overlays stay visible while the table DOM is rebuilt. */
@@ -716,9 +706,9 @@
   min-width: 44px;
   min-height: 44px;
   padding: .2rem .35rem;
-  border: 1px solid #fff2c6;
-  border-radius: .65rem;
-  background: linear-gradient(180deg, #ffe08a, #f0bc4d);
+  border: 1px solid var(--honey-edge);
+  border-radius: var(--r-sm);
+  background: var(--gold);
   color: #3b2a22;
   --btn-edge: var(--honey-edge);
   font: 700 clamp(.7rem, 1.1vw, 1rem) system-ui, sans-serif;
@@ -779,7 +769,7 @@
   padding: .05rem .4rem;
   border: 1px solid #d8b46a;
   border-radius: 999px;
-  background: linear-gradient(180deg, #fff3cc, #f1cf78);
+  background: var(--gold);
   color: #462b08;
   font-size: .65rem;
   font-weight: 800;

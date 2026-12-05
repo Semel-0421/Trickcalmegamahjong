@@ -49,9 +49,9 @@
   color: var(--paper);
 }
 .quick-sidebar > button, .quick-sidebar .quick-play:not([hidden]) {
-  border: 1px solid #355979;
-  border-radius: .4rem;
-  background: #20332bf5;
+  border: 1.5px solid var(--gold-trim);
+  border-radius: var(--r-sm);
+  background: rgba(18, 34, 29, .88);
   color: var(--paper);
 }
 .quick-sidebar > button {
@@ -80,7 +80,7 @@
   text-align: left;
 }
 .quick-sidebar .quick-toggle::before { content: "□ "; }
-.quick-sidebar .quick-toggle[aria-pressed="true"] { background: transparent; color: #ccf679; }
+.quick-sidebar .quick-toggle[aria-pressed="true"] { background: transparent; color: var(--gold); }
 .quick-sidebar .quick-toggle[aria-pressed="true"]::before { content: "☑ "; }
 @media (orientation: landscape) and (max-height: 520px) {
   .table-screen.is3d { --quick-play-height: 0px; }
@@ -170,3 +170,23 @@
 
 .turn-status > .river-count:not(:empty) { position: static; }
 .turn-status:has(> .river-count:not(:empty)) .table-hint { display: none; }
+
+/* Dora HUD faces: keep legible without competing with the hand (see .hud-dora in style.css). */
+.hud-dora .tile, .hud-dora .tile-face {
+  width: clamp(1.35rem, 4.2vh, 1.85rem);
+}
+
+/* Reserve the flex gap inside the available table height on short landscape screens. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .table-screen.is3d { row-gap: .25rem; }
+  .table-screen.is3d .table-stage {
+    height: calc(100cqh - var(--quick-play-height) - .25rem);
+  }
+}
+
+.discard-preview {
+  color: #fff9e7;
+  font-size: .85rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
