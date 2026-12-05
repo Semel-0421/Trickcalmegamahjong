@@ -16,10 +16,11 @@ mod room;
 pub mod rooms;
 pub mod secrets;
 mod timer;
+mod view_delta;
 
 use axum::{
     extract::{
-        State,
+        Query, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
     http::{HeaderMap, StatusCode},
@@ -110,6 +111,7 @@ impl Drop for Slot {
 
 async fn upgrade(
     State(state): State<AppState>,
+    Query(options): Query<SocketOptions>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -130,12 +132,23 @@ async fn upgrade(
         .max_frame_size(16 * 1024)
         .on_upgrade(move |ws| async move {
             let _slot = slot;
-            socket(ws, state.rooms, user).await
+            socket(ws, state.rooms, user, options.view_delta == Some(1)).await
         })
 }
 
-async fn socket(mut ws: WebSocket, rooms: rooms::Rooms, user: Option<rooms::AuthUser>) {
+#[derive(serde::Deserialize)]
+struct SocketOptions {
+    view_delta: Option<u8>,
+}
+
+async fn socket(
+    mut ws: WebSocket,
+    rooms: rooms::Rooms,
+    user: Option<rooms::AuthUser>,
+    view_delta: bool,
+) {
     let (mut session, mut outgoing) = rooms::Session::with_user(rooms, user);
+    let mut updates = view_delta.then(view_delta::UpdateStream::default);
     let _ = rooms::run_until_closed(session.shutdown.clone(), async {
     loop {
         tokio::select! {
@@ -150,7 +163,11 @@ async fn socket(mut ws: WebSocket, rooms: rooms::Rooms, user: Option<rooms::Auth
             },
             msg = outgoing.recv() => {
                 let Some(msg) = msg else { break };
-                if ws.send(Message::Text(serde_json::to_string(&msg).expect("serializable server message").into())).await.is_err() { break; }
+                let text = match &mut updates {
+                    Some(stream) => stream.encode(msg),
+                    None => serde_json::to_string(&msg),
+                }.expect("serializable server message");
+                if ws.send(Message::Text(text.into())).await.is_err() { break; }
             },
         }
     }

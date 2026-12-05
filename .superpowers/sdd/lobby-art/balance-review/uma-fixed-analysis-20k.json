@@ -1,0 +1,535 @@
+{
+  "summaries": [
+    {
+      "mean": 4.05,
+      "distribution": {
+        "1": 1,
+        "2": 21,
+        "3": 145,
+        "4": 33
+      },
+      "reached": {
+        "1": {
+          "count": 200,
+          "median": 5.0
+        },
+        "2": {
+          "count": 200,
+          "median": 11.0
+        },
+        "3": {
+          "count": 195,
+          "median": 25
+        },
+        "4": {
+          "count": 36,
+          "median": 47.0
+        }
+      },
+      "delta_gap": 4.537037037037036,
+      "stage_gap": 0.5333333333333332
+    },
+    {
+      "mean": 4.07,
+      "distribution": {
+        "2": 24,
+        "3": 138,
+        "4": 38
+      },
+      "reached": {
+        "1": {
+          "count": 200,
+          "median": 5.0
+        },
+        "2": {
+          "count": 200,
+          "median": 12.0
+        },
+        "3": {
+          "count": 193,
+          "median": 26
+        },
+        "4": {
+          "count": 41,
+          "median": 48
+        }
+      },
+      "delta_gap": 4.7592592592592595,
+      "stage_gap": 0.5333333333333332
+    }
+  ],
+  "match_adjustment_mean": -0.7206666666666667,
+  "bonus_counts": {
+    "-3": 5221,
+    "-2": 176,
+    "-1": 389,
+    "0": 1236,
+    "1": 278,
+    "2": 136,
+    "3": 4564
+  },
+  "characters": [
+    {
+      "name": "클로에",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.578333333333333,
+      "win_mean": 36553.595317725754,
+      "win_median": 12800.0,
+      "wins": 1196,
+      "bonus": -0.455,
+      "standard_delta": [
+        -1.9333333333333333,
+        -2.388333333333333
+      ],
+      "final_stage_ordinal": [
+        3.8,
+        3.8
+      ],
+      "priest_reached": [
+        10,
+        10
+      ]
+    },
+    {
+      "name": "죠안",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.4916666666666667,
+      "win_mean": 30579.861711322385,
+      "win_median": 6300,
+      "wins": 1157,
+      "bonus": -0.2,
+      "standard_delta": [
+        0.55,
+        0.35
+      ],
+      "final_stage_ordinal": [
+        4.1,
+        4.2
+      ],
+      "priest_reached": [
+        10,
+        10
+      ]
+    },
+    {
+      "name": "네르(빡침)",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.4833333333333334,
+      "win_mean": 22362.297872340427,
+      "win_median": 7700,
+      "wins": 1175,
+      "bonus": -0.22333333333333333,
+      "standard_delta": [
+        0.3333333333333333,
+        0.11
+      ],
+      "final_stage_ordinal": [
+        4.1,
+        4.1
+      ],
+      "priest_reached": [
+        10,
+        10
+      ]
+    },
+    {
+      "name": "에르핀(왕도)",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.54,
+      "win_mean": 370602.77536860364,
+      "win_median": 7700,
+      "wins": 1153,
+      "bonus": -0.2733333333333333,
+      "standard_delta": [
+        -0.8,
+        -1.0733333333333333
+      ],
+      "final_stage_ordinal": [
+        3.9,
+        3.9
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "에피카",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.4433333333333334,
+      "win_mean": 22413.697478991595,
+      "win_median": 7650.0,
+      "wins": 1190,
+      "bonus": -0.10166666666666667,
+      "standard_delta": [
+        1.2666666666666666,
+        1.165
+      ],
+      "final_stage_ordinal": [
+        4.1,
+        4.1
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "란",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.4133333333333336,
+      "win_mean": 32312.121212121212,
+      "win_median": 7000,
+      "wins": 1221,
+      "bonus": 0.016666666666666666,
+      "standard_delta": [
+        2.0166666666666666,
+        2.033333333333333
+      ],
+      "final_stage_ordinal": [
+        4.3,
+        4.3
+      ],
+      "priest_reached": [
+        10,
+        10
+      ]
+    },
+    {
+      "name": "디아나(왕년)",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.5233333333333334,
+      "win_mean": 23510.554089709764,
+      "win_median": 7000,
+      "wins": 1137,
+      "bonus": -0.20833333333333334,
+      "standard_delta": [
+        -0.6166666666666667,
+        -0.825
+      ],
+      "final_stage_ordinal": [
+        3.9,
+        3.8
+      ],
+      "priest_reached": [
+        9,
+        8
+      ]
+    },
+    {
+      "name": "티그(영웅)",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.5016666666666665,
+      "win_mean": 38020.39180765806,
+      "win_median": 7000,
+      "wins": 1123,
+      "bonus": -0.12166666666666667,
+      "standard_delta": [
+        0.05,
+        -0.07166666666666667
+      ],
+      "final_stage_ordinal": [
+        3.8,
+        4
+      ],
+      "priest_reached": [
+        10,
+        10
+      ]
+    },
+    {
+      "name": "우로스",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.4983333333333335,
+      "win_mean": 219473.06397306398,
+      "win_median": 7000.0,
+      "wins": 1188,
+      "bonus": -0.19166666666666668,
+      "standard_delta": [
+        0.11666666666666667,
+        -0.075
+      ],
+      "final_stage_ordinal": [
+        4.2,
+        4.2
+      ],
+      "priest_reached": [
+        10,
+        10
+      ]
+    },
+    {
+      "name": "이드",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.506666666666667,
+      "win_mean": 29358.249158249157,
+      "win_median": 7000.0,
+      "wins": 1188,
+      "bonus": -0.18166666666666667,
+      "standard_delta": [
+        0.03333333333333333,
+        -0.14833333333333334
+      ],
+      "final_stage_ordinal": [
+        4.1,
+        4.1
+      ],
+      "priest_reached": [
+        10,
+        10
+      ]
+    },
+    {
+      "name": "리뉴아",
+      "players": 10,
+      "seat_games": 600,
+      "rank": 2.505,
+      "win_mean": 102549.04181184669,
+      "win_median": 8000.0,
+      "wins": 1148,
+      "bonus": -0.10833333333333334,
+      "standard_delta": [
+        -0.35,
+        -0.4583333333333333
+      ],
+      "final_stage_ordinal": [
+        4.1,
+        4.1
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "우이",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.5833333333333335,
+      "win_mean": 102696.20493358634,
+      "win_median": 6300.0,
+      "wins": 1054,
+      "bonus": -0.25555555555555554,
+      "standard_delta": [
+        -2.2777777777777777,
+        -2.533333333333333
+      ],
+      "final_stage_ordinal": [
+        4,
+        4
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "우이(기억)",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.5462962962962963,
+      "win_mean": 441286.81948424067,
+      "win_median": 6400,
+      "wins": 1047,
+      "bonus": -0.32222222222222224,
+      "standard_delta": [
+        -1.3518518518518519,
+        -1.674074074074074
+      ],
+      "final_stage_ordinal": [
+        3.888888888888889,
+        4
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "시온 더 다크불릿",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.522222222222222,
+      "win_mean": 40192.816091954024,
+      "win_median": 7700.0,
+      "wins": 1044,
+      "bonus": -0.1814814814814815,
+      "standard_delta": [
+        -0.9074074074074074,
+        -1.0888888888888888
+      ],
+      "final_stage_ordinal": [
+        3.888888888888889,
+        3.888888888888889
+      ],
+      "priest_reached": [
+        8,
+        8
+      ]
+    },
+    {
+      "name": "벨라",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.488888888888889,
+      "win_mean": 20559.83302411874,
+      "win_median": 7000.0,
+      "wins": 1078,
+      "bonus": -0.1648148148148148,
+      "standard_delta": [
+        0.4444444444444444,
+        0.2796296296296296
+      ],
+      "final_stage_ordinal": [
+        4,
+        4
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "비비",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.4944444444444445,
+      "win_mean": 92954127.40384616,
+      "win_median": 6400.0,
+      "wins": 1040,
+      "bonus": -0.11481481481481481,
+      "standard_delta": [
+        0.6111111111111112,
+        0.4962962962962963
+      ],
+      "final_stage_ordinal": [
+        4.222222222222222,
+        4.333333333333333
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "실비아",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.4611111111111112,
+      "win_mean": 406508.8951310861,
+      "win_median": 8050.0,
+      "wins": 1068,
+      "bonus": -0.16111111111111112,
+      "standard_delta": [
+        1.1296296296296295,
+        0.9685185185185186
+      ],
+      "final_stage_ordinal": [
+        4.222222222222222,
+        4.222222222222222
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "아야",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.537037037037037,
+      "win_mean": 433452.6066350711,
+      "win_median": 10500,
+      "wins": 1055,
+      "bonus": -0.31666666666666665,
+      "standard_delta": [
+        -1.037037037037037,
+        -1.3537037037037036
+      ],
+      "final_stage_ordinal": [
+        3.888888888888889,
+        3.888888888888889
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "요미",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.5425925925925927,
+      "win_mean": 32167.666989351404,
+      "win_median": 7700,
+      "wins": 1033,
+      "bonus": -0.2037037037037037,
+      "standard_delta": [
+        -0.9814814814814815,
+        -1.1851851851851851
+      ],
+      "final_stage_ordinal": [
+        4,
+        4
+      ],
+      "priest_reached": [
+        9,
+        8
+      ]
+    },
+    {
+      "name": "비비(신성)",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.433333333333333,
+      "win_mean": 47040.55080721747,
+      "win_median": 12400,
+      "wins": 1053,
+      "bonus": 0.025925925925925925,
+      "standard_delta": [
+        1.3703703703703705,
+        1.3962962962962964
+      ],
+      "final_stage_ordinal": [
+        4.222222222222222,
+        4.222222222222222
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    },
+    {
+      "name": "다야(퓨어샤인)",
+      "players": 9,
+      "seat_games": 540,
+      "rank": 2.4074074074074074,
+      "win_mean": 22545.51526717557,
+      "win_median": 7700.0,
+      "wins": 1048,
+      "bonus": -0.03333333333333333,
+      "standard_delta": [
+        2.259259259259259,
+        2.225925925925926
+      ],
+      "final_stage_ordinal": [
+        4.333333333333333,
+        4.333333333333333
+      ],
+      "priest_reached": [
+        9,
+        9
+      ]
+    }
+  ]
+}

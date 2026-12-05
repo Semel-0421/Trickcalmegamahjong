@@ -159,6 +159,7 @@ function draw(): void {
 }
 const url = new URL("/ws", location.href);
 url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+url.searchParams.set("view_delta", "1");
 draw();
 if (!account) showNicknameModal(name => {
   state = { ...state, nickname: name };

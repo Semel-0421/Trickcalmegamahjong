@@ -116,9 +116,9 @@ describe("outside-match progression UI (Plan 25)", () => {
     document.body.append(panel);
     expect(panel.textContent).toContain("[사도 30/100pt]");
 
-    const topRank: FullProgress = { ...sampleProgress(), rank_stage: 5, rank_name: "교주", rank_points: 280, next_promo_points: null };
+    const topRank: FullProgress = { ...sampleProgress(), rank_stage: 14, rank_name: "교주 九段", rank_points: 280, next_promo_points: null };
     setProgress(topRank);
-    expect(panel.textContent).toContain("[교주 280pt]");
+    expect(panel.textContent).toContain("[교주 九段 280pt]");
   });
 
   it("renders account dialog rank progress bar and collapsible rank rules with deltas", () => {
@@ -136,7 +136,10 @@ describe("outside-match progression UI (Plan 25)", () => {
     const details = rankBox.querySelector<HTMLDetailsElement>(".rank-rules-details")!;
     expect(details).not.toBeNull();
     expect(details.textContent).toContain("사도(0→100)");
-    expect(details.textContent).toContain("교주(250~)");
+    expect(details.textContent).toContain("교주(250→500)");
+    expect(details.textContent).toContain("교주 九段(250~)");
+    expect(details.textContent).toContain("+50 / +25 / 0 / 0pt");
+    expect(details.textContent).toContain("+68 / +38 / 0 / -23pt");
     expect(details.textContent).toContain("+30 / +10 / -10 / -30pt");
     expect(details.textContent).toContain("+45 / +15 / -15 / -45pt");
   });

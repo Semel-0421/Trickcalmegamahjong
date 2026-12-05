@@ -58,6 +58,7 @@ pub enum Yaku {
     Tsuuiisou,
     Chinroutou,
     Ryuuiisou,
+    JunseiRyuuiisou,
     Chuuren,
     JunseiChuuren,
     Suukantsu,
@@ -96,7 +97,8 @@ pub fn han(y: Yaku, menzen: bool) -> u32 {
         Ryanpeikou => 3,
         Chinitsu => reduced(6),
         CultLeaderAdvent => reduced(6),
-        Kokushi13 | SuuankouTanki | Daisuushii | JunseiChuuren | Daichisei | WorldTreeEldr => 26,
+        Kokushi13 | SuuankouTanki | Daisuushii | JunseiChuuren | JunseiRyuuiisou | Daichisei
+        | WorldTreeEldr => 26,
         _ => 13,
     }
 }
@@ -549,6 +551,22 @@ mod tests {
         let r = read("234s234s666s888s66z", &[], &ron("2s"));
         assert!(any(&r, Ryuuiisou));
         assert!(!any(&read(PINFU_HAND, &[], &ron("4p")), Ryuuiisou));
+    }
+
+    #[test]
+    fn pure_all_green_replaces_regular_yakuman_with_double() {
+        let with_hatsu = read("234s234s666s888s66z", &[], &ron("2s"));
+        assert!(any(&with_hatsu, Ryuuiisou) && !any(&with_hatsu, JunseiRyuuiisou));
+
+        let pure = read("234s234s666s888s22s", &[], &ron("2s"));
+        assert!(any(&pure, JunseiRyuuiisou) && !any(&pure, Ryuuiisou));
+        let open = read("234s234s888s22s", &[pon(23)], &ctx("2s", false, false));
+        assert!(any(&open, JunseiRyuuiisou) && !any(&open, Ryuuiisou));
+        assert_eq!(han(JunseiRyuuiisou, false), 26);
+        assert_eq!(han(Ryuuiisou, false), 13);
+
+        let contains_red_suit = read("234s234s666s888s55s", &[], &ron("2s"));
+        assert!(!any(&contains_red_suit, JunseiRyuuiisou) && !any(&contains_red_suit, Ryuuiisou));
     }
 
     #[test]

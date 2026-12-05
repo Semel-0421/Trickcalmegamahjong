@@ -27,6 +27,10 @@ pub struct RankStage {
     pub start_points: i64,
     pub bot_allowed: bool,
     pub demote_allowed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deltas_tonpu: Option<[i64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deltas_hanchan: Option<[i64; 4]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -281,6 +285,11 @@ fn validate_config(cfg: &EconomyConfig) -> Result<(), String> {
         if r.id != idx as i64 {
             return Err(format!("rank stage id {} does not match index {idx}", r.id));
         }
+        for deltas in [r.deltas_tonpu, r.deltas_hanchan].into_iter().flatten() {
+            if deltas[0] <= 0 || deltas[3] > 0 || deltas.windows(2).any(|pair| pair[0] < pair[1]) {
+                return Err(format!("rank stage {idx} has invalid placement deltas"));
+            }
+        }
     }
     if cfg.rank_deltas[0] <= 0 || cfg.rank_deltas[3] >= 0 {
         return Err("rank_deltas must reward 1st (>0) and penalize 4th (<0)".into());
@@ -312,7 +321,23 @@ mod tests {
         let names: Vec<&str> = eco.config.ranks.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(
             names,
-            vec!["사도", "이품사도", "삼품사도", "사제", "사제장", "교주"]
+            vec![
+                "사도",
+                "이품사도",
+                "삼품사도",
+                "사제",
+                "사제장",
+                "교주",
+                "교주 一段",
+                "교주 二段",
+                "교주 三段",
+                "교주 四段",
+                "교주 五段",
+                "교주 六段",
+                "교주 七段",
+                "교주 八段",
+                "교주 九段"
+            ]
         );
         assert!(eco.config.ranks[0].bot_allowed);
         assert!(!eco.config.ranks[0].demote_allowed);

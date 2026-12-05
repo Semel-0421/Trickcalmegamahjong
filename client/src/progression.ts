@@ -48,6 +48,8 @@ export type RankStageRule = {
   start_points: number;
   bot_allowed: boolean;
   demote_allowed: boolean;
+  deltas_tonpu?: [number, number, number, number];
+  deltas_hanchan?: [number, number, number, number];
 };
 
 export type RankRules = {
@@ -77,12 +79,16 @@ export type LastMatchReward = {
 
 export const DEFAULT_RANK_RULES: RankRules = {
   stages: [
-    { id: 0, name: "사도", start_points: 0, promo_points: 100, bot_allowed: true, demote_allowed: false },
-    { id: 1, name: "이품사도", start_points: 100, promo_points: 200, bot_allowed: false, demote_allowed: true },
-    { id: 2, name: "삼품사도", start_points: 150, promo_points: 300, bot_allowed: false, demote_allowed: true },
+    { id: 0, name: "사도", start_points: 0, promo_points: 100, bot_allowed: true, demote_allowed: false, deltas_tonpu: [50, 25, 0, 0], deltas_hanchan: [75, 38, 0, 0] },
+    { id: 1, name: "이품사도", start_points: 100, promo_points: 200, bot_allowed: false, demote_allowed: true, deltas_tonpu: [45, 25, 0, -15], deltas_hanchan: [68, 38, 0, -23] },
+    { id: 2, name: "삼품사도", start_points: 150, promo_points: 300, bot_allowed: false, demote_allowed: true, deltas_tonpu: [40, 20, -5, -20], deltas_hanchan: [60, 30, -8, -30] },
     { id: 3, name: "사제", start_points: 200, promo_points: 400, bot_allowed: false, demote_allowed: true },
     { id: 4, name: "사제장", start_points: 250, promo_points: 500, bot_allowed: false, demote_allowed: true },
-    { id: 5, name: "교주", start_points: 250, promo_points: null, bot_allowed: false, demote_allowed: true },
+    { id: 5, name: "교주", start_points: 250, promo_points: 500, bot_allowed: false, demote_allowed: true },
+    ...Array.from("一二三四五六七八九", (digit, index) => ({
+      id: index + 6, name: `교주 ${digit}段`, start_points: 250,
+      promo_points: index < 8 ? 500 : null, bot_allowed: false, demote_allowed: true,
+    })),
   ],
   deltas_tonpu: [30, 10, -10, -30],
   deltas_hanchan: [45, 15, -15, -45],

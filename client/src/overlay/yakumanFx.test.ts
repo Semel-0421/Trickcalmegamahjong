@@ -67,6 +67,7 @@ describe("resolveYakuman", () => {
     expect(resolve(["Kokushi13", 13])).toMatchObject({ names: ["국사무쌍 13면"], theme: { id: "T01" } });
     expect(resolve(["SuuankouTanki", 13])).toMatchObject({ names: ["스안커 단기"], theme: { id: "T02" } });
     expect(resolve(["Daisuushii", 13])).toMatchObject({ names: ["대사희"], theme: { id: "T04" } });
+    expect(resolve(["JunseiRyuuiisou", 26])).toMatchObject({ names: ["순정녹일색"], theme: { id: "T06" }, multiple: 2 });
     expect(resolve(["JunseiChuuren", 13])).toMatchObject({ names: ["순정구련보등"], theme: { id: "T08" } });
   });
   it("takes the higher theme and lists every name for two yakuman, as a double", () => {
@@ -75,12 +76,17 @@ describe("resolveYakuman", () => {
     expect(plan.names).toEqual(["대삼원", "자일색"]);
     expect(plan.multiple).toBe(2);
   });
-  it("registers ten themes, only T01 with a clip so far", () => {
+  it("registers ten themes with both video formats and a poster within the asset limit", () => {
     expect(THEMES.map(t => t.id)).toHaveLength(10);
-    expect(THEMES.filter(t => t.clip).map(t => t.id)).toEqual(["T01"]);
-    const t01 = THEMES[0].clip!;
-    expect(t01.ms).toBe(8000);
-    for (const url of [t01.webm, t01.mp4, t01.poster]) expect(statSync(`public/${url.replace(import.meta.env.BASE_URL, "")}`).size).toBeLessThan(5_000_000);
+    for (const { clip } of THEMES) {
+      expect(clip).not.toBeNull();
+      expect(clip!.ms).toBe(10_000);
+      for (const url of [clip!.webm, clip!.mp4, clip!.poster]) {
+        const { size } = statSync(`public/${url.replace(import.meta.env.BASE_URL, "")}`);
+        expect(size).toBeGreaterThan(0);
+        expect(size).toBeLessThan(5_000_000);
+      }
+    }
   });
 });
 
@@ -295,11 +301,6 @@ describe("win screen wiring", () => {
     expect(layer.isConnected).toBe(false);
   });
 
-  it("does not load a clip for a win whose theme has none (nothing is fetched at all)", async () => {
-    expect(THEMES.filter(t => t.clip).length).toBe(1);
-    await expect(loadThemeClip(THEMES.find(t => t.id === "T03")!.clip)).resolves.toBeNull();
-  });
-
   it("plays the T01 clip for kokushi, allows skip from 3 s, then the 3 s title card with the real hand", async () => {
     vi.useFakeTimers();
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
@@ -327,7 +328,7 @@ describe("win screen wiring", () => {
     vi.restoreAllMocks();
   });
 
-  it("overlays tileZone on top of the frozen clip instead of replacing the stage", async () => {
+  it("uses the final frame and the clip panel after a skip", async () => {
     vi.useFakeTimers();
     const v = video();
     v.pause = vi.fn();
@@ -336,31 +337,30 @@ describe("win screen wiring", () => {
     fx().click();
     await vi.advanceTimersByTimeAsync(0);
     expect(v.pause).toHaveBeenCalled();
-    expect(fx().querySelector(".yakuman-stage")?.getAttribute("data-frozen")).toBe("true");
-    expect(fx().querySelector(".yakuman-title")?.getAttribute("data-overlay")).toBe("tile-zone");
-    const zone = fx().querySelector<HTMLElement>(".yakuman-tile-zone")!;
-    expect(zone.dataset.layout).toBe("row");
-    expect(zone.dataset.enter).toBe("spread");
-    expect(fx().querySelector(".yakuman-tile-reflect")).toBeNull();
+    const stage = fx().querySelector(".yakuman-stage")!;
+    expect(stage.querySelector("video")).toBeNull();
+    expect(stage.querySelector("img")?.getAttribute("src")).toBe(clip.poster);
+    const card = stage.querySelector<HTMLElement>(".yakuman-title")!;
+    expect(card.dataset.overlay).toBe("clip-panel");
+    expect(card.style.getPropertyValue("--panel-y")).toBe("53%");
+    expect(card.querySelector(".yakuman-name")?.textContent).toBe("국사무쌍");
     await vi.advanceTimersByTimeAsync(TITLE_MS);
     await done;
   });
 
-  it("renders arc/fan tilt vars and a flipped reflection for T09 water boundary", async () => {
+  it("places the four-kans clip result above the character without a second row", async () => {
     vi.useFakeTimers();
-    const t05 = THEMES.find(t => t.id === "T05")!;
-    const t07 = THEMES.find(t => t.id === "T07")!;
     const t09 = THEMES.find(t => t.id === "T09")!;
-    expect(t05.tileZone?.layout).toBe("arc");
-    expect(t07.tileZone?.layout).toBe("fan");
-    expect(t09.tileZone?.reflect).toBe(true);
 
     const p09: YakumanPlan = { theme: { ...t09, clip }, names: ["사깡쯔"], multiple: 1 };
     const done = playYakuman(document.body, p09, options(Promise.resolve(video())));
     await vi.advanceTimersByTimeAsync(SKIP_AFTER_MS);
     fx().click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(fx().querySelector(".yakuman-tile-reflect")).not.toBeNull();
+    const card = fx().querySelector<HTMLElement>(".yakuman-title")!;
+    expect(card.style.getPropertyValue("--panel-y")).toBe("21%");
+    expect(card.style.getPropertyValue("--panel-width")).toBe("64cqw");
+    expect(fx().querySelector(".yakuman-tile-reflect")).toBeNull();
     expect(fx().querySelectorAll(".presentation-hand .tile")).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(TITLE_MS);
     await done;

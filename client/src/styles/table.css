@@ -445,8 +445,15 @@
   background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--yakuman-color, #ffcb63) 35%, #0c1210), #0c1210 75%);
   pointer-events: auto;
   overflow: hidden;
+  container-type: size;
 }
 .yakuman-stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.yakuman-stage:is([data-mode="clip"], [data-mode="poster"]) {
+  width: min(100cqw, 177.7778cqh);
+  height: min(100cqh, 56.25cqw);
+  margin: auto;
+  container-type: size;
+}
 .yakuman-shots, .yakuman-shot-frame { position: absolute; inset: 0; overflow: hidden; }
 .yakuman-shot { width: 100%; height: 100%; object-fit: cover; display: block; }
 .yakuman-shot-frame { transform-origin: 50% 50%; }
@@ -526,6 +533,38 @@
   inset: 0;
   padding: 0;
   background: radial-gradient(circle at 50% 50%, #00000028, #00000080 85%);
+}
+.yakuman-title[data-overlay="clip-panel"] {
+  position: absolute;
+  top: var(--panel-y);
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--panel-width);
+  height: auto;
+  padding: 0;
+  gap: 1cqh;
+}
+.yakuman-clip-caption,
+.yakuman-clip-caption .yakuman-names {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .6cqh 1.6cqh;
+}
+.yakuman-clip-caption .yakuman-stamp {
+  font-size: clamp(10px, 3.4cqh, 27px);
+}
+.yakuman-clip-caption .yakuman-name {
+  font-size: clamp(13px, 5.2cqh, 50px);
+  text-shadow: 0 .06em .12em #000, 0 0 .35em #000;
+}
+.yakuman-title[data-overlay="clip-panel"] .presentation-hand {
+  max-width: 100%;
+  gap: .25cqh;
+}
+.yakuman-title[data-overlay="clip-panel"] .tile {
+  width: min(7.2cqh, calc(var(--panel-width) / var(--panel-tiles)));
 }
 .yakuman-title-head {
   position: absolute;

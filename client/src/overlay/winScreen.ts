@@ -24,7 +24,7 @@ const yakuNames: Record<Yaku, string> = {
   Sankantsu: "산깡쯔", Toitoi: "또이또이", Shousangen: "소삼원", Honroutou: "혼노두", Honitsu: "혼일색", Junchan: "준찬타",
   Ryanpeikou: "량페코", Chinitsu: "청일색", Kokushi: "국사무쌍", Kokushi13: "국사무쌍 13면", Suuankou: "스안커",
   SuuankouTanki: "스안커 단기", Daisangen: "대삼원", Shousuushii: "소사희", Daisuushii: "대사희", Tsuuiisou: "자일색",
-  Chinroutou: "청노두", Ryuuiisou: "녹일색", Chuuren: "구련보등", JunseiChuuren: "순정구련보등", Suukantsu: "스깡쯔",
+  Chinroutou: "청노두", Ryuuiisou: "녹일색", JunseiRyuuiisou: "순정녹일색", Chuuren: "구련보등", JunseiChuuren: "순정구련보등", Suukantsu: "스깡쯔",
   Tenhou: "천화", Chiihou: "지화", Renhou: "인화", SekijouSannen: "석상삼년", Daisharin: "대차륜", Daichikurin: "대죽림",
   Daisuurin: "대수린", Benikujaku: "홍공작", Hyakumangoku: "백만석", Kinmonkyou: "금문교", Suurenkou: "사연각",
   Kokuiisou: "흑일색", Daichisei: "대칠성", SevenSisters: "일곱 자매", WorldTreeEldr: "세계수 엘드르", Bolttagu: "볼따구",

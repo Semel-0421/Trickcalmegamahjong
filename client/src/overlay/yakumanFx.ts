@@ -36,21 +36,35 @@ const fxClip = (id: string, ms: number): ThemeClip => ({
 
 /** docs/design/20_역만테마_배정표.md & 25_역만연출_AI제작_기획.md §4. A theme without a clip plays the generic presentation. */
 export const THEMES: readonly Theme[] = [
-  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 8000), palette: { main: "#f2b33d", sub: "#c8321e" }, tileZone: { x: 50, y: 52, w: 86, angle: 0, layout: "row", enter: "spread" }, shots: [
+  { id: "T01", cast: "디아나(왕년) · 우로스(사악)", color: "#c9482f", clip: fxClip("T01", 10000), palette: { main: "#f2b33d", sub: "#c8321e" }, tileZone: { x: 50, y: 52, w: 86, angle: 0, layout: "row", enter: "spread" }, shots: [
     { img: "T01-A", ms: 2000, pan: { from: [0, 0, 1.0], to: [-0.03, 0, 1.1] }, particles: "embers" },
     { img: "T01-B", ms: 1600, pan: { from: [0, 0, 1.0], to: [0, 0, 1.15] }, glow: [{ at: [0.5, 0.42], color: "sub" }], particles: "embers", transitionIn: "flash" },
     { img: "T01-C", ms: 1400, panMs: 450, pan: { from: [0, 0, 1.4], to: [0, 0, 1.0] }, particles: "debris", shake: "hard", transitionIn: "invert" },
   ] },
-  { id: "T02", cast: "이드", color: "#8a6bd1", clip: null, tileZone: { x: 50, y: 74, w: 84, angle: 0, layout: "row", enter: "rise" } },
-  { id: "T03", cast: "다야 · 비비 · 실비아", color: "#e9c75a", clip: null },
-  { id: "T04", cast: "아야 · 시온 · 우이 · 클로에", color: "#7fc4e8", clip: null },
-  { id: "T05", cast: "요미", color: "#b9a2f2", clip: null, tileZone: { x: 50, y: 24, w: 84, angle: 0, layout: "arc", enter: "stars" } },
-  { id: "T06", cast: "우이(기억)", color: "#5fcf80", clip: null },
-  { id: "T07", cast: "벨라", color: "#9aa7bd", clip: null, tileZone: { x: 50, y: 58, w: 88, angle: 0, layout: "fan", enter: "spread" } },
-  { id: "T08", cast: "에르핀(왕도) · 네르(빡침) · 귀빈", color: "#e85a6e", clip: null },
-  { id: "T09", cast: "란 · 우로스 · 에다 · 에피카", color: "#4fb3c9", clip: null, tileZone: { x: 50, y: 50, w: 86, angle: 0, layout: "row", enter: "float", reflect: true } },
-  { id: "T10", cast: "비비(신성) · 겨우살이", color: "#9bd86a", clip: null },
+  { id: "T02", cast: "이드", color: "#8a6bd1", clip: fxClip("T02", 10000), tileZone: { x: 50, y: 74, w: 84, angle: 0, layout: "row", enter: "rise" } },
+  { id: "T03", cast: "다야 · 비비 · 실비아", color: "#e9c75a", clip: fxClip("T03", 10000) },
+  { id: "T04", cast: "아야 · 시온 · 우이 · 클로에", color: "#7fc4e8", clip: fxClip("T04", 10000) },
+  { id: "T05", cast: "요미", color: "#b9a2f2", clip: fxClip("T05", 10000), tileZone: { x: 50, y: 24, w: 84, angle: 0, layout: "arc", enter: "stars" } },
+  { id: "T06", cast: "우이(기억)", color: "#5fcf80", clip: fxClip("T06", 10000) },
+  { id: "T07", cast: "벨라", color: "#9aa7bd", clip: fxClip("T07", 10000), tileZone: { x: 50, y: 58, w: 88, angle: 0, layout: "fan", enter: "spread" } },
+  { id: "T08", cast: "에르핀(왕도) · 네르(빡침) · 귀빈", color: "#e85a6e", clip: fxClip("T08", 10000) },
+  { id: "T09", cast: "란 · 우로스 · 에다 · 에피카", color: "#4fb3c9", clip: fxClip("T09", 10000), tileZone: { x: 50, y: 50, w: 86, angle: 0, layout: "row", enter: "float", reflect: true } },
+  { id: "T10", cast: "비비(신성) · 겨우살이", color: "#9bd86a", clip: fxClip("T10", 10000) },
 ];
+
+// Centers and widths of the display bands painted into the 16:9 final frames.
+const CLIP_PANELS: Record<ThemeId, readonly [y: number, width: number]> = {
+  T01: [53, 54],
+  T02: [85, 84],
+  T03: [88, 94],
+  T04: [88, 94],
+  T05: [23, 72],
+  T06: [23, 89],
+  T07: [30, 76],
+  T08: [16, 90],
+  T09: [21, 64],
+  T10: [80, 83],
+};
 
 /**
  * Presented yakuman in table order (the higher entry picks the theme when a hand has several).
@@ -63,7 +77,7 @@ export const YAKUMAN: readonly { yaku: Yaku; theme: ThemeId }[] = [
   { yaku: "Daisangen", theme: "T03" },
   { yaku: "Shousuushii", theme: "T04" }, { yaku: "Daisuushii", theme: "T04" },
   { yaku: "Tsuuiisou", theme: "T05" }, { yaku: "Daichisei", theme: "T05" },
-  { yaku: "Ryuuiisou", theme: "T06" },
+  { yaku: "Ryuuiisou", theme: "T06" }, { yaku: "JunseiRyuuiisou", theme: "T06" },
   { yaku: "Chinroutou", theme: "T07" },
   { yaku: "Chuuren", theme: "T08" }, { yaku: "JunseiChuuren", theme: "T08" },
   { yaku: "Suukantsu", theme: "T09" },
@@ -206,6 +220,29 @@ function titleCard(plan: YakumanPlan, hand: HTMLElement, zone?: TileZone): HTMLE
   return card;
 }
 
+function clipTitle(plan: YakumanPlan, hand: HTMLElement): HTMLElement {
+  const [y, width] = CLIP_PANELS[plan.theme.id];
+  const card = titleCard(plan, hand);
+  card.dataset.overlay = "clip-panel";
+  card.style.setProperty("--panel-y", `${y}%`);
+  card.style.setProperty("--panel-width", `${width}cqw`);
+  card.style.setProperty("--panel-tiles", String(hand.querySelectorAll(".tile").length + 2));
+  const header = document.createElement("div");
+  header.className = "yakuman-clip-caption";
+  const [stamp, names] = card.children;
+  header.append(stamp, names);
+  card.prepend(header);
+  return card;
+}
+
+function clipPoster(clip: ThemeClip): HTMLImageElement {
+  const poster = new Image();
+  poster.className = "yakuman-poster";
+  poster.alt = "";
+  poster.src = clip.poster;
+  return poster;
+}
+
 /**
  * Plays the yakuman layer inside `host`: theme clip (or generic band) then the 3 s title card.
  * Clip phase: tap/click/Enter skips to the title card once SKIP_AFTER_MS has passed. The title card
@@ -240,11 +277,7 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     phaseMs = clip.ms;
   } else if (clip && options.reducedMotion) {
     stage.dataset.mode = "poster";
-    const poster = new Image();
-    poster.className = "yakuman-poster";
-    poster.alt = "";
-    poster.src = clip.poster;
-    stage.append(poster);
+    stage.append(clipPoster(clip));
     phaseMs = POSTER_MS;
   } else {
     stage.dataset.mode = "generic";
@@ -272,11 +305,12 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     document.removeEventListener("keydown", onKey);
     stopShots();
   }
-  const overlayZone = plan.theme.tileZone && stage.dataset.mode !== "generic" ? plan.theme.tileZone : undefined;
-  if (overlayZone) {
+  if (clip && (stage.dataset.mode === "clip" || stage.dataset.mode === "poster")) {
     video?.pause?.();
+    stage.replaceChildren(clipPoster(clip), clipTitle(plan, options.hand()));
+  } else if (loaded && plan.theme.tileZone) {
     stage.dataset.frozen = "true";
-    fx.append(titleCard(plan, options.hand(), overlayZone));
+    fx.append(titleCard(plan, options.hand(), plan.theme.tileZone));
   } else {
     fx.replaceChildren(titleCard(plan, options.hand()));
   }

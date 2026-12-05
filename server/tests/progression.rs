@@ -226,7 +226,7 @@ async fn progress_shop_missions_and_unlock_flow() {
     assert_eq!(last["placement"], 1);
     assert_eq!(last["is_hanchan"], false);
     assert_eq!(last["stickers_gained"], 1);
-    assert_eq!(last["new_points"], 30);
+    assert_eq!(last["new_points"], 50);
     assert_eq!(
         prog["rank_rules"]["deltas_hanchan"],
         serde_json::json!([45, 15, -15, -45])
@@ -307,8 +307,8 @@ async fn achievements_progress_streak_yaku_and_claim_flow() {
                 ("ach_yaku:Haku", 1),
                 ("ach_yaku:Hatsu", 1),
                 ("ach_yaku:Chun", 1),
-                ("ach_yaku:Chiitoitsu", 1),
-                ("ach_yaku:Honitsu", 1),
+                ("ach_yaku:Ryuuiisou", 1),
+                ("ach_yaku:JunseiRyuuiisou", 1),
             ],
             &[],
             day0 + 6 * 86_400,

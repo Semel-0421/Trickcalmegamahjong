@@ -73,6 +73,7 @@ fn yaku_mission_key(y: Yaku) -> &'static str {
         Tsuuiisou => "ach_yaku:Tsuuiisou",
         Chinroutou => "ach_yaku:Chinroutou",
         Ryuuiisou => "ach_yaku:Ryuuiisou",
+        JunseiRyuuiisou => "ach_yaku:JunseiRyuuiisou",
         Chuuren => "ach_yaku:Chuuren",
         JunseiChuuren => "ach_yaku:JunseiChuuren",
         Suukantsu => "ach_yaku:Suukantsu",
@@ -787,6 +788,15 @@ mod tests {
         tile::{Seat, TileId},
         win::WinResult,
     };
+
+    #[test]
+    fn pure_all_green_uses_its_own_achievement_key() {
+        let mut tracker = MatchTracker::default();
+        tracker.yaku_won[0].insert(Yaku::JunseiRyuuiisou);
+        let deltas = tracker.mission_deltas(0);
+        assert!(deltas.contains(&("ach_yaku:JunseiRyuuiisou", 1)));
+        assert!(!deltas.contains(&("ach_yaku:Ryuuiisou", 1)));
+    }
 
     fn win_result(yaku: Vec<(Yaku, u32)>, dora: u32, han: u32) -> WinResult {
         WinResult {
