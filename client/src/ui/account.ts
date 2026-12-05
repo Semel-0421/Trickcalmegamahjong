@@ -50,6 +50,10 @@ function renderRankBoxHtml(progress: FullProgress): string {
       return `<tr><td>${esc(stage.name)}(${range})</td><td>${stage.promo_points !== null ? `${stage.promo_points}pt 승급` : "최고 등급"}</td><td>${ruleNote}</td></tr>`;
     })
     .join("");
+  const overrides = rules.stages.filter(stage => stage.deltas_tonpu || stage.deltas_hanchan);
+  const deltaRows = overrides.map(stage =>
+    `<li>${esc(stage.name)} · 동풍전 ${fmtDeltas(stage.deltas_tonpu ?? rules.deltas_tonpu)} · 반장전 ${fmtDeltas(stage.deltas_hanchan ?? rules.deltas_hanchan)}</li>`
+  ).join("");
   return `
     <div class="account-rank-header"><span class="account-rank-badge">${esc(progress.rank_name)}</span> · <span class="account-rank-points">${pointsLabel}</span></div>
     <div class="rank-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${promo ?? progress.rank_points}" aria-valuenow="${progress.rank_points}">
@@ -61,7 +65,8 @@ function renderRankBoxHtml(progress: FullProgress): string {
         <thead><tr><th scope="col">단계(시작→승급)</th><th scope="col">기준</th><th scope="col">적용 조건</th></tr></thead>
         <tbody>${stageRows}</tbody>
       </table>
-      <p class="rank-rules-note"><strong>순위 변동:</strong> 동풍전 ${fmtDeltas(rules.deltas_tonpu)} · 반장전 ${fmtDeltas(rules.deltas_hanchan)}</p>
+      <p class="rank-rules-note"><strong>${overrides.length ? "사제 이상 순위 변동" : "순위 변동"}</strong> 동풍전 ${fmtDeltas(rules.deltas_tonpu)} · 반장전 ${fmtDeltas(rules.deltas_hanchan)}</p>
+      ${deltaRows ? `<ul class="rank-rules-note">${deltaRows}</ul>` : ""}
       <p class="rank-rules-note"><strong>변동·강등 규칙:</strong> 사도는 봇 대국 인정 및 3·4위 감점 없음(0pt) · 이품사도 이상은 4인 사람 대국에서만 포인트 변동, 0pt 미만 시 이전 단계 시작점으로 강등.</p>
     </details>`;
 }

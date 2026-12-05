@@ -13,7 +13,79 @@ button,select{min-height:44px;min-width:44px;color:inherit;font:inherit;font-wei
 button[aria-pressed=true]{background:var(--ink);color:var(--cream)}
 :focus-visible{outline:3px solid #583872;outline-offset:3px}
 .stage{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;gap:8px;min-height:375px;padding:14px;overflow:hidden;border-radius:12px;background:#a9c6f2 url(../../../../client/public/art/lobby/plaza.webp) center/cover}
-.profile{justify-self:start}
+.top-profile{display:flex;align-items:center;gap:6px;flex-wrap:wrap;align-self:start}
+.identity,.balance{min-height:44px;display:flex;align-items:center;gap:7px;border:1.5px solid var(--ink);border-radius:11px;background:var(--cream);padding:0 9px;white-space:nowrap}
+.identity{padding-left:0}
+.identity button{margin:-1px 0 -1px -1px}
+.portrait{width:44px;padding:0;overflow:hidden;display:grid;place-items:center;background:#f8d9ae}
+.portrait img{width:41px;height:41px;object-fit:cover;display:block}
+.balance{font-size:12px;font-variant-numeric:tabular-nums}
+.balance svg{width:18px;height:18px;stroke:var(--ink);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+.rank-cell{display:grid;grid-template-columns:auto auto;gap:1px 5px;align-items:center;font-size:11px}
+.rank-medal{
+  --enamel:#103c30;--light:#34775a;--medal-icon:15px;
+  position:relative;display:grid;place-items:center;isolation:isolate;flex:none;
+  width:68px;aspect-ratio:1;box-sizing:border-box;border:1px solid #5d3a1a;border-radius:5px;
+  background:linear-gradient(135deg,#fff0ad 0 12%,#b77b34 26%,#f7d680 50%,#91602a 73%,#ffe29a 91%);
+  box-shadow:0 2px 2px #392b3555,inset 0 0 0 1px #fff1aa;
+}
+.rank-medal::before{
+  content:"";position:absolute;inset:5px;z-index:-1;border:1px solid #d5a857;border-radius:2px;
+  background:
+    linear-gradient(#f1cc7e,#f1cc7e) top 3px left 3px/5px 1px no-repeat,
+    linear-gradient(#f1cc7e,#f1cc7e) bottom 3px right 3px/5px 1px no-repeat,
+    repeating-linear-gradient(135deg,#fff1 0 1px,transparent 1px 4px),
+    radial-gradient(ellipse at 40% 22%,var(--light),var(--enamel) 80%);
+  box-shadow:inset 0 0 0 1px #0007,inset 0 0 9px #0008;
+}
+.rank-medal[data-stage="2"]{--enamel:#1c334f;--light:#426681}
+.rank-medal[data-stage="3"]{--enamel:#302343;--light:#6a527f}
+.rank-medal[data-stage="4"]{--enamel:#4a1e2c;--light:#903e4d}
+.rank-medal[data-stage="5"]{--enamel:#553618;--light:#946b30}
+.rank-medal[data-stage="6"]{--enamel:#251d34;--light:#57426f}
+.rank-medal-devices{position:absolute;inset:7px}
+.rank-medal img{
+  position:absolute;left:var(--x,50%);top:var(--y,50%);width:var(--medal-icon);height:var(--medal-icon);
+  transform:translate(-50%,-50%);filter:drop-shadow(0 1px 1px #000c)
+}
+.rank-medal[data-stage="1"]{--medal-icon:22px}
+.rank-medal[data-stage="6"] .rank-medal-devices{
+  background:radial-gradient(circle,#f5c85782,transparent 72%),
+    repeating-conic-gradient(from 4deg,#f9d36c99 0 4deg,transparent 5deg 23deg);
+  border-radius:50%;
+}
+.rank-medal-star{position:absolute;inset:18%;width:64%;height:64%;filter:drop-shadow(0 1px 2px #38200e)}
+.balance .rank-medal{width:34px;--medal-icon:12px}
+.balance .rank-medal-devices{inset:4px}
+.balance .rank-medal::before{inset:3px}
+.balance .rank-medal[data-stage="1"]{--medal-icon:14px}
+.rank-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px}
+.dan-grid{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;gap:6px;list-style:none;margin:0;padding:0}
+.dan-grid .rank-medal{width:68px}
+.dan-grid .rank-medal-devices{bottom:18px}
+.dan-grid .rank-medal-star{inset:10% 18%;width:64%;height:80%}
+.dan-label{
+  position:absolute;bottom:5px;inset-inline:7px;text-align:center;color:#fff1ac;
+  font:700 13px/15px "Malgun Gothic",serif;text-shadow:0 1px 2px #332310;
+}
+.rank-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;list-style:none;padding:0;margin:0}
+.rank-steps li{
+  display:grid;grid-template-rows:68px minmax(30px,auto);justify-items:center;align-items:start;
+  gap:4px;padding:5px 2px 3px;border:1px solid #d9c5a9;border-radius:8px;text-align:center;background:#fffaf0
+}
+.rank-steps li[aria-current=step]{background:#deedcc;border-color:#597a4b}
+.rank-step-name{display:grid;font-weight:700;font-size:12px;line-height:1.2}
+.rank-step-name small{font-weight:500;font-size:10px}
+.rank-cell progress{grid-column:1/-1;width:100%;height:7px;accent-color:#4f805b}
+.gold svg{fill:#f7d778}
+.stickers svg{fill:#f3a88b}
+.account-fields,.apostle-choices{display:grid;gap:7px}
+.account-fields a,.account-fields button{display:grid;place-items:center;min-height:44px;color:var(--ink);background:#fffaf0;border:1px solid var(--ink);border-radius:10px;font-weight:700;text-decoration:none}
+.account-fields p{margin:0}
+.account-fields input{width:100%;min-height:44px;font:inherit;padding:4px 8px}
+.apostle-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+.apostle-choices button{display:grid;justify-items:center;gap:4px}
+.apostle-choices img{width:48px;height:48px;object-fit:cover}
 .options{grid-column:2;justify-self:end}
 .play{grid-column:2;grid-row:2;align-self:center;display:grid;gap:9px;width:clamp(120px,26vw,158px)}
 .play button{box-shadow:0 2px var(--ink)}
@@ -29,7 +101,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--cream)}
 .icon{display:grid;place-items:center;padding:0;box-shadow:0 2px var(--ink)}
 .icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .notice{font-size:10px;background:var(--cream);border-radius:4px;padding:2px 4px}
-dialog{width:min(275px,calc(100% - 28px));margin:14px 14px auto auto;border:2px solid var(--ink);border-radius:12px;background:var(--cream);color:var(--ink);padding:9px}
+dialog{width:min(275px,calc(100% - 28px));max-height:calc(100dvh - 100px);overflow:auto;margin:14px 14px auto auto;border:2px solid var(--ink);border-radius:12px;background:var(--cream);color:var(--ink);padding:9px}
 .stage{transform:translateZ(0)}
 dialog::backdrop{background:#392b3540}
 dialog header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
@@ -54,7 +126,19 @@ dialog output{font-size:12px}
     <button id="before-tab" type="button" aria-pressed="false">현재 로비</button>
   </nav>
   <section class="stage" aria-label="로비 수정 시안">
-    <button class="profile" type="button" data-action="apostle">사도 선택</button>
+    <div class="top-profile" aria-label="프로필과 보유 정보">
+      <div class="identity">
+        <button class="portrait" type="button" data-action="apostle" title="사도 프로필 선택" aria-label="사도 프로필 선택" aria-haspopup="dialog"><img id="profile-image" alt="" src="../../../../client/public/apostles/portraits/chloe.webp"></button>
+        <strong id="nickname">세메르</strong>
+      </div>
+      <button class="balance" type="button" data-action="rank" title="계급 단계" aria-label="계급 단계, 현재 사도, 엘리프 1개, 경험치 0/100" aria-haspopup="dialog">
+        <span class="rank-medal" data-stage="1" aria-hidden="true"><span class="rank-medal-devices"><img src="rank-eleaf.svg" alt=""></span></span>
+        <span class="rank-cell"><strong>사도</strong><span>0/100 XP</span><progress value="0" max="100" aria-label="경험치"></progress></span>
+      </button>
+      <div class="balance gold" aria-label="골드 0"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5h-3a2.5 2.5 0 0 0 0 5h3V12h-2"/></svg><strong>0</strong></div>
+      <div class="balance stickers" aria-label="스티커 0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8a4 4 0 0 1 4 4v5l-7 7H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Z"/><path d="M13 20v-4a3 3 0 0 1 3-3h4m-12-3h.01m4 0h.01"/></svg><strong>0</strong></div>
+      <button class="icon" type="button" data-action="account" title="계정" aria-label="계정" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg></button>
+    </div>
     <button class="icon options" type="button" title="옵션" aria-label="옵션" aria-haspopup="dialog" data-action="options">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#fff3da"/><circle cx="15" cy="12" r="2" fill="#fff3da"/><circle cx="10" cy="17" r="2" fill="#fff3da"/></svg>
     </button>
@@ -112,6 +196,31 @@ dialog output{font-size:12px}
         </section>
         <button id="reset-options" type="reset">설정 초기화</button>
       </form>
+      <section id="rank-items" aria-label="계급 단계" hidden>
+        <div class="rank-tabs" role="group" aria-label="계급 보기">
+          <button id="rank-list-tab" type="button" aria-pressed="true" aria-controls="rank-list">계급</button>
+          <button id="dan-tab" type="button" aria-pressed="false" aria-controls="dan-list">교주 단수</button>
+        </div>
+        <ol class="rank-steps" id="rank-list"></ol>
+        <ol class="dan-grid" id="dan-list" aria-label="교주 1단부터 9단" hidden></ol>
+      </section>
+      <section id="account-items" class="account-fields" aria-label="계정 메뉴" hidden>
+        <button id="rename-account" type="button">닉네임 변경</button>
+        <form id="rename-form" class="account-fields" hidden>
+          <label>닉네임 <input id="new-nickname" maxlength="12" required></label>
+          <button type="submit">저장</button>
+        </form>
+        <button id="account-record" type="button" aria-expanded="false">전적</button>
+        <p id="account-record-detail" hidden>아직 기록된 대국이 없습니다.</p>
+        <a href="/privacy" target="_blank" rel="noopener">개인정보 처리 안내</a>
+        <button type="button" id="account-logout">로그아웃</button>
+        <button type="button" id="account-delete">계정 삭제</button>
+        <output id="account-status" role="status" hidden></output>
+      </section>
+      <section id="apostle-items" class="apostle-choices" aria-label="사도 프로필" hidden>
+        <button type="button" data-apostle="chloe"><img src="../../../../client/public/apostles/portraits/chloe.webp" alt="">클로에</button>
+        <button type="button" data-apostle="epica"><img src="../../../../client/public/apostles/portraits/epica.webp" alt="">에피카</button>
+      </section>
       <label id="length-row" hidden>대국 길이 <select><option>반장전</option><option>동풍전</option></select></label>
     </dialog>
   </section>
@@ -161,15 +270,77 @@ $('fullscreen').onclick=async()=>{
 document.addEventListener('fullscreenchange',()=>{
   $('fullscreen').textContent=document.fullscreenElement?'전체화면 종료':'전체화면';
 });
+$('rename-account').onclick=()=>{
+  $('rename-form').hidden=false;
+  $('new-nickname').value=$('nickname').textContent;
+  $('new-nickname').focus();
+};
+$('rename-form').onsubmit=event=>{
+  event.preventDefault();
+  const name=$('new-nickname').value.trim();
+  if(!name)return;
+  $('nickname').textContent=name;
+  $('rename-form').hidden=true;
+  $('rename-account').focus();
+};
+$('account-record').onclick=()=>{
+  const detail=$('account-record-detail');
+  detail.hidden=!detail.hidden;
+  $('account-record').setAttribute('aria-expanded',String(!detail.hidden));
+};
+for(const [id,message] of [['account-logout','시안에서는 로그인 상태가 변경되지 않습니다.'],['account-delete','시안에서는 계정이 삭제되지 않습니다.']]){
+  $(id).onclick=()=>{
+    $('account-status').textContent=message;
+    $('account-status').hidden=false;
+  };
+}
+for(const button of document.querySelectorAll('[data-apostle]')){
+  button.onclick=()=>{
+    $('profile-image').src=button.querySelector('img').src;
+    const pose=document.querySelector('.pose');
+    pose.style.backgroundImage='url(../../../../client/public/apostles/poses/'+button.dataset.apostle+'.webp)';
+    dialog.close();
+  };
+}
+const ranks=[
+  ['사도','엘리프 하나',[[50,50]]],
+  ['이품사도','엘리프 두 개 가로 쌍',[[33,50],[67,50]]],
+  ['삼품사도','엘리프 세 개 역삼각형',[[28,34],[72,34],[50,70]]],
+  ['사제','엘리프 네 개 마름모',[[50,21],[77,50],[50,79],[23,50]]],
+  ['사제장','엘리프 다섯 개 오각형',[[50,17],[79,40],[69,77],[31,77],[21,40]]],
+  ['교주','집중선 위에 금빛 별 하나',[]]
+];
+const star='<svg class="rank-medal-star" viewBox="0 0 32 32" aria-hidden="true"><path d="m16 1 4.4 9.6L31 12l-7.8 7.4 2 10.6L16 25l-9.2 5 2-10.6L1 12l10.6-1.4Z" fill="#e5ab43" stroke="#623617" stroke-width="1.4"/><path d="M16 2v14L2 12l10-1.4ZM16 16l14-4-7.7 7.3L16 16Zm0 0 8.5 13L16 24.5V16Zm0 0L7.5 29l2-9.5Z" fill="#fff1a8"/></svg>';
+document.querySelector('.rank-steps').innerHTML=ranks.map(([rank,label,positions],index)=>{
+  const icons=positions.map(([x,y])=>`<img src="rank-eleaf.svg" alt="" style="--x:${x}%;--y:${y}%">`).join('')||star;
+  return `<li ${index===0?'aria-current="step"':''}><span class="rank-medal" data-stage="${index+1}" role="img" aria-label="${label}"><span class="rank-medal-devices">${icons}</span></span><span class="rank-step-name">${rank}${index===0?'<small>현재 계급</small>':''}</span></li>`;
+}).join('');
+const dan=['一','二','三','四','五','六','七','八','九'];
+$('dan-list').innerHTML=dan.map((number,index)=>`<li><span class="rank-medal" data-stage="6" role="img" aria-label="교주 ${index+1}단"><span class="rank-medal-devices">${star}</span><span class="dan-label" lang="zh-Hant">${number}段</span></span></li>`).join('');
+function showDan(visible){
+  $('rank-list').hidden=visible;
+  $('dan-list').hidden=!visible;
+  $('rank-list-tab').setAttribute('aria-pressed',String(!visible));
+  $('dan-tab').setAttribute('aria-pressed',String(visible));
+}
+$('rank-list-tab').onclick=()=>showDan(false);
+$('dan-tab').onclick=()=>showDan(true);
 for(const button of document.querySelectorAll('[data-action]')){
   button.onclick=()=>{
     const action=button.dataset.action;
-    $('menu-title').textContent=button.getAttribute('aria-label')||button.textContent;
+    $('menu-title').textContent=action==='rank'?'계급 단계':button.getAttribute('aria-label')||button.textContent;
     $('options-items').hidden=action!=='options';
     $('length-row').hidden=action!=='match';
+    $('rank-items').hidden=action!=='rank';
+    if(action==='rank') showDan(false);
+    $('account-items').hidden=action!=='account';
+    $('apostle-items').hidden=action!=='apostle';
+    $('account-status').hidden=true;
     const bounds=stage.getBoundingClientRect();
     dialog.style.top=Math.max(0,bounds.top)+"px";
-    dialog.style.right=Math.max(0,innerWidth-bounds.right)+"px";
+    dialog.style.right=['account','apostle','rank'].includes(action)?"auto":Math.max(0,innerWidth-bounds.right)+"px";
+    dialog.style.left=['account','apostle','rank'].includes(action)?(bounds.left+14)+"px":"auto";
+    dialog.style.marginLeft=['account','apostle','rank'].includes(action)?"0":"auto";
     if(action==='options') showCategory('screen');
     dialog.showModal();
     if(action==='options') $('fullscreen').focus();

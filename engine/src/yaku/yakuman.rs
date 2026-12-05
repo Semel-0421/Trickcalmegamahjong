@@ -46,7 +46,11 @@ pub(super) fn detect(an: &Analysis, out: &mut Vec<Yaku>) {
         out.push(Yaku::Chinroutou);
     }
     if an.all_tiles(|k| matches!(k.0, 19..=21 | 23 | 25 | 32)) {
-        out.push(Yaku::Ryuuiisou);
+        out.push(if an.counts[32] == 0 {
+            Yaku::JunseiRyuuiisou
+        } else {
+            Yaku::Ryuuiisou
+        });
     }
     chuuren(an, out);
     if ctx.tenhou {

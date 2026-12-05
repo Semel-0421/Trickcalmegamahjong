@@ -140,7 +140,7 @@ mod tests {
             if events.iter().any(|e| matches!(e, Event::Discarded { .. })) {
                 discards += 1;
             }
-            play.apply(seat, action).unwrap();
+            play.apply(seat, action, [true; 4]).unwrap();
         }
         panic!("no win");
     }
@@ -183,7 +183,7 @@ mod tests {
             deal.wall,
         )
         .unwrap();
-        let messages = play.apply(Seat(0), Action::Tsumo).unwrap();
+        let messages = play.apply(Seat(0), Action::Tsumo, [true; 4]).unwrap();
         let result = messages
             .iter()
             .find_map(|(_, msg)| {
@@ -214,7 +214,12 @@ mod tests {
         );
         let scores = play.game.scores();
         assert!(play.game.is_between_rounds());
-        assert!(!play.start_next_round(|| Ok([1; 16])).unwrap().is_empty());
+        assert!(
+            !play
+                .start_next_round(|| Ok([1; 16]), [true; 4])
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(play.game.round_label(), (TileKind(27), 1));
         assert_eq!(play.game.honba(), 1);
         assert_eq!(play.game.scores(), scores);
@@ -224,7 +229,7 @@ mod tests {
             .into_iter()
             .find(|a| matches!(a, Action::Discard(_)))
             .unwrap();
-        play.apply(Seat(0), discard).unwrap();
+        play.apply(Seat(0), discard, [true; 4]).unwrap();
     }
 
     #[test]

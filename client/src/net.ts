@@ -1,7 +1,15 @@
 import type { ClientMsg } from "./protocol/ClientMsg";
+import type { PlayerView } from "./protocol/PlayerView";
 import type { ServerMsg } from "./protocol/ServerMsg";
 
 export const SESSION_KEY = "trickcal.session";
+type Update = Extract<ServerMsg, { type: "update" }>;
+const optionalViewFields = ["wall_choice", "private_notes", "prompt"] as const;
+type OptionalViewField = (typeof optionalViewFields)[number];
+type ViewPatch = Partial<Omit<PlayerView, OptionalViewField>> & {
+  [K in OptionalViewField]?: PlayerView[K] | null;
+};
+type ViewDelta = Omit<Update, "type" | "view"> & { type: "view_delta"; patch: ViewPatch };
 
 export function savedSession(): { code: string; token: string; seat: number } | undefined {
   try {
@@ -31,6 +39,7 @@ export class Net {
     const socket = new WebSocket(url);
     this.socket = socket;
     let reconnecting = false;
+    let previousView: PlayerView | undefined;
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.backoff = 1_000;
@@ -41,7 +50,7 @@ export class Net {
     };
     socket.onmessage = ({ data }) => {
       if (this.socket !== socket) return;
-      let msg: ServerMsg;
+      let msg: ServerMsg | ViewDelta;
       try {
         msg = JSON.parse(data);
       } catch {
@@ -49,10 +58,24 @@ export class Net {
         return;
       }
       if (msg.type === "joined") {
+        previousView = undefined;
         const { code, token, seat } = msg;
         sessionStorage.setItem(SESSION_KEY, JSON.stringify({ code, token, seat }));
         this.send({ type: "unsubscribe" });
       }
+      if (msg.type === "view_delta") {
+        if (!previousView) {
+          socket.close();
+          return;
+        }
+        const view = { ...previousView, ...msg.patch } as PlayerView;
+        for (const field of optionalViewFields) {
+          if (msg.patch[field] === null) delete view[field];
+        }
+        msg = { type: "update", view, events: msg.events, timer: msg.timer };
+      }
+      if (msg.type === "update") previousView = msg.view;
+      if (msg.type === "game_over") previousView = undefined;
       if (reconnecting && msg.type === "error" && (msg.code === "bad_token" || msg.code === "room_not_found")) {
         sessionStorage.removeItem(SESSION_KEY);
         reconnecting = false;
