@@ -160,7 +160,10 @@ impl Stack {
         dir: PathBuf,
         envs: &[(&str, &str)],
     ) -> std::io::Result<Child> {
-        let out = std::fs::File::create(self.logs.join(format!("{name}.log")))?;
+        // Keep the previous run's log so a crash or hang can be diagnosed after the restart.
+        let path = self.logs.join(format!("{name}.log"));
+        let _ = std::fs::rename(&path, self.logs.join(format!("{name}.prev.log")));
+        let out = std::fs::File::create(path)?;
         let err = out.try_clone()?;
         let mut cmd = tokio::process::Command::new(program);
         cmd.args(args)
@@ -201,7 +204,7 @@ impl Stack {
                     ("TRICKCAL_MAX_CONNECTIONS", MAX_CONNECTIONS),
                     ("TRICKCAL_MAX_ROOMS", MAX_ROOMS),
                 ];
-                self.spawn("server", "cargo", &["run", "-p", "server"], root, &caps)
+                self.spawn("server", "cargo", &["run", "--release", "-p", "server"], root, &caps)
             }
             "client" => {
                 let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
