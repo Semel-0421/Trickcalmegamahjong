@@ -1,7 +1,7 @@
 /* Waiting room: four slots left to right with each player's illustration (public test). */
 .room-seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; padding: 0; margin: .8rem 0; list-style: none; }
 .room-seat { display: grid; align-content: start; gap: .3rem; padding: .5rem; border-radius: .8rem; background: var(--paper); border: 1px solid var(--line); min-width: 0; }
-.room-seat.is-me { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.room-seat.is-me { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), inset 0 -3px 0 var(--ink); }
 .room-seat-art {
   display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: .6rem;
   background: var(--paper); color: color-mix(in srgb, var(--ink) 40%, var(--paper)); font: 800 3rem/1 var(--font-body);
