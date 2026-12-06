@@ -374,7 +374,7 @@ footer { min-width: 0; }
 .options-gear:focus-visible, .options-dialog button:focus-visible, .opt-range:focus-visible { outline: 3px solid var(--honey-edge); outline-offset: 2px; }
 .home-options { margin-left: auto; margin-right: 3rem; }
 .room-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-@media (max-height: 520px) { .room-head { margin-bottom: 0; } .room-head h1 { margin: 0; } .room-head .options-gear { align-self: flex-start; margin-top: -1.1rem; } .table-screen.is3d .stage-menu { right: 3.4rem; } }
+@media (max-height: 520px) { .room-head { margin-bottom: 0; } .room-head h1 { margin: 0; } .room-head .options-gear { align-self: flex-start; } .table-screen.is3d .stage-menu { right: 3.4rem; } }
 .table-screen.is3d { position: relative; }
 .table-screen > .options-gear.is-compact {
   position: absolute; z-index: 6; top: .35rem; right: .35rem;
@@ -637,7 +637,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .room button, .room-settings-button { white-space: nowrap; }
   .room-code button, .room-head .options-gear { padding: .3rem .6rem; font-size: .8rem; }
   .room-picker .apostle-picker > label { white-space: nowrap; margin-right: 6.5rem; }
-  .room-settings-button { top: .5rem; bottom: auto; right: .5rem; min-height: 44px; padding: .3rem .8rem; }
+  .room-settings-button { top: 1rem; bottom: auto; right: 1.25rem; min-height: 44px; padding: .3rem .8rem; }
   .room-seat .seat-apostle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .room-seat .room-seat-ability { display: none; }
   .apostle-sheet [data-select-apostle] { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
