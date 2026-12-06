@@ -89,7 +89,7 @@ async fn progress_shop_missions_and_unlock_flow() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(p["rank_name"], "사도");
     assert_eq!(p["daily_missions"].as_array().unwrap().len(), 3);
-    assert_eq!(p["quests"].as_array().unwrap().len(), 117);
+    assert_eq!(p["quests"].as_array().unwrap().len(), 118);
 
     // Bad origin on POST /shop/buy -> 403
     let (st, _) = call(

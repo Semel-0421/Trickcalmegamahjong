@@ -504,6 +504,17 @@ fn balance_pass1_low_activation_buffs() {
         assert_eq!(ab.on_deal_in(&ctx), vec![Effect::ReducePaymentHan(2)]);
     }
 
+    let murphy = implementation("머피").unwrap();
+    let mut ctx = base_ctx();
+    let me = ctx.seat.0 as usize;
+    let winner = Seat((ctx.seat.0 + 1) % 4);
+    ctx.winner = Some(winner);
+    assert!(murphy.on_deal_in(&ctx).is_empty());
+    ctx.riichi[winner.0 as usize] = true;
+    assert_eq!(murphy.on_deal_in(&ctx), vec![Effect::ReducePaymentHan(2)]);
+    ctx.riichi[me] = true;
+    assert!(murphy.on_deal_in(&ctx).is_empty());
+
     let kanta = implementation("칸타").unwrap();
     let mut ctx = base_ctx();
     let mut snap = base_snap();
