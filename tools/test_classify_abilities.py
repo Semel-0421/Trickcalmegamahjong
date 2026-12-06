@@ -16,10 +16,10 @@ class ClassificationTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = [line.split("|")[1:-1] for line in result.stdout.splitlines()[2:]]
-        self.assertEqual(len(rows), 138)
+        self.assertEqual(len(rows), 139)
         self.assertTrue(all(len(row) == 7 and all(field.strip() for field in row) for row in rows))
         activation = {row[1].strip(): row[-1].strip() for row in rows}
-        self.assertEqual(len(activation), 138)
+        self.assertEqual(len(activation), 139)
         self.assertEqual(activation["라이카"], "Active")
         self.assertEqual(activation["슈팡"], "Reactive")
 

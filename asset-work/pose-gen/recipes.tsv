@@ -1,0 +1,34 @@
+# slug	env (space-separated KEY=VAL, - for none)	picks (16 sheet cells, row*6+col)	note
+ashur	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT
+ashur-magi	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT
+ricotta	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,21,13,14,15	ElevenLabs; loss = spare 21
+shoupan	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,23,15
+polan	SEED_TOP=0 KEY_LIGHT=240 KEY_SAT=9	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+marie	SEED_TOP=0 KEY_LIGHT=240 KEY_SAT=9	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+kyarot	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,21,13,14,15	loss = spare 21
+patula	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT
+kyuri	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	Gemini
+carren	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT
+tig	SEED_TOP=0 KEY_LIGHT=240 KEY_SAT=9	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	Gemini
+leone	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT
+kommy-swimsuit	SEED_TOP=0 KEY_LIGHT=240 KEY_SAT=9	0,1,2,3,4,5,6,7,8,9,10,11,21,13,14,15	Gemini; loss = spare 21
+delia	SEED_TOP=0 SEED_BOTTOM=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT
+momo	SEED_TOP=0 SEED_BOTTOM=0 KEY_LIGHT=240 KEY_SAT=9	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT
+gwynn	SEED_TOP=0 SEED_BOTTOM=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	Gemini
+rufo	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 16:9 (Gemini try had a 7-col grid)
+mayo	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 prompt (QA regen)
+ronnie	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 prompt (QA regen)
+murphy	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 prompt (QA regen)
+iris	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 prompt (QA regen)
+skea	SEED_TOP=0 KEY_LIGHT=240 KEY_SAT=9	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 prompt (QA regen)
+mayo-cool	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 prompt (QA regen)
+canta	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 prompt (QA regen)
+suro	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 (Gemini try cut at edges)
+sparrot	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2
+mago	SEED_TOP=0 KEY_LIGHT=240 KEY_SAT=9	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2
+ricotta	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 regen (top clip)
+shoupan	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 regen (hat clip)
+kyuri	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 regen (wing clip)
+tig	SEED_TOP=0 KEY_LIGHT=240 KEY_SAT=9	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2 regen (hair clip)
+bana	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2
+mynx	SEED_TOP=0	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	ChatGPT 3:2 v2

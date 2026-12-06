@@ -344,7 +344,7 @@ mod tests {
         assert!(!eco.config.ranks[1].bot_allowed);
         assert!(eco.config.ranks[1].demote_allowed);
         assert_eq!(eco.starter_apostles.len(), 21);
-        assert_eq!(eco.quests.len(), 117);
+        assert_eq!(eco.quests.len(), 118);
         assert_eq!(eco.config.daily_missions.items.len(), 3);
         assert!(!eco.config.shop.is_empty());
         for (apostle, q) in &eco.quests {

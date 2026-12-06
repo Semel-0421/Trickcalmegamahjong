@@ -78,6 +78,7 @@ mod meluna;
 mod mings;
 mod miro;
 mod momo;
+mod murphy;
 mod mute;
 mod naia;
 mod ner;
@@ -275,6 +276,7 @@ pub(super) fn by_name(name: &str) -> Option<&'static dyn Ability> {
         "티그" => Some(tig::TIG),
         "프리클" => Some(prickle::PRICKLE),
         "아이리스" => Some(iris::IRIS),
+        "머피" => Some(murphy::MURPHY),
         "죠안" => Some(joan::JOAN),
         "란" => Some(ran::RAN),
         "에르핀(왕도)" => Some(erpin_royal::ERPIN_ROYAL),
