@@ -62,17 +62,68 @@ function scoreTable(state: AppState, name: (seat: number) => string, deltas: num
   for (const label of ["이름", "증감", "점수"]) titles.append(text("th", label));
   head.append(titles);
   const body = document.createElement("tbody");
+  const counters: ScoreCounter[] = [];
   deltas.forEach((delta, seat) => {
     const row = document.createElement("tr");
     const who = text("td", name(seat));
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     if (apostle) who.prepend(profilePortrait(apostle, state.profiles.motions[seat], true), " ");
     showProfileAbility(who, state.profiles.abilities.find(notice => notice.seat === seat));
-    row.append(who, text("td", signed(delta)), text("td", `${scores[seat].toLocaleString("ko-KR")}점`));
+    const deltaCell = text("td", signed(delta));
+    const scoreCell = text("td", `${scores[seat].toLocaleString("ko-KR")}점`);
+    if (delta !== 0) row.classList.add(delta > 0 ? "is-gain" : "is-loss");
+    row.append(who, deltaCell, scoreCell);
     body.append(row);
+    counters.push({ deltaCell, scoreCell, delta, after: scores[seat] });
   });
   table.append(caption, head, body);
+  countUpScores(table, counters);
   return table;
+}
+
+type ScoreCounter = { deltaCell: HTMLElement; scoreCell: HTMLElement; delta: number; after: number };
+
+export const SCORE_COUNT_DELAY_MS = 350;
+export const SCORE_COUNT_MS = 900;
+
+/** Rolls each delta up from 0 and each score from its old value to the new one, then flashes gains and losses. */
+function countUpScores(table: HTMLElement, counters: ScoreCounter[]): void {
+  if (!counters.some(c => c.delta !== 0)) return;
+  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || typeof requestAnimationFrame !== "function") {
+    table.classList.add("is-settled");
+    return;
+  }
+  const paint = (t: number) => {
+    for (const c of counters) {
+      const shown = Math.round(c.delta * t);
+      c.deltaCell.textContent = signed(shown);
+      c.scoreCell.textContent = `${(c.after - c.delta + shown).toLocaleString("ko-KR")}점`;
+    }
+  };
+  // The DOM holds the final values until the first frame, so readers and tests see the settled numbers.
+  let start: number | undefined;
+  const step = (now: number) => {
+    if (start === undefined) {
+      start = now + SCORE_COUNT_DELAY_MS;
+      table.classList.add("is-counting");
+    }
+    const t = Math.min(1, Math.max(0, (now - start) / SCORE_COUNT_MS));
+    paint(1 - (1 - t) ** 3);
+    if (t < 1) requestAnimationFrame(step);
+    else table.classList.replace("is-counting", "is-settled");
+  };
+  // On PC the table sits below the fold of the result panel: start counting once it scrolls into view.
+  if (typeof IntersectionObserver !== "function") {
+    requestAnimationFrame(step);
+    return;
+  }
+  const seen = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    seen.disconnect();
+    requestAnimationFrame(step);
+  }, { threshold: 0.6 });
+  seen.observe(table);
 }
 
 function winnerArt(state: AppState, seat: number, label: string): HTMLElement {
@@ -166,6 +217,7 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
   if (settled) content.append(scoreTable(state, name, settled.deltas, settled.scores_after));
   const button = text("button", "다음");
   button.type = "button";
+  button.className = "btn-primary";
   button.addEventListener("click", next);
   panel.append(content);
   if (win) panel.append(winnerArt(state, win.winner, name(win.winner)));

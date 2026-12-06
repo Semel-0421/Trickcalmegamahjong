@@ -339,38 +339,25 @@ def dragon(draw, kind):
         glyph(draw, "中", (64, 86), 96, DRAGON_FONT, RED, stroke=1)
 
 
+ONE_SOU_SPARROT = Path(__file__).resolve().parent / "one_sou_sparrot.png"
+
+
+@cache
+def _one_sou_emblem(width: int, height: int) -> Image.Image:
+    with Image.open(ONE_SOU_SPARROT) as im:
+        return im.convert("RGBA").resize((width, height), Image.Resampling.LANCZOS)
+
+
 def parrot_one_sou(draw):
-    """1삭: Sparrot-motif parrot on a perch between green & red stalks (홍공작 적색 포함)."""
-    edge = "#143825"
-    # Left stalk kept x=40 so top-left corner numeral box stays completely clear
-    for x, red in ((40, False), (96, True)):
-        e, f = ("#681420", "#cf2f3c") if red else (edge, "#2b7a48")
-        draw.rounded_rectangle((x - 5, 44, x + 5, 142), radius=4, fill=f, outline=e, width=2)
-        for y in (66, 94, 120):
-            draw.line([(x - 5, y), (x + 5, y)], fill=e, width=2)
-    draw.rounded_rectangle((33, 120, 103, 128), radius=4, fill="#2b7a48", outline=edge, width=2)
-    # Tail feathers
-    draw.polygon([(59, 110), (50, 145), (58, 143), (64, 114)], "#2968ad", "#163659", width=2)
-    draw.polygon([(64, 112), (62, 148), (70, 146), (69, 113)], "#e58c26", "#733c10", width=2)
-    draw.polygon([(68, 110), (74, 144), (82, 141), (72, 109)], "#cf2f3c", "#681420", width=2)
-    # Body, wing, belly
-    draw.ellipse((47, 64, 89, 120), fill="#cf3554", outline="#681420", width=2)
-    draw.ellipse((64, 80, 92, 117), fill="#e58c26", outline="#733c10", width=2)
-    draw.ellipse((69, 88, 93, 117), fill="#2968ad", outline="#163659", width=2)
-    draw.ellipse((58, 71, 86, 104), fill="#cf3554")
-    draw.ellipse((52, 84, 71, 114), fill="#ffe0ce")
-    # Head, cheek, eye, beak
-    draw.ellipse((46, 41, 86, 79), fill="#cf3554", outline="#681420", width=2)
-    draw.ellipse((51, 60, 61, 67), fill="#ffa8b4")
-    draw.arc((57, 51, 67, 60), 200, 340, fill="#2b1d1d", width=2)
-    draw.polygon([(47, 56), (37, 62), (47, 67)], "#f7bf38", "#6e4410", width=2)
-    # White pirate tricorne with red band
-    draw.polygon([(42, 47), (90, 47), (83, 32), (50, 32)], "#ffffff", "#6a737d", width=2)
-    draw.polygon([(39, 50), (93, 50), (88, 44), (44, 44)], "#ffffff", "#6a737d", width=2)
-    draw.rectangle((50, 41, 81, 44), fill=RED)
-    # Feet
-    draw.rectangle((58, 117, 62, 123), fill="#f7bf38")
-    draw.rectangle((71, 117, 75, 123), fill="#f7bf38")
+    """1삭: dedicated Sparrot pirate-parrot 1-sou emblem on green & red bamboo stalks."""
+    scale = getattr(draw, "scale", 1)
+    emblem_w = round(92 * scale)
+    emblem_h = round(122 * scale)
+    emblem = _one_sou_emblem(emblem_w, emblem_h)
+    x0 = round(24 * scale)
+    y0 = round(26 * scale)
+    target = draw._image
+    target.paste(emblem, (x0, y0), emblem)
 
 
 CORNER_CENTER = (22, 26)

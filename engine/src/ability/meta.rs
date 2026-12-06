@@ -210,7 +210,7 @@ pub fn parse_records(text: &str) -> Vec<Vec<String>> {
     records
 }
 
-/// All 138 abilities from `data/abilities.csv`, parsed once.
+/// All 139 abilities from `data/abilities.csv`, parsed once.
 pub fn all_abilities() -> &'static [AbilityMeta] {
     static ABILITIES: OnceLock<Vec<AbilityMeta>> = OnceLock::new();
     ABILITIES.get_or_init(|| parse_abilities(RAW_CSV).expect("data/abilities.csv is valid"))
@@ -226,9 +226,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn meta_138_and_same_as_before() {
+    fn meta_139_and_same_as_before() {
         let all = all_abilities();
-        assert_eq!(all.len(), 138);
+        assert_eq!(all.len(), 139);
         let first = &all[0];
         assert_eq!(first.race, "요정");
         assert_eq!(first.apostle, "클로에");

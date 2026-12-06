@@ -76,7 +76,7 @@ export function lobby(
       <form class="home-create">
         <button class="home-action" data-create aria-describedby="nickname-help">방 만들기</button>
       </form>
-      <button class="home-action" type="button" data-open-matchmaking aria-haspopup="dialog">자동 매칭</button>
+      <button class="home-action btn-primary" type="button" data-open-matchmaking aria-haspopup="dialog">자동 매칭</button>
       <button class="home-action" type="button" data-public-rooms aria-haspopup="dialog" aria-controls="public-rooms">공개 방 목록</button>
     </div>
     <div class="home-tools"></div>
