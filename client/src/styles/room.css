@@ -339,3 +339,11 @@ button.hand-tile:not(:disabled):hover { background: var(--gold); }
 .nickname-modal input { font-size: 1rem; padding: .5rem .6rem; }
 .nickname-modal .form-help { min-height: 1.2em; margin: 0; }
 
+
+/* Score change count-up (winScreen.ts countUpScores): flash gains gold, losses berry once the numbers land. */
+.result-scores.is-counting tbody td:not(:first-child) { color: var(--bronze); }
+.result-scores.is-settled tr.is-gain td:not(:first-child) { animation: score-flash-gain .7s ease-out; font-weight: 700; }
+.result-scores.is-settled tr.is-loss td:not(:first-child) { animation: score-flash-loss .7s ease-out; }
+@keyframes score-flash-gain { from { background: var(--gold); transform: scale(1.08); } to { background: transparent; transform: none; } }
+@keyframes score-flash-loss { from { background: color-mix(in srgb, var(--berry) 30%, var(--paper)); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .result-scores.is-settled tr td { animation: none; } }
