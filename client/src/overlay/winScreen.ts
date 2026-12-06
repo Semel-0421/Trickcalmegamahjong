@@ -166,6 +166,7 @@ export function buildResultDialog(result: HandResult, state: AppState, next: () 
   if (settled) content.append(scoreTable(state, name, settled.deltas, settled.scores_after));
   const button = text("button", "다음");
   button.type = "button";
+  button.className = "btn-primary";
   button.addEventListener("click", next);
   panel.append(content);
   if (win) panel.append(winnerArt(state, win.winner, name(win.winner)));

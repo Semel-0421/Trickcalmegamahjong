@@ -86,6 +86,7 @@ export function roomScreen(
   if (seat === room.host && !room.started) {
     const button = document.createElement("button");
     button.textContent = "시작";
+    button.classList.add("btn-primary");
     button.dataset.start = "";
     button.addEventListener("click", () => send({ type: "start_game" }));
     const missing = room.seats.some(info => info.kind === "human" && !info.apostle);
@@ -110,6 +111,7 @@ export function roomScreen(
     exit.type = "button";
     exit.dataset.leave = "";
     exit.textContent = "방 나가기";
+    exit.classList.add("btn-text");
     exit.addEventListener("click", () => {
       if (seat === room.host && !window.confirm("로비로 돌아갈까요?")) return;
       back();

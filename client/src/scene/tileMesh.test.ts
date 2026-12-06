@@ -39,7 +39,8 @@ describe("face atlas", () => {
       await build({ root: resolve("."), build: { outDir }, logLevel: "error" });
       const files = await readdir(outDir, { recursive: true });
       expect(files).toContain(join("tiles", "atlas.png"));
-      expect(files.filter(file => /private-atlas|assets-private|\.(otf|ttf|woff2?)$/i.test(file))).toEqual([]);
+      const approvedOflFont = /(^|[\\/])(jua|gowun-dodum)-[^\\/]*\.woff2?$/i; // @fontsource, SIL OFL 1.1
+      expect(files.filter(file => /private-atlas|assets-private|\.(otf|ttf|woff2?)$/i.test(file) && !approvedOflFont.test(file))).toEqual([]);
       const committed = await readFile(resolve("public/tiles/atlas.png"));
       expect(await readFile(join(outDir, "tiles/atlas.png"))).toEqual(committed);
       server = await preview({ build: { outDir }, preview: { host: "127.0.0.1", port: 0 }, logLevel: "error" });

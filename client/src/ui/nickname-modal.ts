@@ -15,7 +15,7 @@ export function showNicknameModal(onSaved: (name: string) => void): HTMLDialogEl
       <label for="first-nickname">닉네임</label>
       <input id="first-nickname" name="first-nickname" placeholder="1~12자" autocomplete="nickname" maxlength="24" required>
       <p class="form-help" role="status">1~12자로 입력하면 시작할 수 있습니다.</p>
-      <button type="submit" disabled>확인</button>
+      <button type="submit" class="btn-primary" disabled>이 이름으로 시작</button>
     </form>`;
   const input = dialog.querySelector("input")!;
   const confirm = dialog.querySelector<HTMLButtonElement>("button")!;
