@@ -16,7 +16,8 @@
 - 중도 이탈 줄: `left_early = 1`, `place = 4`. 판 단위 지표에는 포함, 국 단위 지표 합산에서는 제외.
 - 비율 = 합산 분자 ÷ 합산 분모. 분모 0이면 `null`(화면에 「—」).
 - 화료점 = `deltas[winner] − deposits`. 방총점 = `−deltas[from]`. 다중 론은 방총 국 1회, 점수 합산.
-- 판수 구간 키(고정): `"1" "2" "3" "4" "mangan" "haneman" "baiman" "sanbaiman" "yakuman"`. 헤아림 역만 없음 — 13판 이상 비역만은 `sanbaiman`.
+- 판수 구간 키(고정): `"1" "2" "3" "4" "mangan" "haneman" "baiman" "sanbaiman" "han13" "yakuman" "double_yakuman"`. 역만 역 없는 13판 이상은 `han13`(헤아림 역만 아님). 역만 배수 2 이상은 `double_yakuman`.
+- 13판 이상 비역만 화료는 `high_han_wins` 로그 테이블에도 남긴다(Task 2·3), `GET /admin/high-han-wins`로 조회(Task 4).
 - 역 카운터 키 = 엔진 `Yaku`의 serde 이름. 도라·뒷도라·적도라 키는 `"dora" "ura" "red"`, 값은 장수 합계.
 - 필터 값: `opponents=all|human`, `length=all|tonpuu|hanchan`, `recent` 기본 10, 5~50으로 clamp.
 - 새 차트 라이브러리 금지. 초록색은 테이블 펠트 외 금지(DESIGN.md).
@@ -43,6 +44,8 @@
   - `#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)] pub struct SeatCounters` — 필드(모두 `i64`): `rounds, riichi, call_rounds, wins, wins_ron, wins_tsumo, wins_riichi, wins_dama, wins_open, ron_riichi, ron_dama, ron_open, tsumo_riichi, tsumo_dama, tsumo_open, riichi_won, ippatsu_wins, draw_rounds, win_points, deal_ins, deal_in_points, max_deal_in, max_renchan, win_draw_turns`; `han_buckets: BTreeMap<String, i64>`, `yaku: BTreeMap<String, i64>`.
   - `pub struct MatchStatsTracker` with `pub fn observe_events(&mut self, events: &[Event])`, `pub fn counters(&self, seat: usize) -> &SeatCounters`, `pub fn reset(&mut self)`.
   - `pub fn han_bucket(result: &WinResult) -> &'static str`.
+  - `pub struct HighHanWin { pub seat: usize, pub han: u32, pub fu: u32, pub points: i64, pub yaku: Vec<(String, u32)>, pub hand: Vec<TileId>, pub melds: Vec<Meld> }` 와 `pub fn high_han_wins(&self) -> &[HighHanWin]` — 그 판에서 `han13` 구간에 든 화료 목록.
+  - 테스트 추가: `high_han_win_is_logged` — 13판 비역만 화료 1회 → `high_han_wins().len()==1`, 역만 화료는 목록에 없음.
 
 규칙은 spec §7·§9a 그대로: 국 = `Dealt`마다 1; 후로 국 = 그 국에 본인 `Called`(안깡 제외)가 1회 이상; 리치 상태 = 그 국 `RiichiAccepted`; 화료순 = 화료 시점까지 본인 `Drew` 횟수(합계를 `win_draw_turns`에 누적); 최대 연장 = 친 연속 국 수 − 1의 최댓값.
 
@@ -53,7 +56,7 @@
   - `double_ron_counts_one_deal_in`: 같은 국 `Win` 2개, `from=Some(3)`, deltas −3900, −2000 → 자리3 `deal_ins=1, deal_in_points=5900, max_deal_in=5900`.
   - `exhaustive_draw_counts`: `Draw` → 네 자리 모두 `draw_rounds=1`.
   - `ippatsu_and_dora_counts`: 리치·일발 화료, dora=2, red=1, ura=1 → `ippatsu_wins=1`, `yaku["dora"]=2, yaku["red"]=1, yaku["ura"]=1`, `yaku["Riichi"]=1`.
-  - `han_bucket_edges`: 4판30부 → `"4"`; 만관 기본점 → `"mangan"`; 6·8·11판 → `haneman/baiman/sanbaiman`; 13판 비역만 → `"sanbaiman"`; 역만 역 포함 → `"yakuman"`.
+  - `han_bucket_edges`: 4판30부 → `"4"`; 만관 기본점 → `"mangan"`; 6·8·11·12판 → `haneman/baiman/sanbaiman/sanbaiman`; 13판·20판 비역만 → `"han13"`; 역만 1배 → `"yakuman"`; 더블 역만 → `"double_yakuman"`.
   - `max_renchan_tracks_dealer_streak`: 같은 친으로 3국 연속 → 그 자리 `max_renchan=2`.
 - [ ] **Step 2: 실행해서 실패 확인** — `cargo test -p server match_stats` → 컴파일 실패(모듈 없음).
 - [ ] **Step 3: `MatchStatsTracker` 구현** — `Event` 매치 한 번으로 처리. 역만 판정은 `WinResult.yaku`에 역만 역이 있는지(엔진의 기존 역만 판정 헬퍼가 있으면 재사용).
@@ -73,6 +76,8 @@
   - `pub struct NewMatchRecord<'a> { user_id: i64, ended_at: i64, hanchan: bool, human_only: bool, apostle: Option<&'a str>, place: u8, final_score: i64, left_early: bool, counters: &'a SeatCounters }`
   - `impl Db { pub fn insert_match_record(&self, rec: &NewMatchRecord) -> Result<()>; pub fn match_records(&self, user_id: i64, filter: &RecordFilter) -> Result<Vec<StoredRecord>> }`
   - `pub struct RecordFilter { pub human_only: bool, pub length: Option<bool> /* Some(true)=반장 */ }`
+  - 로그 테이블: `high_han_wins(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, won_at INTEGER NOT NULL, apostle TEXT, han INTEGER NOT NULL, fu INTEGER NOT NULL, points INTEGER NOT NULL, detail_json TEXT NOT NULL)` (detail = 역 목록·손패·멜드). 같은 0007 마이그레이션에 넣는다.
+  - `impl Db { pub fn insert_high_han_win(&self, user_id: i64, won_at: i64, apostle: Option<&str>, win: &HighHanWin) -> Result<()>; pub fn recent_high_han_wins(&self, limit: usize) -> Result<Vec<serde_json::Value>> }` — 최신순.
   - `pub struct StoredRecord { pub ended_at: i64, pub hanchan: bool, pub human_only: bool, pub apostle: Option<String>, pub place: u8, pub final_score: i64, pub left_early: bool, pub counters: SeatCounters }` — 결과는 `ended_at` 오름차순.
 
 - [ ] **Step 1: 실패하는 테스트** — `insert_and_filter_records`: 기록 3줄(반장·봇 / 동풍·사람 / 반장·사람) 저장 후 필터 4조합의 줄 수가 3/2/2/1, 카운터 JSON 왕복 동일.
@@ -90,6 +95,8 @@
 **Interfaces:**
 - Consumes: Task 1 `MatchStatsTracker`, Task 2 `insert_match_record`.
 - `human_only` = 4자리 모두 `SeatKind::Human`. `apostle` = 그 자리 사도 이름. `final_score` = 마지막 점수. `left_early` = 기존 `self.players[seat_idx].is_none()` 판정과 같음.
+
+- 판 종료 시 로그인 자리의 `high_han_wins()` 항목도 `insert_high_han_win`으로 저장(게스트·봇 제외).
 
 - [ ] **Step 1: 실패하는 테스트** — `finished_game_writes_match_record`: 로그인 1명 + 봇 3명 판을 끝까지 진행 → 그 계정 `match_records` 1줄, `human_only=false`, `place`가 결과 화면 순위와 같음, `counters.rounds ≥ 1`. 게스트 자리는 줄이 없음.
 - [ ] **Step 2: 실패 확인** — `cargo test -p server --test progression finished_game_writes_match_record` → FAIL.
@@ -126,6 +133,7 @@
   - `profile_stats_human_filter_excludes_bot_games`: 봇 판만 있는 계정에 `opponents=human` → `games=0`.
   - `left_early_rows_skip_round_metrics`: 이탈 줄 1개만 → `games=1, places=[0,0,0,1], rounds=0, rates.win=null`.
   - `recent_clamped`: `recent=500` → 최대 50개, 오래된→최신 순.
+  - `admin_high_han_wins_lists_latest`: 로그 2건 저장 → `GET /admin/high-han-wins` 최신순 2건, 닉네임 없이 `user_id`만. 라우트는 `server/src/lib.rs`의 `/admin/stats`와 같은 방식으로 등록.
   - `me_stats_come_from_match_records`: 기록 2줄 후 `/me`의 `stats.games=2`.
 - [ ] **Step 2: 실패 확인** — `cargo test -p server profile` → FAIL.
 - [ ] **Step 3: 구현** — 합산은 Rust에서 `StoredRecord` 목록을 접어서. `left_early` 줄은 판 단위 항목에만 넣는다.
@@ -145,7 +153,7 @@
   - `export async function fetchProfileStats(filter: ProfileFilter): Promise<ProfileStats | "login-required">` — 기존 `client/src/progression.ts`의 `call()` 패턴 재사용.
   - `export function fmtRate(v: number | null): string` — `0.2344 → "23.44%"`, `null → "—"`.
   - `export function fmtAvg(v: number | null, digits = 2): string`
-  - `export const HAN_BUCKET_LABELS: Record<string, string>` — `1판 2판 3판 4판 만관 하네만 배만 삼배만 역만`.
+  - `export const HAN_BUCKET_LABELS: Record<string, string>` — `1판 2판 3판 4판 만관 하네만 배만 삼배만 13판 이상 역만 더블 역만`.
   - `export function yakuLabel(key: string): string` — `client/src/ui/codex/yakuList.ts`의 이름 사용, `dora/ura/red` → `도라/뒷도라/적도라`, 모르는 키는 그대로.
   - `export function sortedYaku(yaku: Record<string, number>): [string, number][]` — 많은 순, 동률은 라벨 가나다순.
 
