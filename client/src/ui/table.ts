@@ -546,6 +546,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
         if (turnHint.title.startsWith("내 차례")) turnHint.textContent = "내 차례";
         if (turnHint.title === "다른 사람의 차례입니다" && actions.querySelector("[data-inspect]")) {
           turnHint.textContent = "손패 눌러 강 확인";
+          turnHint.classList.add("is-inspect-hint");
         }
         turnStatus.append(turnHint);
       }

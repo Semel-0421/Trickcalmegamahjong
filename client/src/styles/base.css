@@ -202,6 +202,13 @@ dialog.panel::backdrop { background: var(--backdrop); }
   margin: .55rem 0; padding: .55rem .75rem; border-radius: var(--r-md);
   border: 1.5px solid var(--bronze); background: var(--paper-warm); font-size: .88rem;
 }
+.game-over-rewards { position: relative; }
+.game-over-rewards[hidden] { display: none; }
+.game-over-rewards-close {
+  position: absolute; top: 0; right: 0; min-width: 44px; min-height: 44px; padding: 0;
+  border: 0; background: transparent; box-shadow: none; color: var(--ink); font-size: 1.4rem; line-height: 1; cursor: pointer;
+}
+.game-over-rewards-title { padding-right: 44px; }
 .game-over-rewards-title { font-size: .85rem; color: var(--green); margin: 0 0 .25rem; }
 .game-over-rewards .reward-line { margin: .2rem 0; font-variant-numeric: tabular-nums; }
 .game-over-rewards .reward-rank.is-promoted { color: var(--ink-soft); font-weight: 800; }

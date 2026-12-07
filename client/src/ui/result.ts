@@ -64,7 +64,13 @@ function renderMatchRewards(container: HTMLElement, progress: FullProgress, r: L
   const currencyLine = node("p", `획득 보상: ${rewardParts.join(" · ")}`);
   currencyLine.className = "reward-line reward-currency";
 
-  container.append(heading, rankLine, currencyLine);
+  const close = node("button", "×");
+  close.type = "button";
+  close.className = "game-over-rewards-close";
+  close.setAttribute("aria-label", "보상 내역 닫기");
+  close.addEventListener("click", () => { container.hidden = true; });
+
+  container.append(close, heading, rankLine, currencyLine);
   if (r.newly_unlocked.length > 0) {
     const unlockLine = node("p", `사도 해금 달성: ${r.newly_unlocked.join(", ")}`);
     unlockLine.className = "reward-line reward-unlock";

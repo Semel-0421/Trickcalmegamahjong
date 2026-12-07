@@ -85,7 +85,7 @@
 @media (orientation: landscape) and (max-height: 520px) {
   .table-screen.is3d { --quick-play-height: 0px; }
   .table-screen.is3d .quick-sidebar .quick-play { min-height: 0; }
-  .table-stage .seat-card[data-slot="left"] { top: 36%; left: 2px; translate: none; }
+  .table-stage .seat-card[data-slot="left"] { top: 30%; left: 2px; translate: none; }
   .table-stage .seat-card[data-slot="right"] { top: 28%; right: 2px; translate: none; }
   .table-stage .seat-card[data-slot="top"] { top: 4px; left: auto; right: 22%; translate: none; }
   .table-stage .seat-card[data-slot="bottom"] { top: auto; bottom: 25%; left: auto; right: 4px; translate: none; }
@@ -94,10 +94,15 @@
   .table-stage .own-status .seat-card { margin-bottom: 1rem; }
   .table-stage .table-hint { right: 34%; max-width: 32%; }
   .quick-sidebar {
-    top: calc(36% + var(--portrait) + 16px);
+    top: calc(30% + var(--portrait) + 16px);
     transform: none;
     flex-direction: row;
     align-items: flex-start;
+  }
+  /* Opened, the panel moves up beside the toggle row so it never covers my portrait, hand or the left seat. */
+  .quick-sidebar:has(.quick-play:not([hidden])) {
+    top: calc(5px + 72px + 8px);
+    left: calc(max(0px, env(safe-area-inset-left, 0px)) + 76px);
   }
   .quick-sidebar .quick-play:not([hidden]) {
     display: grid;
@@ -167,6 +172,9 @@
   outline: 3px solid var(--ink-soft);
   outline-offset: -3px;
 }
+
+/* The inspect hint is idle chatter: it never shares the corner with live action buttons. */
+.own-actions:has(.action-bar button:enabled) .table-hint.is-inspect-hint { display: none; }
 
 .turn-status > .river-count:not(:empty) { position: static; }
 .turn-status:has(> .river-count:not(:empty)) .table-hint { display: none; }

@@ -270,7 +270,8 @@ footer { min-width: 0; }
 .hand-result { min-height: 0; }
 .game-over { width: min(100%, 40rem); max-height: 100%; display: flex; flex-direction: column; }
 .game-over > * { flex: none; }
-.game-over > .game-over-table { flex: 0 1 auto; }
+/* The standings never shrink under the rewards box; the whole panel scrolls instead. */
+.game-over > .game-over-table { flex: 0 0 auto; overflow: visible; }
 .game-over h1 { margin-bottom: .6rem; }
 
 /* Table: the stage is as large as the screen allows, the quick settings sit below it. */
@@ -646,6 +647,12 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .apostle-sheet .ability-card dd { margin: 0 0 .25rem; }
   .room .apostle-body { grid-template-columns: minmax(0, 1fr) minmax(15rem, 40%); }
   .apostle-sheet label { flex-direction: column; align-items: stretch; gap: .2rem; }
+  /* The apostle list scrolls by touch on its own; filters and the side sheet stay put. */
+  .apostle-body { min-height: 0; }
+  .apostle-grid {
+    min-height: 0; overflow-y: auto; overflow-x: hidden;
+    -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;
+  }
 }
 
 /* Android player-app APK download & install guide dialog (Plan 29). */

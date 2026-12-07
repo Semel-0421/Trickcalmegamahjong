@@ -2,6 +2,8 @@ import { expect, test, vi } from "vitest";
 import { gameOver, handOverlay, verificationNote, yakuName } from "./result";
 import type { AppState, HandResult } from "../state";
 import { initialState } from "../state";
+import { setAccount } from "../account";
+import { setProgress, type FullProgress } from "../progression";
 import type { GameResult } from "../protocol/GameResult";
 import type { Yaku } from "../protocol/Yaku";
 import yakuType from "../protocol/Yaku.ts?raw";
@@ -87,4 +89,25 @@ test("verification_note requires all matching reveals", () => {
   expect(verificationNote(known)).toBe("패산 검증: 일부 국 확인 불가");
   expect(verificationNote({ ...known, verification: { 0: "matched", 1: "matched" } })).toBe("패산 검증: 모든 국 일치");
   expect(verificationNote({ ...known, verification: { 0: "matched", 1: "mismatch" } })).toContain("불일치");
+});
+
+test("reward box has a close button and sits after the standings table", async () => {
+  setAccount({ nickname: "테스트", stats: { games: 0, firsts: 0, rank_sum: 0 } });
+  const reward = {
+    at_unix: 0, placement: 1, is_hanchan: true, all_human: true, prev_stage: 0, prev_rank_name: "초심", prev_points: 0,
+    rank_delta: 5, new_stage: 0, new_rank_name: "초심", new_points: 5, promoted: false, demoted: false,
+    gold_gained: 10, stickers_gained: 0, newly_unlocked: [],
+  };
+  setProgress({ rank_name: "초심", next_promo_points: 100, last_match_reward: reward } as unknown as FullProgress);
+  const state: AppState = { ...initialState, game: { result: standings, seedHex: "abcd" } };
+  const screen = gameOver(state, state.game!, vi.fn());
+  const box = screen.querySelector<HTMLElement>(".game-over-rewards")!;
+  expect(box.textContent).toContain("계정 등급 · 획득 보상");
+  expect(screen.querySelector(".game-over-table")!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const close = box.querySelector<HTMLButtonElement>(".game-over-rewards-close")!;
+  expect(close.getAttribute("aria-label")).toBe("보상 내역 닫기");
+  close.click();
+  expect(box.hidden).toBe(true);
+  setAccount(null);
+  setProgress(null);
 });
