@@ -646,3 +646,83 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .apostle-sheet .ability-card dd { margin: 0 0 .25rem; }
   .room .apostle-body { grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem); }
 }
+
+/* Android player-app APK download & install guide dialog (Plan 29). */
+.app-download-dialog {
+  width: min(28rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+}
+.app-download-dialog h2 { margin: 0 0 .35rem; font-size: var(--fs-4); color: var(--ink); }
+.app-download-meta {
+  margin: 0 0 .65rem;
+  color: var(--ink-soft);
+  font-size: var(--fs-2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.app-download-notice {
+  margin: 0 0 .65rem;
+  padding: .6rem .75rem;
+  border: 1.5px solid var(--bronze);
+  border-radius: var(--r-sm);
+  background: var(--gold-soft);
+  font-size: var(--fs-2);
+  line-height: 1.45;
+}
+.app-download-notice p { margin: 0; }
+.app-download-notice p + p { margin-top: .35rem; }
+.app-download-account-warn {
+  color: var(--berry-edge);
+  font-weight: 700;
+}
+.app-download-ios-warn {
+  margin: 0 0 .65rem;
+  padding: .45rem .65rem;
+  border: 1.5px solid var(--berry);
+  border-radius: var(--r-sm);
+  background: var(--ivory);
+  color: var(--berry-edge);
+  font-size: var(--fs-2);
+  font-weight: 700;
+}
+.app-download-steps {
+  margin: 0 0 .65rem;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: .35rem;
+  font-size: var(--fs-2);
+  line-height: 1.45;
+}
+.app-download-tip {
+  margin: 0 0 .65rem;
+  color: var(--ink-soft);
+  font-size: var(--fs-1);
+  line-height: 1.4;
+}
+.app-download-dialog .app-download-actions {
+  position: static;
+  flex-wrap: wrap;
+}
+a.btn-primary.app-download-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 5.5rem;
+  padding: .62rem 1.05rem;
+  border: 2px solid var(--gold-deep);
+  border-radius: var(--r-sm);
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow: 0 3px 0 var(--gold-deep);
+  font-family: var(--font-display);
+  font-weight: 400;
+  text-decoration: none;
+  cursor: pointer;
+}
+a.btn-primary.app-download-button:hover { filter: brightness(1.05); }
+a.btn-primary.app-download-button:active { transform: translateY(2px); box-shadow: none; }

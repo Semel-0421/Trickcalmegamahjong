@@ -1,5 +1,5 @@
 use protocol::BotSpeed;
-use std::net::SocketAddr;
+use std::{net::SocketAddr, path::PathBuf};
 
 const NORMAL_BOT_MS: u32 = 800;
 const NORMAL_JITTER_MS: u32 = 150;
@@ -48,6 +48,8 @@ pub struct Config {
     /// Caps used when the server is shared through a tunnel. None = unlimited.
     pub max_connections: Option<usize>,
     pub max_rooms: Option<usize>,
+    /// Directory holding `player-app.json` and built player APKs (`TRICKCAL_DOWNLOAD_DIR`).
+    pub download_dir: PathBuf,
 }
 
 impl Default for Config {
@@ -60,6 +62,7 @@ impl Default for Config {
             },
             max_connections: None,
             max_rooms: None,
+            download_dir: crate::secrets::admin_dir().join("downloads"),
         }
     }
 }
@@ -79,6 +82,12 @@ impl Config {
         }
         config.max_connections = optional_env("TRICKCAL_MAX_CONNECTIONS")?;
         config.max_rooms = optional_env("TRICKCAL_MAX_ROOMS")?;
+        if let Ok(dir) = std::env::var("TRICKCAL_DOWNLOAD_DIR") {
+            let trimmed = dir.trim();
+            if !trimmed.is_empty() {
+                config.download_dir = PathBuf::from(trimmed);
+            }
+        }
         Ok(config)
     }
 }

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { masterGainFor } from "../audio/bgm";
 import { Sfx } from "../scene/sfx";
+import { resetDownloadMetaCache } from "../appEnv";
+import { closeAppDownloadDialog } from "./appDownload";
 import { closeOptions, openOptions, optionsButton } from "./options";
 import {
   currentOptions, defaultOptions, loadOptions, OPTIONS_KEY, resetAllSettings, saveOptions, updateOptions, updateQuick,
@@ -17,7 +19,10 @@ beforeEach(() => {
   resetAllSettings();
 });
 afterEach(() => {
+  closeAppDownloadDialog();
   closeOptions();
+  resetDownloadMetaCache();
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
   localStorage.clear();
   resetAllSettings();
@@ -227,5 +232,51 @@ describe("re-render survival", () => {
     row.click();
     expect(row.getAttribute("aria-checked")).toBe("true");
     expect(JSON.parse(localStorage.getItem("trickcal.quickSettings")!).autoWin).toBe(true);
+  });
+});
+
+describe("Android app download action in settings", () => {
+  it("mounts after reset and before privacy on web browsers, and hides inside player-app WebView", async () => {
+    const metaBody = {
+      available: true,
+      filename: "trickcal-mahjong.apk",
+      download_url: "/download/trickcal-mahjong.apk",
+      version_code: 6,
+      version_name: "0.1.11-alpha",
+      size_bytes: 7_340_032,
+      sha256: "abc123",
+      built_at: "2026-12-07T00:00:00Z",
+      min_sdk: 26,
+      guest_only: true,
+    };
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+      if (path === "/download/meta.json") return new Response(JSON.stringify(metaBody), { status: 200 });
+      return new Response(null, { status: 404 });
+    }));
+
+    openOptions(null);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(control(".opt-action:not(.opt-danger)").textContent).toBe("설정 초기화");
+    const actions = [...dialog()!.querySelectorAll<HTMLElement>(".opt-section:last-child .opt-action")]
+      .filter(el => !el.closest("[hidden]"));
+    expect(actions.map(el => el.textContent)).toEqual([
+      "설정 초기화",
+      "안드로이드 앱 다운로드",
+      "개인정보 처리 안내",
+    ]);
+
+    dialog()!.querySelector<HTMLButtonElement>("[data-open-app-download]")!.click();
+    expect(document.querySelector(".app-download-dialog")).not.toBeNull();
+    closeAppDownloadDialog();
+    closeOptions();
+
+    resetDownloadMetaCache();
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) TrickcalPlayerApp/0.1.11-alpha (code=6)",
+    });
+    openOptions(null);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(dialog()!.querySelector("[data-open-app-download]")).toBeNull();
   });
 });

@@ -54,7 +54,14 @@ const tunnel = process.env.TUNNEL === "1";
 const wsTarget = process.env.TRICKCAL_WS ?? "ws://127.0.0.1:8787";
 /** Login and account endpoints live on the same game server as the websocket (plan 21 task 5). */
 const httpTarget = wsTarget.replace(/^ws/, "http");
-const gameProxy = { "/ws": { target: wsTarget, ws: true }, "^/auth/": httpTarget, "^/me(/|$)": httpTarget, "^/shop(/|$)": httpTarget, "^/matchmaking/": httpTarget };
+const gameProxy = {
+  "/ws": { target: wsTarget, ws: true },
+  "^/auth/": httpTarget,
+  "^/me(/|$)": httpTarget,
+  "^/shop(/|$)": httpTarget,
+  "^/matchmaking/": httpTarget,
+  "^/download(/|$)": { target: httpTarget, timeout: 120_000, proxyTimeout: 120_000 },
+};
 
 /**
  * `/privacy` (no extension) must resolve to the static privacy page: Google's consent screen links to it.

@@ -295,7 +295,7 @@ main:has(> .lobby) { padding: 0; }
   padding: .3rem .65rem; border-radius: var(--r-sm); border: 1.5px solid var(--bronze);
   background: var(--paper); color: var(--ink); font-size: var(--fs-4); line-height: 1.2;
 }
-.lobby .home-options { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.lobby .home-options { display: flex; flex-wrap: nowrap; align-items: center; gap: .35rem; }
 .home-background {
   min-height: 44px; padding: .3rem; border: 1px solid var(--ink); border-radius: .65rem;
   background: var(--paper); color: var(--ink); font: inherit;
@@ -326,7 +326,19 @@ main:has(> .lobby) { padding: 0; }
 /* Main lobby controls, kept independent of table and room layouts. */
 body:has(.lobby) > .fullscreen-toggle { display: none; }
 .lobby .home-top { padding-right: 3.5rem; }
+.lobby .home-top:has([data-open-app-download]) { padding-right: 6.25rem; }
 .lobby .home-options { position: absolute; inset: 0 0 auto auto; margin: 0; }
+.home-options > button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0;
+  border-radius: .75rem; border: 1.5px solid var(--bronze);
+  background: var(--paper); color: var(--ink); --btn-edge: var(--bronze);
+}
+@media (max-width: 560px) {
+  .lobby .home-top,
+  .lobby .home-top:has([data-open-app-download]) { padding-right: 0; }
+  .lobby .home-options { position: static; margin-left: auto; }
+}
 .lobby .home-actions {
   grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
   align-self: center; justify-self: end; width: min(100%, 158px);

@@ -33,6 +33,11 @@ def build_steps() -> list[tuple[str, list[str], Path]]:
             ROOT,
         ),
         (
+            "python -m unittest tools.test_build_player_apk",
+            [sys.executable, "-m", "unittest", "tools.test_build_player_apk"],
+            ROOT,
+        ),
+        (
             "python tools/check_epid_assets.py",
             [sys.executable, str(ROOT / "tools" / "check_epid_assets.py")],
             ROOT,
