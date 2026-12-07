@@ -27,7 +27,38 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n dev.trickcal.player.debug/dev.trickcal.player.MainActivity
 ```
 
-실제 기기나 공개 서버에 연결하는 테스트 빌드는 `-PgameUrl=https://실제-게임-주소/`를 붙인다. 지정한 배포 주소에서 웹과 WebSocket이 모두 서비스되어야 한다. 컴파일되는 공개 서버 주소에는 계정이나 비밀 값을 넣지 않는다. 스토어용 서명과 OAuth 복귀는 이 테스트 앱에서 아직 제공하지 않는다.
+실제 기기나 공개 서버에 연결하는 빌드는 `-PgameUrl=https://실제-게임-주소/`를 붙인다. 지정한 배포 주소에서 웹과 WebSocket이 모두 서비스되어야 한다. 컴파일되는 공개 서버 주소에는 계정이나 비밀 값을 넣지 않는다. Play 스토어 배포와 OAuth 앱 복귀는 이 앱에서 아직 제공하지 않는다.
+
+## 웹 다운로드 배포 및 서명 키 관리
+
+웹 플레이 주소로 접속한 브라우저 사용자에게 로비 우측 상단과 **설정 → 기타**에서 `trickcal-mahjong.apk`(`dev.trickcal.player`, `assembleRelease`) 다운로드를 제공한다. 이미 `player-app` 안드로이드 앱 WebView 안에서 실행 중일 때는 `TrickcalPlayerApp/<versionName> (code=<versionCode>)` User-Agent 접미사와 읽기 전용 `window.TrickcalPlayerApp` 버전 브릿지로 판별해 웹 다운로드 버튼을 숨긴다(카카오톡 등 일반 인앱 브라우저에서는 그대로 표시된다).
+
+### 1. 릴리스 서명 키 보관 (필수 백업)
+
+- 첫 릴리스 APK 빌드 시 `%LOCALAPPDATA%\trickcal-admin\keys\` 아래에 전용 서명 키스토어 `player-release.jks`(PKCS12, 별칭 `player`)와 비밀번호 파일 `player-keystore.pass`가 배타 잠금으로 한 번 자동 생성된다(`%LOCALAPPDATA%\trickcal-admin\secrets.env` 또는 `TRICKCAL_KEYSTORE_*` 환경변수로 덮어쓸 수 있다).
+- 웹 `/download/trickcal-mahjong.apk`와 GitHub Releases 자체 업데이트용 `trickcal-player-<versionName>.apk`는 **반드시 이 동일한 키**로 서명해야 상호 덮어 설치가 가능하다.
+- **`player-release.jks`와 `player-keystore.pass`를 분실하면 기존 앱 설치자가 앱을 지우고 다시 설치하기 전까지 어떤 업데이트도 설치할 수 없으므로**, 같은 폴더의 `hmac.key`·`backup.key`와 함께 1Password 등 외부 안전 저장소에 반드시 백업한다.
+
+### 2. `admin-daemon` 자동 빌드 및 데몬 갱신 절차
+
+- 상시 가동 관리 데몬(`tools/admin-daemon`)은 기동 직후(또는 Tailscale Funnel 주소가 늦게 연결된 직후)와 `origin/main`에 `player-app/` 변경이 배포될 때마다 백그라운드에서 릴리스 APK를 자동 빌드해 `%LOCALAPPDATA%\trickcal-admin\downloads\`(`TRICKCAL_DOWNLOAD_DIR`로 변경 가능)에 버전별 불변 파일(`trickcal-mahjong-v<versionCode>-<sha8>.apk`)과 `player-app.json` 매니페스트로 기록한다.
+- 실행 중인 `admin-daemon`은 자기 자신을 자동 교체하지 않는다. `tools/admin-daemon/` 코드가 `main`에 반영되면 **일반(비-MSIX) PowerShell**에서 라이브 체크아웃 루트로 이동해 아래 명령을 1회 다시 실행해 데몬을 재빌드·재등록한다(Claude 데스크톱 앱 등 MSIX 쉘에서는 `%LOCALAPPDATA%`가 가상화되므로 실행하지 않는다).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\install-always-on.ps1
+```
+
+### 3. 수동 빌드 스크립트
+
+관리 데몬 없이 수동으로 웹 다운로드 폴더를 채우거나 GitHub Releases 첨부 파일(`trickcal-player-<versionName>.apk`)을 함께 뽑으려면 일반(비-MSIX) PowerShell에서 아래 스크립트를 실행한다.
+
+```powershell
+# 기본 다운로드 폴더(%LOCALAPPDATA%\trickcal-admin\downloads)에 빌드 및 매니페스트 갱신
+powershell -ExecutionPolicy Bypass -File .\tools\build-player-apk.ps1 -GameUrl https://usermic-5aoinhp.tail53203b.ts.net/
+
+# GitHub Releases 업로드용 trickcal-player-<versionName>.apk 사본까지 함께 생성
+python tools/build_player_apk.py --game-url https://usermic-5aoinhp.tail53203b.ts.net/ --release-copy .
+```
 
 ## 앱 자체 업데이트
 

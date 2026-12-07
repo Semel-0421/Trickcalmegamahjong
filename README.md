@@ -105,9 +105,11 @@ PC에서 서버를 켜고 Cloudflare Quick Tunnel로 테스터에게 공유합�
 
 관리 프로그램은 **라이브 폴더**(GitHub `main`을 따라가는 별도 체크아웃)를 30초마다 확인합니다. `origin/main`에 새 커밋이 올라오면 자동으로 받아서 반영합니다.
 
-- 클라이언트 코드: 접속 중인 화면에 바로 반영됩니다(새로고침 불필요).
+- 클라이언트 코드: 정적 번들을 다시 빌드하고 클라이언트 프로세스를 재시작해 새 화면을 반영합니다.
 - 게임 서버·엔진 코드: 서버만 재시작합니다. 링크는 그대로이고, **진행 중인 대국은 끊깁니다.**
 - 패키지 변경: `npm ci` 후 클라이언트를 재시작합니다.
+- 플레이어 안드로이드 앱(`player-app/`) 코드: 관리 프로그램이 백그라운드에서 릴리스 서명된 APK를 빌드해 `%LOCALAPPDATA%\trickcal-admin\downloads\`(`player-app.json` + 버전별 APK)에 갱신하고, 웹 로비·설정의 **안드로이드 앱 다운로드**(`/download/trickcal-mahjong.apk`)로 즉시 제공합니다.
+- 관리 프로그램(`tools/admin-daemon/`) 코드: 실행 중인 데몬은 자기 자신을 자동 교체하지 않고 최근 이벤트(`daemon-changed`)만 기록합니다. 해당 변경이 `main`에 올라가면 일반(비-MSIX) PowerShell에서 라이브 체크아웃의 `powershell -ExecutionPolicy Bypass -File .\tools\install-always-on.ps1`를 한 번 다시 실행해 데몬을 재빌드·재기동하세요.
 - 라이브 폴더에 손으로 고친 내용이 있거나, 새 코드에 터널 보안 설정이 빠져 있으면 반영을 멈추고 앱의 "최근 이벤트"에 이유를 표시합니다.
 
 라이브 폴더 설정(최초 1회):
@@ -170,6 +172,16 @@ cd admin-app; .\gradlew.bat assembleDebug
 
 라이브 폴더를 설정해 두면 관리 프로그램이 GitHub `main`을 따라 받아 서버·클라이언트를 필요한 만큼만 재시작합니다. 자세한 내용은 위 **GitHub 자동 반영**과 [자동 배포 안내](docs/auto-deploy.md)를 참고하세요.
 
+### 플레이어 안드로이드 앱(`player-app`) 웹 다운로드
+
+- 관리 프로그램(`admin-daemon`)은 기동 시(또는 Tailscale Funnel 공개 주소가 늦게 준비된 직후)와 `origin/main`의 `player-app/` 변경 배포 시 백그라운드에서 서명된 릴리스 APK를 자동 빌드해 `%LOCALAPPDATA%\trickcal-admin\downloads\`(`TRICKCAL_DOWNLOAD_DIR`로 경로 변경 가능)에 저장합니다.
+- 게임 서버는 `/download/meta.json`과 `Range` 이어받기를 지원하는 `/download/trickcal-mahjong.apk`를 제공하며, 일반 웹 브라우저(모바일·데스크톱·카카오톡 인앱 브라우저 등) 접속자에게만 로비 우측 상단과 **설정 → 기타**에 **안드로이드 앱 다운로드** 버튼 및 설치 안내 모달을 노출합니다. 이미 `player-app` 안드로이드 앱 WebView 안에서 실행 중일 때는 중복 다운로드 버튼을 숨깁니다.
+- 수동으로 APK를 빌드하거나 GitHub Releases 첨부용 파일(`trickcal-player-<버전>.apk`)까지 함께 만들려면 일반(비-MSIX) PowerShell에서 아래 스크립트를 실행합니다(상세 안내: [player-app/README.ko.md](player-app/README.ko.md)).
+
+```powershell
+python tools/build_player_apk.py --game-url https://<공개-주소>/ --release-copy .
+```
+
 ## 소셜 로그인과 암호화 백업 (M9)
 
 손님 플레이(닉네임 + 방 코드)는 설정 없이 바로 동작합니다. 소셜 로그인과 암호화 백업을 켜려면 아래 순서로 준비합니다(자세한 계획은 [계획 21](docs/plans/21_m9-login.ko.md)).
@@ -182,5 +194,5 @@ cd admin-app; .\gradlew.bat assembleDebug
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
    - `KAKAO_REST_KEY`, `KAKAO_CLIENT_SECRET`
    - `R2_ENDPOINT`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`
-5. **생성 키 별도 보관(필수)**: 서버/관리 데몬 첫 실행 시 `%LOCALAPPDATA%\trickcal-admin\keys\`에 HMAC 비밀키와 age 백업 암호화 키가 자동 생성됩니다. **키를 분실하면 R2 백업을 복원할 수 없으므로** 1Password 등 안전한 별도 저장소에 반드시 백업해 두세요.
+5. **생성 키 별도 보관(필수)**: 서버/관리 데몬 첫 실행 및 첫 플레이어 APK 빌드 시 `%LOCALAPPDATA%\trickcal-admin\keys\`에 HMAC 비밀키(`hmac.key`), age 백업 암호화 키(`backup.key`), 그리고 안드로이드 플레이어 앱 서명 키(`player-release.jks`, `player-keystore.pass`)가 자동 생성됩니다. **키를 분실하면 R2 백업을 복원할 수 없고, 기존 안드로이드 앱 설치자가 앱을 삭제하지 않고는 새 버전을 덮어 설치(웹 다운로드·앱 자체 업데이트 모두)할 수 없으므로** 1Password 등 안전한 별도 저장소에 반드시 함께 백업해 두세요.
 6. **백업 복원**: 서버를 멈춘 상태에서 `powershell -File tools/restore-db.ps1`로 최신(또는 지정한) 암호화 백업을 내려받아 복호화·교체할 수 있습니다.
