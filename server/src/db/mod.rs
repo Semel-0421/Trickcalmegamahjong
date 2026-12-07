@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub mod match_records;
 pub mod progress;
 
 const MIGRATIONS: &[(i64, &str)] = &[
@@ -16,6 +17,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (4, include_str!("migrations/0004_rank_reward_clarity.sql")),
     (5, include_str!("migrations/0005_achievements.sql")),
     (6, include_str!("migrations/0006_leader_dan.sql")),
+    (7, include_str!("migrations/0007_match_records.sql")),
 ];
 
 #[derive(Debug)]
@@ -328,7 +330,7 @@ mod tests {
             ids.push(uid);
         }
         db.conn
-            .execute("DELETE FROM schema_version WHERE version = 6", [])
+            .execute("DELETE FROM schema_version WHERE version >= 6", [])
             .unwrap();
         drop(db);
         let db = Db::open(&path, KEY).unwrap();
