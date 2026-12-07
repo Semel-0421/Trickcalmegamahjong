@@ -8,6 +8,7 @@ pub mod config;
 pub mod db;
 #[cfg(any(test, feature = "dev-deal"))]
 mod dev_deal;
+pub mod download;
 pub mod economy;
 pub mod matchmaking;
 mod play;
@@ -44,6 +45,7 @@ pub struct AppState {
     pub auth: Option<auth::Auth>,
     pub economy: Arc<economy::Economy>,
     pub matchmaking: matchmaking::Matchmaking,
+    pub(crate) download_semaphore: Arc<tokio::sync::Semaphore>,
     connections: Arc<AtomicUsize>,
     started: Instant,
 }
@@ -61,6 +63,9 @@ impl AppState {
             auth: None,
             economy: Arc::new(economy::shared().clone()),
             matchmaking: matchmaking::Matchmaking::default(),
+            download_semaphore: Arc::new(tokio::sync::Semaphore::new(
+                download::MAX_CONCURRENT_DOWNLOADS,
+            )),
             connections: Arc::default(),
             started: Instant::now(),
         }
@@ -84,11 +89,12 @@ pub fn app(state: AppState) -> axum::Router {
         .merge(auth::routes())
         .merge(progression::routes())
         .merge(matchmaking::routes())
+        .merge(download::routes())
         .with_state(state)
 }
 
 /// Live numbers for the admin daemon. The server binds to 127.0.0.1 and the Vite
-/// tunnel proxy forwards only `/ws`, so this is not reachable from outside.
+/// tunnel proxy never forwards `/admin/*`, so this is not reachable from outside.
 async fn stats(State(state): State<AppState>) -> Response {
     axum::Json(serde_json::json!({
         "connections": state.connections.load(Ordering::Relaxed),

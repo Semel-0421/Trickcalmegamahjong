@@ -10,7 +10,8 @@ dev-deal = []
 
 [dependencies]
 axum = { version = "0.8.9", features = ["ws"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "fs", "io-util"] }
+futures-util = { version = "0.3", features = ["sink"] }
 protocol = { path = "../protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.154"
@@ -29,4 +30,3 @@ tokio = { version = "1", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 tokio-tungstenite = "0.30.0"
-futures-util = { version = "0.3", features = ["sink"] }
