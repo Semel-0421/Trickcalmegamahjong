@@ -89,7 +89,7 @@ fn points(v: i128) -> i64 {
     i64::try_from(v).unwrap_or(if v < 0 { i64::MIN } else { i64::MAX })
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Debug)]
 struct RoundState {
     riichi: [bool; 4],
     called: [bool; 4],
@@ -98,7 +98,7 @@ struct RoundState {
     deal_in: [Option<i64>; 4],
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Debug)]
 pub struct MatchStatsTracker {
     seats: [SeatCounters; 4],
     round: RoundState,
@@ -527,5 +527,54 @@ mod tests {
         assert_eq!(t.high_han_wins().len(), 1);
         assert_eq!(t.high_han_wins()[0].seat, 0);
         assert_eq!(t.counters(0).han_buckets["han13"], 1);
+    }
+
+    #[test]
+    fn round_state_resets_on_dealt() {
+        let t = track(&[
+            dealt(0),
+            Event::RiichiAccepted { seat: Seat(0) },
+            pon(0),
+            win(1, Some(0), result(vec![], 2, 30), 0, [-2000, 2000, 0, 0]),
+            dealt(0),
+            win(
+                0,
+                None,
+                result(vec![], 1, 30),
+                0,
+                [3000, -1000, -1000, -1000],
+            ),
+            dealt(0),
+            win(1, Some(0), result(vec![], 2, 30), 0, [-2000, 2000, 0, 0]),
+        ]);
+        let a = t.counters(0);
+        assert_eq!((a.riichi, a.call_rounds), (1, 1));
+        assert_eq!((a.wins_dama, a.tsumo_dama), (1, 1));
+        assert_eq!(a.deal_ins, 2);
+    }
+
+    #[test]
+    fn win_draw_turns_counts_winner_draws() {
+        let drew = |s: u8| Event::Drew {
+            seat: Seat(s),
+            tile: TileId(0),
+        };
+        let t = track(&[
+            dealt(0),
+            drew(0),
+            drew(1),
+            drew(2),
+            drew(1),
+            drew(3),
+            drew(1),
+            win(
+                1,
+                None,
+                result(vec![], 1, 30),
+                0,
+                [-1000, 3000, -1000, -1000],
+            ),
+        ]);
+        assert_eq!(t.counters(1).win_draw_turns, 3);
     }
 }
