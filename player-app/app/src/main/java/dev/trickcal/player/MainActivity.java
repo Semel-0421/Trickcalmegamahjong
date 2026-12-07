@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
@@ -17,6 +18,8 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import androidx.browser.customtabs.CustomTabsIntent;
 
 import java.util.Objects;
 
@@ -97,8 +100,8 @@ public final class MainActivity extends Activity {
                 Uri uri = request.getUrl();
                 if (sameOrigin(game, uri)) {
                     String path = uri.getPath();
-                    if (path != null && path.startsWith("/auth/") && path.endsWith("/start")) {
-                        Toast.makeText(MainActivity.this, R.string.guest_login, Toast.LENGTH_LONG).show();
+                    if (AppAuth.isLoginStartPath(path)) {
+                        startLogin(path);
                         return true;
                     }
                     if (isInAppBlockedDownloadPath(path)) {
@@ -123,9 +126,64 @@ public final class MainActivity extends Activity {
         });
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
-        loadGame();
+        if (!handleAuthIntent(getIntent())) loadGame();
         updater = new Updater(this, state);
         updater.checkIfDue();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthIntent(intent);
+    }
+
+    private SharedPreferences authPrefs() {
+        return getSharedPreferences("auth", MODE_PRIVATE);
+    }
+
+    /** Opens the provider login in a Custom Tab; only the nonce hash leaves the app. */
+    private void startLogin(String path) {
+        String nonce = AppAuth.newNonce();
+        authPrefs().edit()
+            .putString("nonce", nonce)
+            .putLong("nonce_at", System.currentTimeMillis())
+            .apply();
+        Uri url = Uri.parse(AppAuth.startUrl(game.toString(), path, nonce));
+        try {
+            new CustomTabsIntent.Builder().build().launchUrl(this, url);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, url));
+            } catch (ActivityNotFoundException ignored) {
+                // A device without a browser cannot log in.
+            }
+        }
+    }
+
+    /** Handles trickcal://auth; returns true when the WebView was pointed at the login completion. */
+    private boolean handleAuthIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return false;
+        Uri data = intent.getData();
+        AppAuth.Callback cb = AppAuth.parseCallback(data == null ? null : data.toString());
+        if (cb == null) return false;
+        setIntent(new Intent());
+        SharedPreferences prefs = authPrefs();
+        String nonce = prefs.getString("nonce", null);
+        long savedAt = prefs.getLong("nonce_at", 0);
+        prefs.edit().remove("nonce").remove("nonce_at").apply();
+        if (cb.error) {
+            Toast.makeText(this, R.string.login_cancelled, Toast.LENGTH_LONG).show();
+            return false;
+        }
+        if (nonce == null || !AppAuth.nonceFresh(savedAt, System.currentTimeMillis())) {
+            Toast.makeText(this, R.string.login_cancelled, Toast.LENGTH_LONG).show();
+            return false;
+        }
+        errorPanel.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+        web.loadUrl(AppAuth.completeUrl(game.toString(), cb.code, nonce));
+        return true;
     }
 
     @Override
