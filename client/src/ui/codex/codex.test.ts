@@ -57,7 +57,7 @@ test("dialog opens on the requested tab, switches tabs, and closes", () => {
 
 test("apostle tab splits selectable from not yet implemented", () => {
   const ready = info("란");
-  const later = info("레테");
+  const later = info("미등록 사도");
   expect(isSelectableApostle(ready)).toBe(true);
   expect(isSelectableApostle(later)).toBe(false);
   openCodex("apostles", [ready, later]);
@@ -66,7 +66,7 @@ test("apostle tab splits selectable from not yet implemented", () => {
   expect(sections[0].querySelector("[data-apostle='란']")).not.toBeNull();
   expect(sections[0].querySelector(".codex-badge")).toBeNull();
   expect(sections[1].querySelector("h3")?.textContent).toContain("미실장");
-  const card = sections[1].querySelector("[data-apostle='레테']")!;
+  const card = sections[1].querySelector("[data-apostle='미등록 사도']")!;
   expect(card.querySelector(".codex-badge")?.textContent).toBe("미실장");
 });
 
