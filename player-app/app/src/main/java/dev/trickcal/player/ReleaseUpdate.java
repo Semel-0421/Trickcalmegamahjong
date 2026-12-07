@@ -20,6 +20,12 @@ final class ReleaseUpdate {
     }
 
     /** Numeric MAJOR.MINOR.PATCH from "v0.1.10-alpha" or "0.1.10"; suffix ignored. Null if unparsable. */
+    static ReleaseUpdate restore(String version, String url, long size, String sha256) {
+        if (parseVersion(version) == null || url == null || !url.startsWith("https://")
+            || sha256 == null || !sha256.matches("[0-9a-f]{64}")) return null;
+        return new ReleaseUpdate(version, url, size, sha256);
+    }
+
     static int[] parseVersion(String text) {
         if (text == null) return null;
         String s = text.trim();
