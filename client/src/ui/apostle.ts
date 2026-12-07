@@ -1,5 +1,6 @@
 import portraitManifest from "../apostle-portraits.json";
-import { isApostleUnlocked } from "../progression";
+import { getAccount } from "../account";
+import { getProgress, isApostleUnlocked } from "../progression";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { Personality } from "../protocol/Personality";
@@ -21,6 +22,39 @@ export function portraitFile(name: string): string | undefined {
 /** Whether an apostle can be chosen yet: starter fan-art apostles or unlocked via quest/stickers (Plan 25). */
 export function isSelectableApostle(apostle: ApostleInfo): boolean {
   return portraitFiles.has(apostle.name) || isApostleUnlocked(apostle.name);
+}
+
+/** Whether this player may pick the apostle: starters for everyone (guests included), plus the account's unlocks. */
+export function isOwnedApostle(apostle: ApostleInfo): boolean {
+  return apostle.starter || isApostleUnlocked(apostle.name);
+}
+
+/** Why a locked apostle is locked and how to unlock it. */
+export function unlockHint(apostle: ApostleInfo): string {
+  if (!getAccount()) return "로그인하면 해금할 수 있어요";
+  const quest = getProgress()?.quests.find(entry => entry.apostle === apostle.name);
+  if (!quest) return "대국·퀘스트로 해금";
+  const price = quest.sticker_price > 0 ? ` 또는 스티커 ${quest.sticker_price}개` : "";
+  return `${quest.description} (${quest.count}/${quest.target})${price}`;
+}
+
+const OWNED_ONLY_KEY = "trickcal.apostle.ownedOnly.v1";
+
+function readOwnedOnly(): boolean {
+  try { return localStorage.getItem(OWNED_ONLY_KEY) === "1"; } catch { return false; }
+}
+
+function writeOwnedOnly(on: boolean): void {
+  try { localStorage.setItem(OWNED_ONLY_KEY, on ? "1" : "0"); } catch { /* storage unavailable */ }
+}
+
+function lockIcon(): SVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "apostle-lock-icon");
+  svg.innerHTML = '<rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/>';
+  return svg;
 }
 
 export function portrait(apostle: ApostleInfo, labelled = false): HTMLElement {
@@ -89,7 +123,10 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
     <h2>사도 선택</h2>
     <label>이름 검색 <input type="search"></label>
     <div class="race-filters" role="group" aria-label="종족 필터"></div>
-    <p class="apostle-count" role="status"></p>
+    <div class="apostle-meta">
+      <p class="apostle-count" role="status"></p>
+      <button type="button" class="owned-toggle" aria-pressed="false">보유만 보기</button>
+    </div>
     <div class="apostle-body">
       <div class="apostle-grid"></div>
       <div class="apostle-selection apostle-sheet"></div>
@@ -98,8 +135,15 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
   const filters = picker.querySelector(".race-filters")!;
   const grid = picker.querySelector(".apostle-grid")!;
   const selection = picker.querySelector(".apostle-selection")!;
-  const playable = catalog.filter(isSelectableApostle)
-    .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  const ownedToggle = picker.querySelector<HTMLButtonElement>(".owned-toggle")!;
+  const byName = (a: ApostleInfo, b: ApostleInfo) => a.name.localeCompare(b.name, "ko");
+  const shown = catalog.filter(isSelectableApostle);
+  // Obtained apostles first, locked ones after them.
+  const playable = [...shown.filter(isOwnedApostle).sort(byName), ...shown.filter(a => !isOwnedApostle(a)).sort(byName)];
+  const total = playable.length;
+  const ownedCount = playable.filter(isOwnedApostle).length;
+  let ownedOnly = readOwnedOnly();
+  ownedToggle.setAttribute("aria-pressed", String(ownedOnly));
   const count = picker.querySelector(".apostle-count")!;
   let race = "";
   let selected: ApostleInfo | undefined;
@@ -107,11 +151,18 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
   function showGrid(): void {
     const query = search.value.trim();
     const cards = playable.filter(apostle =>
-      (!race || apostle.race === race) && apostle.name.includes(query),
+      (!race || apostle.race === race) && apostle.name.includes(query)
+      && (!ownedOnly || isOwnedApostle(apostle)),
     ).map(apostle => {
+      const owned = isOwnedApostle(apostle);
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.apostle = apostle.name;
+      if (!owned) {
+        button.classList.add("locked");
+        button.dataset.locked = "";
+        button.setAttribute("aria-label", `${apostle.name} (잠김)`);
+      }
       button.setAttribute("aria-pressed", String(apostle === selected));
       const name = document.createElement("span");
       name.className = "apostle-name";
@@ -121,6 +172,12 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
       ability.textContent = apostle.ability_name;
       const mark = portrait(apostle);
       button.append(mark, name, ability);
+      if (!owned) {
+        const badge = document.createElement("span");
+        badge.className = "apostle-lock";
+        badge.append(lockIcon());
+        button.append(badge);
+      }
       button.style.borderLeftColor = mark.style.backgroundColor;
       button.addEventListener("click", () => {
         selected = apostle;
@@ -130,7 +187,7 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
       });
       return button;
     });
-    count.textContent = `${cards.length}명`;
+    count.textContent = `보유 ${ownedCount} / 전체 ${total}`;
     grid.replaceChildren(...(cards.length ? cards : ["검색 결과가 없습니다."]));
   }
 
@@ -147,6 +204,15 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
     const title = document.createElement("p");
     title.className = "apostle-picked";
     title.append(portrait(apostle), ` ${apostle.name}`);
+    if (!isOwnedApostle(apostle)) {
+      const locked = confirmButton("잠김", false);
+      locked.classList.add("apostle-locked-button");
+      const hint = document.createElement("p");
+      hint.className = "apostle-unlock-hint";
+      hint.textContent = unlockHint(apostle);
+      selection.replaceChildren(title, abilityCard(apostle), hint, locked);
+      return;
+    }
     const confirm = confirmButton(`${apostle.name} 선택`, apostle.personality !== "resonance");
     selection.replaceChildren(title, abilityCard(apostle));
     let personality: Personality | null = null;
@@ -183,6 +249,12 @@ export function apostlePicker(catalog: ApostleInfo[], choose: (choice: ApostleCh
     });
     filters.append(button);
   }
+  ownedToggle.addEventListener("click", () => {
+    ownedOnly = !ownedOnly;
+    writeOwnedOnly(ownedOnly);
+    ownedToggle.setAttribute("aria-pressed", String(ownedOnly));
+    showGrid();
+  });
   search.addEventListener("input", showGrid);
   selection.append(
     Object.assign(document.createElement("p"), { textContent: "사도를 고르면 능력과 확정 버튼이 여기에 남습니다." }),

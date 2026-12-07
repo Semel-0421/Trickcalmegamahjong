@@ -17,7 +17,7 @@ const roomState = {
     seats: [seat, seat, seat, seat],
   },
   catalog: [{
-    name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+    name: "레테", race: "유령", personality: "cool" as const, eldain: false, starter: true,
     ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "강의 패를 지움", kind: "후리텐",
   }],
 } satisfies typeof initialState;
@@ -128,7 +128,7 @@ test("hint_follows_legal_actions", () => {
 
 test("selected apostle icon fills the seat profile", () => {
   const yomi: ApostleInfo = {
-    name: "요미", race: "미스틱", personality: "gloomy", eldain: true,
+    name: "요미", race: "미스틱", personality: "gloomy", eldain: true, starter: true,
     ability_name: "보름달", trigger: "", limit: "", effect: "", kind: "",
   };
   const empty = { nickname: null, kind: "empty", apostle: null, personality: null } as const;

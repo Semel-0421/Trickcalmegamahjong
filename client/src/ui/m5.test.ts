@@ -8,7 +8,7 @@ import { abilityCard } from "./apostle";
 import { render } from "./render";
 
 const chloe: ApostleInfo = {
-  name: "클로에", race: "요정", personality: "mad", eldain: true,
+  name: "클로에", race: "요정", personality: "mad", eldain: true, starter: true,
   ability_name: "쁘띠 세바스티안", trigger: "임의", limit: "1", effect: "효과", kind: "확률",
 };
 const ouros: ApostleInfo = {

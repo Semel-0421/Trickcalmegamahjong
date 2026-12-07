@@ -9,6 +9,7 @@ export const errorText: Record<ErrorCode, string> = {
   need_personality: "공명 사도의 성격을 골라 주세요.",
   locked: "사도 선택이 잠겼습니다.",
   apostle_missing: "모든 참가자가 사도를 골라야 합니다.",
+  apostle_locked: "아직 해금하지 않은 사도입니다.",
   not_started: "아직 대국을 시작하지 않았습니다.",
   already_started: "이미 시작한 대국입니다.",
   illegal_action: "허용되지 않은 행동입니다.",

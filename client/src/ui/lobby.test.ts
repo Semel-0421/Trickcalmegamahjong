@@ -159,7 +159,7 @@ test("home_apostle_button_picks_and_preapplies", () => {
   const screen = lobby("손님", send, practice);
   document.body.append(screen);
   const catalog = [{
-    name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
+    name: "클로에", race: "요정", personality: "mad" as const, eldain: false, starter: true,
     ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
   }];
   screen.refresh([{ code: "ABC234", host: "방장", length: "Tonpuu", humans: 2 }], catalog);
@@ -196,7 +196,7 @@ test("waiting room shows four slots with illustrations or a question mark", () =
       { nickname: "손님", kind: "human", apostle: null, personality: null }, empty, empty],
   };
   const catalog = [{
-    name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
+    name: "클로에", race: "요정", personality: "mad" as const, eldain: false, starter: true,
     ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
   }];
   const screen = roomScreen(room, 1, vi.fn(), catalog);
@@ -211,7 +211,7 @@ test("clicking the home character changes its line, using the chosen apostle", a
   const { linesFor } = await import("../lines");
   localStorage.setItem("trickcal.apostle", JSON.stringify({ apostle: "클로에", personality: null }));
   const catalog = [{
-    name: "클로에", race: "요정", personality: "mad" as const, eldain: false,
+    name: "클로에", race: "요정", personality: "mad" as const, eldain: false, starter: true,
     ability_name: "쁘띠 세바스티안", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
   }];
   const screen = lobby("손님", vi.fn());
@@ -230,7 +230,7 @@ test("clicking the home character changes its line, using the chosen apostle", a
 const FIXED_LINE = "교주님, 오늘도 한 판 해요!";
 const homeLines = apostleLines as Record<string, { home: string[] }>;
 const info = (name: string) => ({
-  name, race: "요정", personality: "pure" as const, eldain: false,
+  name, race: "요정", personality: "pure" as const, eldain: false, starter: true,
   ability_name: "능력", trigger: "임의", limit: "1", effect: "효과", kind: "공격",
 });
 const catalog = [info("다야(퓨어샤인)"), info("없는 사도"), info("비비"), info("실비아")];

@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 const info = (name: string): ApostleInfo => ({
-  name, race: "유령", personality: "cool", eldain: false,
+  name, race: "유령", personality: "cool", eldain: false, starter: true,
   ability_name: `${name} 능력`, trigger: "임의", limit: "2", effect: "효과", kind: "후리텐",
 });
 const keydown = (target: Element, key: string) =>

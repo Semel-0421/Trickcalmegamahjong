@@ -200,7 +200,7 @@ test("ability_choice_is_named_and_survives_rerender", () => {
       seats: [seat, seat, seat, seat],
     },
     catalog: [{
-      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false, starter: true,
       ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "내 강의 패 1장을 기록에서 지움", kind: "후리텐",
     }],
   } satisfies typeof initialState;
@@ -232,7 +232,7 @@ test("ability_button_explains_why_it_is_disabled", () => {
       seats: [seat, seat, seat, seat],
     },
     catalog: [{
-      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false, starter: true,
       ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "지움", kind: "후리텐",
     }],
   } satisfies typeof initialState;
@@ -257,7 +257,7 @@ test("ability_button_lives_outside_the_action_bar", () => {
       seats: [seat, seat, seat, seat],
     },
     catalog: [{
-      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false, starter: true,
       ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "지움", kind: "후리텐",
     }],
   } satisfies typeof initialState;
@@ -546,7 +546,7 @@ test("도감 button in the menu opens the apostle tab", () => {
       seats: [seat, seat, seat, seat],
     },
     catalog: [{
-      name: "레테", race: "유령", personality: "cool" as const, eldain: false,
+      name: "레테", race: "유령", personality: "cool" as const, eldain: false, starter: true,
       ability_name: "기습 플래시 팡", trigger: "임의", limit: "2", effect: "내 강의 패 1장을 기록에서 지움", kind: "후리텐",
     }],
   } satisfies typeof initialState;
