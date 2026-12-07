@@ -22,6 +22,7 @@
 - 필터 값: `opponents=all|human`, `length=all|tonpuu|hanchan`, `recent` 기본 10, 5~50으로 clamp.
 - 새 차트 라이브러리 금지. 초록색은 테이블 펠트 외 금지(DESIGN.md).
 - 사용자에게 보이는 문구는 한국어.
+- 기록 이용: 플레이어에게는 본인 기록만 노출. 나머지는 운영자 수집·이용(spec §13). 개인정보 안내 갱신은 Task 4에 포함.
 
 ## Review Focus
 
@@ -108,6 +109,7 @@
 
 **Files:**
 - Create: `server/src/profile.rs` (합산 + 라우트)
+- Modify: `client/public/privacy.html` (「저장하는 정보」에 「판마다의 대국 기록: 순위·최종 점수·사용 사도·국별 리치/후로/화료/방총 횟수와 점수·역」, 「역만 없이 13판 이상 나온 화료의 패와 역」 추가. 이용 목적 문단: 「본인 전적 표시와, 운영자의 밸런스 점검·규칙 개선에만 씁니다. 외부에 제공하지 않습니다.」 기존 「분석 도구 미사용」 문장은 외부 도구 기준이므로 유지)
 - Modify: `server/src/lib.rs` (`.merge(profile::routes())`), `server/src/auth.rs:567-575` (`/me`의 `stats`를 `match_records` 기준으로)
 - Test: `server/tests/progression.rs` 또는 새 `server/tests/profile.rs`
 
