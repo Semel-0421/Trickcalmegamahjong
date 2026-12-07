@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     private final Uri game = Uri.parse(BuildConfig.GAME_URL);
     private WebView web;
     private View errorPanel;
+    private Updater updater;
 
     /**
      * Read-only marker bridge for the web client to detect the Android player WebView.
@@ -123,7 +124,20 @@ public final class MainActivity extends Activity {
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         loadGame();
-        new Updater(this).checkIfDue();
+        updater = new Updater(this, state);
+        updater.checkIfDue();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (updater != null) updater.onResume();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (updater != null) updater.saveState(outState);
     }
 
     private void loadGame() {

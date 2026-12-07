@@ -2,10 +2,12 @@ package dev.trickcal.player;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Bundle;
 import android.provider.Settings;
 import android.widget.Toast;
 
@@ -26,17 +28,41 @@ final class Updater {
         "https://api.github.com/repos/Semel-0421/Trickcalmegamahjong/releases?per_page=10";
     private static final String PREFS = "updater";
     private static final String LAST_CHECK = "last_check";
+    private static final String PENDING_INSTALL = "player_pending_install";
     private static final long DAY_MS = 24L * 60 * 60 * 1000;
 
     private final Activity activity;
+    private final UpdateFlow flow;
 
-    Updater(Activity activity) {
+    Updater(Activity activity, Bundle state) {
         this.activity = activity;
+        Bundle pending = state == null ? null : state.getBundle(PENDING_INSTALL);
+        ReleaseUpdate restore = pending == null ? null : ReleaseUpdate.restore(
+            pending.getString("version"), pending.getString("url"), pending.getLong("size"), pending.getString("sha256"));
+        flow = new UpdateFlow(restore != null && ReleaseUpdate.isNewer(restore.version, BuildConfig.VERSION_NAME)
+            ? restore : null);
+    }
+
+    void saveState(Bundle state) {
+        ReleaseUpdate update = flow.pendingPermission();
+        if (update == null) return;
+        Bundle pending = new Bundle();
+        pending.putString("version", update.version);
+        pending.putString("url", update.url);
+        pending.putLong("size", update.size);
+        pending.putString("sha256", update.sha256);
+        state.putBundle(PENDING_INSTALL, pending);
+    }
+
+    void onResume() {
+        if (flow.pendingPermission() != null) {
+            act(flow.resume(activity.getPackageManager().canRequestPackageInstalls()));
+        }
     }
 
     /** Starts a background check at most once a day; never in debug builds. Failures are silent. */
     void checkIfDue() {
-        if (BuildConfig.DEBUG) return;
+        if (BuildConfig.DEBUG || flow.pendingPermission() != null) return;
         SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
         long last = prefs.getLong(LAST_CHECK, 0);
@@ -68,43 +94,87 @@ final class Updater {
     }
 
     private void start(ReleaseUpdate update) {
-        if (!activity.getPackageManager().canRequestPackageInstalls()) {
-            // Android asks once per app. Re-check at the next launch after the user allows it.
-            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(LAST_CHECK).apply();
-            Toast.makeText(activity, R.string.update_allow_install, Toast.LENGTH_LONG).show();
+        act(flow.start(update, activity.getPackageManager().canRequestPackageInstalls()));
+    }
+
+    private void act(UpdateFlow.Step step) {
+        switch (step.action) {
+            case NONE -> { }
+            case ASK_PERMISSION -> requestPermission(step.update);
+            case PERMISSION_DENIED -> retry(step.update, R.string.update_permission_denied);
+            case DOWNLOAD -> beginDownload(step.update);
+        }
+    }
+
+    private void requestPermission(ReleaseUpdate update) {
+        Toast.makeText(activity, R.string.update_allow_install, Toast.LENGTH_LONG).show();
+        try {
             activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + activity.getPackageName())));
-            return;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            flow.resume(false);
+            retry(update, R.string.update_permission_denied);
         }
+    }
+
+    private void retry(ReleaseUpdate update, int message) {
+        if (!alive()) return;
+        new AlertDialog.Builder(activity)
+            .setTitle(R.string.update_retry_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.update_retry, (d, w) -> start(update))
+            .setNegativeButton(R.string.update_later, null)
+            .show();
+    }
+
+    private void beginDownload(ReleaseUpdate update) {
         Toast.makeText(activity, R.string.update_downloading, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            File file = apkFile();
+            File file = null;
             try {
+                file = apkFile();
                 download(update.url, file);
                 if (!verified(file, update)) {
                     file.delete();
-                    activity.runOnUiThread(() -> toast(R.string.update_corrupt));
+                    downloadFailed(update, R.string.update_corrupt);
                     return;
                 }
-                activity.runOnUiThread(() -> install(file));
+                File verifiedApk = file;
+                activity.runOnUiThread(() -> completeDownload(update, verifiedApk));
             } catch (Exception e) {
-                file.delete();
-                activity.runOnUiThread(() -> toast(R.string.update_failed));
+                if (file != null) file.delete();
+                downloadFailed(update, R.string.update_failed);
             }
         }, "update-download").start();
     }
 
-    private void toast(int message) {
-        if (alive()) Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+    private void downloadFailed(ReleaseUpdate update, int message) {
+        activity.runOnUiThread(() -> {
+            if (flow.finishDownload(update)) retry(update, message);
+        });
     }
 
-    private File apkFile() {
+    private void completeDownload(ReleaseUpdate update, File file) {
+        if (!flow.finishDownload(update) || !alive()) {
+            file.delete();
+            return;
+        }
+        try {
+            install(file);
+        } catch (ActivityNotFoundException | IllegalArgumentException | SecurityException e) {
+            file.delete();
+            retry(update, R.string.update_installer_failed);
+        }
+    }
+
+    private File apkFile() throws java.io.IOException {
         File dir = new File(activity.getCacheDir(), "update");
         dir.mkdirs();
-        return new File(dir, "update.apk");
+        // An older Activity can still be finishing a download after recreation.
+        return File.createTempFile("player-", ".apk", dir);
     }
 
-    private static boolean verified(File file, ReleaseUpdate update) throws Exception {
+    static boolean verified(File file, ReleaseUpdate update) throws Exception {
         if (update.size > 0 && file.length() != update.size) return false;
         return update.sha256.equalsIgnoreCase(sha256Hex(file));
     }
@@ -158,7 +228,6 @@ final class Updater {
     }
 
     private static void download(String url, File file) throws Exception {
-        file.delete();
         HttpURLConnection c = open(url);
         try {
             if (c.getResponseCode() != 200) throw new java.io.IOException("HTTP " + c.getResponseCode());
