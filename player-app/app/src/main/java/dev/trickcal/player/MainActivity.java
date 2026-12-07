@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -23,6 +24,34 @@ public final class MainActivity extends Activity {
     private final Uri game = Uri.parse(BuildConfig.GAME_URL);
     private WebView web;
     private View errorPanel;
+
+    /**
+     * Read-only marker bridge for the web client to detect the Android player WebView.
+     * WARNING: WebView.addJavascriptInterface is visible to every frame/origin loaded in this
+     * WebView. Never add privileged actions (install, file/network access, tokens) here without
+     * migrating to AndroidX WebViewCompat.addWebMessageListener with strict origin pinning.
+     */
+    public static final class PlayerBridge {
+        @JavascriptInterface
+        public String getVersionName() {
+            return BuildConfig.VERSION_NAME;
+        }
+
+        @JavascriptInterface
+        public int getVersionCode() {
+            return BuildConfig.VERSION_CODE;
+        }
+    }
+
+    static String playerUserAgent(String base) {
+        String prefix = base == null ? "" : base.trim();
+        String token = "TrickcalPlayerApp/" + BuildConfig.VERSION_NAME + " (code=" + BuildConfig.VERSION_CODE + ")";
+        return prefix.isEmpty() ? token : prefix + " " + token;
+    }
+
+    static boolean isInAppBlockedDownloadPath(String path) {
+        return path != null && (path.equals("/download") || path.startsWith("/download/"));
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -52,11 +81,14 @@ public final class MainActivity extends Activity {
         if (BuildConfig.DEBUG && "http".equals(game.getScheme())) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setDomStorageEnabled(true);
-        web.getSettings().setAllowFileAccess(false);
-        web.getSettings().setAllowContentAccess(false);
-        web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setUserAgentString(playerUserAgent(settings.getUserAgentString()));
+        web.addJavascriptInterface(new PlayerBridge(), "TrickcalPlayerApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -66,6 +98,9 @@ public final class MainActivity extends Activity {
                     String path = uri.getPath();
                     if (path != null && path.startsWith("/auth/") && path.endsWith("/start")) {
                         Toast.makeText(MainActivity.this, R.string.guest_login, Toast.LENGTH_LONG).show();
+                        return true;
+                    }
+                    if (isInAppBlockedDownloadPath(path)) {
                         return true;
                     }
                     return false;
