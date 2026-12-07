@@ -416,6 +416,7 @@ pub(crate) fn error(code: ErrorCode) -> ServerMsg {
         ErrorCode::NeedPersonality => "공명 사도의 성격을 골라 주세요.",
         ErrorCode::Locked => "사도 선택이 잠겼습니다.",
         ErrorCode::ApostleMissing => "모든 참가자가 사도를 골라야 합니다.",
+        ErrorCode::ApostleLocked => "아직 해금하지 않은 사도입니다.",
         ErrorCode::BadMessage => "잘못된 메시지입니다.",
         ErrorCode::RoomNotFound => "방을 찾을 수 없습니다.",
         ErrorCode::RoomFull => "방이 가득 찼습니다.",
@@ -501,5 +502,100 @@ mod tests {
         assert!(saw_update, "other peer must still receive the room update");
         fast.send(ClientMsg::Ping).await;
         assert_eq!(fast_rx.recv().await.unwrap(), ServerMsg::Pong);
+    }
+
+    async fn locked_probe(user: Option<AuthUser>, db: Option<SharedDb>, apostle: &str) -> ServerMsg {
+        let rooms = Rooms::new(TimerConfig::default()).with_db(db);
+        let (mut session, mut rx) = Session::with_user(rooms, user);
+        session
+            .send(ClientMsg::CreateRoom {
+                settings: None,
+                nickname: "probe".into(),
+                length: GameLength::Tonpuu,
+                public: false,
+                apostle: None,
+            })
+            .await;
+        rx.recv().await.unwrap();
+        while rx.try_recv().is_ok() {}
+        session
+            .send(ClientMsg::ChooseApostle {
+                apostle: apostle.into(),
+                personality: None,
+            })
+            .await;
+        rx.recv().await.unwrap()
+    }
+
+    fn account_db() -> (SharedDb, AuthUser) {
+        let db = crate::db::Db::open_in_memory([7; 32]).unwrap();
+        let id = db.find_or_create_user("test", "locked-probe", "probe", 0).unwrap();
+        (
+            std::sync::Arc::new(std::sync::Mutex::new(db)),
+            AuthUser {
+                id,
+                nickname: "probe".into(),
+            },
+        )
+    }
+
+    #[tokio::test]
+    async fn guest_cannot_choose_locked_apostle_but_can_choose_starter() {
+        let msg = locked_probe(None, None, "그윈").await;
+        assert!(matches!(
+            msg,
+            ServerMsg::Error {
+                code: ErrorCode::ApostleLocked,
+                ..
+            }
+        ));
+        let msg = locked_probe(None, None, "클로에").await;
+        assert!(matches!(msg, ServerMsg::Room(info) if info.seats[0].apostle.as_deref() == Some("클로에")));
+    }
+
+    #[tokio::test]
+    async fn account_chooses_only_unlocked_apostles() {
+        let (db, user) = account_db();
+        let msg = locked_probe(Some(user.clone()), Some(db.clone()), "그윈").await;
+        assert!(matches!(
+            msg,
+            ServerMsg::Error {
+                code: ErrorCode::ApostleLocked,
+                ..
+            }
+        ));
+        {
+            let guard = db.lock().unwrap();
+            let economy = crate::economy::shared();
+            let price = economy.sticker_price_for_apostle("그윈").expect("quest price");
+            guard.grant_currencies_for_test(user.id, 0, price).unwrap();
+            guard
+                .unlock_apostle_with_stickers(user.id, economy, "그윈", 0)
+                .unwrap();
+        }
+        let msg = locked_probe(Some(user), Some(db), "그윈").await;
+        assert!(matches!(msg, ServerMsg::Room(info) if info.seats[0].apostle.as_deref() == Some("그윈")));
+    }
+
+    #[tokio::test]
+    async fn create_room_drops_locked_home_apostle_for_guests() {
+        let rooms = Rooms::new(TimerConfig::default());
+        let (mut session, mut rx) = Session::new(rooms);
+        session
+            .send(ClientMsg::CreateRoom {
+                settings: None,
+                nickname: "probe".into(),
+                length: GameLength::Tonpuu,
+                public: false,
+                apostle: Some(protocol::ApostleChoice {
+                    apostle: "그윈".into(),
+                    personality: None,
+                }),
+            })
+            .await;
+        let ServerMsg::Joined { room, .. } = rx.recv().await.unwrap() else {
+            panic!("joined")
+        };
+        assert!(room.seats[0].apostle.is_none());
     }
 }

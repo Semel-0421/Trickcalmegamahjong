@@ -206,6 +206,7 @@ pub enum ErrorCode {
     NeedPersonality,
     Locked,
     ApostleMissing,
+    ApostleLocked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -236,6 +237,8 @@ pub struct ApostleInfo {
     pub limit: String,
     pub effect: String,
     pub kind: String,
+    /// Starter (기본) apostle: usable by guests and every account without unlocking.
+    pub starter: bool,
 }
 
 #[cfg(test)]

@@ -179,6 +179,7 @@ pub(crate) fn spawn_room(
         game_over_deadline: None,
         tracker: MatchTracker::default(),
     };
+    let apostle = apostle.filter(|choice| room.may_use_apostle(Seat(0), &choice.name));
     room.add(Seat(0), host, out, token, apostle);
     let mut idle_deadline = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
     tokio::spawn(async move {
@@ -441,6 +442,13 @@ impl Room {
                 apostle,
                 personality,
             })
+            .and_then(|choice| {
+                if self.may_use_apostle(seat, &choice.name) {
+                    Ok(choice)
+                } else {
+                    Err(ErrorCode::ApostleLocked)
+                }
+            })
             .map(|choice| {
                 let info = &mut self.info.seats[seat.0 as usize];
                 info.apostle = Some(choice.name);
@@ -464,6 +472,22 @@ impl Room {
         if let Err(code) = result {
             self.send(seat, error(code));
         }
+    }
+
+    /// Guests may use only starter apostles; accounts also use the ones they unlocked (Plan 25).
+    fn may_use_apostle(&self, seat: Seat, apostle: &str) -> bool {
+        let economy = crate::economy::shared();
+        if economy.is_starter_apostle(apostle) {
+            return true;
+        }
+        let Some(user) = self.users[seat.0 as usize] else {
+            return false;
+        };
+        let Some(db) = &self.db else { return false };
+        db.lock()
+            .ok()
+            .and_then(|db| db.is_apostle_unlocked(user, economy, apostle).ok())
+            .unwrap_or(false)
     }
 
     fn try_emote(&mut self, seat: Seat, emote: u8) -> bool {

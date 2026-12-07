@@ -61,6 +61,7 @@ fn apostles() -> &'static [ApostleInfo] {
                     ),
                     kind: v2
                         .map_or_else(|| meta.kind_label.clone(), |_| "패시브 / 액티브".to_owned()),
+                    starter: crate::economy::shared().is_starter_apostle(&meta.apostle),
                 }
             })
             .collect()
