@@ -89,7 +89,7 @@ test("picker_filters_by_race_and_search", () => {
 });
 
 test("picker hides unfinished apostles and sorts the playable roster by name", () => {
-  const unfinished = { ...chloe, name: "가비아" };
+  const unfinished = { ...chloe, name: "미등록 사도" };
   const { root } = setup({ screen: "room", room, seat: 0, catalog: [chloe, unfinished, ouros] });
   const list = () => Array.from(root.querySelectorAll<HTMLElement>("[data-apostle]"), card => card.dataset.apostle);
   expect(list()).toEqual(["우로스", "클로에"]);
