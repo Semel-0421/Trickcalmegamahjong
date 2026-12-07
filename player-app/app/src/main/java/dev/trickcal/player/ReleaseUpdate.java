@@ -75,4 +75,34 @@ final class ReleaseUpdate {
         }
         return null;
     }
+
+    /**
+     * Reads the /releases list (newest first). releases/latest skips prereleases, and every
+     * player build so far is a prerelease, so the first non-draft release with a player APK wins.
+     */
+    static ReleaseUpdate parseList(String json, String installedVersion) {
+        try {
+            JSONArray releases = new JSONArray(json);
+            for (int i = 0; i < releases.length(); i++) {
+                JSONObject release = releases.optJSONObject(i);
+                if (release == null || release.optBoolean("draft")) continue;
+                if (!hasPlayerApk(release)) continue;
+                return parse(release.toString(), installedVersion);
+            }
+        } catch (Exception ignored) {
+            // Malformed release data means no update offer.
+        }
+        return null;
+    }
+
+    private static boolean hasPlayerApk(JSONObject release) {
+        JSONArray assets = release.optJSONArray("assets");
+        if (assets == null) return false;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            String name = asset == null ? "" : asset.optString("name", "");
+            if (name.startsWith("trickcal-player-") && name.endsWith(".apk")) return true;
+        }
+        return false;
+    }
 }

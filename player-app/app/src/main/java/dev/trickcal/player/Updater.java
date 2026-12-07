@@ -23,7 +23,7 @@ import java.util.Locale;
 /** Checks GitHub Releases for a newer APK, downloads and verifies it, then opens the system installer. */
 final class Updater {
     private static final String LATEST =
-        "https://api.github.com/repos/Semel-0421/Trickcalmegamahjong/releases/latest";
+        "https://api.github.com/repos/Semel-0421/Trickcalmegamahjong/releases?per_page=10";
     private static final String PREFS = "updater";
     private static final String LAST_CHECK = "last_check";
     private static final long DAY_MS = 24L * 60 * 60 * 1000;
@@ -45,7 +45,7 @@ final class Updater {
             try {
                 String json = fetchText(LATEST);
                 prefs.edit().putLong(LAST_CHECK, System.currentTimeMillis()).apply();
-                ReleaseUpdate update = ReleaseUpdate.parse(json, BuildConfig.VERSION_NAME);
+                ReleaseUpdate update = ReleaseUpdate.parseList(json, BuildConfig.VERSION_NAME);
                 if (update != null) activity.runOnUiThread(() -> offer(update));
             } catch (Exception ignored) {
                 // Offline or rate-limited: try again at the next launch.

@@ -70,4 +70,16 @@ public class ReleaseUpdateTest {
         assertNull(ReleaseUpdate.parse("not json", "0.1.10-alpha"));
         assertNull(ReleaseUpdate.parse("{}", "0.1.10-alpha"));
     }
+
+    @Test
+    public void listSkipsDraftsAndReleasesWithoutPlayerApk() {
+        String d = "\"digest\":\"sha256:" + "a".repeat(64) + "\"";
+        String json = "[{\"draft\":true,\"tag_name\":\"v0.9.0\",\"assets\":[{\"name\":\"trickcal-player-v0.9.0.apk\",\"browser_download_url\":\"https://x/a.apk\"," + d + "}]},"
+            + "{\"tag_name\":\"v0.3.0\",\"assets\":[{\"name\":\"trickcal-admin-0.3.apk\"}]},"
+            + "{\"prerelease\":true,\"tag_name\":\"v0.2.0-alpha\",\"assets\":[{\"name\":\"trickcal-player-v0.2.0-alpha.apk\",\"size\":5,\"browser_download_url\":\"https://x/p.apk\"," + d + "}]}]";
+        ReleaseUpdate u = ReleaseUpdate.parseList(json, "0.1.10-alpha");
+        org.junit.Assert.assertNotNull(u);
+        org.junit.Assert.assertEquals("v0.2.0-alpha", u.version);
+        assertNull(ReleaseUpdate.parseList(json, "0.2.0"));
+    }
 }

@@ -8,7 +8,7 @@
 ## 흐름
 ```
 GitHub 릴리스에 trickcal-player-<버전>.apk 첨부 (기존 릴리스 절차)
-  → 앱 시작 시 https://api.github.com/repos/Semel-0421/Trickcalmegamahjong/releases/latest 조회
+  → 앱 시작 시 https://api.github.com/repos/Semel-0421/Trickcalmegamahjong/releases?per_page=10 조회 (latest는 사전 릴리스를 빼므로 목록에서 초안이 아닌 첫 플레이어 APK 릴리스)
   → 첨부 파일 중 trickcal-player-*.apk 찾기, 릴리스 버전이 설치 버전보다 높으면
   → "새 버전 X" 대화상자 (업데이트 / 나중에)
   → 다운로드 → SHA-256 확인(asset의 digest) → 안드로이드 설치 확인 창
