@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public final class PlayerBridgeTest {
@@ -25,7 +26,7 @@ public final class PlayerBridgeTest {
         assertEquals(BuildConfig.VERSION_NAME, bridge.getVersionName());
         assertEquals(BuildConfig.VERSION_CODE, bridge.getVersionCode());
         assertTrue("versionCode must exceed pre-Plan-29 code 2", bridge.getVersionCode() >= 5);
-        assertEquals("0.1.11-alpha", bridge.getVersionName());
+        assertNotNull("versionName must be usable by the updater", ReleaseUpdate.parseVersion(bridge.getVersionName()));
     }
 
     @Test
