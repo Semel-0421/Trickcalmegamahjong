@@ -10,6 +10,7 @@ pub mod db;
 mod dev_deal;
 pub mod download;
 pub mod economy;
+pub mod match_stats;
 pub mod matchmaking;
 mod play;
 pub mod progression;
