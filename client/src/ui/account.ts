@@ -1,5 +1,5 @@
 import {
-  changeNickname, fetchProviders, getAccount, logout, LOGIN_PATHS, needsNickname, PRIVACY_PATH, statsSummary,
+  changeNickname, fetchProviders, getAccount, lastProvider, logout, LOGIN_PATHS, needsNickname, PRIVACY_PATH, rememberProvider, statsSummary,
   subscribeAccount, type Account, type Providers,
 } from "../account";
 import {
@@ -246,12 +246,16 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
         nodes.push(info, missionsBtn, achievementsBtn, shopBtn, unlockBtn, menu);
       }
     } else {
-      for (const [key, label] of [["google", "Google로 로그인"], ["kakao", "카카오로 로그인"]] as const) {
+      const entries = [["google", "Google로 로그인"], ["kakao", "카카오로 로그인"]] as const;
+      const last = lastProvider();
+      const ordered = [...entries].sort((a, b) => Number(b[0] === last) - Number(a[0] === last));
+      for (const [key, label] of ordered) {
         if (!providers[key]) continue;
         const link = document.createElement("a");
         link.className = `account-button account-login account-login-${key}`;
         link.href = LOGIN_PATHS[key];
         link.textContent = label;
+        link.addEventListener("click", () => rememberProvider(key));
         nodes.push(link);
       }
     }

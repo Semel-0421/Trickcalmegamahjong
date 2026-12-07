@@ -37,8 +37,9 @@ describe("openAppDownloadDialog", () => {
       "버전 0.1.11-alpha · 8.0 MB · Android 8.0 이상",
     );
     expect(dialog.querySelector(".app-download-notice")?.textContent).toContain(
-      "안내: 현재 안드로이드 앱은 손님 대국 전용입니다. Google·카카오 소셜 로그인 및 랭크·재화·상점·전적 연동은 웹 브라우저에서 이용해 주세요.",
+      "안내: 앱에서도 Google·카카오로 로그인하면 웹과 같은 계정으로 랭크·재화·전적을 이어서 이용할 수 있습니다.",
     );
+    expect(dialog.querySelector(".app-download-notice")?.textContent).not.toContain("손님 대국 전용");
     expect(dialog.querySelector(".app-download-account-warn")).toBeNull();
     expect(dialog.querySelectorAll(".app-download-steps li")).toHaveLength(3);
     expect(dialog.querySelector(".app-download-tip")?.textContent).toBe(
@@ -58,7 +59,7 @@ describe("openAppDownloadDialog", () => {
     );
   });
 
-  it("shows logged-in account continuity warning and iOS notice when applicable", () => {
+  it("shows the iOS notice and no account-continuity warning when logged in", () => {
     setAccount({ nickname: "마작왕", stats: { games: 3, firsts: 1, rank_sum: 6 } });
     vi.stubGlobal("navigator", {
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15",
@@ -66,9 +67,7 @@ describe("openAppDownloadDialog", () => {
     });
 
     const dialog = openAppDownloadDialog(SAMPLE_META);
-    expect(dialog.querySelector(".app-download-account-warn")?.textContent).toBe(
-      "지금 웹에서 로그인한 계정 기록은 앱으로 이어지지 않습니다.",
-    );
+    expect(dialog.querySelector(".app-download-account-warn")).toBeNull();
     expect(dialog.querySelector(".app-download-ios-warn")?.textContent).toBe(
       "안드로이드 기기 전용 APK 파일입니다.",
     );

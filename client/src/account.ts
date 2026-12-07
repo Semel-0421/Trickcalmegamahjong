@@ -7,6 +7,25 @@ export type Providers = { google: boolean; kakao: boolean };
 
 export const LOGIN_PATHS = { google: "/auth/google/start", kakao: "/auth/kakao/start" } as const;
 export const PRIVACY_PATH = "/privacy";
+const LAST_PROVIDER_KEY = "trickcal.lastProvider";
+
+/** The provider used for the last login attempt, so its button can be listed first. */
+export function lastProvider(): keyof Providers | null {
+  try {
+    const value = localStorage.getItem(LAST_PROVIDER_KEY);
+    return value === "google" || value === "kakao" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberProvider(key: keyof Providers): void {
+  try {
+    localStorage.setItem(LAST_PROVIDER_KEY, key);
+  } catch {
+    // Storage may be unavailable; the order is only a convenience.
+  }
+}
 const TIMEOUT_MS = 4000;
 
 async function call(path: string, init: RequestInit = {}): Promise<Response | null> {

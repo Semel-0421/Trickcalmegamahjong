@@ -93,6 +93,15 @@ const net = new Net(msg => {
       || (msg.type === "error" && state.screen === "table")) draw();
   });
 });
+{
+  const params = new URLSearchParams(location.search);
+  if (params.get("login") === "failed") {
+    params.delete("login");
+    const query = params.toString();
+    history.replaceState(null, "", location.pathname + (query ? `?${query}` : "") + location.hash);
+    showToast("로그인하지 못했습니다. 다시 시도해 주세요.");
+  }
+}
 function send(msg: ClientMsg): boolean {
   if (msg.type === "act" && state.pending) return false;
   if (!net.send(msg)) {

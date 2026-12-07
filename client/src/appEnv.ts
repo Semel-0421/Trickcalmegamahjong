@@ -86,7 +86,7 @@ function normalizeDownloadMeta(raw: unknown): DownloadMeta | null {
   const minSdk = typeof record.min_sdk === "number" && Number.isFinite(record.min_sdk)
     ? record.min_sdk
     : 26;
-  const guestOnly = typeof record.guest_only === "boolean" ? record.guest_only : true;
+  const guestOnly = typeof record.guest_only === "boolean" ? record.guest_only : false;
 
   if (
     record.available === true

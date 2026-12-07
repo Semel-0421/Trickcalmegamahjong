@@ -49,6 +49,19 @@ test("both providers show login links next to the guest start", async () => {
   expect(screen.querySelector("[data-practice]")).not.toBeNull();
 });
 
+test("the last used provider is listed first and remembered on click", async () => {
+  localStorage.removeItem("trickcal.lastProvider");
+  const first = await mount();
+  expect(logins(first).map(link => link.textContent)).toEqual(["Google로 로그인", "카카오로 로그인"]);
+  logins(first)[1]!.addEventListener("click", event => event.preventDefault());
+  logins(first)[1]!.click();
+  expect(localStorage.getItem("trickcal.lastProvider")).toBe("kakao");
+  document.body.replaceChildren();
+  const second = await mount();
+  expect(logins(second).map(link => link.textContent)).toEqual(["카카오로 로그인", "Google로 로그인"]);
+  localStorage.removeItem("trickcal.lastProvider");
+});
+
 test("only configured providers are shown, and none when both are off", async () => {
   routes["GET /auth/providers"] = { body: { google: false, kakao: true } };
   expect((await mount()).querySelectorAll(".account-login")).toHaveLength(1);

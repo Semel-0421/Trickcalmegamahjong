@@ -1,4 +1,3 @@
-import { getAccount } from "../account";
 import { formatBytesMb, isIosBrowser, type AvailableDownloadMeta } from "../appEnv";
 
 const FOCUSABLE = "a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])";
@@ -60,17 +59,10 @@ export function openAppDownloadDialog(
 
   const noticeBox = document.createElement("div");
   noticeBox.className = "app-download-notice";
-  const guestNotice = document.createElement("p");
-  guestNotice.textContent =
-    "안내: 현재 안드로이드 앱은 손님 대국 전용입니다. Google·카카오 소셜 로그인 및 랭크·재화·상점·전적 연동은 웹 브라우저에서 이용해 주세요.";
-  noticeBox.append(guestNotice);
-
-  if (getAccount() !== null) {
-    const accountWarn = document.createElement("p");
-    accountWarn.className = "app-download-account-warn";
-    accountWarn.textContent = "지금 웹에서 로그인한 계정 기록은 앱으로 이어지지 않습니다.";
-    noticeBox.append(accountWarn);
-  }
+  const loginNotice = document.createElement("p");
+  loginNotice.textContent =
+    "안내: 앱에서도 Google·카카오로 로그인하면 웹과 같은 계정으로 랭크·재화·전적을 이어서 이용할 수 있습니다.";
+  noticeBox.append(loginNotice);
 
   dialog.append(title, metaLine, noticeBox);
 
@@ -87,7 +79,7 @@ export function openAppDownloadDialog(
   for (const stepText of [
     "아래 'APK 다운로드' 버튼을 눌러 trickcal-mahjong.apk 파일을 받습니다.",
     "다운로드 알림 또는 파일 앱에서 APK를 엽니다. ('출처를 알 수 없는 앱 설치 허용' 안내가 나오면 허용해 주세요.)",
-    "설치 후 앱을 실행하면 바로 손님 대국을 플레이할 수 있습니다.",
+    "설치 후 앱을 실행하고 로그인하거나 손님으로 바로 플레이할 수 있습니다.",
   ]) {
     const li = document.createElement("li");
     li.textContent = stepText;
