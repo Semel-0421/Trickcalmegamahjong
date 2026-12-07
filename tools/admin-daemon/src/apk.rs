@@ -265,7 +265,7 @@ impl PlayerMeta {
             guest_only: v
                 .get("guest_only")
                 .and_then(|x| x.as_bool())
-                .unwrap_or(true),
+                .unwrap_or(false),
         })
     }
 }
@@ -850,7 +850,7 @@ impl PlayerBuilder {
             commit,
             game_url,
             min_sdk: 26,
-            guest_only: true,
+            guest_only: false,
         };
         let meta_tmp = self.download_dir.join(format!("{PLAYER_META_FILE}.tmp"));
         let meta_dst = self.download_dir.join(PLAYER_META_FILE);
