@@ -3,9 +3,9 @@ import writtenLines from "./apostle-lines.json";
 import portraits from "./apostle-portraits.json";
 import { apostleLine, linesFor } from "./lines";
 
-test("every apostle with written lines is playable and covers each situation", () => {
-  for (const name of Object.keys(writtenLines)) {
-    expect(Object.keys(portraits), name).toContain(name);
+test("every playable apostle has written lines for each situation", () => {
+  expect(Object.keys(writtenLines).sort()).toEqual(Object.keys(portraits).sort());
+  for (const name of Object.keys(portraits)) {
     for (const situation of ["home", "riichi", "tsumo", "ron", "dealin", "ability", "draw"] as const) {
       const line = apostleLine(name, situation, () => 0);
       expect(line, `${name} ${situation}`).toBeTruthy();
