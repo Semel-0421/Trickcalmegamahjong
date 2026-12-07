@@ -46,7 +46,7 @@ fn default_min_sdk() -> i64 {
 }
 
 fn default_guest_only() -> bool {
-    true
+    false
 }
 
 pub fn routes() -> Router<AppState> {
@@ -92,7 +92,7 @@ fn unavailable_json() -> serde_json::Value {
         "sha256": null,
         "built_at": null,
         "min_sdk": 26,
-        "guest_only": true,
+        "guest_only": false,
     })
 }
 

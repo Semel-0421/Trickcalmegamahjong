@@ -39,7 +39,7 @@ async fn missing_apk_returns_unavailable_meta_and_404_binary() {
     assert!(meta["download_url"].is_null());
     assert!(meta["version_code"].is_null());
     assert_eq!(meta["min_sdk"], 26);
-    assert_eq!(meta["guest_only"], true);
+    assert_eq!(meta["guest_only"], false);
 
     let apk_res = router
         .oneshot(

@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 pub type SharedDb = Arc<Mutex<Db>>;
@@ -26,6 +26,15 @@ pub type SharedDb = Arc<Mutex<Db>>;
 pub const SESSION_COOKIE: &str = "tc_session";
 const SESSION_TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const OAUTH_TTL_S: u32 = 600;
+const HANDOFF_TTL: Duration = Duration::from_secs(60);
+const HANDOFF_MAX: usize = 1024;
+
+/// A finished app login waiting for the app to claim it with its nonce.
+struct Handoff {
+    token: String,
+    app_hash: String,
+    deadline: Instant,
+}
 
 /// Provider endpoints; injectable so tests can point them at a local fake.
 #[derive(Clone, Debug)]
@@ -55,6 +64,9 @@ pub struct Auth {
     secrets: Arc<Secrets>,
     urls: Arc<ProviderUrls>,
     http: reqwest::Client,
+    /// One-time app handoffs keyed by the SHA-256 of the code; memory only.
+    handoffs: Arc<Mutex<HashMap<String, Handoff>>>,
+    handoff_ttl: Duration,
 }
 
 impl Auth {
@@ -67,7 +79,44 @@ impl Auth {
                 .timeout(Duration::from_secs(10))
                 .build()
                 .expect("http client"),
+            handoffs: Arc::new(Mutex::new(HashMap::new())),
+            handoff_ttl: HANDOFF_TTL,
         }
+    }
+
+    /// Overrides the app handoff lifetime (tests).
+    pub fn with_handoff_ttl(mut self, ttl: Duration) -> Self {
+        self.handoff_ttl = ttl;
+        self
+    }
+
+    fn store_handoff(&self, code: &str, token: String, app_hash: String) -> bool {
+        let Ok(mut map) = self.handoffs.lock() else {
+            return false;
+        };
+        let now = Instant::now();
+        map.retain(|_, h| h.deadline > now);
+        if map.len() >= HANDOFF_MAX {
+            return false;
+        }
+        map.insert(
+            code_key(code),
+            Handoff {
+                token,
+                app_hash,
+                deadline: now + self.handoff_ttl,
+            },
+        );
+        true
+    }
+
+    /// Consumes a handoff (always, so a wrong nonce burns the code) and returns
+    /// the session token only for an unexpired code with the matching nonce.
+    fn take_handoff(&self, code: &str, nonce: &str) -> Option<String> {
+        let h = self.handoffs.lock().ok()?.remove(&code_key(code))?;
+        let expected = URL_SAFE_NO_PAD.encode(Sha256::digest(nonce.as_bytes()));
+        (h.deadline > Instant::now() && ct_eq(expected.as_bytes(), h.app_hash.as_bytes()))
+            .then_some(h.token)
     }
 
     pub fn db(&self) -> &SharedDb {
@@ -118,9 +167,31 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/providers", get(providers))
         .route("/auth/{provider}/start", get(start))
         .route("/auth/{provider}/callback", get(callback))
+        .route("/auth/app/complete", get(app_complete))
         .route("/auth/logout", post(logout))
         .route("/me", get(me).delete(delete_me))
         .route("/me/nickname", post(set_nickname))
+}
+
+fn code_key(code: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(code.as_bytes()))
+}
+
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// `app` is the base64url SHA-256 of the app's nonce: exactly 43 URL-safe chars.
+fn valid_app_hash(s: &str) -> bool {
+    s.len() == 43 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn found(location: &str) -> Response {
+    let mut res = status(StatusCode::FOUND);
+    if let Ok(v) = HeaderValue::from_str(location) {
+        res.headers_mut().insert(header::LOCATION, v);
+    }
+    res
 }
 
 fn now() -> i64 {
@@ -232,7 +303,11 @@ fn redirect_uri(auth: &Auth, provider: Provider) -> Option<String> {
     ))
 }
 
-async fn start(State(state): State<AppState>, Path(name): Path<String>) -> Response {
+async fn start(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
     let Some(auth) = state.auth.clone() else {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     };
@@ -245,7 +320,12 @@ async fn start(State(state): State<AppState>, Path(name): Path<String>) -> Respo
     let (Some(oauth_state), Some(verifier)) = (random_b64(16), random_b64(32)) else {
         return status(StatusCode::INTERNAL_SERVER_ERROR);
     };
-    let (base, client_id, cookie) = match provider {
+    let app_hash = match query.get("app") {
+        Some(h) if valid_app_hash(h) => Some(h.as_str()),
+        Some(_) => return status(StatusCode::BAD_REQUEST),
+        None => None,
+    };
+    let (base, client_id, mut cookie) = match provider {
         Provider::Google => (
             &auth.urls.google_auth,
             auth.secrets.google_client_id.clone().unwrap_or_default(),
@@ -257,6 +337,13 @@ async fn start(State(state): State<AppState>, Path(name): Path<String>) -> Respo
             oauth_state.clone(),
         ),
     };
+    if let Some(h) = app_hash {
+        // state.verifier.apphash (Kakao ignores the verifier).
+        cookie = match provider {
+            Provider::Google => format!("{cookie}.{h}"),
+            Provider::Kakao => format!("{cookie}.{verifier}.{h}"),
+        };
+    }
     let Ok(mut url) = reqwest::Url::parse(base) else {
         return status(StatusCode::INTERNAL_SERVER_ERROR);
     };
@@ -296,22 +383,29 @@ async fn callback(
     let Some(redirect) = redirect_uri(&auth, provider) else {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     };
-    let (Some(cookie), Some(state_param), Some(code)) = (
-        cookie_value(&headers, &provider.oauth_cookie()),
-        query.get("state"),
-        query.get("code"),
-    ) else {
+    let Some(cookie) = cookie_value(&headers, &provider.oauth_cookie()) else {
         return status(StatusCode::BAD_REQUEST);
     };
-    let (expected_state, verifier) = match cookie.split_once('.') {
-        Some((s, v)) => (s, Some(v)),
-        None => (cookie.as_str(), None),
+    let mut parts = cookie.splitn(3, '.');
+    let expected_state = parts.next().unwrap_or_default();
+    let verifier = parts.next();
+    let app_hash = parts.next().filter(|h| valid_app_hash(h));
+    let fail = |code: StatusCode| match app_hash {
+        Some(_) => {
+            let mut res = found("trickcal://auth?error=1");
+            set_cookie(&mut res, oauth_cookie(provider, "", 0));
+            res
+        }
+        None => status(code),
+    };
+    let (Some(state_param), Some(code)) = (query.get("state"), query.get("code")) else {
+        return fail(StatusCode::BAD_REQUEST);
     };
     if expected_state.is_empty() || expected_state != state_param {
         return status(StatusCode::BAD_REQUEST);
     }
     let Ok(provider_user) = exchange(&auth, provider, code, &redirect, verifier).await else {
-        return status(StatusCode::BAD_GATEWAY);
+        return fail(StatusCode::BAD_GATEWAY);
     };
     let nickname = format!("손님{:04}", rand::random_range(0..10_000u32));
     let token = {
@@ -325,11 +419,42 @@ async fn callback(
     let Ok(token) = token else {
         return status(StatusCode::INTERNAL_SERVER_ERROR);
     };
+    if let Some(app_hash) = app_hash {
+        let Some(handoff) = random_b64(32) else {
+            return fail(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        if !auth.store_handoff(&handoff, token, app_hash.to_string()) {
+            return fail(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+        let mut res = found(&format!("trickcal://auth?code={handoff}"));
+        set_cookie(&mut res, oauth_cookie(provider, "", 0));
+        return res;
+    }
     let mut res = status(StatusCode::FOUND);
     res.headers_mut()
         .insert(header::LOCATION, HeaderValue::from_static("/"));
     set_cookie(&mut res, session_cookie(&token, SESSION_TTL.as_secs()));
     set_cookie(&mut res, oauth_cookie(provider, "", 0));
+    res
+}
+
+/// Claims an app handoff: needs both the one-time code and the app's nonce.
+async fn app_complete(
+    State(state): State<AppState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let Some(auth) = state.auth.clone() else {
+        return status(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let token = match (query.get("code"), query.get("nonce")) {
+        (Some(code), Some(nonce)) => auth.take_handoff(code, nonce),
+        _ => None,
+    };
+    let Some(token) = token else {
+        return found("/?login=failed");
+    };
+    let mut res = found("/");
+    set_cookie(&mut res, session_cookie(&token, SESSION_TTL.as_secs()));
     res
 }
 

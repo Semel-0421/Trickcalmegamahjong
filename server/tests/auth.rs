@@ -637,3 +637,184 @@ async fn game_records_only_logged_in_seats() {
         "an account outside the game is untouched"
     );
 }
+
+const NONCE: &str = "app-nonce-for-tests";
+
+fn nonce_hash(nonce: &str) -> String {
+    use sha2::{Digest, Sha256};
+    URL_SAFE_NO_PAD.encode(Sha256::digest(nonce.as_bytes()))
+}
+
+/// App flow up to the callback; returns the callback reply.
+async fn app_login(state: &AppState, provider: &str, nonce: &str) -> Reply {
+    let start = call(
+        state,
+        Method::GET,
+        &format!("/auth/{provider}/start?app={}", nonce_hash(nonce)),
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(start.status, StatusCode::FOUND);
+    let location = reqwest::Url::parse(start.headers[header::LOCATION].to_str().unwrap()).unwrap();
+    let q: std::collections::HashMap<_, _> = location.query_pairs().into_owned().collect();
+    assert!(!q.contains_key("app"), "app hash must not go to the provider");
+    let cookie = pair(&start.cookie(&format!("tc_oauth_{provider}")).unwrap());
+    call(
+        state,
+        Method::GET,
+        &format!("/auth/{provider}/callback?code=thecode&state={}", q["state"]),
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await
+}
+
+fn handoff_code(callback: &Reply) -> String {
+    assert_eq!(callback.status, StatusCode::FOUND);
+    assert!(callback.cookie("tc_session").is_none());
+    let loc = callback.headers[header::LOCATION].to_str().unwrap();
+    loc.strip_prefix("trickcal://auth?code=").expect(loc).to_string()
+}
+
+async fn complete(state: &AppState, code: &str, nonce: &str) -> Reply {
+    call(
+        state,
+        Method::GET,
+        &format!("/auth/app/complete?code={code}&nonce={nonce}"),
+        None,
+        None,
+        None,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn app_flow_hands_off_session_once() {
+    let (base, _) = fake_provider().await;
+    let state = state_with(secrets(Some(PUBLIC), true, true), urls(&base));
+    for provider in ["google", "kakao"] {
+        let callback = app_login(&state, provider, NONCE).await;
+        let code = handoff_code(&callback);
+        let ok = complete(&state, &code, NONCE).await;
+        assert_eq!(ok.status, StatusCode::FOUND);
+        assert_eq!(ok.headers[header::LOCATION], "/");
+        let me = call(
+            &state,
+            Method::GET,
+            "/me",
+            Some(&session_cookie(&ok)),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(me.status, StatusCode::OK);
+
+        let again = complete(&state, &code, NONCE).await;
+        assert_eq!(again.headers[header::LOCATION], "/?login=failed");
+        assert!(again.cookie("tc_session").is_none());
+    }
+}
+
+#[tokio::test]
+async fn app_flow_rejects_wrong_nonce_and_burns_code() {
+    let (base, _) = fake_provider().await;
+    let state = state_with(secrets(Some(PUBLIC), true, false), urls(&base));
+    let code = handoff_code(&app_login(&state, "google", NONCE).await);
+    let bad = complete(&state, &code, "other-nonce").await;
+    assert_eq!(bad.headers[header::LOCATION], "/?login=failed");
+    assert!(bad.cookie("tc_session").is_none());
+    let good = complete(&state, &code, NONCE).await;
+    assert_eq!(good.headers[header::LOCATION], "/?login=failed");
+
+    let missing = call(&state, Method::GET, "/auth/app/complete", None, None, None).await;
+    assert_eq!(missing.headers[header::LOCATION], "/?login=failed");
+}
+
+#[tokio::test]
+async fn app_flow_rejects_expired_code() {
+    let (base, _) = fake_provider().await;
+    let auth = Auth::new(
+        Db::open_in_memory([7; 32]).unwrap(),
+        secrets(Some(PUBLIC), true, false),
+        urls(&base),
+    )
+    .with_handoff_ttl(Duration::ZERO);
+    let state = AppState::default().with_auth(auth);
+    let code = handoff_code(&app_login(&state, "google", NONCE).await);
+    let r = complete(&state, &code, NONCE).await;
+    assert_eq!(r.headers[header::LOCATION], "/?login=failed");
+    assert!(r.cookie("tc_session").is_none());
+}
+
+#[tokio::test]
+async fn app_flow_provider_cancel_returns_error_deeplink() {
+    let (base, _) = fake_provider().await;
+    let state = state_with(secrets(Some(PUBLIC), true, true), urls(&base));
+    for provider in ["google", "kakao"] {
+        let start = call(
+            &state,
+            Method::GET,
+            &format!("/auth/{provider}/start?app={}", nonce_hash(NONCE)),
+            None,
+            None,
+            None,
+        )
+        .await;
+        let cookie = pair(&start.cookie(&format!("tc_oauth_{provider}")).unwrap());
+        let r = call(
+            &state,
+            Method::GET,
+            &format!("/auth/{provider}/callback?error=access_denied&state=x"),
+            Some(&cookie),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::FOUND);
+        assert_eq!(r.headers[header::LOCATION], "trickcal://auth?error=1");
+        assert!(r.cookie("tc_session").is_none());
+    }
+}
+
+#[tokio::test]
+async fn app_start_rejects_malformed_hash_and_browser_flow_is_unchanged() {
+    let (base, _) = fake_provider().await;
+    let state = state_with(secrets(Some(PUBLIC), true, true), urls(&base));
+    let bad = call(
+        &state,
+        Method::GET,
+        "/auth/google/start?app=short",
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+
+    // Browser flow: oauth cookie has no app segment; session cookie is set directly.
+    let (start, callback) = login(&state, "google").await;
+    let oauth = pair(&start.cookie("tc_oauth_google").unwrap());
+    assert_eq!(oauth.matches('.').count(), 1);
+    let (start, _) = login(&state, "kakao").await;
+    assert_eq!(pair(&start.cookie("tc_oauth_kakao").unwrap()).matches('.').count(), 0);
+    assert_eq!(callback.status, StatusCode::FOUND);
+    assert_eq!(callback.headers[header::LOCATION], "/");
+    assert!(callback.cookie("tc_session").is_some());
+
+    // Browser flow without a code stays a plain 400.
+    let start = call(&state, Method::GET, "/auth/google/start", None, None, None).await;
+    let cookie = pair(&start.cookie("tc_oauth_google").unwrap());
+    let r = call(
+        &state,
+        Method::GET,
+        "/auth/google/callback?error=access_denied&state=x",
+        Some(&cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}
