@@ -88,6 +88,7 @@ public final class MainActivity extends Activity {
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         loadGame();
+        new Updater(this).checkIfDue();
     }
 
     private void loadGame() {

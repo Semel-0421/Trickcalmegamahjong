@@ -39,6 +39,12 @@ android {
     }
 }
 
+dependencies {
+    implementation("androidx.core:core:1.13.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}
+
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst { check(endpoint != null) { "Set -PgameUrl to the public HTTPS game origin." } }
 }
