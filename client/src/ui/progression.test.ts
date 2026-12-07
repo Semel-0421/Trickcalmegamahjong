@@ -27,7 +27,7 @@ const sampleProgress = (): FullProgress => ({
     { id: "ability_or_riichi", label: "능력 또는 리치 1회 사용", count: 1, target: 1, claimed: false },
   ],
   daily_bonus_claimed: false,
-  unlocked_apostles: ["네르"],
+  unlocked_apostles: ["미등록 사도"],
   quests: [
     { apostle: "네르", grade: 3, difficulty: "★", description: "쯔모로 화료 누적 1회", count: 1, target: 1, sticker_price: 3, unlocked: true },
     { apostle: "로니", grade: 3, difficulty: "★", description: "점수 1위에게서 론 누적 1회", count: 0, target: 1, sticker_price: 3, unlocked: false },
@@ -51,7 +51,7 @@ afterEach(() => {
 
 describe("outside-match progression UI (Plan 25)", () => {
   it("allows selecting unlocked unimplemented apostles and applies cosmetic CSS vars", () => {
-    const locked = { name: "네르", race: "요정", personality: "cool", role: "", desc: "" } as never;
+    const locked = { name: "미등록 사도", race: "요정", personality: "cool", role: "", desc: "" } as never;
     expect(isSelectableApostle(locked)).toBe(false);
 
     const prog = sampleProgress();

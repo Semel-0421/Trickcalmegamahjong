@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
+import writtenLines from "./apostle-lines.json";
 import portraits from "./apostle-portraits.json";
 import { apostleLine, linesFor } from "./lines";
 
 test("every playable apostle has written lines for each situation", () => {
+  expect(Object.keys(writtenLines).sort()).toEqual(Object.keys(portraits).sort());
   for (const name of Object.keys(portraits)) {
     for (const situation of ["home", "riichi", "tsumo", "ron", "dealin", "ability", "draw"] as const) {
       const line = apostleLine(name, situation, () => 0);
