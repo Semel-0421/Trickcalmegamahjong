@@ -2,11 +2,13 @@
 //!
 //! Every `interval`, fetch `origin/<branch>`. When it moved, check it out (detached, clean tree
 //! only), rebuild what the change needs, and restart only the affected processes:
-//! - client files: nothing (Vite hot-reloads them for connected players)
+//! - client files: restart the client (`npm run serve` rebuilds the static bundle and starts `vite preview`)
 //! - client/package-lock.json: `npm ci`, then restart the client
 //! - engine / engine-wasm: rebuild the wasm, then restart the client
 //! - Rust crates or Cargo files: restart the server (`cargo run` rebuilds it)
-//! - admin-app: rebuild the phone app APK in the background (served at /app/apk)
+//! - admin-app: rebuild the admin phone app APK in the background (served at /app/apk)
+//! - player-app: rebuild the public player APK in the background (written to downloads/)
+//! - tools/admin-daemon: log an operator notice to re-run `tools/install-always-on.ps1`
 use crate::{apk, procs::Stack};
 use std::{path::Path, process::Command, sync::Arc, time::Duration};
 
@@ -17,6 +19,8 @@ pub struct Plan {
     pub restart_client: bool,
     pub restart_server: bool,
     pub build_apk: bool,
+    pub build_player_apk: bool,
+    pub daemon_changed: bool,
 }
 
 /// What a set of changed paths requires.
@@ -28,7 +32,7 @@ pub fn plan(changed: &[&str]) -> Plan {
             p.npm_ci = true;
             p.restart_client = true;
         }
-        if f == "client/vite.config.ts" {
+        if f.starts_with("client/") {
             p.restart_client = true;
         }
         if f.starts_with("engine/") || f.starts_with("engine-wasm/") {
@@ -43,6 +47,12 @@ pub fn plan(changed: &[&str]) -> Plan {
         }
         if f.starts_with("admin-app/") {
             p.build_apk = true;
+        }
+        if f.starts_with("player-app/") {
+            p.build_player_apk = true;
+        }
+        if f.starts_with("tools/admin-daemon/") {
+            p.daemon_changed = true;
         }
     }
     p
@@ -190,7 +200,13 @@ fn step(root: &Path, branch: &str) -> Result<Option<(String, Plan)>, String> {
     Ok(Some((subject, p)))
 }
 
-pub async fn watch(stack: Arc<Stack>, app: apk::Builder, branch: String, interval: Duration) {
+pub async fn watch(
+    stack: Arc<Stack>,
+    app: apk::Builder,
+    player_app: apk::PlayerBuilder,
+    branch: String,
+    interval: Duration,
+) {
     let root = stack.root().to_path_buf();
     let mut last_error: Option<String> = None;
     loop {
@@ -204,8 +220,19 @@ pub async fn watch(stack: Arc<Stack>, app: apk::Builder, branch: String, interva
             Ok(Some((subject, p))) => {
                 last_error = None;
                 stack.log_event("deploy", subject).await;
+                if p.daemon_changed {
+                    stack
+                        .log_event(
+                            "daemon-update-needed",
+                            "관리 프로그램 코드가 변경되었습니다. 일반 PowerShell에서 tools/install-always-on.ps1을 다시 실행하세요",
+                        )
+                        .await;
+                }
                 if p.build_apk {
                     spawn_apk_build(stack.clone(), app.clone());
+                }
+                if p.build_player_apk {
+                    maybe_spawn_player_apk_build(stack.clone(), player_app.clone(), true);
                 }
                 if stack.is_live().await {
                     if p.restart_server {
@@ -216,7 +243,11 @@ pub async fn watch(stack: Arc<Stack>, app: apk::Builder, branch: String, interva
                     }
                 }
             }
-            Ok(None) => last_error = None,
+            Ok(None) => {
+                last_error = None;
+                // Retry once Tailscale Funnel comes online after boot if no player APK is built yet.
+                maybe_spawn_player_apk_build(stack.clone(), player_app.clone(), false);
+            }
             Err(e) => {
                 // Log each distinct failure once, not every poll.
                 if last_error.as_ref() != Some(&e) {
@@ -229,7 +260,7 @@ pub async fn watch(stack: Arc<Stack>, app: apk::Builder, branch: String, interva
     }
 }
 
-/// Builds the phone app in the background and logs the outcome.
+/// Builds the admin phone app in the background and logs the outcome.
 pub fn spawn_apk_build(stack: Arc<Stack>, app: apk::Builder) {
     tokio::spawn(async move {
         stack.log_event("app-build", "휴대폰 앱 빌드 시작").await;
@@ -245,6 +276,42 @@ pub fn spawn_apk_build(stack: Arc<Stack>, app: apk::Builder) {
     });
 }
 
+/// Builds the public player APK in the background when needed (or forced by a `player-app/` deploy).
+pub fn maybe_spawn_player_apk_build(
+    stack: Arc<Stack>,
+    player: apk::PlayerBuilder,
+    force_clear_failed: bool,
+) {
+    tokio::spawn(async move {
+        if !force_clear_failed && !player.should_trigger_auto_build().await {
+            return;
+        }
+        stack
+            .log_event("player-app-build", "플레이어 앱 빌드 시작")
+            .await;
+        match player.build(force_clear_failed).await {
+            Some(Ok(outcome)) => {
+                if outcome.created_key {
+                    stack
+                        .log_event(
+                            "player-app-key-created",
+                            "플레이어 앱 서명 키가 생성되었습니다. keys 폴더를 별도 안전한 곳에 백업하세요",
+                        )
+                        .await;
+                }
+                stack
+                    .log_event(
+                        "player-app-build",
+                        format!("플레이어 앱 {} 준비됨", outcome.meta.version_name),
+                    )
+                    .await;
+            }
+            Some(Err(e)) => stack.log_event("player-app-build-error", e).await,
+            None => {}
+        }
+    });
+}
+
 /// Current commit of the live checkout, for /status.
 pub fn current_commit(root: &Path) -> Option<String> {
     git(root, &["log", "-1", "--format=%h %s"]).ok()
@@ -255,8 +322,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn client_source_needs_nothing() {
-        assert_eq!(plan(&["client/src/main.ts", "docs/x.md"]), Plan::default());
+    fn docs_only_needs_nothing_while_client_source_restarts_static_preview() {
+        assert_eq!(plan(&["docs/x.md"]), Plan::default());
+        assert_eq!(
+            plan(&["client/src/main.ts", "docs/x.md"]),
+            Plan {
+                restart_client: true,
+                ..Plan::default()
+            }
+        );
     }
 
     #[test]
@@ -289,6 +363,24 @@ mod tests {
             plan(&["admin-app/app/build.gradle.kts"]),
             Plan {
                 build_apk: true,
+                ..Plan::default()
+            }
+        );
+    }
+
+    #[test]
+    fn player_app_and_daemon_changes_set_flags() {
+        assert_eq!(
+            plan(&["player-app/app/build.gradle.kts"]),
+            Plan {
+                build_player_apk: true,
+                ..Plan::default()
+            }
+        );
+        assert_eq!(
+            plan(&["tools/admin-daemon/src/apk.rs"]),
+            Plan {
+                daemon_changed: true,
                 ..Plan::default()
             }
         );

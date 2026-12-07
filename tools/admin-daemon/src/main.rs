@@ -37,6 +37,8 @@ struct App {
     remote_urls: Arc<RwLock<Vec<String>>>,
     /// Phone app builds served at /app/version and /app/apk.
     apk: apk::Builder,
+    /// Public player APK builds written to downloads/ for the game server.
+    player_apk: apk::PlayerBuilder,
     /// Encrypted R2 backups of the login database.
     backup: Arc<backup::Backup>,
 }
@@ -370,7 +372,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         token: Arc::new(token),
         remote_url: Arc::new(RwLock::new(None)),
         remote_urls: Arc::new(RwLock::new(Vec::new())),
-        apk: apk::Builder::new(root, dir.join("apk")),
+        apk: apk::Builder::new(root.clone(), dir.join("apk")),
+        player_apk: apk::PlayerBuilder::new(
+            root,
+            dir.clone(),
+            apk::PlayerBuilder::default_download_dir(&dir),
+        ),
         backup: backup::Backup::from_admin_dir(&dir),
     };
     tokio::spawn(app.stack.clone().watch());
@@ -385,16 +392,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         let (stack, prep_root) = (app.stack.clone(), app.stack.root().to_path_buf());
         let builder = app.apk.clone();
+        let player_builder = app.player_apk.clone();
         if builder.is_stale() {
             deploy::spawn_apk_build(stack.clone(), builder.clone());
         }
         tokio::spawn(async move {
+            deploy::maybe_spawn_player_apk_build(stack.clone(), player_builder.clone(), false);
             if let Ok(Err(e)) =
                 tokio::task::spawn_blocking(move || deploy::prepare(&prep_root)).await
             {
                 stack.log_event("deploy-error", e).await;
             }
-            deploy::watch(stack, builder, branch, std::time::Duration::from_secs(30)).await;
+            deploy::watch(
+                stack,
+                builder,
+                player_builder,
+                branch,
+                std::time::Duration::from_secs(30),
+            )
+            .await;
         });
     }
 
@@ -431,6 +447,11 @@ mod tests {
             stack: Arc::new(Stack::new(tmp.clone(), tmp.clone())),
             token: Arc::new("t".repeat(40)),
             apk: apk::Builder::new(tmp.clone(), tmp.join("apk-none")),
+            player_apk: apk::PlayerBuilder::new(
+                tmp.clone(),
+                tmp.join("no-admin"),
+                tmp.join("downloads-none"),
+            ),
             backup: backup::Backup::new(&tmp.join("no-admin"), None),
             remote_url: Arc::new(RwLock::new(Some("http://100.64.0.1:8790".into()))),
             remote_urls: Arc::new(RwLock::new(vec![
