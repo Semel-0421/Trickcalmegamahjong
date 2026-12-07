@@ -6,6 +6,8 @@ import type { GameLength } from "../protocol/GameLength";
 import type { RoomSettings } from "../protocol/RoomSettings";
 import type { ApostleChoice } from "../protocol/ApostleChoice";
 import { optionsButton } from "./options";
+import { appDownloadIconButton } from "./appDownload";
+import { fetchDownloadMeta, isPlayerAppWebView } from "../appEnv";
 import { accountPanel } from "./account";
 import { getAccount, subscribeAccount } from "../account";
 import { loadNickname } from "../nickname";
@@ -166,7 +168,15 @@ export function lobby(
   codex.title = "도감";
   codex.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/></svg>';
   tools.append(codex);
-  screen.querySelector(".home-options")!.append(optionsButton({ compact: true, lobbyBackground: backgroundRow }));
+  const homeOptions = screen.querySelector<HTMLElement>(".home-options")!;
+  homeOptions.append(optionsButton({ compact: true, lobbyBackground: backgroundRow }));
+  if (!isPlayerAppWebView()) {
+    void fetchDownloadMeta().then(meta => {
+      if (!meta?.available || !screen.isConnected) return;
+      if (homeOptions.querySelector("[data-open-app-download]")) return;
+      homeOptions.prepend(appDownloadIconButton(meta));
+    });
+  }
   screen.querySelector(".home-profile")!.after(accountPanel(tools));
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;

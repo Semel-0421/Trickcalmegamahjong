@@ -8,6 +8,8 @@ import type { SfxTheme } from "../scene/sfx";
 import type { BotSpeed } from "../protocol/BotSpeed";
 import { BGM_CREDIT_KO } from "../audio/bgm";
 import { deleteAccount, getAccount, PRIVACY_PATH } from "../account";
+import { fetchDownloadMeta, isPlayerAppWebView } from "../appEnv";
+import { appDownloadMenuButton } from "./appDownload";
 
 /**
  * In-game options window (설정): sound, play toggles, screen, reset.
@@ -238,6 +240,13 @@ export function openOptions(opener: Element | null = document.activeElement, lob
   fontLicense.textContent = "라이선스";
   fontCredit.append(fontLicense);
   const other = section("기타", reset, confirm, status, privacy, notice, fontCredit);
+  if (!isPlayerAppWebView()) {
+    void fetchDownloadMeta().then(meta => {
+      if (!meta?.available || !dialog.isConnected) return;
+      if (other.querySelector("[data-open-app-download]")) return;
+      privacy.before(appDownloadMenuButton(meta));
+    });
+  }
 
   // 계정 삭제: only for a logged-in account. Asks first, then DELETE /me removes everything on the server.
   if (getAccount()) {

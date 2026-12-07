@@ -1,4 +1,6 @@
 import { closeOptions } from "./options";
+import { closeAppDownloadDialog } from "./appDownload";
+import { resetDownloadMetaCache } from "../appEnv";
 import { afterEach, expect, test, vi } from "vitest";
 import apostleLines from "../apostle-lines.json";
 import { lobby } from "./lobby";
@@ -6,7 +8,13 @@ import { roomScreen } from "./room";
 import { updateOptions } from "./settings";
 import type { RoomInfo } from "../protocol/RoomInfo";
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  closeAppDownloadDialog();
+  closeOptions();
+  resetDownloadMetaCache();
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
 
 function enter(input: HTMLInputElement, value: string) {
   input.value = value;
@@ -309,4 +317,43 @@ test("lobby background defaults to the plaza and restores a saved built-in choic
     closeOptions();
     localStorage.removeItem(key);
   }
+});
+
+test("lobby mounts Android app download button before options gear on web browsers and hides it in player-app WebView", async () => {
+  const metaBody = {
+    available: true,
+    filename: "trickcal-mahjong.apk",
+    download_url: "/download/trickcal-mahjong.apk",
+    version_code: 6,
+    version_name: "0.1.11-alpha",
+    size_bytes: 7_340_032,
+    sha256: "abc123",
+    built_at: "2026-12-07T00:00:00Z",
+    min_sdk: 26,
+    guest_only: true,
+  };
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path === "/download/meta.json") return new Response(JSON.stringify(metaBody), { status: 200 });
+    return new Response(null, { status: 404 });
+  }));
+
+  const screen = lobby("손님", vi.fn());
+  document.body.append(screen);
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  const optionButtons = [...screen.querySelectorAll<HTMLButtonElement>(".home-options > button")];
+  expect(optionButtons.map(b => b.getAttribute("aria-label"))).toEqual(["안드로이드 앱 다운로드", "설정"]);
+  optionButtons[0].click();
+  expect(document.querySelector(".app-download-dialog h2")?.textContent).toBe("안드로이드 앱 다운로드");
+  closeAppDownloadDialog();
+
+  document.body.replaceChildren();
+  resetDownloadMetaCache();
+  vi.stubGlobal("navigator", {
+    userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) TrickcalPlayerApp/0.1.11-alpha (code=6)",
+  });
+  const webviewScreen = lobby("손님", vi.fn());
+  document.body.append(webviewScreen);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(webviewScreen.querySelector("[data-open-app-download]")).toBeNull();
 });
