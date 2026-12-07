@@ -109,21 +109,18 @@ test("room_leave_confirms_for_the_host", () => {
     seats: [{ nickname: "방장", kind: "human", apostle: null, personality: null }, empty, empty, empty],
   };
   const back = vi.fn();
-  const confirm = vi.fn(() => false);
-  vi.stubGlobal("confirm", confirm);
   const host = roomScreen(room, 0, vi.fn(), [], back);
   expect(host.textContent).toContain("빈자리는 시작할 때 봇이 채웁니다.");
   expect(host.querySelector("[data-start-hint]")?.textContent).toContain("방장");
-  host.querySelector<HTMLButtonElement>("[data-leave]")!.click();
-  expect(confirm).toHaveBeenCalledOnce();
+  const exit = host.querySelector<HTMLButtonElement>("[data-leave]")!;
+  exit.click();
   expect(back).not.toHaveBeenCalled();
-  confirm.mockReturnValue(true);
-  host.querySelector<HTMLButtonElement>("[data-leave]")!.click();
+  expect(exit.textContent).toBe("한 번 더 누르면 나가기");
+  exit.click();
   expect(back).toHaveBeenCalledOnce();
   const guest = roomScreen(room, 1, vi.fn(), [], back);
   guest.querySelector<HTMLButtonElement>("[data-leave]")!.click();
   expect(back).toHaveBeenCalledTimes(2);
-  expect(confirm).toHaveBeenCalledTimes(2);
 });
 
 test("host_changes_room_options_in_the_waiting_room", () => {

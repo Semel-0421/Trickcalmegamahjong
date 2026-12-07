@@ -112,8 +112,14 @@ export function roomScreen(
     exit.dataset.leave = "";
     exit.textContent = "방 나가기";
     exit.classList.add("btn-text");
+    // window.confirm is always "cancel" inside the Android WebView, so the host confirms in-page.
+    let armed = seat !== room.host;
     exit.addEventListener("click", () => {
-      if (seat === room.host && !window.confirm("로비로 돌아갈까요?")) return;
+      if (!armed) {
+        armed = true;
+        exit.textContent = "한 번 더 누르면 나가기";
+        return;
+      }
       back();
     });
     screen.querySelector(".room-code")!.append(exit);
