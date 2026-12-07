@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { passOpening } from "../../client/scripts/pass-opening.mjs";
 
 // Playwright is installed by the client package, whose lockfile owns the version.
 const requireFromClient = createRequire(new URL("../../client/package.json", import.meta.url));
@@ -747,6 +748,7 @@ async function runDevice(dev) {
     const t0 = Date.now();
     try {
       await page.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await passOpening(page);
       if (orient === "landscape") {
         const started = await lobbyFlow(page, dir, tag, rec, notes, vp, true, false);
         if (started) await playRun(page, dev, dir, tag, rec, notes, vp, cdp);

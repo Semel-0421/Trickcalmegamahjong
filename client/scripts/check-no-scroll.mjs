@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { passOpening } from "./pass-opening.mjs";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:5173";
 const root = dirname(fileURLToPath(import.meta.url));
@@ -98,7 +99,7 @@ async function runSize(browser, w, h, fsPass) {
     page.on("dialog", d => d.accept());
     const goto = async () => {
       await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector(".lobby", { timeout: 20000 });
+      await passOpening(page);
       const notice = page.locator("dialog.notice-modal[open] button").first();
       if (await notice.count()) await notice.click();
       const nick = page.locator("dialog.nickname-modal[open] input").first();
