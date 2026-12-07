@@ -3,4 +3,12 @@
     <string name="guest_login">이 테스트 앱에서는 손님으로 대국할 수 있습니다.</string>
     <string name="connection_failed">게임 서버에 연결할 수 없습니다. 서버와 네트워크를 확인해 주세요.</string>
     <string name="retry">다시 연결</string>
+    <string name="update_title">새 버전이 있습니다</string>
+    <string name="update_message">새 버전 %1$s을(를) 설치할 수 있습니다. 지금 업데이트할까요?</string>
+    <string name="update_now">업데이트</string>
+    <string name="update_later">나중에</string>
+    <string name="update_allow_install">이 앱의 설치를 허용한 뒤 앱을 다시 열어 주세요.</string>
+    <string name="update_downloading">새 버전을 내려받는 중입니다.</string>
+    <string name="update_corrupt">받은 파일이 손상되어 설치하지 않았습니다. 나중에 다시 시도해 주세요.</string>
+    <string name="update_failed">업데이트를 내려받지 못했습니다. 나중에 다시 시도해 주세요.</string>
 </resources>
