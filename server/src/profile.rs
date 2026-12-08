@@ -56,8 +56,8 @@ pub struct ProfileStats {
     pub rates: Rates,
     pub avg_win_points: Option<f64>,
     pub avg_deal_in_points: Option<f64>,
-    pub max_deal_in: i64,
-    pub max_renchan: i64,
+    pub max_deal_in: Option<i64>,
+    pub max_renchan: Option<i64>,
     pub avg_win_turn: Option<f64>,
     pub han_buckets: BTreeMap<String, i64>,
     pub yaku: BTreeMap<String, i64>,
@@ -134,8 +134,8 @@ pub fn aggregate(records: &[StoredRecord], recent: usize) -> ProfileStats {
         deal_ins = deal_ins.saturating_add(c.deal_ins);
         deal_in_points = deal_in_points.saturating_add(c.deal_in_points);
         win_draw_turns = win_draw_turns.saturating_add(c.win_draw_turns);
-        out.max_deal_in = out.max_deal_in.max(c.max_deal_in);
-        out.max_renchan = out.max_renchan.max(c.max_renchan);
+        out.max_deal_in = out.max_deal_in.max(Some(c.max_deal_in));
+        out.max_renchan = out.max_renchan.max(Some(c.max_renchan));
         for (k, v) in &c.han_buckets {
             let e = out.han_buckets.entry(k.clone()).or_insert(0);
             *e = e.saturating_add(*v);
@@ -284,6 +284,8 @@ mod tests {
         assert_eq!(s.games, 0);
         assert_eq!(s.rates, Rates::default());
         assert_eq!(s.avg_place, None);
+        assert_eq!(s.max_deal_in, None);
+        assert_eq!(s.max_renchan, None);
         assert!(s.recent_places.is_empty());
         assert_eq!(s.top_apostle, None);
     }

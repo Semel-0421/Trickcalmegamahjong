@@ -112,6 +112,8 @@ async fn profile_stats_empty_user() {
     assert_eq!(j["recent_places"], serde_json::json!([]));
     assert!(j["top_apostle"].is_null());
     assert!(j["avg_place"].is_null());
+    assert!(j["max_deal_in"].is_null());
+    assert!(j["max_renchan"].is_null());
     let rates = j["rates"].as_object().unwrap();
     assert_eq!(rates.len(), 19);
     assert!(rates.values().all(serde_json::Value::is_null));
@@ -171,6 +173,8 @@ async fn left_early_rows_skip_round_metrics() {
     assert_eq!(j["places"], serde_json::json!([0, 0, 0, 1]));
     assert_eq!(j["rounds"], 0);
     assert!(j["rates"]["win"].is_null());
+    assert!(j["max_deal_in"].is_null());
+    assert!(j["max_renchan"].is_null());
     assert_eq!(j["recent_places"], serde_json::json!([4]));
 }
 
