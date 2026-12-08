@@ -85,3 +85,14 @@ test("lobby has a 도감 button that opens the dialog", () => {
   button.click();
   expect(selectedTab()).toBe("역 일람");
 });
+
+test("stats tab links to the profile screen instead of local stats", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+  openCodex("stats");
+  const button = document.querySelector<HTMLButtonElement>("[data-open-profile]")!;
+  expect(button.textContent).toBe("프로필에서 전적 보기");
+  button.click();
+  expect(document.querySelector(".profile-screen")).not.toBeNull();
+  expect(document.querySelector(".codex-tab")).toBeNull();
+  vi.unstubAllGlobals();
+});

@@ -3,7 +3,7 @@ import type { Yaku } from "../../protocol/Yaku";
 import { apostleCodex } from "./apostleCodex";
 import { FU_EXAMPLES, FU_POINT_NOTE, FU_STEPS, FU_TABLES } from "./fuGuide";
 import { openHanLabel, YAKU_GROUPS, YAKU_NOTE, yakuList, yakuName } from "./yakuList";
-import { clearStats, loadStats, summarize } from "../../stats";
+import { openProfileScreen } from "../profile/profileScreen";
 import "./codex.css";
 
 /** The 도감 window: 역 일람, 부수 계산, 사도 도감. Lives on <body>, so table redraws never close it. */
@@ -25,39 +25,15 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
 
 function statsPanel(): HTMLElement {
   const panel = el("div", "codex-stats");
-  const render = () => {
-    const sum = summarize(loadStats());
-    panel.replaceChildren();
-    if (sum.games === 0 && sum.hands === 0) {
-      panel.append(el("p", "codex-note", "아직 기록이 없습니다."));
-      return;
-    }
-    const pct = (v: number | null) => (v === null ? "-" : `${(v * 100).toFixed(1)}%`);
-    const list = el("ul", "codex-stats-list");
-    const row = (label: string, value: string) => list.append(el("li", "", `${label}: ${value}`));
-    row("대국 수", `${sum.games}`);
-    row("평균 순위", sum.avgPlacement === null ? "-" : sum.avgPlacement.toFixed(2));
-    row("화료율", pct(sum.winRate));
-    row("방총률", pct(sum.dealInRate));
-    panel.append(list, el("h3", "", "자주 낸 역 TOP 5"));
-    const yaku = el("ol", "codex-stats-list");
-    for (const y of sum.topYaku) yaku.append(el("li", "", `${yakuName(y.name as Yaku)} ${y.count}회`));
-    panel.append(sum.topYaku.length ? yaku : el("p", "codex-note", "아직 화료 기록이 없습니다."));
-    panel.append(el("h3", "", "사도별 기록"));
-    const apostles = el("ul", "codex-stats-list");
-    for (const a of sum.apostles) apostles.append(el("li", "", `${a.name}: ${a.games}판, 1위율 ${pct(a.firstRate)}`));
-    panel.append(sum.apostles.length ? apostles : el("p", "codex-note", "아직 대국 기록이 없습니다."));
-  };
-  render();
-  const reset = el("button", "opt-action", "기록 초기화");
-  reset.type = "button";
-  reset.addEventListener("click", () => {
-    if (!confirm("통계 기록을 모두 지울까요?")) return;
-    clearStats();
-    render();
-    panel.append(reset);
+  panel.append(el("p", "codex-note", "전적은 계정에 저장되어 프로필에서 볼 수 있어요."));
+  const button = el("button", "", "프로필에서 전적 보기");
+  button.type = "button";
+  button.dataset.openProfile = "";
+  button.addEventListener("click", () => {
+    closeCodex();
+    openProfileScreen();
   });
-  panel.append(reset);
+  panel.append(button);
   return panel;
 }
 

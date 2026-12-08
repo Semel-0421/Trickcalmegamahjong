@@ -1,0 +1,84 @@
+/* Profile screen: full-screen overlay, sized for a phone held sideways (844x390). Palette = DESIGN.md six colours only. */
+.profile-screen {
+  position: fixed; inset: 0; z-index: 30;
+  display: grid; grid-template-columns: 32% minmax(0, 1fr) auto;
+  gap: .6rem; padding: .6rem .6rem calc(.6rem + env(safe-area-inset-bottom, 0px));
+  background: var(--ivory); color: var(--ink);
+}
+.profile-side {
+  display: flex; flex-direction: column; align-items: stretch; gap: .5rem; min-height: 0;
+  padding: .5rem; border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--paper);
+}
+.profile-back { align-self: flex-start; min-height: 44px; }
+.profile-portrait {
+  flex: 1 1 0; min-height: 0; display: grid; place-items: center; overflow: hidden;
+  border-radius: var(--r-md); background: var(--gold-soft); font-size: 3rem; font-family: var(--font-display);
+}
+.profile-portrait img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.profile-identity { display: flex; flex-direction: column; gap: .15rem; text-align: center; }
+.profile-name { font-family: var(--font-display); font-size: var(--fs-4); overflow-wrap: anywhere; }
+.profile-title, .profile-rank { font-size: var(--fs-2); color: var(--ink-soft); }
+
+.profile-main { display: flex; flex-direction: column; gap: .5rem; min-width: 0; min-height: 0; }
+.profile-filters { display: flex; flex-wrap: wrap; gap: .4rem .8rem; flex: none; }
+.profile-chip-group { display: flex; gap: .3rem; }
+.profile-chip { min-height: 44px; padding: .3rem .8rem; }
+.profile-chip[aria-pressed="true"], .profile-tab[aria-selected="true"] {
+  background: var(--gold); border-color: var(--gold-deep); --btn-edge: var(--gold-deep);
+}
+.profile-panel {
+  flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .6rem;
+  padding: .6rem; border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--paper);
+}
+.profile-tabs { display: flex; flex-direction: column; gap: .4rem; }
+.profile-tab { flex: 1 1 0; min-width: 44px; min-height: 44px; padding: .4rem .5rem; writing-mode: vertical-rl; letter-spacing: .15em; }
+
+.profile-section { display: flex; flex-direction: column; gap: .4rem; padding: .5rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--ivory); }
+.profile-section h3 { margin: 0; font-size: var(--fs-3); }
+.profile-empty { margin: 0; padding: .4rem .6rem; border-radius: var(--r-sm); background: var(--gold-soft); font-size: var(--fs-2); }
+.profile-message { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; flex: 1; text-align: center; }
+.profile-message p { margin: 0; }
+.profile-login-links { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center; }
+.profile-login { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1.5px solid var(--bronze); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font-weight: 700; text-decoration: none; }
+
+.profile-career-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.profile-donut-body { display: flex; align-items: center; gap: .6rem; }
+.profile-donut { flex: 0 0 6.5rem; }
+.profile-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; font-size: var(--fs-2); }
+.profile-legend li { display: flex; align-items: center; gap: .35rem; }
+.profile-swatch { width: .8rem; height: .8rem; border-radius: 50%; flex: none; }
+.profile-core { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.profile-stat { display: flex; flex-direction: column; gap: .1rem; padding: .35rem .5rem; border-radius: var(--r-sm); background: var(--paper); border: 1px solid var(--line); }
+.profile-stat-label { font-size: var(--fs-1); color: var(--ink-soft); }
+.profile-stat-value { font-family: var(--font-display); font-size: var(--fs-4); font-weight: 400; }
+.profile-stat-table { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+.profile-stat-table .profile-stat { flex-direction: row; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.profile-stat-table .profile-stat-value { font-size: var(--fs-3); font-family: var(--font-body); font-weight: 700; }
+.profile-line svg, .profile-bars svg { width: 100%; height: auto; display: block; }
+.profile-line svg { max-height: 8rem; }
+.profile-recent { display: flex; align-items: center; justify-content: center; gap: .6rem; }
+.profile-step { min-width: 44px; min-height: 44px; padding: 0; }
+
+/* Charts: place colours are the palette only (gold, bronze, ink mixes, berry). */
+.donut-p1 { stroke: var(--gold); background: var(--gold); }
+.donut-p2 { stroke: var(--bronze); background: var(--bronze); }
+.donut-p3 { stroke: color-mix(in srgb, var(--bronze) 45%, var(--ink)); background: color-mix(in srgb, var(--bronze) 45%, var(--ink)); }
+.donut-p4 { stroke: var(--berry); background: var(--berry); }
+.donut-track { stroke: color-mix(in srgb, var(--bronze) 25%, var(--paper)); }
+.donut-total { font: 700 22px var(--font-display); fill: var(--ink); }
+.donut-caption { font: 11px var(--font-body); fill: var(--ink-soft); }
+.line-grid { stroke: var(--line); stroke-width: 1; }
+.line-label { font: 10px var(--font-body); fill: var(--ink-soft); }
+.line-path { stroke: var(--bronze); stroke-width: 2; stroke-linejoin: round; }
+.line-dot { stroke: var(--ink); stroke-width: 1; fill: var(--paper); }
+.line-dot-p1 { fill: var(--gold); }
+.line-dot-p4 { fill: var(--berry); }
+.bar-label, .bar-value { font: 11px var(--font-body); fill: var(--ink); }
+.bar-fill { fill: var(--gold); stroke: var(--bronze); stroke-width: 1; }
+
+@media (max-height: 460px) {
+  .profile-screen { gap: .4rem; padding: .4rem; }
+  .profile-portrait { font-size: 2rem; }
+  .profile-name { font-size: var(--fs-3); }
+}
+@media (prefers-reduced-motion: reduce) { .profile-screen * { transition: none; } }

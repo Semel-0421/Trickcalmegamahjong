@@ -202,16 +202,17 @@ function achievementSortRank(a: AchievementState): number {
   return 2;
 }
 
-export function openAchievementsDialog(): HTMLDialogElement {
-  const dialog = openShell("업적");
-
+/**
+ * Renders the achievement list into `host` and keeps it fresh. Shared by the 업적 dialog and the profile
+ * screen's 업적 tab. `onClose` adds a 닫기 button (the dialog); the tab has its own back button instead.
+ */
+export function mountAchievements(host: HTMLElement, onClose?: () => void): void {
   const render = (prog: FullProgress | null, notice = "") => {
     if (!prog) {
-      dialog.innerHTML = `<h2>업적</h2><p>로그인 후 이용할 수 있습니다.</p><div class="apostle-dialog-actions"><button type="button" data-close>닫기</button></div>`;
-      dialog.querySelector("[data-close]")!.addEventListener("click", () => closeDialog(dialog));
+      host.innerHTML = `<h2>업적</h2><p>로그인 후 이용할 수 있습니다.</p>${onClose ? '<div class="apostle-dialog-actions"><button type="button" data-close>닫기</button></div>' : ""}`;
+      host.querySelector("[data-close]")?.addEventListener("click", () => onClose?.());
       return;
     }
-
     const list = [...(prog.achievements ?? [])].sort((a, b) => achievementSortRank(a) - achievementSortRank(b));
     const unlockedCount = list.filter(a => a.unlocked).length;
     const claimableCount = list.filter(a => a.unlocked && !a.claimed).length;
@@ -245,18 +246,18 @@ export function openAchievementsDialog(): HTMLDialogElement {
       })
       .join("");
 
-    dialog.innerHTML = `
+    host.innerHTML = `
       <h2>업적 (${unlockedCount}/${list.length})</h2>
       <p class="progression-balances">${GOLD_ICON} ${prog.gold} 골드 · ${STICKER_ICON} ${prog.stickers} 스티커</p>
       <ul class="achievement-list">${rows || '<li class="achievement-empty">표시할 업적이 없습니다.</li>'}</ul>
       <p class="form-help" role="status">${esc(notice)}</p>
       <div class="apostle-dialog-actions">
         <button type="button" data-claim-achievements ${claimableCount > 0 ? "" : "disabled"}>${claimableCount > 0 ? `보상 수령 (${claimableCount})` : "보상 수령"}</button>
-        <button type="button" data-close>닫기</button>
+        ${onClose ? '<button type="button" data-close>닫기</button>' : ""}
       </div>`;
 
-    dialog.querySelector("[data-close]")!.addEventListener("click", () => closeDialog(dialog));
-    dialog.querySelector("[data-claim-achievements]")!.addEventListener("click", async () => {
+    host.querySelector("[data-close]")?.addEventListener("click", () => onClose?.());
+    host.querySelector("[data-claim-achievements]")!.addEventListener("click", async () => {
       const res = await claimAchievements();
       const msg = res && res.claimed_count > 0
         ? `업적 ${res.claimed_count}종 보상 수령 완료: +${res.gold_gained} 골드${res.stickers_gained ? `, +${res.stickers_gained} 스티커` : ""}`
@@ -266,6 +267,11 @@ export function openAchievementsDialog(): HTMLDialogElement {
   };
 
   render(getProgress());
-  void refreshProgress().then(p => { if (dialog.isConnected) render(p); });
+  void refreshProgress().then(p => { if (host.isConnected) render(p); });
+}
+
+export function openAchievementsDialog(): HTMLDialogElement {
+  const dialog = openShell("업적");
+  mountAchievements(dialog, () => closeDialog(dialog));
   return dialog;
 }
