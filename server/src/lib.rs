@@ -13,6 +13,7 @@ pub mod economy;
 pub mod match_stats;
 pub mod matchmaking;
 mod play;
+pub mod profile;
 pub mod progression;
 mod room;
 pub mod rooms;
@@ -90,6 +91,7 @@ pub fn app(state: AppState) -> axum::Router {
         .route("/admin/high-han-wins", get(high_han_wins))
         .merge(auth::routes())
         .merge(progression::routes())
+        .merge(profile::routes())
         .merge(matchmaking::routes())
         .merge(download::routes())
         .with_state(state)
