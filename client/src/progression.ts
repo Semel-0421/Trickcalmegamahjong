@@ -145,7 +145,7 @@ let current: FullProgress | null = null;
 let shopCache: ShopItem[] = [];
 const listeners = new Set<(p: FullProgress | null) => void>();
 
-async function call(path: string, init: RequestInit = {}): Promise<Response | null> {
+export async function call(path: string, init: RequestInit = {}): Promise<Response | null> {
   try {
     return await fetch(path, { credentials: "same-origin", signal: AbortSignal.timeout(TIMEOUT_MS), ...init });
   } catch {
