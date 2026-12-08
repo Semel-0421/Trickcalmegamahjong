@@ -72,6 +72,40 @@ describe("profile screen", () => {
     expect(fetchProfileStats).toHaveBeenLastCalledWith({ opponents: "human", length: "hanchan", recent: 10 });
   });
 
+  it("moves and activates the vertical tabs with arrow keys, including wraparound", async () => {
+    fetchProfileStats.mockResolvedValue(filled());
+    const screen = openProfileScreen();
+    await flush();
+    const career = screen.querySelector<HTMLButtonElement>("[data-tab=career]")!;
+    career.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(screen.querySelector("[data-tab=data]"));
+    expect(document.activeElement!.getAttribute("aria-selected")).toBe("true");
+    expect(screen.querySelector("[data-stat=games]")!.textContent).toBe("20");
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(document.activeElement).toBe(screen.querySelector("[data-tab=achievements]"));
+    expect(screen.querySelector<HTMLButtonElement>("[data-tab=career]")!.tabIndex).toBe(-1);
+    screen.querySelector<HTMLButtonElement>("[data-profile-close]")!.click();
+  });
+
+  it("hides stale results while a filter loads and keeps the filter focused", async () => {
+    let resolve!: (value: ProfileStats) => void;
+    fetchProfileStats.mockResolvedValueOnce(filled()).mockReturnValueOnce(new Promise<ProfileStats>(done => { resolve = done; }));
+    const screen = openProfileScreen();
+    await flush();
+    const human = screen.querySelector<HTMLButtonElement>("[data-opponents=human]")!;
+    human.focus();
+    human.click();
+    expect(screen.querySelector("[role=status]")!.textContent).toBe("불러오는 중…");
+    expect(screen.querySelector("[data-stat=avg_place]")).toBeNull();
+    resolve(empty());
+    await flush();
+    expect(screen.textContent).toContain("아직 기록이 없습니다");
+    expect(screen.querySelector("[role=status]")).toBeNull();
+    expect(document.activeElement).toBe(screen.querySelector("[data-opponents=human]"));
+    screen.querySelector<HTMLButtonElement>("[data-profile-close]")!.click();
+  });
+
   it("adjusts the recent-game count within 5..50", async () => {
     fetchProfileStats.mockResolvedValue(filled());
     const screen = openProfileScreen();

@@ -25,6 +25,11 @@ import { createBgm } from "./audio/bgm";
 const bgm = createBgm();
 // --- end BGM ---
 
+try {
+  localStorage.removeItem("trickcal.stats"); // Retire the browser-only records replaced by account stats.
+} catch {
+  // Storage may be blocked. The account features still work.
+}
 await init();
 await playOpening();
 // Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).

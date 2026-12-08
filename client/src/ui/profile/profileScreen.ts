@@ -89,6 +89,8 @@ export function openProfileScreen(): HTMLElement {
   const tabsBar = el("nav", "profile-tabs");
   tabsBar.setAttribute("role", "tablist");
   tabsBar.setAttribute("aria-orientation", "vertical");
+  panel.id = "profile-tab-panel";
+  panel.setAttribute("role", "tabpanel");
   main.append(filters, panel);
   root.append(side, main, tabsBar);
 
@@ -97,12 +99,13 @@ export function openProfileScreen(): HTMLElement {
     document.removeEventListener("keydown", onKey);
     if (opener?.isConnected) opener.focus();
   };
-  const FOCUSABLE = "button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])";
+  const FOCUSABLE = "button:not([disabled]), a[href], [tabindex]";
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape") { close(); return; }
     if (event.key !== "Tab") return;
     // Keep Tab inside the overlay, like the modal codex dialog does.
-    const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      .filter(item => item.tabIndex >= 0 && !item.closest("[hidden]"));
     if (!items.length) return;
     const first = items[0], last = items[items.length - 1];
     const active = document.activeElement;
@@ -112,6 +115,19 @@ export function openProfileScreen(): HTMLElement {
     }
   };
   document.addEventListener("keydown", onKey);
+  tabsBar.addEventListener("keydown", event => {
+    const index = TABS.findIndex(([key]) => key === tab);
+    let next: number;
+    switch (event.key) {
+      case "ArrowUp": next = (index + TABS.length - 1) % TABS.length; break;
+      case "ArrowDown": next = (index + 1) % TABS.length; break;
+      case "Home": next = 0; break;
+      case "End": next = TABS.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    tabsBar.querySelector<HTMLButtonElement>(`[data-tab=${TABS[next][0]}]`)?.click();
+  });
 
   const portraitBox = (apostle: string | null, fallbackName: string): HTMLElement => {
     const box = el("div", "profile-portrait");
@@ -153,10 +169,14 @@ export function openProfileScreen(): HTMLElement {
   const renderTabs = () => {
     const hadFocus = tabsBar.contains(document.activeElement);
     tabsBar.replaceChildren();
+    panel.setAttribute("aria-labelledby", `profile-tab-${tab}`);
     for (const [key, label] of TABS) {
       const button = el("button", "profile-tab", label);
       button.type = "button";
       button.dataset.tab = key;
+      button.id = `profile-tab-${key}`;
+      button.tabIndex = key === tab ? 0 : -1;
+      button.setAttribute("aria-controls", panel.id);
       button.setAttribute("role", "tab");
       button.setAttribute("aria-selected", String(key === tab));
       button.addEventListener("click", () => { tab = key; panel.scrollTop = 0; renderAll(); });
@@ -166,6 +186,7 @@ export function openProfileScreen(): HTMLElement {
   };
 
   const renderFilters = () => {
+    const focusedIndex = [...filters.querySelectorAll("button")].findIndex(button => button === document.activeElement);
     filters.replaceChildren();
     filters.hidden = tab === "achievements" || data === "login-required";
     const opp = el("div", "profile-chip-group");
@@ -177,17 +198,18 @@ export function openProfileScreen(): HTMLElement {
       chip("둘 다", "length", "all", filter.length === "all"),
     );
     filters.append(opp, len);
+    if (!filters.hidden && focusedIndex >= 0) filters.querySelectorAll("button")[focusedIndex]?.focus();
     opp.addEventListener("click", event => {
       const target = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-opponents]");
       if (!target) return;
       filter.opponents = target.dataset.opponents as ProfileFilter["opponents"];
-      void load();
+      void load(true);
     });
     len.addEventListener("click", event => {
       const target = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-length]");
       if (!target) return;
       filter.length = target.dataset.length as ProfileFilter["length"];
-      void load();
+      void load(true);
     });
   };
 
@@ -289,7 +311,12 @@ export function openProfileScreen(): HTMLElement {
       mountAchievements(host);
       return;
     }
-    if (data === "loading") { panel.append(message("불러오는 중…")); return; }
+    if (data === "loading") {
+      const loading = message("불러오는 중…");
+      loading.setAttribute("role", "status");
+      panel.append(loading);
+      return;
+    }
     if (data === "error") { panel.append(message("전적을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.", true)); return; }
     if (data === "login-required") {
       const box = message("로그인하면 전적을 볼 수 있어요.");
@@ -308,9 +335,13 @@ export function openProfileScreen(): HTMLElement {
 
   const renderAll = (fromLoad = false) => { renderSide(); renderTabs(); renderFilters(); renderPanel(fromLoad); };
 
-  async function load(): Promise<void> {
+  async function load(showLoading = false): Promise<void> {
     const mine = ++seq;
-    if (typeof data !== "object") { data = "loading"; renderAll(true); }
+    if (showLoading || typeof data !== "object") {
+      data = "loading";
+      renderFilters();
+      renderPanel(true);
+    }
     else renderFilters();
     let result: ProfileStats | "login-required" | "error";
     try {
