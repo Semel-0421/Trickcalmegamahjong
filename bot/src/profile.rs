@@ -89,13 +89,13 @@ impl BotProfile {
         }
     }
 
-    /// 밸런스형 / 현대 오시히키: balanced push/fold, yakuhai calls, high-dora damaten.
+    /// 밸런스형 / 현대 오시히키: balanced push/fold, yakuhai and tanyao calls, high-dora damaten.
     pub fn human_balanced() -> BotProfile {
         BotProfile {
             style: PlayStyle::Balanced,
             fold_threshold: 0.70,
             call_yakuhai: true,
-            call_tanyao: false,
+            call_tanyao: true,
             chase_honitsu: true,
             honitsu_min_tiles: 9,
             riichi_min_waits: 2,

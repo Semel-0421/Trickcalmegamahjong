@@ -523,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn speed_calls_open_tanyao() {
+    fn speed_and_balanced_call_open_tanyao_only_when_it_advances_the_hand() {
         let speed = BotProfile::human_speed();
         let balanced = BotProfile::human_balanced();
 
@@ -546,7 +546,8 @@ mod tests {
         v.rivers[3] = vec![river_tile(pool.one("6m"))];
         v.legal_actions = vec![Action::Chi([m4, m5]), Action::Pass];
         assert_eq!(choose(&v, &speed), Action::Chi([m4, m5]));
-        assert_eq!(choose(&v, &balanced), Action::Pass);
+        assert_eq!(choose(&v, &balanced), Action::Chi([m4, m5]));
+        assert_eq!(choose(&v, &BotProfile::standard()), Action::Pass);
 
         // Speed refuses a 23m chi on a 1m terminal discard.
         let mut pool = Pool::default();
@@ -567,6 +568,17 @@ mod tests {
         v_term.rivers[3] = vec![river_tile(pool.one("1m"))];
         v_term.legal_actions = vec![Action::Chi([m2, m3]), Action::Pass];
         assert_eq!(choose(&v_term, &speed), Action::Pass);
+        assert_eq!(choose(&v_term, &balanced), Action::Pass);
+
+        // A chi that keeps the hand in tenpai is not worth opening it.
+        let mut pool = Pool::default();
+        let mut v_tenpai = empty_view(0);
+        v_tenpai.my_hand = pool.take("234567m345p2268s");
+        let m4 = v_tenpai.my_hand[2];
+        let m5 = v_tenpai.my_hand[3];
+        v_tenpai.rivers[3] = vec![river_tile(pool.one("6m"))];
+        v_tenpai.legal_actions = vec![Action::Chi([m4, m5]), Action::Pass];
+        assert_eq!(choose(&v_tenpai, &balanced), Action::Pass);
     }
 
     #[test]
