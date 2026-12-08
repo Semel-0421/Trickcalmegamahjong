@@ -87,6 +87,7 @@ pub fn app(state: AppState) -> axum::Router {
         .route("/health", get(|| async { "ok" }))
         .route("/ws", get(upgrade))
         .route("/admin/stats", get(stats))
+        .route("/admin/high-han-wins", get(high_han_wins))
         .merge(auth::routes())
         .merge(progression::routes())
         .merge(matchmaking::routes())
@@ -106,6 +107,22 @@ async fn stats(State(state): State<AppState>) -> Response {
         "version": env!("CARGO_PKG_VERSION"),
     }))
     .into_response()
+}
+
+/// Latest 13+ han wins without yakuman, for balance review. Same localhost-only exposure as `/admin/stats`.
+async fn high_han_wins(State(state): State<AppState>) -> Response {
+    let Some(auth) = &state.auth else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let rows = auth
+        .db()
+        .lock()
+        .ok()
+        .and_then(|db| db.recent_high_han_wins(50).ok());
+    match rows {
+        Some(rows) => axum::Json(rows).into_response(),
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 /// Counts one open WebSocket; dropping it releases the slot.
@@ -212,6 +229,60 @@ mod admin_tests {
         assert_eq!(json["rooms"], 0);
         assert_eq!(json["max_connections"], 32);
         assert_eq!(json["max_rooms"], 8);
+    }
+
+    #[tokio::test]
+    async fn admin_high_han_wins_lists_latest() {
+        use engine::{hand::Meld, tile::TileId};
+        let db = db::Db::open_in_memory([1; 32]).unwrap();
+        let uid = db.find_or_create_user("google", "s", "닉네임", 0).unwrap();
+        let win = |han| match_stats::HighHanWin {
+            seat: 0,
+            han,
+            fu: 30,
+            points: 1000,
+            yaku: vec![("x".into(), han)],
+            hand: vec![TileId(0)],
+            melds: Vec::<Meld>::new(),
+        };
+        db.insert_high_han_win(uid, 10, Some("클로에"), &win(13)).unwrap();
+        db.insert_high_han_win(uid, 20, None, &win(14)).unwrap();
+        let auth = auth::Auth::new(
+            db,
+            secrets::Secrets::default(),
+            auth::ProviderUrls::default(),
+        );
+        let state = AppState::new(config::Config::default()).with_auth(auth);
+        let res = app(state)
+            .oneshot(
+                axum::http::Request::get("/admin/high-han-wins")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let rows = json.as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["won_at"], 20);
+        assert_eq!(rows[1]["won_at"], 10);
+        assert_eq!(rows[0]["user_id"], uid);
+        assert!(rows[0].get("nickname").is_none());
+    }
+
+    #[tokio::test]
+    async fn admin_high_han_wins_needs_db() {
+        let res = app(AppState::new(config::Config::default()))
+            .oneshot(
+                axum::http::Request::get("/admin/high-han-wins")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
     #[tokio::test]

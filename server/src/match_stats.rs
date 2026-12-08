@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 /// Everything counted for one seat over one match. Stored as JSON by later stages.
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct SeatCounters {
     pub rounds: i64,
     pub riichi: i64,
@@ -143,7 +144,10 @@ impl MatchStatsTracker {
                 let c = &mut self.seats[dealer];
                 c.max_renchan = c.max_renchan.max(self.streak);
             }
-            Event::Drew { seat, .. } => self.round.draws[seat.0 as usize] += 1,
+            // Other seats' draws arrive as `DrewHidden` in a seat-filtered log.
+            Event::Drew { seat, .. } | Event::DrewHidden { seat } => {
+                self.round.draws[seat.0 as usize] += 1
+            }
             Event::Called { seat, meld } => {
                 let i = seat.0 as usize;
                 if !matches!(meld, Meld::Ankan { .. }) && !self.round.called[i] {
@@ -576,5 +580,31 @@ mod tests {
             ),
         ]);
         assert_eq!(t.counters(1).win_draw_turns, 3);
+    }
+
+    #[test]
+    fn drew_hidden_counts_as_draw() {
+        let hidden = |s: u8| Event::DrewHidden { seat: Seat(s) };
+        let t = track(&[
+            dealt(0),
+            hidden(1),
+            hidden(2),
+            hidden(1),
+            hidden(1),
+            win(
+                1,
+                None,
+                result(vec![], 1, 30),
+                0,
+                [-1000, 3000, -1000, -1000],
+            ),
+        ]);
+        assert_eq!(t.counters(1).win_draw_turns, 3);
+    }
+
+    #[test]
+    fn counters_parse_from_empty_json() {
+        let c: SeatCounters = serde_json::from_str("{}").unwrap();
+        assert_eq!(c, SeatCounters::default());
     }
 }
