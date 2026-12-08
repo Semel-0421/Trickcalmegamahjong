@@ -638,6 +638,70 @@ async fn game_records_only_logged_in_seats() {
     );
 }
 
+#[tokio::test]
+async fn finished_game_writes_match_record() {
+    use server::db::match_records::RecordFilter;
+    let db = Db::open_in_memory([9; 32]).unwrap();
+    let a = db.find_or_create_user("google", "a", "A", 0).unwrap();
+    let db = Arc::new(Mutex::new(db));
+    let rooms = Rooms::new(TimerConfig::default()).with_db(Some(db.clone()));
+    let (session, rx) = Session::with_user(rooms.clone(), Some(user(a, "A")));
+    let mut peer = Peer { session, rx };
+    peer.session
+        .send(ClientMsg::CreateRoom {
+            settings: None,
+            nickname: "ignored".into(),
+            length: engine::rules::GameLength::Tonpuu,
+            public: false,
+            apostle: Some(protocol::ApostleChoice {
+                apostle: "클로에".into(),
+                personality: None,
+            }),
+        })
+        .await;
+    assert!(matches!(peer.next().await, ServerMsg::Joined { .. }));
+    peer.session.send(ClientMsg::StartGame).await;
+    let over = 'game: loop {
+        match peer.next().await {
+            ServerMsg::Update { view, .. } if !view.legal_actions.is_empty() => {
+                let action = choose_with(&view, &BotProfile::standard(), Some("클로에"));
+                peer.session.send(ClientMsg::Act { action }).await;
+            }
+            ServerMsg::Update { .. } => peer.session.send(ClientMsg::NextRound).await,
+            ServerMsg::GameOver { result, .. } => break 'game result,
+            _ => {}
+        }
+    };
+    let db = db.lock().unwrap();
+    let rows = db
+        .match_records(
+            a,
+            &RecordFilter {
+                human_only: false,
+                length: None,
+            },
+        )
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert!(!row.human_only);
+    assert!(!row.hanchan);
+    assert_eq!(row.place, over.ranks[0]);
+    assert_eq!(row.apostle.as_deref(), Some("클로에"));
+    assert!(row.counters.rounds >= 1);
+    let human_only = db
+        .match_records(
+            a,
+            &RecordFilter {
+                human_only: true,
+                length: None,
+            },
+        )
+        .unwrap();
+    assert!(human_only.is_empty());
+    assert_eq!(db.match_record_total().unwrap(), 1, "bots write no records");
+}
+
 const NONCE: &str = "app-nonce-for-tests";
 
 fn nonce_hash(nonce: &str) -> String {

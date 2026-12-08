@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub mod match_records;
 pub mod progress;
 
 const MIGRATIONS: &[(i64, &str)] = &[
@@ -16,6 +17,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (4, include_str!("migrations/0004_rank_reward_clarity.sql")),
     (5, include_str!("migrations/0005_achievements.sql")),
     (6, include_str!("migrations/0006_leader_dan.sql")),
+    (7, include_str!("migrations/0007_match_records.sql")),
 ];
 
 #[derive(Debug)]
@@ -328,7 +330,7 @@ mod tests {
             ids.push(uid);
         }
         db.conn
-            .execute("DELETE FROM schema_version WHERE version = 6", [])
+            .execute("DELETE FROM schema_version WHERE version >= 6", [])
             .unwrap();
         drop(db);
         let db = Db::open(&path, KEY).unwrap();
@@ -407,11 +409,31 @@ mod tests {
         let id = db.find_or_create_user("google", "x", "n", 0).unwrap();
         db.create_session(id, Duration::from_secs(10), 0).unwrap();
         db.record_game(id, 2, 5).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO match_records (user_id, ended_at, hanchan, human_only, place, final_score, left_early, counters_json) VALUES (?1, 0, 0, 0, 1, 0, 0, '[]')",
+                [id],
+            )
+            .unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO high_han_wins (user_id, won_at, han, fu, points, detail_json) VALUES (?1, 0, 13, 30, 0, '{}')",
+                [id],
+            )
+            .unwrap();
         assert_eq!(db.count("stats", id).unwrap(), 1);
         assert_eq!(db.count("progress", id).unwrap(), 1);
         assert_eq!(db.count("sessions", id).unwrap(), 1);
+        assert_eq!(db.count("match_records", id).unwrap(), 1);
+        assert_eq!(db.count("high_han_wins", id).unwrap(), 1);
         db.delete_user(id).unwrap();
-        for t in ["stats", "progress", "sessions"] {
+        for t in [
+            "stats",
+            "progress",
+            "sessions",
+            "match_records",
+            "high_han_wins",
+        ] {
             assert_eq!(db.count(t, id).unwrap(), 0, "{t}");
         }
         let users: i64 = db

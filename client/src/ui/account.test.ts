@@ -87,12 +87,25 @@ test("the privacy link is on the home screen and in settings", async () => {
   expect(dialog.querySelector<HTMLAnchorElement>("[data-privacy-link]")!.getAttribute("href")).toBe("/privacy");
 });
 
+test("guests also get the profile button, which opens the login prompt", async () => {
+  const screen = await mount();
+  const base = fetch as unknown as (path: string, init?: RequestInit) => Promise<Response>;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) =>
+    path.startsWith("/me/profile/stats") ? new Response(null, { status: 401 }) : base(path, init)));
+  const button = screen.querySelector<HTMLButtonElement>("[data-profile-menu]")!;
+  expect(button).not.toBeNull();
+  button.click();
+  await new Promise(r => setTimeout(r, 0));
+  expect(document.querySelector(".profile-screen")!.textContent).toContain("로그인");
+  document.querySelector(".profile-screen")!.remove();
+});
+
 test("logged in: nickname, record summary, and the account nickname fills the field", async () => {
   setAccount(member);
   const screen = await mount();
   expect(logins(screen)).toHaveLength(0);
   expect([...screen.querySelectorAll(".home-tools button")].map(button => button.getAttribute("aria-label")))
-    .toEqual(["도감", "상점", "임무", "업적", "해금"]);
+    .toEqual(["도감", "프로필", "상점", "임무", "업적", "해금"]);
   expect(screen.querySelector(".account-summary")!.textContent).toBe("마작왕 · 대국 4 · 1위 1 · 평균 순위 2.50");
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   expect(nickname.value).toBe("마작왕");

@@ -1,6 +1,8 @@
 use crate::apostle::{SeatApostle, catalog};
 use crate::auth::SharedDb;
 use crate::board::Lobby;
+use crate::db::match_records::NewMatchRecord;
+use crate::match_stats::MatchStatsTracker;
 use crate::play::{Delivery, Play};
 use crate::progression::MatchTracker;
 use crate::timer::Clocks;
@@ -114,6 +116,7 @@ struct Room {
     disconnected_deadline: Option<Instant>,
     game_over_deadline: Option<tokio::time::Instant>,
     tracker: MatchTracker,
+    stats: MatchStatsTracker,
 }
 
 pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], ErrorCode> {
@@ -178,6 +181,7 @@ pub(crate) fn spawn_room(
         disconnected_deadline: None,
         game_over_deadline: None,
         tracker: MatchTracker::default(),
+        stats: MatchStatsTracker::default(),
     };
     let apostle = apostle.filter(|choice| room.may_use_apostle(Seat(0), &choice.name));
     room.add(Seat(0), host, out, token, apostle);
@@ -540,6 +544,7 @@ impl Room {
                 **timer = self.clocks.info(now);
                 if !observed_update {
                     self.tracker.observe_events(events);
+                    self.stats.observe_events(events);
                     bot_emotes = bot_emote_candidates(events);
                     observed_update = true;
                 }
@@ -551,7 +556,7 @@ impl Room {
                 self.wall_history.push(msg.clone());
             }
             if let ServerMsg::GameOver { result, .. } = &msg {
-                self.record_results(result.ranks);
+                self.record_results(result);
                 self.game_over_deadline =
                     Some(tokio::time::Instant::now() + Duration::from_secs(5 * 60));
             }
@@ -570,8 +575,9 @@ impl Room {
         }
     }
 
-    /// Writes the final rank and outside-match progression of every logged-in seat; guests and bots have no account.
-    fn record_results(&self, ranks: [u8; 4]) {
+    /// Writes the final rank, profile record and outside-match progression of every logged-in seat; guests and bots have no account.
+    fn record_results(&self, result: &engine::game::GameResult) {
+        let ranks = result.ranks;
         let Some(db) = &self.db else { return };
         let Ok(db) = db.lock() else { return };
         let now = std::time::SystemTime::now()
@@ -583,11 +589,8 @@ impl Room {
         for (seat_idx, (user, rank)) in self.users.iter().zip(ranks).enumerate() {
             if let Some(user) = user {
                 // Disconnected human seats are settled as 4th place (design doc 29 §6).
-                let effective_rank = if self.players[seat_idx].is_none() {
-                    4
-                } else {
-                    rank
-                };
+                let left_early = self.players[seat_idx].is_none();
+                let effective_rank = settled_place(left_early, rank);
                 let _ = db.record_game(*user, effective_rank, now);
                 let missions = self.tracker.mission_deltas(seat_idx);
                 let quests = self.tracker.quest_deltas(seat_idx, economy);
@@ -601,6 +604,31 @@ impl Room {
                     &quests,
                     now,
                 );
+                let apostle = self.info.seats[seat_idx].apostle.as_deref();
+                let final_score = i64::try_from(result.final_scores[seat_idx]).unwrap_or(
+                    if result.final_scores[seat_idx] < 0 {
+                        i64::MIN
+                    } else {
+                        i64::MAX
+                    },
+                );
+                let _ = db.insert_match_record(&NewMatchRecord {
+                    user_id: *user,
+                    ended_at: now,
+                    hanchan: is_hanchan,
+                    human_only: !has_bots,
+                    apostle,
+                    place: effective_rank,
+                    final_score,
+                    left_early,
+                    counters: self.stats.counters(seat_idx),
+                });
+            }
+        }
+        for win in self.stats.high_han_wins() {
+            if let Some(user) = self.users[win.seat] {
+                let apostle = self.info.seats[win.seat].apostle.as_deref();
+                let _ = db.insert_high_han_win(user, now, apostle, win);
             }
         }
     }
@@ -657,6 +685,7 @@ impl Room {
             )?,
             None => Play::new(self.info.length, seed, choices.clone(), local_yakuman)?,
         };
+        self.stats.reset();
         let opening = play.opening(self.update_recipients());
         self.play = Some(play);
         self.info.started = true;
@@ -794,6 +823,11 @@ impl Room {
     }
 }
 
+/// Disconnected human seats are settled as 4th place.
+fn settled_place(left_early: bool, rank: u8) -> u8 {
+    if left_early { 4 } else { rank }
+}
+
 fn bot_emote_candidates(events: &[engine::event::Event]) -> Vec<(Seat, u8)> {
     let mut out = Vec::new();
     for event in events {
@@ -820,6 +854,12 @@ mod tests {
     use super::*;
     use crate::rooms::{Rooms, Session};
     use engine::event::Event;
+
+    #[test]
+    fn left_early_seat_is_settled_fourth() {
+        assert_eq!(settled_place(true, 1), 4);
+        assert_eq!(settled_place(false, 2), 2);
+    }
 
     #[tokio::test(start_paused = true)]
     async fn emote_broadcasts_and_enforces_cooldown_and_bounds() {

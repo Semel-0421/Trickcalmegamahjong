@@ -8,6 +8,7 @@ import {
 } from "../progression";
 import { openAchievementsDialog, openMissionsDialog, openShopDialog, openUnlockDialog } from "./progressionDialogs";
 import { validNickname } from "../nickname";
+import { openProfileScreen } from "./profile/profileScreen";
 
 let promptedFirstLogin = false;
 
@@ -187,6 +188,7 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
   progression.className = "home-tools-account";
   lobbyTools?.append(progression);
   const iconPaths = {
+    profileMenu: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8m-8 10c0-4 3.5-6 8-6s8 2 8 6",
     missionsMenu: "M9 5H5v16h14V5h-4m-6 0V3h6v4H9Zm-1 9 2 2 5-5",
     achievementsMenu: "M8 4h8v6a4 4 0 0 1-8 0zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8",
     shopMenu: "M5 10v10h14V10M3 10l2-5h14l2 5c-1 3-4 3-5 0-1 3-4 3-5 0-1 3-4 3-5 0H3m7 10v-5h4v5",
@@ -196,6 +198,23 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
   const render = (account: Account | null, progress: FullProgress | null = getProgress()) => {
     const nodes: HTMLElement[] = [];
     progression.replaceChildren();
+    const mkBtn = (label: string, attr: string, onClick: () => void) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "account-button";
+      b.dataset[attr] = "";
+      b.setAttribute("aria-haspopup", "dialog");
+      if (lobbyTools && Object.hasOwn(iconPaths, attr)) {
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[attr as keyof typeof iconPaths]}"/></svg>`;
+      } else {
+        b.textContent = label;
+      }
+      b.addEventListener("click", onClick);
+      return b;
+    };
+    const profileBtn = mkBtn("프로필", "profileMenu", () => openProfileScreen());
     if (account) {
       const info = document.createElement("span");
       info.className = "account-summary";
@@ -206,22 +225,6 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
       const summaryText = [rankPart, titlePart, account.nickname, statsSummary(account.stats), currencyPart].filter(Boolean).join(" · ");
       info.textContent = summaryText;
       info.title = summaryText;
-      const mkBtn = (label: string, attr: string, onClick: () => void) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "account-button";
-        b.dataset[attr] = "";
-        b.setAttribute("aria-haspopup", "dialog");
-        if (lobbyTools && Object.hasOwn(iconPaths, attr)) {
-          b.title = label;
-          b.setAttribute("aria-label", label);
-          b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[attr as keyof typeof iconPaths]}"/></svg>`;
-        } else {
-          b.textContent = label;
-        }
-        b.addEventListener("click", onClick);
-        return b;
-      };
       const missionsBtn = mkBtn("임무", "missionsMenu", () => openMissionsDialog());
       const achievementsBtn = mkBtn("업적", "achievementsMenu", () => openAchievementsDialog());
       const claimableAchievements = progress?.achievements?.filter(a => a.unlocked && !a.claimed).length ?? 0;
@@ -240,12 +243,14 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
         if (latest) openDialog(accountDialog(latest));
       });
       if (lobbyTools) {
-        progression.append(shopBtn, missionsBtn, achievementsBtn, unlockBtn);
+        progression.append(profileBtn, shopBtn, missionsBtn, achievementsBtn, unlockBtn);
         nodes.push(info, menu);
       } else {
-        nodes.push(info, missionsBtn, achievementsBtn, shopBtn, unlockBtn, menu);
+        nodes.push(info, profileBtn, missionsBtn, achievementsBtn, shopBtn, unlockBtn, menu);
       }
     } else {
+      if (lobbyTools) progression.append(profileBtn);
+      else nodes.push(profileBtn);
       const entries = [["google", "Google로 로그인"], ["kakao", "카카오로 로그인"]] as const;
       const last = lastProvider();
       const ordered = [...entries].sort((a, b) => Number(b[0] === last) - Number(a[0] === last));
