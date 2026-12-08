@@ -198,6 +198,23 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
   const render = (account: Account | null, progress: FullProgress | null = getProgress()) => {
     const nodes: HTMLElement[] = [];
     progression.replaceChildren();
+    const mkBtn = (label: string, attr: string, onClick: () => void) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "account-button";
+      b.dataset[attr] = "";
+      b.setAttribute("aria-haspopup", "dialog");
+      if (lobbyTools && Object.hasOwn(iconPaths, attr)) {
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[attr as keyof typeof iconPaths]}"/></svg>`;
+      } else {
+        b.textContent = label;
+      }
+      b.addEventListener("click", onClick);
+      return b;
+    };
+    const profileBtn = mkBtn("프로필", "profileMenu", () => openProfileScreen());
     if (account) {
       const info = document.createElement("span");
       info.className = "account-summary";
@@ -208,23 +225,6 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
       const summaryText = [rankPart, titlePart, account.nickname, statsSummary(account.stats), currencyPart].filter(Boolean).join(" · ");
       info.textContent = summaryText;
       info.title = summaryText;
-      const mkBtn = (label: string, attr: string, onClick: () => void) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "account-button";
-        b.dataset[attr] = "";
-        b.setAttribute("aria-haspopup", "dialog");
-        if (lobbyTools && Object.hasOwn(iconPaths, attr)) {
-          b.title = label;
-          b.setAttribute("aria-label", label);
-          b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${iconPaths[attr as keyof typeof iconPaths]}"/></svg>`;
-        } else {
-          b.textContent = label;
-        }
-        b.addEventListener("click", onClick);
-        return b;
-      };
-      const profileBtn = mkBtn("프로필", "profileMenu", () => openProfileScreen());
       const missionsBtn = mkBtn("임무", "missionsMenu", () => openMissionsDialog());
       const achievementsBtn = mkBtn("업적", "achievementsMenu", () => openAchievementsDialog());
       const claimableAchievements = progress?.achievements?.filter(a => a.unlocked && !a.claimed).length ?? 0;
@@ -249,6 +249,8 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
         nodes.push(info, profileBtn, missionsBtn, achievementsBtn, shopBtn, unlockBtn, menu);
       }
     } else {
+      if (lobbyTools) progression.append(profileBtn);
+      else nodes.push(profileBtn);
       const entries = [["google", "Google로 로그인"], ["kakao", "카카오로 로그인"]] as const;
       const last = lastProvider();
       const ordered = [...entries].sort((a, b) => Number(b[0] === last) - Number(a[0] === last));

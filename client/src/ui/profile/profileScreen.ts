@@ -104,7 +104,7 @@ export function openProfileScreen(): HTMLElement {
     if (file) {
       const image = el("img");
       image.alt = name ?? "";
-      image.addEventListener("error", () => image.remove(), { once: true });
+      image.addEventListener("error", () => { image.remove(); box.textContent = Array.from(name!)[0]; }, { once: true });
       image.src = import.meta.env.BASE_URL + "apostles/portraits/" + file + ".webp";
       box.append(image);
     } else if (name) {
@@ -259,7 +259,9 @@ export function openProfileScreen(): HTMLElement {
     return out;
   };
 
-  const renderPanel = () => {
+  const renderPanel = (fromLoad = false) => {
+    // New stats must not remount the achievements list (it refreshes itself and would lose its notice).
+    if (fromLoad && tab === "achievements") return;
     panel.replaceChildren();
     if (tab === "achievements") {
       const host = el("div", "profile-achievements");
@@ -284,11 +286,11 @@ export function openProfileScreen(): HTMLElement {
     panel.append(...(tab === "career" ? careerPanel(data) : dataPanel(data)));
   };
 
-  const renderAll = () => { renderSide(); renderTabs(); renderFilters(); renderPanel(); };
+  const renderAll = (fromLoad = false) => { renderSide(); renderTabs(); renderFilters(); renderPanel(fromLoad); };
 
   async function load(): Promise<void> {
     const mine = ++seq;
-    if (typeof data !== "object") { data = "loading"; renderAll(); }
+    if (typeof data !== "object") { data = "loading"; renderAll(true); }
     else renderFilters();
     let result: ProfileStats | "login-required" | "error";
     try {
@@ -298,7 +300,7 @@ export function openProfileScreen(): HTMLElement {
     }
     if (mine !== seq) return;
     data = result;
-    renderAll();
+    renderAll(true);
   }
 
   renderAll();

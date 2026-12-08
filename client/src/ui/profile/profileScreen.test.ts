@@ -98,6 +98,32 @@ describe("profile screen", () => {
     expect(screen.textContent).toContain("리치");
   });
 
+  it("labels the lowercase dora/ura/red keys in Korean", async () => {
+    fetchProfileStats.mockResolvedValue({ ...filled(), yaku: { dora: 3, ura: 1, red: 2 } });
+    const screen = openProfileScreen();
+    document.body.append(screen);
+    await flush();
+    screen.querySelector<HTMLButtonElement>("[data-tab=data]")!.click();
+    await flush();
+    const text = screen.textContent!;
+    for (const label of ["도라", "뒷도라", "적도라"]) expect(text).toContain(label);
+    expect(text).not.toMatch(/(dora|ura|red)/);
+  });
+
+  it("falls back to the initial letter when the portrait image fails", async () => {
+    fetchProfileStats.mockResolvedValue({ ...filled(), top_apostle: "알레" });
+    const screen = openProfileScreen();
+    document.body.append(screen);
+    await flush();
+    const image = screen.querySelector(".profile-portrait img");
+    if (image) {
+      image.dispatchEvent(new Event("error"));
+      expect(screen.querySelector(".profile-portrait")!.textContent).toBe("알");
+    } else {
+      expect(screen.querySelector(".profile-portrait")!.textContent).toBe("알");
+    }
+  });
+
   it("asks for login when the API says login-required", async () => {
     fetchProfileStats.mockResolvedValue("login-required");
     const screen = openProfileScreen();

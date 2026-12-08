@@ -59,6 +59,11 @@
 .profile-recent { display: flex; align-items: center; justify-content: center; gap: .6rem; }
 .profile-step { min-width: 44px; min-height: 44px; padding: 0; }
 
+/* Achievements tab: only .profile-panel scrolls, so undo the dialog's own 50vh scroller. */
+.profile-achievements .achievement-list { max-height: none; overflow: visible; }
+.profile-achievements h2 { margin: 0 0 .3rem; }
+.profile-achievements .apostle-dialog-actions { position: static; margin-top: .4rem; }
+
 /* Charts: place colours are the palette only (gold, bronze, ink mixes, berry). */
 .donut-p1 { stroke: var(--gold); background: var(--gold); }
 .donut-p2 { stroke: var(--bronze); background: var(--bronze); }
@@ -82,3 +87,4 @@
   .profile-name { font-size: var(--fs-3); }
 }
 @media (prefers-reduced-motion: reduce) { .profile-screen * { transition: none; } }
+.profile-filters[hidden] { display: none; }
