@@ -80,6 +80,8 @@ export function openProfileScreen(): HTMLElement {
   const root = el("div", "profile-screen");
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-label", "프로필");
+  root.setAttribute("aria-modal", "true");
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const side = el("aside", "profile-side");
   const main = el("div", "profile-main");
   const filters = el("div", "profile-filters");
@@ -93,13 +95,27 @@ export function openProfileScreen(): HTMLElement {
   const close = () => {
     root.remove();
     document.removeEventListener("keydown", onKey);
+    if (opener?.isConnected) opener.focus();
   };
-  const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+  const FOCUSABLE = "button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])";
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape") { close(); return; }
+    if (event.key !== "Tab") return;
+    // Keep Tab inside the overlay, like the modal codex dialog does.
+    const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    const active = document.activeElement;
+    if (!root.contains(active) || (event.shiftKey && active === first) || (!event.shiftKey && active === last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
   document.addEventListener("keydown", onKey);
 
-  const portraitBox = (apostle: string | null): HTMLElement => {
+  const portraitBox = (apostle: string | null, fallbackName: string): HTMLElement => {
     const box = el("div", "profile-portrait");
-    const name = apostle ?? loadApostleChoice()?.apostle ?? null;
+    const name = apostle ?? loadApostleChoice()?.apostle ?? (fallbackName || null);
     const file = name ? portraitFile(name) : undefined;
     if (file) {
       const image = el("img");
@@ -118,10 +134,12 @@ export function openProfileScreen(): HTMLElement {
     const back = el("button", "profile-back", "← 프로필");
     back.type = "button";
     back.dataset.profileClose = "";
+    back.setAttribute("aria-label", "프로필 닫기");
     back.addEventListener("click", close);
     const loaded = typeof data === "object" ? data : null;
     const info = el("div", "profile-identity");
-    info.append(el("strong", "profile-name", loaded?.nickname ?? getAccount()?.nickname ?? "게스트"));
+    const nickname = loaded?.nickname ?? getAccount()?.nickname ?? "게스트";
+    info.append(el("strong", "profile-name", nickname));
     if (loaded?.title) info.append(el("span", "profile-title", `«${loaded.title}»`));
     if (loaded) {
       const { rank } = loaded;
@@ -129,10 +147,11 @@ export function openProfileScreen(): HTMLElement {
         ? `${rank.rank_name} ${rank.rank_points}/${rank.next_promo_points}pt`
         : `${rank.rank_name} ${rank.rank_points}pt`));
     }
-    side.append(back, portraitBox(loaded?.top_apostle ?? null), info);
+    side.append(back, portraitBox(loaded?.top_apostle ?? null, nickname), info);
   };
 
   const renderTabs = () => {
+    const hadFocus = tabsBar.contains(document.activeElement);
     tabsBar.replaceChildren();
     for (const [key, label] of TABS) {
       const button = el("button", "profile-tab", label);
@@ -143,11 +162,12 @@ export function openProfileScreen(): HTMLElement {
       button.addEventListener("click", () => { tab = key; panel.scrollTop = 0; renderAll(); });
       tabsBar.append(button);
     }
+    if (hadFocus) tabsBar.querySelector<HTMLElement>(`[data-tab=${tab}]`)?.focus();
   };
 
   const renderFilters = () => {
     filters.replaceChildren();
-    filters.hidden = tab === "achievements";
+    filters.hidden = tab === "achievements" || data === "login-required";
     const opp = el("div", "profile-chip-group");
     opp.append(chip("전체", "opponents", "all", filter.opponents === "all"), chip("사람 대국만", "opponents", "human", filter.opponents === "human"));
     const len = el("div", "profile-chip-group");
@@ -306,5 +326,6 @@ export function openProfileScreen(): HTMLElement {
   renderAll();
   void load();
   document.body.append(root);
+  tabsBar.querySelector<HTMLElement>(`[data-tab=${tab}]`)?.focus();
   return root;
 }

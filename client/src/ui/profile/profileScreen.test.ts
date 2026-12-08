@@ -111,17 +111,46 @@ describe("profile screen", () => {
   });
 
   it("falls back to the initial letter when the portrait image fails", async () => {
-    fetchProfileStats.mockResolvedValue({ ...filled(), top_apostle: "알레" });
+    fetchProfileStats.mockResolvedValue({ ...filled(), top_apostle: "가비아" });
     const screen = openProfileScreen();
     document.body.append(screen);
     await flush();
-    const image = screen.querySelector(".profile-portrait img");
-    if (image) {
-      image.dispatchEvent(new Event("error"));
-      expect(screen.querySelector(".profile-portrait")!.textContent).toBe("알");
-    } else {
-      expect(screen.querySelector(".profile-portrait")!.textContent).toBe("알");
-    }
+    const image = screen.querySelector(".profile-portrait img")!;
+    expect(image).not.toBeNull();
+    image.dispatchEvent(new Event("error"));
+    expect(screen.querySelector(".profile-portrait img")).toBeNull();
+    expect(screen.querySelector(".profile-portrait")!.textContent).toBe("가");
+  });
+
+  it("shows the nickname initial when there is no apostle at all", async () => {
+    fetchProfileStats.mockResolvedValue(empty());
+    const screen = openProfileScreen();
+    document.body.append(screen);
+    await flush();
+    expect(screen.querySelector(".profile-portrait")!.textContent).toBe("하");
+  });
+
+  it("moves focus into the screen and restores it on close", async () => {
+    fetchProfileStats.mockResolvedValue(empty());
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const screen = openProfileScreen();
+    await flush();
+    expect(screen.getAttribute("aria-modal")).toBe("true");
+    expect(document.activeElement).toBe(screen.querySelector("[data-tab=career]"));
+    screen.querySelector<HTMLButtonElement>("[data-tab=data]")!.click();
+    expect(document.activeElement).toBe(screen.querySelector("[data-tab=data]"));
+    screen.querySelector<HTMLButtonElement>("[data-profile-close]")!.click();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("hides the filter row when login is required", async () => {
+    fetchProfileStats.mockResolvedValue("login-required");
+    const screen = openProfileScreen();
+    await flush();
+    expect(screen.querySelector<HTMLElement>(".profile-filters")!.hidden).toBe(true);
+    expect(screen.querySelector("[data-profile-close]")!.getAttribute("aria-label")).toBe("프로필 닫기");
   });
 
   it("asks for login when the API says login-required", async () => {
