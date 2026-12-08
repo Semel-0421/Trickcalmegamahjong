@@ -699,6 +699,7 @@ async fn finished_game_writes_match_record() {
         )
         .unwrap();
     assert!(human_only.is_empty());
+    assert_eq!(db.match_record_total().unwrap(), 1, "bots write no records");
 }
 
 const NONCE: &str = "app-nonce-for-tests";

@@ -209,7 +209,7 @@ impl MatchStatsTracker {
 
         let c = &mut self.seats[w];
         c.wins += 1;
-        c.win_points += win_points;
+        c.win_points = c.win_points.saturating_add(win_points);
         c.win_draw_turns += draws;
         match (ron, riichi, open) {
             (true, true, _) => c.ron_riichi += 1,
@@ -264,13 +264,13 @@ impl MatchStatsTracker {
         if let Some(f) = from {
             let lost = points(-deltas[f]);
             let first = self.round.deal_in[f].is_none();
-            let total = self.round.deal_in[f].unwrap_or(0) + lost;
+            let total = self.round.deal_in[f].unwrap_or(0).saturating_add(lost);
             self.round.deal_in[f] = Some(total);
             let fc = &mut self.seats[f];
             if first {
                 fc.deal_ins += 1;
             }
-            fc.deal_in_points += lost;
+            fc.deal_in_points = fc.deal_in_points.saturating_add(lost);
             fc.max_deal_in = fc.max_deal_in.max(total);
         }
     }
@@ -415,6 +415,19 @@ mod tests {
             ),
         ]);
         assert_eq!(t.counters(0).win_points, 8300);
+    }
+
+    #[test]
+    fn huge_points_saturate() {
+        let big = i128::from(i64::MAX);
+        let t = track(&[
+            dealt(0),
+            win(0, Some(3), result(vec![], 1, 30), 0, [big, 0, 0, -big]),
+            win(0, Some(3), result(vec![], 1, 30), 0, [big, 0, 0, -big]),
+        ]);
+        assert_eq!(t.counters(0).win_points, i64::MAX);
+        let c = t.counters(3);
+        assert_eq!((c.deal_in_points, c.max_deal_in), (i64::MAX, i64::MAX));
     }
 
     #[test]

@@ -63,6 +63,14 @@ impl Db {
     }
 
     /// The user's records matching `filter`, oldest first.
+    /// Total `match_records` rows across all users (integration-test check).
+    #[doc(hidden)]
+    pub fn match_record_total(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM match_records", [], |r| r.get(0))?)
+    }
+
     pub fn match_records(&self, user_id: i64, filter: &RecordFilter) -> Result<Vec<StoredRecord>> {
         let mut stmt = self.conn.prepare(
             "SELECT ended_at, hanchan, human_only, apostle, place, final_score, left_early,              counters_json FROM match_records              WHERE user_id = ?1 AND (?2 = 0 OR human_only = 1)              AND (?3 IS NULL OR hanchan = ?3)              ORDER BY ended_at ASC, id ASC",
