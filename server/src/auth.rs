@@ -3,7 +3,12 @@
 //! Provider tokens are used only inside the callback and dropped; the database
 //! keeps only the HMAC account key, the nickname and stats.
 
-use crate::{AppState, db::Db, rooms, secrets::Secrets};
+use crate::{
+    AppState,
+    db::{Db, match_records::RecordFilter},
+    rooms,
+    secrets::Secrets,
+};
 use axum::{
     Router,
     body::Bytes,
@@ -564,12 +569,19 @@ async fn me(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some((_, user)) = session_user(&auth, &headers) else {
         return status(StatusCode::UNAUTHORIZED);
     };
-    let stats = auth
+    let filter = RecordFilter {
+        human_only: false,
+        length: None,
+    };
+    let records = auth
         .db
         .lock()
         .ok()
-        .and_then(|db| db.stats(user.id).ok().flatten());
-    let (games, firsts, rank_sum) = stats.map_or((0, 0, 0), |s| (s.games, s.firsts, s.rank_sum));
+        .and_then(|db| db.match_records(user.id, &filter).ok())
+        .unwrap_or_default();
+    let games = records.len() as i64;
+    let firsts = records.iter().filter(|r| r.place == 1).count() as i64;
+    let rank_sum: i64 = records.iter().map(|r| i64::from(r.place)).sum();
     axum::Json(serde_json::json!({
         "nickname": user.nickname,
         "stats": { "games": games, "firsts": firsts, "rank_sum": rank_sum },
