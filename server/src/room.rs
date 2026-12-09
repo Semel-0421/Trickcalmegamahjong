@@ -586,10 +586,11 @@ impl Room {
         let economy = crate::economy::shared();
         let is_hanchan = self.info.length == GameLength::Hanchan;
         let has_bots = self.info.seats.iter().any(|s| s.kind != SeatKind::Human);
+        let connected = self.update_recipients();
         for (seat_idx, (user, rank)) in self.users.iter().zip(ranks).enumerate() {
             if let Some(user) = user {
                 // Disconnected human seats are settled as 4th place (design doc 29 §6).
-                let left_early = self.players[seat_idx].is_none();
+                let left_early = !connected[seat_idx];
                 let effective_rank = settled_place(left_early, rank);
                 let _ = db.record_game(*user, effective_rank, now);
                 let missions = self.tracker.mission_deltas(seat_idx);
