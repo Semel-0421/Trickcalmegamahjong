@@ -1,15 +1,23 @@
 use crate::{
     apostle::SeatApostle,
     config::TimerConfig,
+    db::{
+        Db,
+        match_records::{RecordFilter, StoredRecord},
+    },
     play::Play,
-    rooms::{Rooms, Session},
+    profile::aggregate,
+    rooms::{AuthUser, Rooms, Session},
 };
 use bot::{BotProfile, choose};
 use engine::{
     action::Action, event::Event, rules::GameLength, seed::GameSeed, tile::Seat, view::PlayerView,
 };
 use protocol::{ClientMsg, ServerMsg};
-use std::time::Duration;
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::sync::mpsc;
 
 pub(crate) struct Peer {
@@ -442,6 +450,158 @@ async fn reconnect_restores_control_and_view() {
     let (view, _) = back.update().await;
     assert_eq!(view.seat, Seat(0));
     assert_ne!(view.my_draw, Some(draw));
+}
+
+async fn finish_profile_match(reconnect: bool) -> (u8, Vec<StoredRecord>) {
+    let db = Db::open_in_memory([9; 32]).unwrap();
+    let id = db
+        .find_or_create_user("google", "profile-test", "Player", 0)
+        .unwrap();
+    let user = AuthUser {
+        id,
+        nickname: "Player".into(),
+    };
+    let db = Arc::new(Mutex::new(db));
+    // Let the test consume each update before a disconnected seat plays again.
+    let timer = TimerConfig {
+        bot_ms: 1,
+        ..TimerConfig::default()
+    };
+    let rooms = Rooms::with_seed(timer, 1.into()).with_db(Some(db.clone()));
+    // Choose all four apostles explicitly so the seeded match never uses random bot assignments.
+    let (mut peers, code) = lobby(&rooms, 3).await;
+    let (session, rx) = Session::with_user(rooms.clone(), Some(user.clone()));
+    let mut player = Peer { session, rx };
+    player
+        .session
+        .send(ClientMsg::JoinRoom {
+            code: code.clone(),
+            nickname: "Player".into(),
+        })
+        .await;
+    let ServerMsg::Joined {
+        token,
+        seat: Seat(3),
+        ..
+    } = player.next().await
+    else {
+        panic!("expected logged-in player in seat 3");
+    };
+    player
+        .session
+        .send(ClientMsg::ChooseApostle {
+            apostle: "클로에".into(),
+            personality: None,
+        })
+        .await;
+    peers[0].session.send(ClientMsg::StartGame).await;
+
+    let mut views = Vec::new();
+    for peer in &mut peers {
+        views.push(peer.update().await.0);
+    }
+    player.update().await;
+    drop(player);
+    loop {
+        if let ServerMsg::Room(info) = peers[0].next().await
+            && info.seats[3].kind == protocol::SeatKind::Disconnected
+        {
+            break;
+        }
+    }
+    if reconnect {
+        let (session, rx) = Session::with_user(rooms, Some(user));
+        let mut player = Peer { session, rx };
+        player
+            .session
+            .send(ClientMsg::Reconnect { code, token })
+            .await;
+        let ServerMsg::Room(info) = player.next().await else {
+            panic!("expected reconnected room");
+        };
+        assert_eq!(info.seats[3].kind, protocol::SeatKind::Human);
+        views.push(player.update().await.0);
+        peers.push(player);
+    }
+
+    let result = 'game: loop {
+        if let Some((i, view)) = views
+            .iter()
+            .enumerate()
+            .find(|(_, v)| !v.legal_actions.is_empty())
+        {
+            let action = choose(view, &BotProfile::standard());
+            peers[i].session.send(ClientMsg::Act { action }).await;
+        } else {
+            for peer in &mut peers {
+                peer.session.send(ClientMsg::NextRound).await;
+            }
+        }
+        views.clear();
+        for peer in &mut peers {
+            loop {
+                match peer.next().await {
+                    ServerMsg::Update { view, .. } => {
+                        views.push(view);
+                        break;
+                    }
+                    ServerMsg::GameOver { result, .. } => break 'game result,
+                    ServerMsg::Error { code, .. } => panic!("unexpected error: {code:?}"),
+                    _ => {}
+                }
+            }
+        }
+    };
+    let records = db
+        .lock()
+        .unwrap()
+        .match_records(
+            id,
+            &RecordFilter {
+                human_only: false,
+                length: None,
+            },
+        )
+        .unwrap();
+    (result.ranks[3], records)
+}
+
+#[tokio::test(start_paused = true)]
+async fn profile_disconnect_at_game_over_records_fourth_and_excludes_rounds() {
+    let (engine_rank, records) = finish_profile_match(false).await;
+    assert_ne!(
+        engine_rank, 4,
+        "fixture must distinguish engine rank from the penalty"
+    );
+    assert_eq!(records.len(), 1);
+    let record = &records[0];
+    assert!(record.left_early);
+    assert_eq!(record.place, 4);
+    assert!(record.counters.rounds > 0);
+    let profile = aggregate(&records, 10);
+    assert_eq!(profile.games, 1);
+    assert_eq!(profile.places, [0, 0, 0, 1]);
+    assert_eq!(profile.rounds, 0);
+    assert_eq!(profile.rates.win, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn profile_disconnect_then_reconnect_keeps_engine_rank_and_rounds() {
+    let (engine_rank, records) = finish_profile_match(true).await;
+    assert_ne!(
+        engine_rank, 4,
+        "fixture must detect an incorrect fourth-place penalty"
+    );
+    assert_eq!(records.len(), 1);
+    let record = &records[0];
+    assert!(!record.left_early);
+    assert_eq!(record.place, engine_rank);
+    assert!(record.counters.rounds > 0);
+    let profile = aggregate(&records, 10);
+    assert_eq!(profile.games, 1);
+    assert_eq!(profile.places[usize::from(engine_rank - 1)], 1);
+    assert_eq!(profile.rounds, record.counters.rounds);
+    assert!(profile.rates.win.is_some());
 }
 
 #[tokio::test(start_paused = true)]

@@ -169,14 +169,15 @@ mod tests {
     }
 
     #[test]
-    fn unfinished_apostle_cannot_be_selected() {
+    fn registered_apostles_validate_and_unknown_names_are_rejected() {
         let choice = |apostle: &str| ApostleChoice {
             apostle: apostle.into(),
             personality: None,
         };
         assert!(SeatApostle::validate(choice("요미")).is_ok());
+        assert!(SeatApostle::validate(choice("가비아")).is_ok());
         assert!(matches!(
-            SeatApostle::validate(choice("가비아")),
+            SeatApostle::validate(choice("unknown-apostle")),
             Err(ErrorCode::UnknownApostle)
         ));
     }
