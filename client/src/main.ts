@@ -13,7 +13,6 @@ import type { ClientMsg } from "./protocol/ClientMsg";
 import type { Event } from "./protocol/Event";
 import { watchRotateGate } from "./rotateGate";
 import { mountFullscreenToggle } from "./fullscreen";
-import { playOpening } from "./opening";
 import "@fontsource/jua/korean-400.css";
 import "@fontsource/jua/latin-400.css";
 import "@fontsource/gowun-dodum/korean-400.css";
@@ -31,7 +30,6 @@ try {
   // Storage may be blocked. The account features still work.
 }
 await init();
-await playOpening();
 // Landscape lock happens inside the fullscreen toggle (browsers only allow it in fullscreen).
 mountFullscreenToggle(document);
 // Portrait is unsupported: the gate covers every screen on touch devices held in portrait.
