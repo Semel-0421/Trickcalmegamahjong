@@ -39,7 +39,7 @@ export const CALL_HIGHLIGHT = {
 };
 
 /** River tile tints: tsumogiri pale grey, riichi declaration blue. */
-export const RIVER_TINT = { tsumogiri: "#c9c9c9", riichi: "#a9cbff" } as const;
+export const RIVER_TINT = { tsumogiri: "#dfdfdf", riichi: "#b9d4ff" } as const;
 
 /** Toggles a pale outline box around a tile mesh, built once from its bounding box. */
 function setCallOutline(mesh: Mesh, on: boolean): void {
@@ -440,7 +440,7 @@ class Table3D implements TableScene, SceneSink {
     this.canvas.style.background = `#e6dfd0 url("${import.meta.env.BASE_URL}art/reception/${backdrop}.webp") center / 100% 100% no-repeat`;
     // keep the whole table in view on narrow canvases
     const view = cameraFor(this.width, this.height);
-    this.camera.fov = view.fov + 12;
+    this.camera.fov = view.fov;
     this.camera.position.set(...view.position);
     this.camera.lookAt(...view.lookAt);
     this.camera.updateProjectionMatrix();

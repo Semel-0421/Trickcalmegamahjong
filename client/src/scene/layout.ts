@@ -64,16 +64,15 @@ const MY_HAND_Z = 17.2;
 export const TABLE_CAMERA = {
   position: [0, 40, 29] as [number, number, number],
   lookAt: [0, 0, 2] as [number, number, number],
-  fovWide: 33,
-  fovNarrow: 50,
+  fovWide: 43,
+  fovNarrow: 62,
   /** Below this aspect ratio the narrow (taller) field of view is used. */
   narrowBelow: 1.5,
   /**
-   * Phone landscape (canvas shorter than `maxHeight` px): a wider field of view and a nearer look-at point
-   * lift the table so my third river row stays above the DOM hand row (plan 20, user decision 2026-11-29).
-   * Tilt = atan(38 / (29 - 3.4)) = 56.0 deg. PC and tablets keep the values above.
+   * The phone's look-at point lifts the table so the third river row clears the DOM hand.
+   * The landscape field of view keeps the far melds in frame while enlarging the rivers.
    */
-  phone: { maxHeight: 480, fov: 36, position: [0, 38, 29] as [number, number, number], lookAt: [0, 0, 3.4] as [number, number, number] },
+  phone: { maxHeight: 480, fov: 45, position: [0, 38, 29] as [number, number, number], lookAt: [0, 0, 3.4] as [number, number, number] },
 };
 
 /** Field of view and look-at point for a canvas of this size (phone landscape differs from the rest). */
