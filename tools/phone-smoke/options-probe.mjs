@@ -3,7 +3,6 @@
 import { chromium, devices } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { passOpening } from "../../client/scripts/pass-opening.mjs";
 
 const argv = process.argv.slice(2);
 const base = argv.find(a => /^https?:/.test(a));
@@ -38,7 +37,7 @@ for (const v of VIEWS.filter(x => !only || x.name === only)) {
   const note = (id, ok, text) => { results.push({ view: v.name, id, ok, text }); console.log(v.name, id, ok ? "pass" : "FAIL", text); };
   await page.addInitScript(() => { localStorage.setItem("trickcal.nickname", "tester"); localStorage.setItem("trickcal.notice.v1", "1"); });
   await page.goto(base);
-  await passOpening(page);
+  await page.waitForSelector(".lobby", { timeout: 20000 });
   const modal = page.locator("dialog.nickname-modal[open]");
   if (await modal.count()) { await page.fill("#first-nickname", "tester"); await page.locator("dialog.nickname-modal button[type=submit]").click(); }
   // lobby gear + dialog
@@ -84,7 +83,7 @@ for (const v of VIEWS.filter(x => !only || x.name === only)) {
   page = await ctx.newPage();
   await page.addInitScript(() => { localStorage.setItem("trickcal.notice.v1", "1"); });
   await page.goto(base);
-  await passOpening(page);
+  await page.waitForSelector(".lobby", { timeout: 20000 });
   if (await page.locator("dialog.nickname-modal[open]").count()) { await page.fill("#first-nickname", "tester"); await page.locator("dialog.nickname-modal button[type=submit]").click(); }
   await sleep(800);
   // table via practice

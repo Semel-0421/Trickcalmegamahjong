@@ -17,6 +17,10 @@ import { easeInOutQuad, easeOutCubic, Tweens, type Ease } from "./tween";
 import { PRESENTATION_MS, type WinTier } from "./winTier";
 import { reducedMotionOn } from "../ui/settings"; // options window: 움직임 줄이기 (default: device setting)
 
+// Keep small river and meld markings sharper on dense phone screens within a fixed fill budget.
+const LOW_SPEC_PHONE_MAX_RATIO = 1.5;
+const LOW_SPEC_PHONE_PIXEL_BUDGET = 560_000;
+
 /**
  * Call-target highlight: one setting for the pale yellow outline and soft light on the newest
  * discard and on tiles matching the pre-selected hand tile. Kept low so the face stays readable.
@@ -35,7 +39,7 @@ export const CALL_HIGHLIGHT = {
 };
 
 /** River tile tints: tsumogiri pale grey, riichi declaration blue. */
-export const RIVER_TINT = { tsumogiri: "#c9c9c9", riichi: "#a9cbff" } as const;
+export const RIVER_TINT = { tsumogiri: "#dfdfdf", riichi: "#b9d4ff" } as const;
 
 /** Toggles a pale outline box around a tile mesh, built once from its bounding box. */
 function setCallOutline(mesh: Mesh, on: boolean): void {
@@ -354,13 +358,22 @@ class Table3D implements TableScene, SceneSink {
 
   private paintPanel(glow: number): void {
     if (!this.panelInfo) return;
-    const { size } = panelTextureSize(this.panelScreenPx(), this.pixelRatio(), this.lowSpec);
+    const panelRatio = this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1);
+    const { size } = panelTextureSize(this.panelScreenPx(), panelRatio, this.lowSpec);
     drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow, size });
     this.panelTexture.needsUpdate = true;
   }
 
-  private pixelRatio(): number {
-    return this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1);
+  private isPhoneLandscape(): boolean {
+    return this.height < TABLE_CAMERA.phone.maxHeight && this.width / this.height >= TABLE_CAMERA.narrowBelow;
+  }
+
+  private renderPixelRatio(): number {
+    const native = globalThis.devicePixelRatio || 1;
+    if (!this.lowSpec) return Math.min(2, Math.max(native, this.clearWinReveal ? 1.5 : 1));
+    if (!this.isPhoneLandscape()) return 1;
+    const budgetRatio = Math.sqrt(LOW_SPEC_PHONE_PIXEL_BUDGET / (this.width * this.height));
+    return Math.max(1, Math.min(native, LOW_SPEC_PHONE_MAX_RATIO, budgetRatio));
   }
 
   /** Longest projected edge of the score plate, in CSS px (sets the plate texture resolution). */
@@ -414,9 +427,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   private applyPixelRatio(): void {
-    const native = globalThis.devicePixelRatio || 1;
-    const minimum = this.clearWinReveal ? 1.5 : 1;
-    this.renderer.setPixelRatio?.(this.lowSpec ? 1 : Math.min(2, Math.max(native, minimum)));
+    this.renderer.setPixelRatio?.(this.renderPixelRatio());
   }
 
   resize(width: number, height: number): void {
@@ -425,12 +436,11 @@ class Table3D implements TableScene, SceneSink {
     this.applyPixelRatio();
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
-    const phone = this.height < TABLE_CAMERA.phone.maxHeight && this.camera.aspect >= TABLE_CAMERA.narrowBelow;
-    const backdrop = `${phone ? "mobile" : "desktop"}-${this.receptionPeriod}`;
+    const backdrop = `${this.isPhoneLandscape() ? "mobile" : "desktop"}-${this.receptionPeriod}`;
     this.canvas.style.background = `#e6dfd0 url("${import.meta.env.BASE_URL}art/reception/${backdrop}.webp") center / 100% 100% no-repeat`;
     // keep the whole table in view on narrow canvases
     const view = cameraFor(this.width, this.height);
-    this.camera.fov = view.fov + 12;
+    this.camera.fov = view.fov;
     this.camera.position.set(...view.position);
     this.camera.lookAt(...view.lookAt);
     this.camera.updateProjectionMatrix();

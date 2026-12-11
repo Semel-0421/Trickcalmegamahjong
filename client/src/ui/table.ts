@@ -621,13 +621,15 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       card.style.right = "auto";
       card.style.translate = "none";
     };
-    /** Pushes a side portrait outward until it no longer covers any wall tile (the walls slant with the camera). */
-    const clearWall = (box: { left: number; top: number; size: number }, outward: 1 | -1) => {
-      const walls = gl.scene.tileRects().filter(t => t.zone === "wall" || t.zone === "dead");
+    /** Pushes portraits outward so they clear the projected walls, rivers and melds. */
+    const clearTableTiles = (box: { left: number; top: number; size: number }, outward: 1 | -1) => {
+      const tiles = gl.scene.tileRects().filter(t => t.zone !== "hand" && t.zone !== "draw" && t.zone !== "stick");
+      const gap = 8;
       for (let pass = 0; pass < 40; pass++) {
-        const hits = walls.filter(t => t.x < box.left + box.size && t.x + t.width > box.left && t.y < box.top + box.size && t.y + t.height > box.top);
+        const hits = tiles.filter(t => t.x < box.left + box.size + gap && t.x + t.width + gap > box.left
+          && t.y < box.top + box.size + gap && t.y + t.height + gap > box.top);
         if (!hits.length) return;
-        box.left = outward > 0 ? Math.max(...hits.map(t => t.x + t.width)) + 2 : Math.min(...hits.map(t => t.x)) - box.size - 2;
+        box.left = outward > 0 ? Math.max(...hits.map(t => t.x + t.width)) + gap : Math.min(...hits.map(t => t.x)) - box.size - gap;
       }
     };
     placeAcross = () => {
@@ -637,17 +639,18 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
         }
         return;
       }
-      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; clearWall(box, -1); });
-      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; clearWall(box, 1); });
+      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; clearTableTiles(box, -1); });
+      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; clearTableTiles(box, 1); });
       onWall(seats.top, new Vector3(7, 0.5, -13), box => {
         box.top -= box.size / 2;
-        clearWall(box, 1);
         const hint = wrap.querySelector<HTMLElement>(".table-hint");
-        if (!hint) return;
-        const base = wrap.getBoundingClientRect(), h = hint.getBoundingClientRect();
-        if (h.right - base.left > box.left && h.left - base.left < box.left + box.size) {
-          box.top = Math.max(box.top, h.bottom - base.top + 4);
+        if (hint) {
+          const base = wrap.getBoundingClientRect(), h = hint.getBoundingClientRect();
+          if (h.right - base.left > box.left && h.left - base.left < box.left + box.size) {
+            box.top = Math.max(box.top, h.bottom - base.top + 4);
+          }
         }
+        clearTableTiles(box, 1);
       });
     };
     placeAcross();

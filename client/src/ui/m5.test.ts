@@ -103,7 +103,7 @@ test("picker_confirm_stays_visible", () => {
   const { root, button } = setup({ screen: "room", room, seat: 0 });
   const sheet = root.querySelector(".apostle-sheet")!;
   expect(sheet.querySelector<HTMLButtonElement>("[data-select-apostle]")!.disabled).toBe(true);
-  expect(root.querySelector(".apostle-count")?.textContent).toBe("2명");
+  expect(root.querySelector(".apostle-count")?.textContent).toBe("보유 2 / 전체 2");
   expect(root.querySelector('[data-apostle="클로에"] .apostle-ability')?.textContent).toBe("쁘띠 세바스티안");
   button('[data-apostle="클로에"]').click();
   const confirm = root.querySelector<HTMLButtonElement>(".apostle-sheet [data-select-apostle]")!;
@@ -168,7 +168,6 @@ test("practice starts after joining and both pickers update the next lobby avata
   document.body.append(root);
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", Socket);
-  vi.stubGlobal("confirm", () => true);
   vi.doMock("../wasm/engine_wasm.js", () => ({ default: async () => {}, engine_version: () => "test" }));
   try {
     localStorage.setItem("trickcal.notice.v1", "1");
@@ -198,6 +197,8 @@ test("practice starts after joining and both pickers update the next lobby avata
     await vi.advanceTimersByTimeAsync(0);
     expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ type: "start_game" }));
     click("[data-leave]");
+    expect(root.querySelector("[data-leave]")?.textContent).toBe("한 번 더 누르면 나가기");
+    click("[data-leave]");
     const practiceAvatar = avatar();
 
     const regular = Socket.current;
@@ -215,6 +216,8 @@ test("practice starts after joining and both pickers update the next lobby avata
     expect(regular.send).toHaveBeenLastCalledWith(JSON.stringify({
       type: "choose_apostle", apostle: "우로스", personality: "cool",
     }));
+    click("[data-leave]");
+    expect(root.querySelector("[data-leave]")?.textContent).toBe("한 번 더 누르면 나가기");
     click("[data-leave]");
     expect([practiceAvatar, avatar()]).toEqual([
       "/apostles/portraits/chloe.webp", "/apostles/portraits/uros.webp",
