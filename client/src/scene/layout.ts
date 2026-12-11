@@ -72,7 +72,7 @@ export const TABLE_CAMERA = {
    * The phone's look-at point lifts the table so the third river row clears the DOM hand.
    * The landscape field of view keeps the far melds in frame while enlarging the rivers.
    */
-  phone: { maxHeight: 480, fov: 45, position: [0, 38, 29] as [number, number, number], lookAt: [0, 0, 3.4] as [number, number, number] },
+  phone: { maxHeight: 480, fov: 40, position: [0, 38, 29] as [number, number, number], lookAt: [0, 0, 3.4] as [number, number, number] },
 };
 
 /** Field of view and look-at point for a canvas of this size (phone landscape differs from the rest). */

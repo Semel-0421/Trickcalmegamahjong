@@ -579,8 +579,8 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .table-screen.is3d .emote-corner {
-    top: 4px;
-    left: 186px;
+    top: 5rem;
+    left: max(calc(var(--portrait) + 10px), env(safe-area-inset-left, 0px));
     right: auto;
   }
   .emote-picker {
