@@ -35,6 +35,40 @@ const pickKey = [...layout(dealtView())].find(([, v]) => v.zone === "dora")![0];
 const pickTile = Number(pickKey.slice(1));
 
 describe("table3d", () => {
+  it("keeps small high-density phone tiles sharper within the low-spec pixel budget", () => {
+    const ratio = vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+    const renderer = { ...fakeRenderer(), setPixelRatio: vi.fn(), shadowMap: { enabled: true } };
+    const scene = createTableScene(document.createElement("canvas"), { renderer, lowSpec: true, autoRun: false })!;
+    try {
+      scene.resize(565, 313);
+      expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1.5);
+      expect(renderer.shadowMap.enabled).toBe(false);
+
+      scene.resize(809, 368);
+      const budgetRatio = renderer.setPixelRatio.mock.lastCall![0];
+      expect(budgetRatio).toBeGreaterThan(1);
+      expect(budgetRatio).toBeLessThan(1.5);
+      expect(809 * 368 * budgetRatio ** 2).toBeCloseTo(560_000);
+
+      scene.resize(1280, 720);
+      expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+      scene.resize(450, 350);
+      expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+
+      scene.resize(565, 313);
+      expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1.5);
+      scene.setLowSpec(false);
+      expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(2);
+      expect(renderer.shadowMap.enabled).toBe(true);
+
+      ratio.mockReturnValue(1);
+      scene.setLowSpec(true);
+      expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+    } finally {
+      scene.dispose();
+    }
+  });
+
   it("lets the HUD paint before resuming a hidden table", () => {
     const canvas = document.createElement("canvas");
     const renderer = fakeRenderer();
