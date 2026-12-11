@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import type { PlayerView } from "../protocol/PlayerView";
 import { dealtView } from "./fixtures";
-import { cameraFor, layout, TABLE_CAMERA, type Slot } from "./layout";
+import { cameraFor, layout, type Slot } from "./layout";
 
 // Table fit: nothing overlaps and calls stay in view (feedback 2026-11-22, items 2, 4, 5).
 
@@ -111,7 +111,7 @@ describe("table fit", () => {
       return { Daiminkan: { tiles: [t, t + 1, t + 2, t + 3], called: t, from: 1 } };
     });
 
-  it.each([[1280, 720], [812, 375]])("four kans per seat stay inside the %ix%i view and clear everything", (w, h) => {
+  it.each([[1280, 720], [812, 375], [667, 375], [568, 320]])("four kans per seat stay inside the %ix%i view and clear everything", (w, h) => {
     const view = dealtView({
       melds: [worstMelds(0), worstMelds(16), worstMelds(32), worstMelds(48)],
       my_hand: [64], my_draw: 65, others_hand_sizes: [2, 2, 2, 2], wall_remaining: 100,
@@ -131,10 +131,7 @@ describe("table fit", () => {
     }
   });
 
-  // Plan 20 task 2: the DOM hand row grew to 11-12 % (PC) / 14.5 % (phone) of the viewport height and covers the
-  // bottom of the stage. Hand row top as a fraction of the stage height: PC 836/977, phone 582/750 (measured).
-  // Phone (plan 20, user decision 2026-11-29): 18 discards must clear the hand row too; the phone camera is lifted
-  // (fov 36, look-at z 3.5) so this holds. Hand row top on phone = 0.776 of the stage height.
+  // The DOM hand covers the bottom of the stage. These bounds leave clearance above its measured top edge.
   it.each([[1822, 977, 18, 0.85], [812, 375, 18, 0.77], [667, 375, 18, 0.77], [568, 320, 18, 0.77]])("my own river stays above the hand row at %ix%i (%i discards)", (w, h, n, handTop) => {
     const view = dealtView({ rivers: [fullRiver(n, 100), [], [], []], wall_remaining: 100 });
     const l = layout(view);
