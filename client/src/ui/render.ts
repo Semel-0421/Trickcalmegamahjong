@@ -18,14 +18,23 @@ export function render(
     }
   }
   const main = document.createElement("main");
+  let reopenPicker: HTMLDialogElement | null = null;
+  let pickerFocus: HTMLElement | null = null;
   if (state.screen === "lobby") {
     const screen = lobby(state.nickname, send, practice ?? send, state.lastApostle);
     screen.refresh(state.board, state.catalog);
     main.append(screen);
   } else if (state.screen === "room" && state.room) {
     const screen = roomScreen(state.room, state.seat, send, state.catalog, back);
-    const existing = root.querySelector(".room-picker .apostle-picker");
-    if (existing && !state.room.locked) screen.querySelector(".room-picker")?.replaceChildren(existing);
+    const previousPicker = root.querySelector<HTMLDialogElement>(".room-picker");
+    const nextPicker = screen.querySelector<HTMLDialogElement>(".room-picker");
+    const existing = previousPicker?.querySelector(".apostle-picker");
+    if (existing && nextPicker) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && existing.contains(active)) pickerFocus = active;
+      if (previousPicker?.open) reopenPicker = nextPicker;
+      nextPicker.querySelector(".apostle-picker")!.replaceWith(existing);
+    }
     main.append(screen);
   } else if (state.screen === "table" && state.view) {
     main.className = "table-main";
@@ -46,6 +55,10 @@ export function render(
   }
   const swap = () => {
     root.replaceChildren(main);
+    if (reopenPicker) {
+      reopenPicker.showModal();
+      (pickerFocus ?? reopenPicker.querySelector<HTMLButtonElement>("[data-close-room-apostle]"))?.focus();
+    }
     if (state.screen !== "table") {
       const footer = document.createElement("footer");
       footer.textContent = `엔진 버전 ${version} · ${FOOTER_EPID_NOTICE}`;
