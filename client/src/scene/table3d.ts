@@ -10,6 +10,7 @@ import { cameraFor, lerp, slotPose, TABLE_CAMERA, type Pose, type Slot } from ".
 import { BASE, drawPanel, panelTextureSize, plateBoxes, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
+import { tileFlight } from "./tileFlight";
 import { tileKind } from "../tiles";
 import { createAtlas, loadFaceAtlas, TILE_H, TILE_T, TileFactory } from "./tileMesh";
 import { DICE_REST_Y, DiceRig, restingQuaternion, topFaceValue } from "./dice3d";
@@ -204,6 +205,9 @@ class Table3D implements TableScene, SceneSink {
   private frame = 0;
   private wasHidden = false;
   private dirty = true;
+  private flight?: ReturnType<typeof tileFlight>;
+  private landed?: ReturnType<typeof tileFlight>;
+  private handDraw = false;
   private readonly invalidate = () => { this.dirty = true; };
   private disposed = false;
   private sparks: Points<BufferGeometry, PointsMaterial> | null = null;
@@ -513,7 +517,8 @@ class Table3D implements TableScene, SceneSink {
     this.applyLayout(layout);
   }
 
-  private applyLayout(layout: Map<string, Slot>): void {
+  private applyLayout(layout: Map<string, Slot>, landed = false): void {
+    this.endFlight(landed);
     this.lastLayout = layout;
     for (const [key, mesh] of this.meshes) {
       if (!layout.has(key)) {
@@ -630,6 +635,16 @@ class Table3D implements TableScene, SceneSink {
 
   // ---- animation -------------------------------------------------------------------------
 
+  private endFlight(landed = false): void {
+    this.landed?.remove();
+    // After normal completion the cached board still lacks this tile until the next paint.
+    this.landed = landed ? this.flight : undefined;
+    if (!landed) this.flight?.remove();
+    this.flight = undefined;
+    this.handDraw = false;
+    this.invalidate();
+  }
+
   async animate(step: Step): Promise<void> {
     if (step.kind === "win") return this.animateWin(step.tier);
     if (!("to" in step)) return;
@@ -643,6 +658,21 @@ class Table3D implements TableScene, SceneSink {
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
       ? `t${step.event.Drew.tile}` : null;
     const calm = reducedMotionOn();
+    if (this.lowSpec && this.isPhoneLandscape() && !calm && this.canvas.isConnected &&
+        (kind === "draw" || kind === "discard" || kind === "tsumogiri" || kind === "riichi") &&
+        !this.tweens.active && !this.diceTweens.active && !this.clearWinReveal) {
+      // The latest discard may also be lifted by an outline. Its river slot hasn't moved.
+      const visible = moves.filter(m => m.mesh.visible &&
+        !(step.from.get(m.key)?.zone === "river" && step.to.get(m.key)?.zone === "river"));
+      if (visible.length === 1) {
+        this.flight = tileFlight(this.canvas, visible[0].mesh);
+        this.invalidate();
+      } else if (!visible.length && myDraw) {
+        // The local hand already animates in the HUD. Only the wall changes in WebGL.
+        this.handDraw = true;
+        this.invalidate();
+      }
+    }
     const discard = "Discarded" in step.event ? `t${step.event.Discarded.tile}` : null;
     const stick = "RiichiAccepted" in step.event ? `s${step.event.RiichiAccepted.seat}` : null;
 
@@ -737,7 +767,7 @@ class Table3D implements TableScene, SceneSink {
     }
     if (alive()) {
       this.ownHandHidden = true;
-      this.applyLayout(step.to);
+      this.applyLayout(step.to, true);
     }
   }
 
@@ -1071,7 +1101,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   flush(): void {
-    this.invalidate();
+    this.endFlight();
     this.diceEpoch++;
     this.diceTweens.finishAll();
     this.epoch++;
@@ -1265,14 +1295,24 @@ class Table3D implements TableScene, SceneSink {
     this.sampleFrame(nowMs);
     // Keep the last frame on budget phones. The DOM portrait still animates while waiting.
     const cache = this.lowSpec && this.isPhoneLandscape();
-    const animating = moving || !!this.clearWinReveal;
+    if ((this.flight || this.handDraw) && (!cache || this.diceTweens.active || this.clearWinReveal)) this.endFlight();
+    this.flight?.update(this.camera, this.width, this.height);
+    const animating = (moving && !this.flight && !this.handDraw) || !!this.clearWinReveal;
     if (cache && !animating && !this.dirty) return;
     this.dirty = animating; // One extra frame for cleanup after the tween resolves.
     const pulse = cache ? 0.75 : 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.turnGlow.visible) this.turnGlow.material.opacity = pulse;
     if (this.latestDiscard !== null) this.applyLatest(pulse);
-    this.syncBacks();
-    this.renderer.render(this.scene, this.camera);
+    const flying = this.flight?.mesh;
+    if (flying) flying.visible = false;
+    try {
+      this.syncBacks();
+      this.renderer.render(this.scene, this.camera);
+      this.landed?.remove();
+      this.landed = undefined;
+    } finally {
+      if (flying) flying.visible = true;
+    }
   }
 
   /** Recheck phones after startup: the first window may precede model loading. */
@@ -1314,6 +1354,7 @@ class Table3D implements TableScene, SceneSink {
   dispose(): void {
     this.clearWinReveal?.();
     this.disposed = true;
+    this.endFlight();
     this.canvas.removeEventListener("webglcontextrestored", this.invalidate);
     cancelAnimationFrame(this.frame);
     this.light.shadow.dispose();

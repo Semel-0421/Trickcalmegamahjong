@@ -521,6 +521,64 @@ it("reuses the idle phone frame without delaying input or a moving tile", async 
   }
 });
 
+it("moves a single projected discard over a cached board and drops stale flights on interruption", async () => {
+  const canvas = document.createElement("canvas");
+  const wrap = document.createElement("div");
+  wrap.append(canvas);
+  document.body.append(wrap);
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  const renderer = fakeRenderer();
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false,
+    models: async () => ({}), faces: async () => null, sfx: { play: vi.fn() } })!;
+  const fill = vi.fn();
+  const ctx = { fill, setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    closePath() {}, save() {}, clip() {}, transform() {}, drawImage() {}, restore() {} };
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  try {
+    scene.resize(568, 320);
+    const step = stepFor("discard", { Discarded: { seat: 1, tile: 80, tsumogiri: false, riichi: false } });
+    if (!("from" in step)) throw new Error("Expected a tile move");
+    scene.snap(step.from);
+    const first = scene.animate(step);
+    scene.tick(0);
+    const layer = wrap.querySelector<HTMLElement>(".flight-tile")!;
+    const start = layer.style.transform;
+    scene.tick(80);
+    expect(layer.style.transform).not.toBe(start);
+    expect(fill).toHaveBeenCalled();
+    expect(renderer.renders).toBe(1);
+    scene.flush();
+    expect(wrap.querySelector(".flight-tile")).toBeNull();
+    scene.snap(step.from);
+    const second = scene.animate(step);
+    scene.tick(110);
+    await first;
+    expect(wrap.querySelectorAll(".flight-tile")).toHaveLength(1);
+    scene.tick(350);
+    await flush();
+    scene.tick(450);
+    await second;
+    expect(wrap.querySelector(".flight-tile")).not.toBeNull();
+    scene.tick(466);
+    expect(wrap.querySelector(".flight-tile")).toBeNull();
+    expect(scene.meshVisible("t80")).toBe(true);
+    const draw = stepFor("draw", { Drew: { seat: 0, tile: 50 } });
+    if (!("from" in draw)) throw new Error("Expected a draw");
+    scene.snap(draw.from);
+    const local = scene.animate(draw);
+    scene.tick(500);
+    const count = renderer.renders;
+    scene.tick(545);
+    expect(renderer.renders).toBe(count);
+    expect(wrap.querySelector(".flight-tile")).toBeNull();
+    scene.flush();
+    await local;
+  } finally {
+    scene.dispose();
+    wrap.remove();
+  }
+});
+
 function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): Step {
   let from = base();
   if (kind === "call") from = applyEvent(from, { Discarded: { seat: 0, tile: 13, tsumogiri: true, riichi: false } });
