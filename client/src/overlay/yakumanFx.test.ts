@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
 import { daichiseiWin, daisangenWin, daisharinWin, doubleYakumanWin, kokushiWin, yakumanWin } from "../scene/fixtures";
+import * as tierFx from "./winTierFx";
 import { makeWinScreen, yakuName } from "./winScreen";
 import {
   CLIP_WAIT_MS, LEAD_MS, loadThemeClip, playYakuman, resolveYakuman, SKIP_AFTER_MS, THEMES, TITLE_MS,
@@ -239,6 +240,26 @@ describe("win screen wiring", () => {
     const screen = makeWinScreen(() => document.body, cutIn, () => 0);
     return { cutIn, done: screen(event, 5, 0) };
   };
+
+  it("starts the scene as the tier fade ends without repeating the cut-in delay", async () => {
+    vi.useFakeTimers();
+    const loaded = vi.spyOn(tierFx, "resolveWinFx").mockReturnValue({
+      def: { duration: 2.4, layers: [] }, images: new Map(),
+    });
+    try {
+      const screen = makeWinScreen(() => document.body, async () => {}, () => 0);
+      const done = screen(daisangenWin, 5, 0, { tier: "t4" });
+      await vi.advanceTimersByTimeAsync(2690);
+      expect(fx()).toBeNull();
+      await vi.advanceTimersByTimeAsync(32);
+      expect(fx()).not.toBeNull();
+      expect(document.querySelector(".win-tier-fx")).toBeNull();
+      await vi.advanceTimersByTimeAsync(7000);
+      await done;
+    } finally {
+      loaded.mockRestore();
+    }
+  });
 
   it("plays the generic layer for a yakuman without a clip: band, then the 3 s title card, 8 s total", async () => {
     vi.useFakeTimers();

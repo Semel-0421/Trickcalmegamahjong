@@ -105,3 +105,39 @@ test("sound fires once each; reducedMotion removes shake", async () => {
   expect(winFx.mock.calls.filter(c => c[0] === "impact")).toHaveLength(1);
   setWinFxSound(null);
 });
+
+test.each([
+  ["haneman", false, false, 3, 192],
+  ["baiman", false, false, 3, 234.24],
+  ["baiman", true, false, 2, 234.24],
+  ["haneman", false, true, 1, 192],
+] as const)("draws %s layers at the moving tile, low=%s reduced=%s", async (variant, lowGraphics, reducedMotion, count, size) => {
+  vi.useFakeTimers();
+  const host = document.createElement("div");
+  host.getBoundingClientRect = () => new DOMRect(0, 0, 640, 360);
+  const tile = new DOMRect(100, 64, 24, 32);
+  const drawImage = vi.fn();
+  const ctx = { drawImage, clearRect() {}, setTransform() {}, fillRect: vi.fn(),
+    createRadialGradient: () => ({ addColorStop() {} }) };
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  const run = playWinTierFx({
+    host, tile, plan: { tier: "t2", variant }, lowGraphics, reducedMotion,
+    tiers: { def, images: new Map([["a.webp", new Image()]]) },
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(480);
+    tile.x = 20;
+    drawImage.mockClear();
+    ctx.fillRect.mockClear();
+    await vi.advanceTimersByTimeAsync(16);
+    expect(drawImage).toHaveBeenCalledTimes(count);
+    expect(ctx.fillRect).toHaveBeenCalledTimes(reducedMotion ? 0 : 1);
+    const frame = drawImage.mock.calls[0];
+    expect(frame[7]).toBeCloseTo(size);
+    if (reducedMotion) expect(frame[1]).toBe(512); // Held final frame 9, column 1.
+    else expect(frame[5] + frame[7] / 2).toBeCloseTo(32);
+  } finally {
+    run.skip();
+    spy.mockRestore();
+  }
+});

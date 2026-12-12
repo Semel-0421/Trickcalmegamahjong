@@ -342,7 +342,7 @@ export function makeWinScreen(
       });
       document.body.append(layer);
     }
-    const anchor = win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile) : null;
+    const anchor = win && stage ? DOMRect.fromRect(winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile)) : null;
     const impact = win && anchor ? document.createElement("div") : null;
     let revealTimer: ReturnType<typeof setTimeout> | undefined;
     let impactFrame = 0;
@@ -351,6 +351,8 @@ export function makeWinScreen(
       impact.classList.add("win-impact-tile");
       impact.setAttribute("aria-hidden", "true");
       const placeImpact = (rect: DOMRect) => {
+        // Share the moving projection with the sprite player during the camera move.
+        Object.assign(anchor, { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
         Object.assign(impact.style, {
           left: `${rect.left + rect.width / 2}px`, top: `${rect.top + rect.height / 2}px`,
           width: `${rect.width}px`,
@@ -411,7 +413,7 @@ export function makeWinScreen(
     }
     try {
       const duration = plan && stage && win
-        ? (fxRun?.done ?? Promise.resolve()).then(() => wait(LEAD_MS)).then(() => playYakuman(layer, plan, {
+        ? Promise.all([fxRun?.done, wait(LEAD_MS)]).then(() => playYakuman(layer, plan, {
           clip: clip!,
           hybrid: hybrid!,
           reducedMotion: reducedMotionOn(),

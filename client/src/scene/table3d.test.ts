@@ -452,6 +452,30 @@ async function runToEnd(scene: ReturnType<typeof createTableScene> & object, p: 
 }
 
 describe("animations", () => {
+  it("lifts only the played tile, then sounds the hit before settling it", async () => {
+    const sfx = { play: vi.fn() };
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false, sfx })!;
+    const step = stepFor("discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } });
+    if (!("from" in step)) throw new Error("Expected a tile move");
+    scene.snap(step.from);
+    const done = scene.animate(step);
+    scene.tick(0);
+    scene.tick(110);
+    expect(scene.meshPosition("t3")!.y).toBeGreaterThan(step.from.get("t3")!.pos[1]);
+    expect(scene.meshPosition("t4")!.y).toBeCloseTo(step.from.get("t4")!.pos[1]);
+    expect(sfx.play).not.toHaveBeenCalled();
+    scene.tick(220);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(sfx.play).toHaveBeenCalledExactlyOnceWith("discard");
+    const contact = scene.meshPosition("t3")!.y;
+    scene.tick(250);
+    expect(scene.meshPosition("t3")!.y).toBeGreaterThan(contact);
+    scene.tick(280);
+    await done;
+    expect(scene.meshPosition("t3")!.y).toBeCloseTo(contact);
+    scene.dispose();
+  });
+
   it.each(cases)("each Step.kind resolves within its duration at speed 1: %s %#", async (kind, event, ms) => {
     const sfx = { play: vi.fn() };
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false, sfx })!;
@@ -462,6 +486,7 @@ describe("animations", () => {
     expect(elapsed).toBeGreaterThan(0);
     if ("to" in step) expect(scene.meshCount()).toBe(step.to.size);
     expect(sfx.play).toHaveBeenCalledTimes(1);
+    if (kind === "call") expect(sfx.play).toHaveBeenCalledWith("pon");
     scene.dispose();
   });
 

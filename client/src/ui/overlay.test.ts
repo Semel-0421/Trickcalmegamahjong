@@ -50,6 +50,7 @@ test.each(["riichi", "ability"] as const)("%s uses the acting apostle portrait a
   const overlay = domOverlay(() => document.body, () => ({ name: "요미" }));
   const done = overlay.cutIn(1, kind);
   const image = document.querySelector<HTMLImageElement>(".cutin-frame img")!;
+  expect(image.parentElement?.dataset.motif).toBe(kind === "ability" ? "moon" : undefined);
   expect(image.src).toContain("/apostles/portraits/yomi.webp");
   image.dispatchEvent(new Event("error"));
   expect(image.getAttribute("src")).toBe(artFor(1, "요미").still);
@@ -71,6 +72,18 @@ test("the saved reduced motion setting shortens a cut-in without hiding its labe
     await done;
   } finally {
     options.reducedMotion = saved;
+  }
+});
+
+test("ability notices use the acting apostle's catalog type unless a named motif applies", async () => {
+  vi.useFakeTimers();
+  const overlay = domOverlay(() => document.body, () => ({ name: "가비아", kind: "방어" }));
+  for (const [apostle, motif] of [["가비아", "shield"], ["다야", "gem"], ["미등록", "tiles"]]) {
+    const notice = { seat: 0, apostle, ability: "능력", target: null, expires: Date.now() + 1400 } as const;
+    const done = overlay.cutIn(0, "ability", undefined, undefined, notice);
+    expect(document.querySelector(`[data-motif="${motif}"] svg[aria-hidden="true"]`)).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1400);
+    await done;
   }
 });
 

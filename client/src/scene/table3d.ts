@@ -163,7 +163,7 @@ export function createTableScene(
   );
 }
 
-type Move = { mesh: Mesh; from: Pose; to: Pose; delay: number };
+type Move = { key: string; mesh: Mesh; from: Pose; to: Pose; delay: number };
 
 export const DEFAULT_TABLE_MAT_COLOR = "#194a3f";
 
@@ -567,6 +567,9 @@ class Table3D implements TableScene, SceneSink {
     this.applyOwnHandVisibility(step.to);
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
       ? `t${step.event.Drew.tile}` : null;
+    const calm = reducedMotionOn();
+    const discard = "Discarded" in step.event ? `t${step.event.Discarded.tile}` : null;
+    const stick = "RiichiAccepted" in step.event ? `s${step.event.RiichiAccepted.seat}` : null;
 
     // Frames stop in a background tab. A watchdog finishes the tween anyway, so the Director's queue
     // never stalls behind an animation that nobody is drawing.
@@ -579,11 +582,17 @@ class Table3D implements TableScene, SceneSink {
         const span = Math.max(1, ms - m.delay);
         const kk = Math.min(1, Math.max(0, (k * ms - m.delay) / Math.min(perTile, span)));
         const e = ease(kk);
+        // Only the played piece leaves the felt. Sorting the rest of a hand is a slide.
+        const lifted = discard ? m.key === discard : stick ? m.key === stick
+          : kind !== "draw" || step.to.get(m.key)?.zone === "draw";
+        const height = !lifted || calm ? 0 : (discard || stick || kind === "draw"
+          ? 4 * kk * (1 - kk) : Math.sin(Math.PI * kk)) * arc;
         this.setPose(m.mesh, {
-          x: lerp(m.from.x, m.to.x, e), y: lerp(m.from.y, m.to.y, e) + Math.sin(Math.PI * kk) * arc,
+          x: lerp(m.from.x, m.to.x, e), y: lerp(m.from.y, m.to.y, e) + height,
           z: lerp(m.from.z, m.to.z, e), rx: lerp(m.from.rx, m.to.rx, e), ry: lerp(m.from.ry, m.to.ry, e),
           s: lerp(m.from.s, m.to.s, e),
         });
+        if (m.key === stick) m.mesh.rotation.y += height * .26;
       }
     }, (t) => t);
 
@@ -598,41 +607,53 @@ class Table3D implements TableScene, SceneSink {
         await fly(STEP_MS.deal, 0.8, 400);
         break;
       }
-      case "draw":
-        await fly(STEP_MS.draw, 0, STEP_MS.draw);
+      case "draw": {
+        if (myDraw && !calm && this.canvas.isConnected) requestAnimationFrame(() => {
+          if (!alive()) return;
+          // The local 3D copy is hidden. Move only the face, keeping its touch target fixed.
+          this.canvas.closest(".table-screen")?.querySelector(`.drawn-tile[data-tile="${myDraw.slice(1)}"] .tile-face`)
+            ?.animate?.([
+              { transform: "translate(8%, -13%) rotate(4deg)" },
+              { transform: "none", offset: STEP_MS.draw / STEP_MS.drawMine },
+              { transform: "translateY(-3%)", offset: .86 },
+              { transform: "none" },
+            ], { duration: STEP_MS.drawMine / this.tweens.speed });
+        });
+        await fly(STEP_MS.draw, 1.05, STEP_MS.draw, easeInOutQuad);
         play("draw");
-        if (myDraw && alive()) {
-          // my own draw hops a little when it lands
-          const hop = moves.find(m => m.mesh === this.meshes.get(myDraw));
-          if (hop) await run(STEP_MS.drawMine - STEP_MS.draw, k => {
-            hop.mesh.position.y = hop.to.y + Math.sin(Math.PI * k) * 0.6;
-          }, (t) => t);
-        }
+        if (myDraw && alive() && !calm) await run(STEP_MS.drawMine - STEP_MS.draw, () => {});
         break;
+      }
       case "discard":
       case "riichi":
-        await fly(220, 1.6, 220);
+        await fly(220, kind === "riichi" ? 1.55 : 1.15, 220, easeInOutQuad);
         if (alive()) {
           play(kind === "riichi" ? "riichi" : "discard");
-          await this.shake(moves, 60);
+          const landed = moves.find(m => m.key === discard);
+          if (landed && !calm) await run(STEP_MS.discard - 220, k => {
+            landed.mesh.position.y = landed.to.y + .085 * 4 * k * (1 - k);
+          }, t => t);
         }
         break;
       case "tsumogiri":
-        await fly(STEP_MS.tsumogiri, 0, STEP_MS.tsumogiri);
+        await fly(STEP_MS.tsumogiri, .48, STEP_MS.tsumogiri);
         play("tsumogiri");
         break;
       case "riichiStick":
-        await fly(STEP_MS.riichiStick, 0, STEP_MS.riichiStick, easeInOutQuad);
+        await fly(STEP_MS.riichiStick, 1.3, STEP_MS.riichiStick, easeInOutQuad);
         play("stick");
         // The stick has reached the center panel: a 1 s light burst there, not awaited so the queue keeps going.
         {
-          const stick = "RiichiAccepted" in step.event ? step.to.get(`s${step.event.RiichiAccepted.seat}`) : undefined;
-          if (alive() && stick) void this.riichiBurst({ x: stick.pos[0], y: stick.pos[1], z: stick.pos[2] }, epoch);
+          const tray = stick && step.to.get(stick);
+          if (alive() && tray && !calm) void this.riichiBurst({ x: tray.pos[0], y: tray.pos[1], z: tray.pos[2] }, epoch);
         }
         break;
       case "call":
         await fly(STEP_MS.call, 1.2, STEP_MS.call, easeInOutQuad);
-        play("call");
+        if ("Called" in step.event) {
+          const { meld } = step.event.Called;
+          play("Chi" in meld ? "chi" : "Pon" in meld ? "pon" : "kan");
+        }
         break;
       case "dora":
         await fly(STEP_MS.dora, 1.4, STEP_MS.dora, easeInOutQuad);
@@ -682,15 +703,6 @@ class Table3D implements TableScene, SceneSink {
     base.forEach(t => { t.mesh.position.x = t.x; t.mesh.position.z = t.z; });
   }
 
-  /** Tiny jitter of the landed tiles: the "tap" of a discard. */
-  private shake(moves: Move[], ms: number): Promise<void> {
-    const guard = setTimeout(() => this.tweens.finishAll(), ms * 2 + 500);
-    return this.tweens.add(ms, k => {
-      const jitter = Math.sin(k * Math.PI * 4) * 0.07 * (1 - k);
-      for (const m of moves) m.mesh.position.x = m.to.x + jitter;
-    }).finally(() => clearTimeout(guard));
-  }
-
   /**
    * Pair the keys that appear with the ones that vanish (a hidden hand tile becomes a river tile,
    * a wall tile becomes a hand tile, a dead-wall tile flips into a dora) and return every mesh that has to move.
@@ -738,7 +750,7 @@ class Table3D implements TableScene, SceneSink {
       const start = this.readPose(mesh);
       if (Math.abs(start.x - target.x) + Math.abs(start.y - target.y) + Math.abs(start.z - target.z)
         + Math.abs(start.rx - target.rx) + Math.abs(start.ry - target.ry) > 1e-4) {
-        moves.push({ mesh, from: start, to: target, delay: 0 });
+        moves.push({ key, mesh, from: start, to: target, delay: 0 });
       }
     }
     return moves;

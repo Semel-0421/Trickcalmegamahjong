@@ -75,7 +75,9 @@ export function resolveWinFx(key: WinFxKey): LoadedFxTier | null {
   const hit = loaded.get(key);
   if (hit) return hit;
   void loadWinFx(key);
-  return loaded.get("t1") ?? null;
+  const fallback = loaded.get("t1");
+  // Never label a higher-scoring hand with the fallback mangan stamp.
+  return fallback ? { ...fallback, def: { ...fallback.def, layers: fallback.def.layers.filter(l => !l.id.startsWith("stamp")) } } : null;
 }
 
 /** Layers to draw: matching variant only, and no 'front' in low-graphics mode. */
@@ -170,20 +172,26 @@ export interface PlayOptions {
 }
 export interface FxRun { done: Promise<void>; skip(): void }
 
-/** Plays the tier stamp; the tile-centred light is rendered separately by the win screen. */
+/** Keep the large particle sheets local to this win so four decoded tiers never stay pinned. */
 export function playWinTierFx(o: PlayOptions): FxRun {
   const { def } = o.tiers;
   const tierKey = o.plan.tier;
   const layers = visibleLayers(def, o.plan.variant, o.lowGraphics)
-    .filter(l => l.id.startsWith("stamp"))
+    .filter(l => !o.reducedMotion || l.id.startsWith("stamp"))
     .map(l => layerWithTiming(l, tierKey));
+  const images = new Map(o.tiers.images);
+  for (const layer of layers) {
+    if (!images.has(layer.sheet)) {
+      void loadImage(BASE + layer.sheet).then(image => images.set(layer.sheet, image)).catch(() => {});
+    }
+  }
   const impactAt = STAMP_AT[tierKey];
   let rose = false;
   let hit = false;
   const hostRect = o.host.getBoundingClientRect();
   const width = Math.max(1, hostRect.width);
   const height = Math.max(1, hostRect.height);
-  const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+  const dpr = o.lowGraphics ? 1 : Math.min(globalThis.devicePixelRatio || 1, 2);
   const canvas = document.createElement("canvas");
   canvas.className = "win-tier-fx";
   canvas.width = Math.round(width * dpr);
@@ -200,11 +208,12 @@ export function playWinTierFx(o: PlayOptions): FxRun {
   const tile = o.tile
     ? { x: o.tile.left - hostRect.left + o.tile.width / 2, y: o.tile.top - hostRect.top + o.tile.height / 2, w: o.tile.width }
     : { x: width / 2, y: height * 0.6, w: width / 20 };
-  if (o.tile) {
-    const shifted = clampAnchor(tile.x, tile.y, fxBounds(layers, tile.w, Math.min(width, height * 1.2) * 0.28), width, height);
-    tile.x = shifted.x;
-    tile.y = shifted.y;
-  }
+  const minWidth = Math.min(width, height * 1.2) * 0.28;
+  const stamps = layers.filter(l => l.id.startsWith("stamp"));
+  const particles = layers.filter(l => !l.id.startsWith("stamp"));
+  const stamp = { ...tile, ...clampAnchor(tile.x, tile.y, fxBounds(stamps, tile.w, minWidth), width, height) };
+  const scale = o.plan.variant === "baiman" ? 1.22 : 1;
+  const light = { ...tile, w: tile.w * scale };
   const total = def.duration;
   const originalTransform = o.host.style.transform;
   let finish!: () => void;
@@ -229,10 +238,33 @@ export function playWinTierFx(o: PlayOptions): FxRun {
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      for (const layer of layers) {
+      ctx.globalAlpha = Math.min(1, (total + 0.3 - t) / 0.3);
+      if (o.tile) {
+        light.x = o.tile.left - hostRect.left + o.tile.width / 2;
+        light.y = o.tile.top - hostRect.top + o.tile.height / 2;
+        light.w = o.tile.width * scale;
+      }
+      for (const layer of particles) {
         const f = layerFrame(layer, t);
-        const image = o.tiers.images.get(layer.sheet);
-        if (f !== null && image) drawLayer(ctx, image, layer, f, tile, Math.min(width, height * 1.2) * 0.28);
+        const image = images.get(layer.sheet);
+        if (f !== null && image) drawLayer(ctx, image, layer, f, light, minWidth * scale);
+      }
+      // Feather the square sprite boundary before drawing the independently positioned stamp.
+      if (particles.length) {
+        const size = Math.max(light.w * (particles[0].scale ?? 8), minWidth * scale);
+        const y = light.y - size * ((particles[0].anchor?.[1] ?? .7) - .5);
+        const fade = ctx.createRadialGradient(light.x, y, size * .34, light.x, y, size * .5);
+        fade.addColorStop(0, "black");
+        fade.addColorStop(1, "transparent");
+        ctx.globalCompositeOperation = "destination-in";
+        ctx.fillStyle = fade;
+        ctx.fillRect(light.x - size / 2, y - size / 2, size, size);
+        ctx.globalCompositeOperation = "source-over";
+      }
+      for (const layer of stamps) {
+        const f = o.reducedMotion ? (t >= impactAt ? layer.frames - 1 : null) : layerFrame(layer, t);
+        const image = images.get(layer.sheet);
+        if (f !== null && image) drawLayer(ctx, image, layer, f, stamp, minWidth);
       }
     }
     const amp = o.reducedMotion ? 0 : shakeAmplitude(tierKey, t);

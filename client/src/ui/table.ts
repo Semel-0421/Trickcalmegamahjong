@@ -148,7 +148,8 @@ const overlayHost = () => document.querySelector<HTMLElement>(".table-stage, .ta
 const overlay = domOverlay(overlayHost, seat => {
   const name = seated?.room?.seats[seat].apostle;
   if (!name) return undefined;
-  return { name, ability: seated?.catalog.find(entry => entry.name === name)?.ability_name };
+  const info = seated?.catalog.find(entry => entry.name === name);
+  return { name, ability: info?.ability_name, kind: info?.kind };
 }, () => mySeat, seat => seatName(seated?.room, seat), locateWinTile);
 const domScene: SceneSink = { snap() {}, async animate() {}, setSpeed() {}, flush() {} };
 
