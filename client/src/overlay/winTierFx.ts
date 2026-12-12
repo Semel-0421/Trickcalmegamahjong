@@ -229,48 +229,71 @@ export function playWinTierFx(o: PlayOptions): FxRun {
     o.host.style.transform = originalTransform;
     finish();
   };
+  const frames = new Map<FxLayer, number>();
+  let shaking = false;
+  ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const render = (t: number) => {
+    if (!ctx) return;
+    let changed = false;
+    let hasParticles = false;
+    for (const layer of layers) {
+      const frame = !images.has(layer.sheet) ? null
+        : o.reducedMotion ? (t >= impactAt ? layer.frames - 1 : null) : layerFrame(layer, t);
+      if (frame !== (frames.get(layer) ?? null)) {
+        if (frame === null) frames.delete(layer);
+        else frames.set(layer, frame);
+        changed = true;
+      }
+      if (frame !== null && !layer.id.startsWith("stamp")) hasParticles = true;
+    }
+    if (hasParticles && o.tile) {
+      const x = o.tile.left - hostRect.left + o.tile.width / 2;
+      const y = o.tile.top - hostRect.top + o.tile.height / 2;
+      const w = o.tile.width * scale;
+      if (x !== light.x || y !== light.y || w !== light.w) {
+        Object.assign(light, { x, y, w });
+        changed = true;
+      }
+    }
+    if (!changed && (t <= total || !frames.size)) return;
+    ctx.clearRect(0, 0, width, height);
+    ctx.globalAlpha = Math.min(1, (total + 0.3 - t) / 0.3);
+    for (const layer of particles) {
+      const f = frames.get(layer);
+      const image = images.get(layer.sheet);
+      if (f != null && image) drawLayer(ctx, image, layer, f, light, minWidth * scale);
+    }
+    // Feather the square sprite boundary before drawing the independently positioned stamp.
+    if (hasParticles) {
+      const size = Math.max(light.w * (particles[0].scale ?? 8), minWidth * scale);
+      const y = light.y - size * ((particles[0].anchor?.[1] ?? .7) - .5);
+      const fade = ctx.createRadialGradient(light.x, y, size * .34, light.x, y, size * .5);
+      fade.addColorStop(0, "black");
+      fade.addColorStop(1, "transparent");
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.fillStyle = fade;
+      ctx.fillRect(light.x - size / 2, y - size / 2, size, size);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    for (const layer of stamps) {
+      const f = frames.get(layer);
+      const image = images.get(layer.sheet);
+      if (f != null && image) drawLayer(ctx, image, layer, f, stamp, minWidth);
+    }
+  };
   const tick = (now: number) => {
     if (ended) return;
     const t = (now - start) / 1000;
     if (t >= total + 0.3) return end();
     if (!rose) { rose = true; sound?.winFx("rise", tierKey, impactAt); }
     if (!hit && t >= impactAt) { hit = true; sound?.winFx("impact", tierKey); }
-    if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
-      ctx.globalAlpha = Math.min(1, (total + 0.3 - t) / 0.3);
-      if (o.tile) {
-        light.x = o.tile.left - hostRect.left + o.tile.width / 2;
-        light.y = o.tile.top - hostRect.top + o.tile.height / 2;
-        light.w = o.tile.width * scale;
-      }
-      for (const layer of particles) {
-        const f = layerFrame(layer, t);
-        const image = images.get(layer.sheet);
-        if (f !== null && image) drawLayer(ctx, image, layer, f, light, minWidth * scale);
-      }
-      // Feather the square sprite boundary before drawing the independently positioned stamp.
-      if (particles.length) {
-        const size = Math.max(light.w * (particles[0].scale ?? 8), minWidth * scale);
-        const y = light.y - size * ((particles[0].anchor?.[1] ?? .7) - .5);
-        const fade = ctx.createRadialGradient(light.x, y, size * .34, light.x, y, size * .5);
-        fade.addColorStop(0, "black");
-        fade.addColorStop(1, "transparent");
-        ctx.globalCompositeOperation = "destination-in";
-        ctx.fillStyle = fade;
-        ctx.fillRect(light.x - size / 2, y - size / 2, size, size);
-        ctx.globalCompositeOperation = "source-over";
-      }
-      for (const layer of stamps) {
-        const f = o.reducedMotion ? (t >= impactAt ? layer.frames - 1 : null) : layerFrame(layer, t);
-        const image = images.get(layer.sheet);
-        if (f !== null && image) drawLayer(ctx, image, layer, f, stamp, minWidth);
-      }
-    }
+    render(t);
     const amp = o.reducedMotion ? 0 : shakeAmplitude(tierKey, t);
     if (amp > 0) {
+      shaking = true;
       o.host.style.transform = `translate(${(Math.random() - 0.5) * 2 * amp}px, ${(Math.random() - 0.5) * 2 * amp}px)`;
-    } else {
+    } else if (shaking) {
+      shaking = false;
       o.host.style.transform = originalTransform;
     }
     frameId = requestAnimationFrame(tick);

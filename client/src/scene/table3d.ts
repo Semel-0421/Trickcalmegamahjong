@@ -1,13 +1,13 @@
 import {
   AmbientLight, BoxGeometry, BufferGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Quaternion, Raycaster, Scene, SRGBColorSpace, Texture,
-  Vector2, Vector3, WebGLRenderer,
+  InstancedMesh, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { TileId } from "../protocol/TileId";
 import { WIN_TILE_IMPACT_MS, type SceneSink, type Step } from "./director";
 import { cameraFor, lerp, slotPose, TABLE_CAMERA, type Pose, type Slot } from "./layout";
-import { drawPanel, panelTextureSize, type PanelInfo } from "./panel";
+import { BASE, drawPanel, panelTextureSize, plateBoxes, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
 import { tileKind } from "../tiles";
@@ -173,6 +173,8 @@ class Table3D implements TableScene, SceneSink {
   private tweens = new Tweens();
   private panelTexture: CanvasTexture;
   private panelMesh: Mesh;
+  private turnGlow: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  private backs?: InstancedMesh;
   private atlas: Texture | null;
   private tiles: TileFactory;
   private models: Models = {};
@@ -180,6 +182,7 @@ class Table3D implements TableScene, SceneSink {
   private markedKind: number | null = null;
   private markedIds: Set<number> | null = null;
   private panelInfo: PanelInfo | null = null;
+  private resizeRatio = 0;
   private latestDiscard: number | null = null;
   private tableModel: Object3D | null = null;
   private meshes = new Map<string, Mesh>();
@@ -263,6 +266,14 @@ class Table3D implements TableScene, SceneSink {
     this.panelMesh.rotation.x = -Math.PI / 2;
     this.panelMesh.position.y = 0.1;
     this.scene.add(this.panelMesh);
+    const glow = new CanvasTexture(canvas.ownerDocument.createElement("canvas"));
+    glow.colorSpace = SRGBColorSpace;
+    glow.image.width = glow.image.height = BASE;
+    this.turnGlow = new Mesh(this.panelMesh.geometry as PlaneGeometry,
+      new MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false }));
+    this.turnGlow.visible = false;
+    this.turnGlow.renderOrder = 1;
+    this.panelMesh.add(this.turnGlow);
     // steep, tight view like Mahjong Soul / Tenhou: walls fill the screen, my hand is large at the bottom
     // Closer and steeper than before so rivers and melds read larger (public test).
     this.camera.position.set(...TABLE_CAMERA.position);
@@ -278,6 +289,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   private useAtlas(atlas: Texture): void {
+    this.clearBacks();
     for (const mesh of this.meshes.values()) this.scene.remove(mesh);
     this.meshes.clear();
     const keepModel = this.models.tile !== undefined;
@@ -322,6 +334,7 @@ class Table3D implements TableScene, SceneSink {
       for (const mesh of this.meshes.values()) this.scene.remove(mesh);
       this.meshes.clear();
       this.tiles.dispose();
+      this.clearBacks();
       this.tiles = new TileFactory(this.atlas, models.tile, this.cosmeticTileBack);
       this.stickGeometry = null;
       this.applyLayout(this.lastLayout);
@@ -353,14 +366,34 @@ class Table3D implements TableScene, SceneSink {
 
   setPanel(info: PanelInfo): void {
     this.panelInfo = info;
-    this.paintPanel(info.acting?.length ? 1 : 0);
+    this.paintPanel();
+    // Only the halo pulses. Scores, winds and text stay on the static plate texture.
+    this.turnGlow.visible = !!info.acting?.length;
+    if (!this.turnGlow.visible) return;
+    const map = this.turnGlow.material.map!;
+    const ctx = (map.image as HTMLCanvasElement).getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, BASE, BASE);
+    const boxes = plateBoxes(info);
+    for (const seat of info.acting!) {
+      const box = boxes.find(b => b.id === `wind${seat}`);
+      if (!box) continue;
+      const x = box.x + box.w / 2, y = box.y + box.h / 2;
+      const ring = ctx.createRadialGradient(x, y, box.w / 2 - 2, x, y, box.w);
+      ring.addColorStop(0, "transparent");
+      ring.addColorStop(.15, "#fff1a88c");
+      ring.addColorStop(1, "transparent");
+      ctx.fillStyle = ring;
+      ctx.fillRect(x - box.w, y - box.w, 2 * box.w, 2 * box.w);
+    }
+    map.needsUpdate = true;
   }
 
-  private paintPanel(glow: number): void {
+  private paintPanel(): void {
     if (!this.panelInfo) return;
     const panelRatio = this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1);
     const { size } = panelTextureSize(this.panelScreenPx(), panelRatio, this.lowSpec);
-    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow, size });
+    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow: .45, size });
     this.panelTexture.needsUpdate = true;
   }
 
@@ -423,7 +456,7 @@ class Table3D implements TableScene, SceneSink {
     for (const mesh of this.meshes.values()) mesh.castShadow = !lowSpec;
     this.applyPixelRatio();
     if (lowSpec) this.clearSparks();
-    this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
+    this.paintPanel();
   }
 
   private applyPixelRatio(): void {
@@ -431,6 +464,10 @@ class Table3D implements TableScene, SceneSink {
   }
 
   resize(width: number, height: number): void {
+    // Reattaching the same canvas on a state update also fires ResizeObserver.
+    const ratio = globalThis.devicePixelRatio || 1;
+    if (width === this.width && height === this.height && ratio === this.resizeRatio) return;
+    this.resizeRatio = ratio;
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.applyPixelRatio();
@@ -444,7 +481,7 @@ class Table3D implements TableScene, SceneSink {
     this.camera.position.set(...view.position);
     this.camera.lookAt(...view.lookAt);
     this.camera.updateProjectionMatrix();
-    this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
+    this.paintPanel();
   }
 
   // ---- layout ----------------------------------------------------------------------------
@@ -531,8 +568,34 @@ class Table3D implements TableScene, SceneSink {
     const mesh = key.startsWith("s") ? this.makeStick() : this.tiles.create(slot.tile, slot.dim);
     mesh.castShadow = !this.lowSpec;
     this.meshes.set(key, mesh);
-    this.scene.add(mesh);
+    if (slot.tile === null && slot.zone !== "stick") {
+      // Keep individual poses for the director, but submit identical face-down tiles together.
+      if (!this.backs) {
+        this.backs = new InstancedMesh(mesh.geometry, mesh.material, 136);
+        this.backs.frustumCulled = false;
+        this.scene.add(this.backs);
+      }
+    } else this.scene.add(mesh);
     return mesh;
+  }
+
+  private clearBacks(): void {
+    this.backs?.removeFromParent();
+    this.backs?.dispose();
+    this.backs = undefined;
+  }
+
+  private syncBacks(): void {
+    const batch = this.backs;
+    if (!batch) return;
+    batch.castShadow = !this.lowSpec;
+    batch.count = 0;
+    for (const mesh of this.meshes.values()) {
+      if (mesh.parent || !mesh.visible) continue;
+      mesh.updateMatrix();
+      batch.setMatrixAt(batch.count++, mesh.matrix);
+    }
+    batch.instanceMatrix.needsUpdate = true;
   }
 
   private pose(slot: Slot): Pose {
@@ -736,6 +799,7 @@ class Table3D implements TableScene, SceneSink {
       const target = this.pose(slot);
       if (source) {
         this.setPose(mesh, this.readPose(source));
+        source.visible = false;
         this.scene.remove(source);
       } else if (key.startsWith("s")) {
         this.setPose(mesh, { ...target, x: target.x * 2.6, z: target.z * 2.6 });
@@ -1087,7 +1151,6 @@ class Table3D implements TableScene, SceneSink {
         && tileKind(id) === this.markedKind;
       const match = kindMatch || (id !== null && this.markedIds?.has(id) === true);
       mesh.position.y = slot.pos[1] + (match ? CALL_HIGHLIGHT.lift : 0);
-      mesh.userData.kindMatch = match;
       setCallOutline(mesh, match);
       const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const material of list) {
@@ -1100,21 +1163,18 @@ class Table3D implements TableScene, SceneSink {
 
   /** Soft pulse and outline on the newest river tile, drawn after the kind highlight. */
   private applyLatest(pulse: number): void {
-    for (const [key, mesh] of this.meshes) {
-      const slot = this.lastLayout.get(key);
-      if (!slot || slot.zone !== "river") continue;
-      const id = mesh.userData.tile as number | null;
-      const on = id !== null && id === this.latestDiscard;
-      if (!on && !mesh.userData.kindMatch) continue;
-      if (!on) continue;
-      mesh.position.y = slot.pos[1] + CALL_HIGHLIGHT.lift;
-      setCallOutline(mesh, true);
-      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const material of list) {
-        if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
-        material.emissive.set(CALL_HIGHLIGHT.light);
-        material.emissiveIntensity = CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse * pulse;
-      }
+    if (this.latestDiscard === null) return;
+    const key = `t${this.latestDiscard}`;
+    const slot = this.lastLayout.get(key);
+    const mesh = this.meshes.get(key);
+    if (slot?.zone !== "river" || !mesh || mesh.userData.tile !== this.latestDiscard) return;
+    mesh.position.y = slot.pos[1] + CALL_HIGHLIGHT.lift;
+    setCallOutline(mesh, true);
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of list) {
+      if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+      material.emissive.set(CALL_HIGHLIGHT.light);
+      material.emissiveIntensity = CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse * pulse;
     }
   }
 
@@ -1137,18 +1197,21 @@ class Table3D implements TableScene, SceneSink {
 
   tileRects(): { zone: string; seat: number; tile: TileId | null; x: number; y: number; width: number; height: number }[] {
     const out: { zone: string; seat: number; tile: TileId | null; x: number; y: number; width: number; height: number }[] = [];
+    this.camera.updateMatrixWorld();
+    const corner = new Vector3();
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
       mesh.updateMatrixWorld();
       const geometry = mesh.geometry as BufferGeometry;
-      geometry.computeBoundingBox?.();
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
       const box = geometry.boundingBox;
       if (!box) continue;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) {
-        const p = this.project(new Vector3(cx, cy, cz).applyMatrix4(mesh.matrixWorld));
-        x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+        corner.set(cx, cy, cz).applyMatrix4(mesh.matrixWorld).project(this.camera);
+        const x = (corner.x + 1) * this.width / 2, y = (1 - corner.y) * this.height / 2;
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
       }
       out.push({ zone: slot.zone, seat: slot.seat, tile: slot.tile, x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
     }
@@ -1185,8 +1248,9 @@ class Table3D implements TableScene, SceneSink {
     }
     this.sampleFrame(nowMs);
     const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
-    if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
+    if (this.turnGlow.visible) this.turnGlow.material.opacity = pulse;
     if (this.latestDiscard !== null) this.applyLatest(pulse);
+    this.syncBacks();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1228,6 +1292,9 @@ class Table3D implements TableScene, SceneSink {
     this.tiles.dispose();
     this.atlas?.dispose();
     this.panelTexture.dispose();
+    this.turnGlow.material.map?.dispose();
+    this.turnGlow.material.dispose();
+    this.clearBacks();
     this.panelMesh.geometry.dispose();
     (this.panelMesh.material as MeshBasicMaterial).dispose();
     this.felt.geometry.dispose();

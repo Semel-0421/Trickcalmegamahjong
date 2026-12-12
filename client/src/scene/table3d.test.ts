@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from "three";
+import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from "three";
 import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
 import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
@@ -65,6 +65,52 @@ describe("table3d", () => {
       scene.setLowSpec(true);
       expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
     } finally {
+      scene.dispose();
+    }
+  });
+
+  it("batches only hidden faces and leaves the plate texture unchanged between pulses", () => {
+    const canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+    const render = vi.fn<(scene: Scene) => void>();
+    const scene = createTableScene(canvas, { renderer: { ...fakeRenderer(), render }, lowSpec: true, autoRun: false })!;
+    try {
+      const slots = layout(dealtView({ riichi: [true, false, false, false] }));
+      scene.snap(slots);
+      scene.setPanel({ round: "동1국", wallRemaining: 69, honba: 0, sticks: 1, dealer: 0, me: 0,
+        scores: [25000, 25000, 25000, 25000], winds: ["동", "남", "서", "북"], riichi: [true, false, false, false], acting: [1] });
+      scene.tick(0);
+      const children = render.mock.calls[0][0].children;
+      const batch = children.find(c => c instanceof InstancedMesh)!;
+      expect(batch.count).toBe([...slots.values()].filter(s => s.tile === null && s.zone !== "stick").length);
+      const plate = children.find(c => c instanceof Mesh && c.material.map?.isCanvasTexture) as Mesh;
+      const map = (plate.material as MeshStandardMaterial).map!;
+      const version = map.version;
+      scene.tick(180);
+      expect(map.version).toBe(version);
+      scene.snap(new Map());
+      scene.tick(200);
+      expect(batch.count).toBe(0);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+    }
+  });
+
+  it("ignores duplicate canvas sizes but reacts to display density changes", () => {
+    const renderer = { ...fakeRenderer(), setSize: vi.fn() };
+    const scene = createTableScene(document.createElement("canvas"), { renderer, lowSpec: true, autoRun: false })!;
+    try {
+      renderer.setSize.mockClear();
+      scene.resize(568, 320);
+      scene.resize(568, 320);
+      expect(renderer.setSize).toHaveBeenCalledTimes(1);
+      vi.stubGlobal("devicePixelRatio", 3);
+      scene.resize(568, 320);
+      expect(renderer.setSize).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
       scene.dispose();
     }
   });

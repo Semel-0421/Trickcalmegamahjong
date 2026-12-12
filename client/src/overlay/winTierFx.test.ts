@@ -127,7 +127,7 @@ test.each([
   try {
     await vi.advanceTimersByTimeAsync(480);
     tile.x = 20;
-    drawImage.mockClear();
+    if (!reducedMotion) drawImage.mockClear();
     ctx.fillRect.mockClear();
     await vi.advanceTimersByTimeAsync(16);
     expect(drawImage).toHaveBeenCalledTimes(count);
@@ -136,6 +136,15 @@ test.each([
     expect(frame[7]).toBeCloseTo(size);
     if (reducedMotion) expect(frame[1]).toBe(512); // Held final frame 9, column 1.
     else expect(frame[5] + frame[7] / 2).toBeCloseTo(32);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    drawImage.mockClear();
+    ctx.fillRect.mockClear();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(drawImage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(64);
+    expect(drawImage.mock.calls.length).toBeGreaterThan(1);
+    expect(ctx.fillRect).not.toHaveBeenCalled();
   } finally {
     run.skip();
     spy.mockRestore();

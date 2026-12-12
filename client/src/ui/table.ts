@@ -623,8 +623,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       card.style.translate = "none";
     };
     /** Pushes portraits outward so they clear the projected walls, rivers and melds. */
-    const clearTableTiles = (box: { left: number; top: number; size: number }, outward: 1 | -1) => {
-      const tiles = gl.scene.tileRects().filter(t => t.zone !== "hand" && t.zone !== "draw" && t.zone !== "stick");
+    const clearTableTiles = (tiles: ReturnType<typeof gl.scene.tileRects>, box: { left: number; top: number; size: number }, outward: 1 | -1) => {
       const gap = 8;
       for (let pass = 0; pass < 40; pass++) {
         const hits = tiles.filter(t => t.x < box.left + box.size + gap && t.x + t.width + gap > box.left
@@ -640,8 +639,10 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
         }
         return;
       }
-      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; clearTableTiles(box, -1); });
-      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; clearTableTiles(box, 1); });
+      if (!gl.canvas.isConnected || !gl.canvas.clientWidth) return;
+      const tiles = gl.scene.tileRects().filter(t => t.zone !== "hand" && t.zone !== "draw" && t.zone !== "stick");
+      onWall(seats.left, new Vector3(-13, 0.5, -7), box => { box.left -= box.size / 2; clearTableTiles(tiles, box, -1); });
+      onWall(seats.right, new Vector3(13, 0.5, 0), box => { box.left += box.size / 2; clearTableTiles(tiles, box, 1); });
       onWall(seats.top, new Vector3(7, 0.5, -13), box => {
         box.top -= box.size / 2;
         const hint = wrap.querySelector<HTMLElement>(".table-hint");
@@ -651,7 +652,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
             box.top = Math.max(box.top, h.bottom - base.top + 4);
           }
         }
-        clearTableTiles(box, 1);
+        clearTableTiles(tiles, box, 1);
       });
     };
     placeAcross();
