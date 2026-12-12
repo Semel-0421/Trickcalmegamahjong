@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from "three";
+import { BoxGeometry, Group, InstancedMesh, LineSegments, type Material, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from "three";
 import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
 import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
@@ -33,6 +33,36 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 /** A tile that stays visible in 3D (my own hand is hidden): the first dora indicator. */
 const pickKey = [...layout(dealtView())].find(([, v]) => v.zone === "dora")![0];
 const pickTile = Number(pickKey.slice(1));
+
+it("releases discarded face and outline resources across repeated table resets", () => {
+  const render = vi.fn<(world: Scene) => void>();
+  const canvas = document.createElement("canvas");
+  document.body.append(canvas);
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  const scene = createTableScene(canvas, {
+    renderer: { ...fakeRenderer(), render }, lowSpec: true, autoRun: false,
+  })!;
+  const slots = layout(dealtView());
+  scene.highlightTiles([pickTile]);
+  for (let i = 0; i < 5; i++) {
+    scene.snap(slots);
+    scene.tick(i * 16);
+    const mesh = render.mock.calls[0][0].children.find(c => c.userData.tile === pickTile) as Mesh;
+    const line = mesh.children.find(c => c.name === "callOutline") as LineSegments;
+    const edges = vi.spyOn(line.geometry, "dispose");
+    const stroke = vi.spyOn(line.material as Material, "dispose");
+    const materials = mesh.material as Material[];
+    const face = vi.spyOn(materials[4], "dispose");
+    const back = vi.spyOn(materials[5], "dispose");
+    scene.snap(new Map());
+    expect(edges).toHaveBeenCalledOnce();
+    expect(stroke).toHaveBeenCalledOnce();
+    expect(face).toHaveBeenCalledOnce();
+    expect(back).not.toHaveBeenCalled();
+  }
+  scene.dispose();
+  canvas.remove();
+});
 
 describe("table3d", () => {
   it("keeps small high-density phone tiles sharper within the low-spec pixel budget", () => {
@@ -171,7 +201,9 @@ describe("table3d", () => {
       expect(tiles[13].userData.tile).toBe(13);
       expect(tiles[0].scale.x).toBeCloseTo(width * 1.1);
       expect(tiles[1].position.distanceTo(tiles[0].position)).toBeCloseTo(spacing * 1.1);
+      const face = vi.spyOn(((tiles[0] as Mesh).material as Material[])[4], "dispose");
       cleanup();
+      expect(face).toHaveBeenCalledOnce();
       expect(setPixelRatio).toHaveBeenLastCalledWith(1);
       expect(rendered!.children.some(item => item.name === "win-reveal-tile")).toBe(false);
       expect(scene.meshVisible("t0")).toBe(false);

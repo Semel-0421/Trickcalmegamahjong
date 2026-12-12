@@ -10,21 +10,15 @@ export function render(
   state: AppState, root: HTMLElement, send: (msg: ClientMsg) => boolean,
   version: string, back: () => void, practice?: (msg: ClientMsg) => void, ready?: () => void,
 ): void {
-  if (state.screen === "lobby") {
-    const existing = root.querySelector<ReturnType<typeof lobby>>(".lobby");
-    if (existing) {
-      existing.refresh(state.board, state.catalog);
-      return;
-    }
+  const previousLobby = root.querySelector<ReturnType<typeof lobby>>(".lobby");
+  if (state.screen === "lobby" && previousLobby && root.dataset.screen === "lobby") {
+    previousLobby.refresh(state.board, state.catalog);
+    return;
   }
   const main = document.createElement("main");
   let reopenPicker: HTMLDialogElement | null = null;
   let pickerFocus: HTMLElement | null = null;
-  if (state.screen === "lobby") {
-    const screen = lobby(state.nickname, send, practice ?? send, state.lastApostle);
-    screen.refresh(state.board, state.catalog);
-    main.append(screen);
-  } else if (state.screen === "room" && state.room) {
+  if (state.screen === "room" && state.room) {
     const screen = roomScreen(state.room, state.seat, send, state.catalog, back);
     const previousPicker = root.querySelector<HTMLDialogElement>(".room-picker");
     const nextPicker = screen.querySelector<HTMLDialogElement>(".room-picker");
@@ -50,10 +44,17 @@ export function render(
     main.append(screen);
   } else if (state.screen === "gameover" && state.game) {
     main.append(gameOver(state, state.game, back));
-  } else {
+  } else if (state.screen !== "lobby") {
     main.textContent = "대국에 연결하는 중…";
   }
   const swap = () => {
+    previousLobby?.dispose();
+    // A superseded view transition must never create lobby subscriptions.
+    if (state.screen === "lobby") {
+      const screen = lobby(state.nickname, send, practice ?? send, state.lastApostle);
+      screen.refresh(state.board, state.catalog);
+      main.append(screen);
+    }
     root.replaceChildren(main);
     if (reopenPicker) {
       reopenPicker.showModal();

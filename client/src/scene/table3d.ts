@@ -299,9 +299,9 @@ class Table3D implements TableScene, SceneSink {
   }
 
   private useAtlas(atlas: Texture): void {
+    this.clearWinReveal?.();
     this.clearBacks();
-    for (const mesh of this.meshes.values()) this.scene.remove(mesh);
-    this.meshes.clear();
+    this.clearTiles();
     const keepModel = this.models.tile !== undefined;
     this.tiles.dispose(!keepModel);
     this.atlas?.dispose();
@@ -342,8 +342,8 @@ class Table3D implements TableScene, SceneSink {
       this.scene.add(models.table);
     }
     if (models.tile) {
-      for (const mesh of this.meshes.values()) this.scene.remove(mesh);
-      this.meshes.clear();
+      this.clearWinReveal?.();
+      this.clearTiles();
       this.tiles.dispose();
       this.clearBacks();
       this.tiles = new TileFactory(this.atlas, models.tile, this.cosmeticTileBack);
@@ -520,11 +520,8 @@ class Table3D implements TableScene, SceneSink {
   private applyLayout(layout: Map<string, Slot>, landed = false): void {
     this.endFlight(landed);
     this.lastLayout = layout;
-    for (const [key, mesh] of this.meshes) {
-      if (!layout.has(key)) {
-        this.scene.remove(mesh);
-        this.meshes.delete(key);
-      }
+    for (const key of this.meshes.keys()) {
+      if (!layout.has(key)) this.removeTile(key);
     }
     for (const [key, slot] of layout) {
       const mesh = this.meshes.get(key) ?? this.addMesh(key, slot);
@@ -594,6 +591,23 @@ class Table3D implements TableScene, SceneSink {
       }
     } else this.scene.add(mesh);
     return mesh;
+  }
+
+  private removeTile(key: string): void {
+    const mesh = this.meshes.get(key);
+    if (!mesh) return;
+    this.meshes.delete(key);
+    this.scene.remove(mesh);
+    const line = mesh.children.find(child => child.name === "callOutline") as LineSegments | undefined;
+    if (line) {
+      line.geometry.dispose();
+      (line.material as LineBasicMaterial).dispose();
+    }
+    this.tiles.release(mesh);
+  }
+
+  private clearTiles(): void {
+    for (const key of this.meshes.keys()) this.removeTile(key);
   }
 
   private clearBacks(): void {
@@ -830,11 +844,7 @@ class Table3D implements TableScene, SceneSink {
     const moves: Move[] = [];
     const sources = new Map<string, Mesh | null>();
     for (const key of added) sources.set(key, takeSource(to.get(key)!.seat, key));
-    for (const key of removed) {
-      const mesh = this.meshes.get(key);
-      if (mesh) this.scene.remove(mesh);
-      this.meshes.delete(key);
-    }
+    for (const key of removed) this.removeTile(key);
     for (const [key, source] of sources) {
       const slot = to.get(key)!;
       const mesh = this.addMesh(key, slot);
@@ -971,6 +981,7 @@ class Table3D implements TableScene, SceneSink {
       for (const { mesh, visible } of own) mesh.visible = visible;
       for (const { mesh, original, visible } of meshes) {
         this.scene.remove(mesh);
+        this.tiles.release(mesh);
         if (original) original.visible = visible;
       }
     };
@@ -1358,6 +1369,7 @@ class Table3D implements TableScene, SceneSink {
     this.canvas.removeEventListener("webglcontextrestored", this.invalidate);
     cancelAnimationFrame(this.frame);
     this.light.shadow.dispose();
+    this.clearTiles();
     this.tiles.dispose();
     this.atlas?.dispose();
     this.panelTexture.dispose();
@@ -1369,7 +1381,6 @@ class Table3D implements TableScene, SceneSink {
     this.felt.geometry.dispose();
     (this.felt.material as MeshStandardMaterial).dispose();
     this.diceRig?.dispose();
-    this.meshes.clear();
     this.renderer.dispose();
   }
 }

@@ -177,7 +177,8 @@ export function lobby(
       homeOptions.prepend(appDownloadIconButton(meta));
     });
   }
-  screen.querySelector(".home-profile")!.after(accountPanel(tools));
+  const panel = accountPanel(tools);
+  screen.querySelector(".home-profile")!.after(panel);
   const nickname = screen.querySelector<HTMLInputElement>("[name=nickname]")!;
   const code = screen.querySelector<HTMLInputElement>("[name=code]")!;
   const create = screen.querySelector<HTMLButtonElement>("[data-create]")!;
@@ -255,12 +256,7 @@ export function lobby(
     nickname.dispatchEvent(new Event("input"));
   };
   let lastAccountName: string | null = null;
-  let attached = false;
-  const unsubscribeAccount = subscribeAccount(() => {
-    attached ||= screen.isConnected;
-    if (attached && !screen.isConnected) { unsubscribeAccount(); return; }
-    useAccountName();
-  });
+  const unsubscribeAccount = subscribeAccount(useAccountName);
   const closePublic = () => {
     publicDialog.close?.();
     publicDialog.removeAttribute("open");
@@ -467,7 +463,7 @@ export function lobby(
       renderMatchmakingStatus();
       elapsedTimer = setInterval(renderMatchmakingStatus, 1000);
       pollTimer = setInterval(async () => {
-        if (!activeTicketId || closedMatchmaking || (attached && !screen.isConnected)) {
+        if (!activeTicketId || closedMatchmaking || !screen.isConnected) {
           stopMatchmakingTimers();
           return;
         }
@@ -576,5 +572,11 @@ export function lobby(
   practiceButton.setAttribute("aria-haspopup", "dialog");
   refresh([], []);
   if (getAccount()) useAccountName();
-  return Object.assign(screen, { refresh });
+  function dispose() {
+    unsubscribeAccount();
+    panel.dispose();
+    closedMatchmaking = true;
+    stopMatchmakingTimers();
+  }
+  return Object.assign(screen, { refresh, dispose });
 }

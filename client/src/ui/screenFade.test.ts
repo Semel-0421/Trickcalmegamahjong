@@ -1,4 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { setAccount } from "../account";
+import { setProgress } from "../progression";
 import { initialState } from "../state";
 import type { AppState } from "../state";
 import { render } from "./render";
@@ -39,4 +41,29 @@ test("a stale swap from an earlier fade is dropped", () => {
   const latest = root.querySelector("main");
   pending!();
   expect(root.querySelector("main")).toBe(latest);
+});
+
+test("repeated lobby visits release nickname and account panel subscriptions on exit", () => {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const show = (screen: AppState["screen"]) => render(loading(screen), root, () => true, "t", () => {});
+  const stale = vi.fn();
+  try {
+    for (let i = 0; i < 10; i++) {
+      show("lobby");
+      root.querySelector("#nickname")!.addEventListener("input", stale);
+      vi.spyOn(root.querySelector(".home-account")!, "replaceChildren").mockImplementation(stale);
+      show("room");
+    }
+    show("lobby");
+    const current = vi.fn();
+    root.querySelector("#nickname")!.addEventListener("input", current);
+    setAccount(null);
+    setProgress(null);
+    expect(current).toHaveBeenCalledTimes(1);
+    expect(stale).not.toHaveBeenCalled();
+  } finally {
+    show("room");
+    root.remove();
+  }
 });

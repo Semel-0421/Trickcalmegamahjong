@@ -64,9 +64,28 @@
     state.actions[step.kind] = (state.actions[step.kind] || 0) + 1;
     return animate(step);
   };
+  // Run synchronously so live bot messages cannot change the fixture between resets.
+  window.resetProbe = cycles => {
+    const river = new Map(Array.from({ length: 60 }, (_, tile) => ["t" + tile, {
+      tile, zone: "river", seat: 0, rotY: 0, faceUp: true, sideways: false,
+      pos: [tile % 10 - 5, 1, Math.floor(tile / 10) - 3], dim: false, scale: 1,
+    }]));
+    scene.highlightTiles([...river.values()].map(slot => slot.tile));
+    let base;
+    for (let i = 0; i <= cycles; i++) {
+      scene.snap(river);
+      scene.tick(performance.now());
+      scene.snap(new Map());
+      scene.tick(performance.now());
+      if (!i) base = renderer.info.memory.geometries;
+    }
+    const { owned, tiles, geometries, contextsLost, draws } = window.readSoak();
+    if (draws < 2 * (cycles + 1)) throw Error("Incomplete board rendering");
+    return { cycles, tiles, owned, geometries, growth: geometries - base, contextsLost };
+  };
   window.readSoak = () => ({
     ...state, durations: state.durations.splice(0), tiles: scene.meshes.size,
-    owned: scene.tiles.owned.length, faces: scene.tiles.faces.size,
+    owned: scene.tiles.owned.size ?? scene.tiles.owned.length, faces: scene.tiles.faces.size,
     ...renderer.info.memory, programs: renderer.info.programs.length,
     detached: !gl.canvas.isConnected, lowSpec: scene.lowSpec,
   });

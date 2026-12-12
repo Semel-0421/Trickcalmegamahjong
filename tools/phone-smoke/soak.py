@@ -17,12 +17,13 @@ parser.add_argument("url")
 parser.add_argument("out", type=Path)
 parser.add_argument("--normal", type=int, default=120)
 parser.add_argument("--limited", type=int, default=600)
+parser.add_argument("--cycles", type=int, default=0, help="Run fast board resets instead of timed games")
 args = parser.parse_args()
 url = urlsplit(args.url)
 if url.scheme != "http" or url.hostname != "127.0.0.1" or url.port in (None, 5173, 8787, 8790, 3001):
     parser.error("Use an isolated local port")
-if args.normal <= 0 or args.limited <= 0:
-    parser.error("Both phases require positive durations")
+if args.cycles < 0 or args.normal <= 0 or args.limited <= 0:
+    parser.error("Use positive phase durations and a nonnegative cycle count")
 args.out.mkdir(parents=True, exist_ok=False)
 probe = Path(__file__).with_suffix(".js").read_text(encoding="utf8")
 start = time.monotonic()
@@ -66,8 +67,17 @@ def run(browser):
     page.goto(args.url+"?debug", wait_until="domcontentloaded")
     page.locator(".lobby").wait_for()
     log("idle", browser=browser.version)
-    page.wait_for_timeout(15000)
+    if not args.cycles:
+        page.wait_for_timeout(15000)
     start_game(page)
+    if args.cycles:
+        page.wait_for_function("window.__tableScene.meshes.size >= 100")
+        result = page.evaluate("n => window.resetProbe(n)", args.cycles)
+        log("cycles", **result)
+        print(result)
+        if result["owned"] or result["tiles"] or result["growth"] or result["contextsLost"]:
+            raise RuntimeError("Board resources retained or WebGL context lost")
+        return
     games = 0
 
     def sample(phase, collect=False):
