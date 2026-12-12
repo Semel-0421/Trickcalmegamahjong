@@ -37,8 +37,9 @@ export function roomScreen(
     }
   });
   screen.querySelector(".room-head")!.append(screen.querySelector(".room-code")!, optionsButton());
+  const mode = `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"}`;
   screen.querySelector(".room-settings")!.textContent =
-    `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"}${
+    `${mode}${
       room.settings ? ` · ${settingsLabel(room.settings)}` : ""} · 빈자리는 시작할 때 봇이 채웁니다.`;
   const seats = screen.querySelector("ol")!;
   const canChoose = seat !== undefined && !room.locked && !room.started && catalog.length > 0;
@@ -115,6 +116,11 @@ export function roomScreen(
         ? `모든 참가자가 사도를 골라야 합니다. ${names.join(", ")}`
         : `공명 사도의 성격을 골라 주세요. ${names.join(", ")}`;
       start.append(reason);
+    } else if (!room.locked) {
+      const summary = document.createElement("p");
+      summary.className = "ready-summary";
+      summary.textContent = `${mode} · 빈자리는 봇이 채웁니다.`;
+      start.append(summary);
     }
   } else if (!room.started) {
     start.textContent = "방장이 시작하기를 기다리는 중";

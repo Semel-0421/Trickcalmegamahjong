@@ -1,4 +1,8 @@
 /* 3D table (WebGL). Without WebGL the DOM .board above is used. */
+.table-screen {
+  --table-plum: color-mix(in srgb, var(--ink) 80%, var(--berry));
+  --table-trim: inset 0 1px color-mix(in srgb, var(--gold) 24%, transparent), 0 2px var(--ink);
+}
 .table-stage {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -20,7 +24,7 @@
   font-size: .78rem;
   border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
   border-radius: .6rem;
-  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  background: var(--table-plum);
   color: var(--paper);
 }
 .table-center.hud h1 { font-size: 1.05rem; }
@@ -62,8 +66,13 @@
   pointer-events: none;
   text-shadow: 0 1px 3px var(--ink);
 }
+.hand-clock:has(.turn:not(:empty)) {
+  background: var(--table-plum); border-radius: .8rem;
+  box-shadow: 0 0 0 3px var(--table-plum), 0 0 0 4px var(--bronze);
+  font-variant-numeric: tabular-nums;
+}
 .hand-clock progress { display: none; }
-.hand-clock .turn { font: 700 1.85rem/1 var(--font-body); color: var(--paper); }
+.hand-clock .turn { font: 400 1.85rem/1 var(--font-display); color: var(--paper); }
 .hand-clock .reserve { margin-left: .15rem; font: 700 .85rem/1 var(--font-body); color: var(--gold); }
 .is3d .hand-tile.is-chosen { transform: translateY(-8px); filter: drop-shadow(0 0 .45rem var(--gold)); }
 .kind-match { outline: 2px solid var(--gold); box-shadow: 0 0 .45rem var(--gold); border-radius: .12rem; }
@@ -83,14 +92,15 @@
   height: var(--portrait);
   padding: 0;
   border: 2px solid color-mix(in srgb, var(--gold) 55%, transparent);
-  border-radius: .5rem;
-  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  border-radius: .7rem;
+  box-shadow: var(--table-trim);
+  background: var(--table-plum);
   color: var(--paper);
   cursor: pointer;
   touch-action: manipulation;
 }
 .table-screen.is3d { --portrait: clamp(44px, 5.2vw, 8rem); }
-.table-stage .seat-card .apostle-portrait { width: 100%; height: 100%; border-radius: .25rem; aspect-ratio: 1; }
+.table-stage .seat-card .apostle-portrait { width: 100%; height: 100%; border-radius: .55rem; aspect-ratio: 1; }
 .table-stage .seat-card .apostle-portrait img { object-fit: cover; }
 .table-stage .seat-card:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 .table-stage .seat-card .clock { position: absolute; top: calc(100% + 2px); left: 50%; translate: -50% 0; width: max-content; padding: 0 .35rem; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: .35rem; background: color-mix(in srgb, var(--ink) 90%, transparent); }
@@ -182,19 +192,23 @@
   max-width: min(42vw, 14rem);
   padding: .3rem .46rem;
   border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
-  border-radius: .55rem;
-  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  border-radius: .8rem .8rem .8rem .25rem;
+  background: var(--table-plum);
   color: var(--paper);
   font-size: .7rem;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--ink) 28%, transparent);
+  box-shadow: var(--table-trim);
   pointer-events: none;
 }
 .hud-match-meta {
   margin: 0;
   font-size: .68rem;
   font-weight: 600;
-  letter-spacing: .01em;
-  opacity: .92;
+  letter-spacing: .035em;
+  font-family: var(--font-display);
+  text-align: center;
+  border-radius: .4rem .4rem .15rem .15rem;
+  background: var(--gold);
+  color: var(--ink);
   white-space: nowrap;
 }
 .hud-dora { display: flex; align-items: center; gap: .14rem; }
@@ -213,8 +227,9 @@
   max-width: 33%;
   padding: .22rem .72rem;
   border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
-  border-radius: .5rem;
-  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  border-radius: .7rem;
+  box-shadow: var(--table-trim);
+  background: var(--table-plum);
   color: var(--paper);
   font-size: .8rem;
   pointer-events: none;

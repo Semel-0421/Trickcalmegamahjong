@@ -3,16 +3,18 @@
   position: fixed; inset: 0; z-index: 30;
   display: grid; grid-template-columns: 32% minmax(0, 1fr) auto;
   gap: .6rem; padding: .6rem .6rem calc(.6rem + env(safe-area-inset-bottom, 0px));
-  background: var(--ivory); color: var(--ink);
+  background: linear-gradient(var(--backdrop), var(--backdrop)), url("/art/lobby/lantern-street.webp") center / cover;
+  color: var(--ink);
 }
 .profile-side {
   display: flex; flex-direction: column; align-items: stretch; gap: .5rem; min-height: 0;
-  padding: .5rem; border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--paper);
+  padding: .5rem; border: 2px solid var(--cocoa); border-radius: var(--r-md); background: var(--biscuit);
+  box-shadow: var(--binding);
 }
 .profile-back { align-self: flex-start; min-height: 44px; }
 .profile-portrait {
   flex: 1 1 0; min-height: 0; display: grid; place-items: center; overflow: hidden;
-  border-radius: var(--r-md); background: var(--gold-soft); font-size: 3rem; font-family: var(--font-display);
+  border-radius: 50% 50% .8rem .8rem; background: radial-gradient(ellipse at bottom, var(--paper), var(--gold)); font-size: 3rem; font-family: var(--font-display);
 }
 .profile-portrait img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .profile-identity { display: flex; flex-direction: column; gap: .15rem; text-align: center; }
@@ -20,7 +22,7 @@
 .profile-title, .profile-rank { font-size: var(--fs-2); color: var(--ink-soft); }
 
 .profile-main { display: flex; flex-direction: column; gap: .5rem; min-width: 0; min-height: 0; }
-.profile-filters { display: flex; flex-wrap: wrap; gap: .4rem .8rem; flex: none; }
+.profile-filters { display: flex; flex-wrap: wrap; gap: .4rem .8rem; flex: none; color: var(--paper); }
 .profile-chip-group { display: flex; gap: .3rem; }
 .profile-chip { min-height: 44px; padding: .3rem .8rem; }
 .profile-chip[aria-pressed="true"], .profile-tab[aria-selected="true"] {
@@ -34,7 +36,7 @@
 .profile-tab { flex: 1 1 0; min-width: 44px; min-height: 44px; padding: .4rem .5rem; writing-mode: vertical-rl; letter-spacing: .15em; }
 
 .profile-section { display: flex; flex-direction: column; gap: .4rem; padding: .5rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--ivory); }
-.profile-section h3 { margin: 0; font-size: var(--fs-3); }
+.profile-section h3 { margin: 0; font-size: var(--fs-3); color: var(--cocoa); border-inline-start: .35rem solid var(--berry); padding-left: .45rem; }
 .profile-empty { margin: 0; padding: .4rem .6rem; border-radius: var(--r-sm); background: var(--gold-soft); font-size: var(--fs-2); }
 .profile-message { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; flex: 1; text-align: center; }
 .profile-message p { margin: 0; }

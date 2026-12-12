@@ -245,19 +245,13 @@ async function gateHidden(page) {
   return page.evaluate(() => getComputedStyle(document.querySelector("#rotate-gate")).display === "none");
 }
 
-/** Lobby, picker, public list, room, room settings: A1-A4 and (portrait) P1.1. Works in either orientation. */
-async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
+/** Landscape lobby through room settings and practice entry (A1-A4). */
+async function lobbyFlow(page, dir, tag, rec, notes, vp) {
   const R = rec.add;
-  const gateOff = async (where) => {
-    if (!portrait) return;
-    const ok = await gateHidden(page);
-    R("P1.1", ok ? "pass" : "fail", `${where}: rotate gate ${ok ? "hidden" : "SHOWN"}`);
-  };
   await page.waitForSelector(".lobby", { timeout: 20000 });
   await page.waitForSelector("[data-home-apostle]:not([disabled])", { timeout: 20000 }).catch(() => {});
   await sleep(500);
   await shot(page, dir, `${tag}-A0-lobby`, notes);
-  await gateOff("lobby");
 
   // A1: first visit shows a nickname modal; check it fits, then fill it. Keyboard cannot be emulated, so check position.
   const modal = page.locator("dialog.nickname-modal[open]");
@@ -288,7 +282,6 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
   await page.waitForSelector(".apostle-dialog[open] [data-apostle]", { timeout: 10000 });
   await sleep(400);
   await shot(page, dir, `${tag}-A2-apostle-open`, notes);
-  await gateOff("apostle picker");
   const first = page.locator(".apostle-dialog [data-apostle]").first();
   await first.scrollIntoViewIfNeeded().catch(() => {});
   await first.tap();
@@ -298,20 +291,18 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
   const ob = await okBtn.boundingBox();
   const cb = await closeBtn.boundingBox();
   const btnVisible = b => b && b.y >= 0 && b.y + b.height <= vp.h && b.x >= 0 && b.x + b.width <= vp.w;
-  // scroll layers: count scrollable ancestors inside the dialog (plan: one layer only)
+  // Check nesting along each touch path. The roster and detail pane are siblings.
   const layers = await page.evaluate(() => {
     const d = document.querySelector(".apostle-dialog");
-    let n = 0;
-    for (const el of [d, ...d.querySelectorAll("*")]) {
-      const s = getComputedStyle(el);
-      if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 2) n++;
-    }
-    return n;
+    const depth = el => {
+      const scrolls = /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 2;
+      return Number(scrolls) + Math.max(0, ...Array.from(el.children, depth));
+    };
+    return depth(d);
   });
   R("A2", btnVisible(ob) && btnVisible(cb) && layers <= 1 ? "pass" : "fail",
     `confirm ${ob ? `${Math.round(ob.width)}x${Math.round(ob.height)}@y${Math.round(ob.y)}` : "missing"} in view=${!!btnVisible(ob)}, close in view=${!!btnVisible(cb)}, scroll layers=${layers}`);
-  const pickList = await ctl(page, rec, notes, "A4", "apostle picker", ".apostle-dialog[open]");
-  if (portrait) R("P1.1", pickList.every(c => c.tappable) ? "pass" : "fail", `apostle picker: ${pickList.length} controls, all tappable=${pickList.every(c => c.tappable)}`);
+  await ctl(page, rec, notes, "A4", "apostle picker", ".apostle-dialog[open]");
   await shot(page, dir, `${tag}-A2-apostle-picked`, notes);
   await okBtn.tap();
   await page.waitForSelector(".apostle-dialog:not([open])", { state: "attached", timeout: 15000 }).catch(() => notes.errors.push("apostle dialog did not close after 확인"));
@@ -336,8 +327,7 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
   await shot(page, dir, `${tag}-A3-home`, notes);
 
   // A4: touch targets >= 44 px on the home screen, public list; then the room screens
-  const homeList = await ctl(page, rec, notes, "A4", "home", ".lobby");
-  if (portrait) R("P1.1", homeList.every(c => c.tappable) ? "pass" : "fail", `home: ${homeList.length} controls, all tappable=${homeList.every(c => c.tappable)}`);
+  await ctl(page, rec, notes, "A4", "home", ".lobby");
   await page.locator("[data-public-rooms]").tap();
   await sleep(500);
   await shot(page, dir, `${tag}-A4-public-rooms`, notes);
@@ -350,9 +340,7 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
   await page.waitForSelector(".room", { timeout: 15000 });
   await sleep(800);
   await shot(page, dir, `${tag}-A4-room`, notes);
-  await gateOff("room");
-  const roomList = await ctl(page, rec, notes, "A4", "room", ".room");
-  if (portrait) R("P1.1", roomList.every(c => c.tappable) ? "pass" : "fail", `room: ${roomList.length} controls, all tappable=${roomList.every(c => c.tappable)}`);
+  await ctl(page, rec, notes, "A4", "room", ".room");
   const settingsBtn = page.locator("[data-room-settings]");
   if (await settingsBtn.count()) {
     await settingsBtn.scrollIntoViewIfNeeded().catch(() => {});
@@ -363,18 +351,20 @@ async function lobbyFlow(page, dir, tag, rec, notes, vp, startGame, portrait) {
     await page.locator("[data-room-settings-close]").tap();
     await sleep(300);
   }
+  await page.locator("[data-open-room-apostle]").tap();
+  await page.waitForSelector(".room-picker[open] [data-apostle]");
+  await shot(page, dir, `${tag}-A4-room-picker`, notes);
+  await ctl(page, rec, notes, "A4", "room picker", ".room-picker[open]");
+  await page.locator("[data-close-room-apostle]").tap();
   const leave = page.locator("[data-leave]");
   await leave.scrollIntoViewIfNeeded().catch(() => {});
   await leave.tap();
+  await page.getByRole("button", { name: "한 번 더 누르면 나가기" }).tap();
   await page.waitForSelector(".lobby", { timeout: 15000 });
   await page.waitForSelector("[data-home-apostle]:not([disabled])", { timeout: 15000 }).catch(() => {});
   await sleep(600);
-  if (startGame) {
-    await page.locator("[data-public-rooms]").tap();
-    await page.locator("[data-practice]").tap();
-    return true;
-  }
-  return false;
+  await page.locator("[data-public-rooms]").tap();
+  await page.locator("[data-practice]").tap();
 }
 
 async function tableChecks(page, dev, rec, notes, vp, sample) {
@@ -747,27 +737,21 @@ async function runDevice(dev) {
     const t0 = Date.now();
     try {
       await page.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
-      await page.waitForSelector(".lobby", { timeout: 20000 });
       if (orient === "landscape") {
-        const started = await lobbyFlow(page, dir, tag, rec, notes, vp, true, false);
-        if (started) await playRun(page, dev, dir, tag, rec, notes, vp, cdp);
+        await lobbyFlow(page, dir, tag, rec, notes, vp);
+        await playRun(page, dev, dir, tag, rec, notes, vp, cdp);
       } else {
-        // portrait: the lobby, picker and room must work with no gate; the gate comes only on the table screen
-        const started = await lobbyFlow(page, dir, tag, rec, notes, vp, true, true);
-        if (started) {
-          await page.waitForSelector(".table-screen", { state: "attached", timeout: 30000 });
-          await sleep(1200);
-          const g = await page.evaluate(() => window.__smoke.gate());
-          await shot(page, dir, `${tag}-B5-gate-on-table`, notes);
-          const rot = await rotateBack(page, { width: vp.h, height: vp.w });
-          await page.waitForSelector(".table-screen:not(.dealing)", { timeout: 60000 }).catch(() => notes.errors.push("deal not finished after rotating"));
-          await sleep(1000);
-          const after = await page.evaluate(() => ({ ...window.__smoke.gate(), canvas: (() => { const c = document.querySelector(".table-canvas"); return c ? c.getBoundingClientRect().width : 0; })() }));
-          await shot(page, dir, `${tag}-B5-rotated-to-landscape`, notes);
-          rec.add("B5", g.covers && g.appHidden && (rot.frameMs ?? rot.ms) <= 500 && after.tiles > 0 && after.canvas > 0 ? "pass" : "fail",
-            `portrait table: gate covers=${g.covers}, app hidden=${g.appHidden}; after rotating to landscape gate gone in ${rot.ms} ms (in-page frame ${rot.frameMs === null ? "n/a" : Math.round(rot.frameMs)} ms; limit 500), hand tiles=${after.tiles}, canvas width=${Math.round(after.canvas)}`);
-          rec.add("P1.2", g.covers && (rot.frameMs ?? rot.ms) <= 500 ? "pass" : "fail", `gate on table only: covers=${g.covers}, hides ${Math.round(rot.frameMs ?? rot.ms)} ms after rotation (harness-observed ${rot.ms} ms)`);
-        }
+        // Every touch screen is landscape-only. playRun checks rotation during a match.
+        await page.waitForSelector("#rotate-gate", { timeout: 20000 });
+        const gate = await page.evaluate(() => window.__smoke.gate());
+        await shot(page, dir, tag + "-gate", notes);
+        rec.add("P1.1", gate.covers && gate.appHidden ? "pass" : "fail",
+          "portrait lobby: gate covers=" + gate.covers + ", app hidden=" + gate.appHidden);
+        const rot = await rotateBack(page, { width: vp.h, height: vp.w });
+        await page.waitForSelector(".lobby", { timeout: 20000 });
+        const ms = rot.frameMs ?? rot.ms;
+        rec.add("P1.2", await gateHidden(page) && ms <= 500 ? "pass" : "fail",
+          "landscape lobby visible after rotation, gate hidden in " + Math.round(ms) + " ms");
       }
     } catch (e) {
       notes.errors.push(`run aborted: ${String(e.message).split("\n")[0]}`);
@@ -793,7 +777,7 @@ const ids = ["P1", "P1.1", "P1.2", "A1", "A2", "A3", "A4", "B5", "B6", "B7", "B8
 const icon = s => ({ pass: "PASS", fail: "FAIL", "n/a": "n/a", info: "info" }[s] ?? "-");
 let md = `# Phone smoke auto-report (plan 14 step 1)\n\n`;
 md += `Run: ${new Date().toISOString()}, base ${base}. Chromium devices run with CPU 4x throttle; WebKit has none.\n`;
-md += `Landscape = lobby, picker, room, bot game, result dialog. Portrait = lobby, picker, room with no gate bypass, then the table (gate must show) and rotating to landscape (gate must go within 500 ms; in-page frame time where available, else harness-observed).
+md += `Landscape = lobby, picker, room, bot game, table rotation, result dialog. Portrait = rotate gate at launch, then landscape lobby (gate must go within 500 ms; in-page frame time where available, else harness-observed).
 `;
 md += `Safe-area is judged against assumed insets (Playwright cannot emulate env(safe-area-inset-*)). Virtual keyboard cannot be emulated (A1 checks position only).\n\n`;
 md += `## Summary (L = landscape run, P = portrait run)\n\n| Item | ${results.map(r => r.device).join(" | ")} |\n|---|${results.map(() => "---").join("|")}|\n`;
