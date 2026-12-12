@@ -309,6 +309,8 @@
   .table-screen.is3d { --quick-play-height: 3rem; }
   .table-screen.is3d .table-stage {
     flex: none;
+    /* Avoid compositing a rounded mask over every WebGL frame on short screens. */
+    border-radius: 0;
     height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--quick-play-height));
   }
   .table-screen.is3d .quick-play {

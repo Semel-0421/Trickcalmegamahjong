@@ -21,6 +21,8 @@ export class Tweens {
   private items: Item[] = [];
   private last: number | null = null;
 
+  get active(): boolean { return this.items.length > 0; }
+
   add(durationMs: number, step: (k: number) => void, ease: Ease = (t) => t): Promise<void> {
     return new Promise((resolve) => {
       this.items.push({ duration: durationMs, elapsed: 0, step, ease, resolve });
@@ -30,6 +32,7 @@ export class Tweens {
   update(nowMs: number): void {
     const dt = this.last === null ? 0 : Math.max(0, nowMs - this.last) * this.speed;
     this.last = nowMs;
+    if (!this.active) return;
     const items = this.items;
     this.items = [];
     for (const it of items) {

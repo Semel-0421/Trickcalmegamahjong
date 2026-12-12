@@ -107,8 +107,10 @@ function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement 
   const write = (turn: number, reserve: number) => {
     const turnSec = Math.ceil(turn / 1000);
     const reserveSec = Math.ceil(reserve / 1000);
-    turnLabel.textContent = numeric ? String(turnSec) : `${turnSec}초`;
-    reserveLabel.textContent = numeric ? `+${reserveSec}` : ` + ${reserveSec}초`;
+    const turnText = numeric ? String(turnSec) : `${turnSec}초`;
+    const reserveText = numeric ? `+${reserveSec}` : ` + ${reserveSec}초`;
+    if (turnLabel.textContent !== turnText) turnLabel.textContent = turnText;
+    if (reserveLabel.textContent !== reserveText) reserveLabel.textContent = reserveText;
   };
   const start = performance.now();
   const tick = () => {
@@ -116,8 +118,8 @@ function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement 
     const turn = Math.max(0, turnMs - elapsed);
     const reserve = Math.max(0, reserveMs - Math.max(0, elapsed - turnMs));
     write(turn, reserve);
-    bar.value = turn + reserve;
-    if (element.isConnected && bar.value > 0) requestAnimationFrame(tick);
+    if (!numeric) bar.value = turn + reserve;
+    if (element.isConnected && turn + reserve > 0) requestAnimationFrame(tick);
   };
   bar.value = total;
   write(turnMs, reserveMs);
@@ -633,6 +635,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       }
     };
     placeAcross = () => {
+      wrap.style.background = gl.scene.backdrop;
       if (window.matchMedia("(orientation: landscape) and (max-height: 520px)").matches) {
         for (const card of Object.values(seats)) {
           if (card) for (const key of ["left", "right", "top", "translate"]) card.style.removeProperty(key);

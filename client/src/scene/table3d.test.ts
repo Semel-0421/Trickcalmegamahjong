@@ -433,7 +433,34 @@ describe("table3d", () => {
     canvas.remove();
   });
 
-  it("keeps shadows when the first 3s stay at 40ms or faster", () => {
+  it("rechecks mobile load after a fast first window and respects a manual override", () => {
+    const canvas = document.createElement("canvas");
+    vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+    document.body.append(canvas);
+    const onAutoLowSpec = vi.fn();
+    const scene = createTableScene(canvas, {
+      renderer: fakeRenderer(), lowSpec: false, autoRun: false, watchPerf: true, onAutoLowSpec,
+    })!;
+    try {
+      scene.resize(568, 320);
+      for (let t = 0; t <= 3000; t += 20) scene.tick(t);
+      expect(onAutoLowSpec).not.toHaveBeenCalled();
+      for (let t = 3050; t <= 6000; t += 50) scene.tick(t);
+      expect(onAutoLowSpec).toHaveBeenCalledTimes(1);
+      scene.setLowSpec(false);
+      for (let t = 6050; t <= 9100; t += 50) scene.tick(t);
+      expect(onAutoLowSpec).toHaveBeenCalledTimes(1);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+    }
+  });
+
+  it.each([
+    [1280, 720, 40, true],
+    [568, 320, 33, true],
+    [568, 320, 34, false],
+  ] as const)("selects shadows for %dx%d at %d ms per frame", (width, height, ms, shadows) => {
     const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
     const canvas = document.createElement("canvas");
     vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
@@ -441,9 +468,9 @@ describe("table3d", () => {
     const scene = createTableScene(canvas, {
       renderer, lowSpec: false, autoRun: false, watchPerf: true,
     })!;
-    scene.tick(0);
-    for (let t = 40; t <= 3040; t += 40) scene.tick(t);
-    expect(renderer.shadowMap.enabled).toBe(true);
+    scene.resize(width, height);
+    for (let t = 0; t <= 3040; t += ms) scene.tick(t);
+    expect(renderer.shadowMap.enabled).toBe(shadows);
     scene.dispose();
     canvas.remove();
   });
@@ -457,6 +484,42 @@ import { STEP_MS } from "./table3d";
 import type { Step } from "./director";
 
 const base = () => dealtView({ my_draw: 13, legal_actions: [] });
+
+it("reuses the idle phone frame without delaying input or a moving tile", async () => {
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  document.body.append(canvas);
+  const renderer = fakeRenderer();
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false, sfx: { play: vi.fn() } })!;
+  try {
+    scene.resize(568, 320);
+    const step = stepFor("draw", { DrewHidden: { seat: 1 } });
+    if (!("from" in step)) throw new Error("Expected a tile move");
+    scene.snap(step.from);
+    scene.tick(0);
+    scene.tick(16);
+    expect(renderer.renders).toBe(1);
+    scene.highlightKind(3);
+    scene.tick(32);
+    expect(renderer.renders).toBe(2);
+    const done = scene.animate(step);
+    scene.tick(48);
+    scene.tick(64);
+    expect(renderer.renders).toBe(4);
+    scene.tick(400);
+    await done;
+    scene.tick(416);
+    expect(renderer.renders).toBe(6);
+    scene.tick(1400);
+    expect(renderer.renders).toBe(6);
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    scene.tick(1416);
+    expect(renderer.renders).toBe(7);
+  } finally {
+    scene.dispose();
+    canvas.remove();
+  }
+});
 
 function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): Step {
   let from = base();

@@ -73,6 +73,7 @@ export interface RendererLike {
 }
 
 export interface TableScene {
+  readonly backdrop: string;
   /** Tile under a point given in CSS pixels relative to the canvas, or null. */
   pick(x: number, y: number): TileId | null;
   resize(width: number, height: number): void;
@@ -134,19 +135,21 @@ type Options = {
   sfx?: Pick<Sfx, "play">;
   /** Tests drive `tick` themselves. Default true: run on requestAnimationFrame. */
   autoRun?: boolean;
-  /** Measure the first 3s and turn low-spec on when frames average slower than 40ms. */
+  /** Sample frame time in 3s windows until the quality is chosen. */
   watchPerf?: boolean;
   /** Fired once when that measurement turns low-spec on. */
   onAutoLowSpec?: () => void;
 };
 
-/** Frames slower than this, averaged over the first window, turn low-spec on. */
+/** Desktop frame budget. Landscape phones target 30 fps. */
 export const LOW_SPEC_FRAME_MS = 40;
 export const LOW_SPEC_WINDOW_MS = 3000;
 
-function makeRenderer(canvas: HTMLCanvasElement, lowSpec: boolean): RendererLike | null {
+function makeRenderer(canvas: HTMLCanvasElement, opts: Options): RendererLike | null {
   try {
-    return new WebGLRenderer({ canvas, alpha: true, antialias: !lowSpec });
+    // MSAA cannot be turned off when auto quality drops after context creation.
+    const autoPhone = opts.watchPerf && globalThis.matchMedia?.("(max-height: 520px) and (orientation: landscape)").matches;
+    return new WebGLRenderer({ canvas, alpha: true, antialias: !opts.lowSpec && !autoPhone });
   } catch {
     return null;
   }
@@ -155,7 +158,7 @@ function makeRenderer(canvas: HTMLCanvasElement, lowSpec: boolean): RendererLike
 export function createTableScene(
   canvas: HTMLCanvasElement, opts: Options,
 ): (TableScene & SceneSink) | null {
-  const renderer = opts.renderer ?? makeRenderer(canvas, opts.lowSpec);
+  const renderer = opts.renderer ?? makeRenderer(canvas, opts);
   if (!renderer) return null;
   return new Table3D(
     canvas, renderer, opts.lowSpec, opts.models ?? loadModels, opts.faces ?? loadFaceAtlas,
@@ -200,6 +203,8 @@ class Table3D implements TableScene, SceneSink {
   private height: number;
   private frame = 0;
   private wasHidden = false;
+  private dirty = true;
+  private readonly invalidate = () => { this.dirty = true; };
   private disposed = false;
   private sparks: Points<BufferGeometry, PointsMaterial> | null = null;
   private burst: Points<BufferGeometry, PointsMaterial> | null = null;
@@ -233,6 +238,7 @@ class Table3D implements TableScene, SceneSink {
       this.useAtlas(atlas);
     }).catch(() => undefined);
     canvas.setAttribute("aria-label", "마작 탁");
+    canvas.addEventListener("webglcontextrestored", this.invalidate);
     const hour = new Date().getHours();
     this.receptionPeriod = hour < 11 ? "morning" : hour < 17 ? "noon" : "evening";
     const daylight = {
@@ -302,6 +308,7 @@ class Table3D implements TableScene, SceneSink {
 
   private useModels(models: Models): void {
     if (this.disposed) return;
+    this.invalidate();
     this.models = models;
     if (models.table) {
       this.scene.remove(this.felt);
@@ -342,6 +349,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   setCosmetics(c: { tileBack?: string | null; tableMat?: string | null }): void {
+    this.invalidate();
     if (c.tileBack !== undefined) {
       this.cosmeticTileBack = c.tileBack;
       this.tiles.setBackColor(c.tileBack);
@@ -390,6 +398,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   private paintPanel(): void {
+    this.invalidate();
     if (!this.panelInfo) return;
     const panelRatio = this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1);
     const { size } = panelTextureSize(this.panelScreenPx(), panelRatio, this.lowSpec);
@@ -463,6 +472,11 @@ class Table3D implements TableScene, SceneSink {
     this.renderer.setPixelRatio?.(this.renderPixelRatio());
   }
 
+  get backdrop(): string {
+    const name = `${this.isPhoneLandscape() ? "mobile" : "desktop"}-${this.receptionPeriod}`;
+    return `#e6dfd0 url("${import.meta.env.BASE_URL}art/reception/${name}.webp") center / 100% 100% no-repeat`;
+  }
+
   resize(width: number, height: number): void {
     // Reattaching the same canvas on a state update also fires ResizeObserver.
     const ratio = globalThis.devicePixelRatio || 1;
@@ -473,8 +487,6 @@ class Table3D implements TableScene, SceneSink {
     this.applyPixelRatio();
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
-    const backdrop = `${this.isPhoneLandscape() ? "mobile" : "desktop"}-${this.receptionPeriod}`;
-    this.canvas.style.background = `#e6dfd0 url("${import.meta.env.BASE_URL}art/reception/${backdrop}.webp") center / 100% 100% no-repeat`;
     // keep the whole table in view on narrow canvases
     const view = cameraFor(this.width, this.height);
     this.camera.fov = view.fov;
@@ -1059,6 +1071,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   flush(): void {
+    this.invalidate();
     this.diceEpoch++;
     this.diceTweens.finishAll();
     this.epoch++;
@@ -1142,6 +1155,7 @@ class Table3D implements TableScene, SceneSink {
 
   /** Pale lift and outline on discarded and called tiles that match the pre-selected hand tile. */
   private applyMark(): void {
+    this.invalidate();
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
@@ -1235,6 +1249,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   tick(nowMs: number): void {
+    const moving = this.tweens.active || this.diceTweens.active;
     this.tweens.update(nowMs);
     this.diceTweens.update(nowMs);
     if (!this.canvas.isConnected || this.canvas.clientWidth === 0) {
@@ -1244,17 +1259,23 @@ class Table3D implements TableScene, SceneSink {
     // Let the hand and HUD paint before resuming WebGL after the rotate gate.
     if (this.wasHidden) {
       this.wasHidden = false;
+      this.invalidate();
       return;
     }
     this.sampleFrame(nowMs);
-    const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
+    // Keep the last frame on budget phones. The DOM portrait still animates while waiting.
+    const cache = this.lowSpec && this.isPhoneLandscape();
+    const animating = moving || !!this.clearWinReveal;
+    if (cache && !animating && !this.dirty) return;
+    this.dirty = animating; // One extra frame for cleanup after the tween resolves.
+    const pulse = cache ? 0.75 : 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.turnGlow.visible) this.turnGlow.material.opacity = pulse;
     if (this.latestDiscard !== null) this.applyLatest(pulse);
     this.syncBacks();
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Average frame time over the first 3s. Gaps of 250ms or more are tab sleeps, not load. */
+  /** Recheck phones after startup: the first window may precede model loading. */
   private sampleFrame(nowMs: number): void {
     if (!this.watchPerf || this.perfSettled || this.lowSpec) return;
     if (this.perfOrigin === null) {
@@ -1269,10 +1290,16 @@ class Table3D implements TableScene, SceneSink {
       this.perfFrames += 1;
     }
     if (nowMs - this.perfOrigin < LOW_SPEC_WINDOW_MS) return;
-    this.perfSettled = true;
-    if (this.perfFrames > 0 && this.perfSum / this.perfFrames > LOW_SPEC_FRAME_MS) {
+    const phone = this.isPhoneLandscape();
+    const limit = phone ? 1000 / 30 : LOW_SPEC_FRAME_MS;
+    if (this.perfFrames > 0 && this.perfSum / this.perfFrames > limit) {
       this.setLowSpec(true);
       this.onAutoLowSpec?.();
+    } else if (phone) {
+      this.perfOrigin = nowMs;
+      this.perfFrames = this.perfSum = 0;
+    } else {
+      this.perfSettled = true;
     }
   }
 
@@ -1287,6 +1314,7 @@ class Table3D implements TableScene, SceneSink {
   dispose(): void {
     this.clearWinReveal?.();
     this.disposed = true;
+    this.canvas.removeEventListener("webglcontextrestored", this.invalidate);
     cancelAnimationFrame(this.frame);
     this.light.shadow.dispose();
     this.tiles.dispose();

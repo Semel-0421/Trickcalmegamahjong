@@ -1,0 +1,11 @@
+# Mobile frame budget, task 3
+
+Codex on codex/room-picker, base 3c18a50. Local only, pending review and release approval.
+
+- On landscape phones using auto quality, create the context without MSAA (fixed at context creation). Resample frame cost every 3 s against the 30 fps budget until low quality is selected. Explicit settings still win. No change to DPR budget, tile size, scoring, action deadlines or server code.
+- In the mobile low-spec path, reuse the last WebGL frame while the table is stationary. Keep wind and discard lit steadily and retain the animated portrait. Active tweens, dice, reveals, highlighting, resize, cosmetics, context restoration and post-motion cleanup render immediately. Skip empty tween allocations and redundant timer text and hidden progress writes.
+- Keep the static room backdrop on the wrapper. Remove the rounded clipping mask on short landscape tables.
+- Checks: 534 tests in 53 client suites and production build passed. Scoped spelling found only the pre-existing Three.js material property. See D:/Trickcalmegamahjong/asset-work/mobile-30fps-20261212.
+- SE WebKit, 568x320 DPR 2, local bot game. C16 is browser requestAnimationFrame during the waiting phase. It does not measure continuous WebGL throughput. Two instrumented runs before the final auto-resampling change reported 62.6 and 63.4 fps over 10 s each (motion and run30). A separate 5.004 s continuous tile-motion probe on the same run counted 101 actual renders, 20.2 fps. Real bot action samples were too short for a reliable rate. The continuous 30 fps goal remains open. No physical device, power or sustained late-game performance validation.
+- Reducing pixel density or changing lighting in isolated trials did not consistently meet 30 fps. Retain readable tile faces. Recheck on actual phones with GPU profiling before compromising resolution. No full device matrix or new repository-wide Rust check. Prior check failed on existing formatting.
+- Final unmodified SE smoke: phone/auto-report.md, C16 62.4 fps over 10 s. Measured cards and tiles did not overlap, 4 taps unblocked, 36x50 CSS px minimum hand tile. Rotation check passed. SP label not sampled, result dialog synthetic, HTTP 401 in unauthenticated run. Isolated servers stopped.
