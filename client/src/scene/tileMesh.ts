@@ -101,6 +101,9 @@ export class TileFactory {
   constructor(private atlas: Texture | null, model?: BufferGeometry, backColor: string | null = null) {
     this.fromModel = model !== undefined;
     this.geometry = model ?? new RoundedBoxGeometry(TILE_W, TILE_H, TILE_T, 1, 0.08);
+    // Cloning a texture marks its shared source dirty. Build all UV views before
+    // the first upload so a newly drawn face never re-uploads the entire atlas.
+    if (atlas) for (let cell = 0; cell < CELLS; cell++) this.cellTexture(cell);
     this.setBackColor(backColor);
   }
 
@@ -149,6 +152,12 @@ export class TileFactory {
     mesh.userData.tile = tile;
     mesh.userData.red = tile !== null && isRed(tile);
     return mesh;
+  }
+
+  /** Tint only the individual print, never the textured back shared by all tiles. */
+  printedFace(mesh: Mesh): MeshStandardMaterial | undefined {
+    if (mesh.userData.tile == null || !Array.isArray(mesh.material)) return;
+    return mesh.material[this.fromModel ? 0 : 4] as MeshStandardMaterial;
   }
 
   /** Only the mutable printed face belongs to this mesh. Atlas cells and backs stay shared. */

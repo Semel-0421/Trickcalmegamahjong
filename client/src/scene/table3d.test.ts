@@ -117,6 +117,8 @@ describe("table3d", () => {
       const plate = children.find(c => c instanceof Mesh && c.material.map?.isCanvasTexture) as Mesh;
       const map = (plate.material as MeshStandardMaterial).map!;
       const version = map.version;
+      scene.setPanel({ round: "동1국", wallRemaining: 69, honba: 0, sticks: 1, dealer: 0, me: 0,
+        scores: [25000, 25000, 25000, 25000], winds: ["동", "남", "서", "북"], riichi: [true, false, false, false], acting: [1] });
       scene.tick(180);
       expect(map.version).toBe(version);
       scene.snap(new Map());
@@ -516,6 +518,77 @@ import { STEP_MS } from "./table3d";
 import type { Step } from "./director";
 
 const base = () => dealtView({ my_draw: 13, legal_actions: [] });
+
+it("restores phone sharpness while the dice rest and after an interrupted deal", async () => {
+  vi.stubGlobal("devicePixelRatio", 2);
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  document.body.append(canvas);
+  const renderer = Object.assign(fakeRenderer(), { setPixelRatio: vi.fn() });
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false,
+    models: async () => ({}), faces: async () => null, sfx: { play: vi.fn() } })!;
+  try {
+    scene.resize(568, 320);
+    const roll = scene.rollDice([[2, 5]]);
+    scene.tick(0);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+    scene.tick(STEP_MS.diceOnce);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    scene.tick(850);
+    expect(scene.diceState().tops).toEqual([2, 5]);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1.5);
+    const count = renderer.renders;
+    scene.tick(960);
+    expect(renderer.renders).toBe(count);
+    scene.tick(1400);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    scene.tick(1650);
+    await roll;
+    scene.tick(1700);
+    expect(scene.diceState().visible).toBe(false);
+    const deal = scene.animate(stepFor("deal", dealtEvent));
+    scene.tick(1720);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+    scene.snap(layout(base()));
+    await deal;
+    scene.tick(1740);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1.5);
+    expect(scene.meshCount()).toBe(136);
+  } finally {
+    scene.dispose();
+    canvas.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("stops redrawing the held win pose and restores the normal frame on flush", async () => {
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  document.body.append(canvas);
+  const renderer = fakeRenderer();
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false, sfx: { play: vi.fn() } })!;
+  try {
+    scene.resize(568, 320);
+    scene.snap(layout(base()));
+    const win = scene.animate({ kind: "win", event: winEvent(0), tier: 4, index: 0 });
+    scene.tick(0);
+    scene.tick(500);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    scene.tick(800);
+    scene.tick(850);
+    const count = renderer.renders;
+    scene.tick(1000);
+    expect(renderer.renders).toBe(count);
+    scene.flush();
+    await win;
+    scene.tick(1100);
+    expect(renderer.renders).toBeGreaterThan(count);
+    expect(canvas.style.filter).toBe("");
+  } finally {
+    scene.dispose();
+    canvas.remove();
+  }
+});
 
 it("reuses the idle phone frame without delaying input or a moving tile", async () => {
   const canvas = document.createElement("canvas");

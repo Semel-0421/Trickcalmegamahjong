@@ -205,6 +205,10 @@ class Table3D implements TableScene, SceneSink {
   private frame = 0;
   private wasHidden = false;
   private dirty = true;
+  private dealing = false;
+  private diceHolding = false;
+  private winHolding = false;
+  private motionResolution = false;
   private flight?: ReturnType<typeof tileFlight>;
   private landed?: ReturnType<typeof tileFlight>;
   private handDraw = false;
@@ -278,7 +282,8 @@ class Table3D implements TableScene, SceneSink {
     this.scene.add(this.panelMesh);
     const glow = new CanvasTexture(canvas.ownerDocument.createElement("canvas"));
     glow.colorSpace = SRGBColorSpace;
-    glow.image.width = glow.image.height = BASE;
+    // The halo contains only a soft gradient. Keep the text plate at full resolution.
+    glow.image.width = glow.image.height = lowSpec ? BASE / 4 : BASE;
     this.turnGlow = new Mesh(this.panelMesh.geometry as PlaneGeometry,
       new MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false }));
     this.turnGlow.visible = false;
@@ -377,14 +382,24 @@ class Table3D implements TableScene, SceneSink {
   }
 
   setPanel(info: PanelInfo): void {
+    const prev = this.panelInfo;
+    const sameHalo = prev && prev.me === info.me && prev.dealer === info.dealer
+      && String(prev.acting) === String(info.acting)
+      && prev.riichi.every((v, i) => v === info.riichi[i] && prev.winds[i] === info.winds[i]);
+    if (sameHalo && prev.round === info.round && prev.honba === info.honba
+        && prev.wallRemaining === info.wallRemaining && prev.sticks === info.sticks
+        && prev.scores.every((v, i) => v === info.scores[i])) return;
     this.panelInfo = info;
     this.paintPanel();
+    if (sameHalo) return;
     // Only the halo pulses. Scores, winds and text stay on the static plate texture.
     this.turnGlow.visible = !!info.acting?.length;
     if (!this.turnGlow.visible) return;
     const map = this.turnGlow.material.map!;
     const ctx = (map.image as HTMLCanvasElement).getContext("2d");
     if (!ctx) return;
+    const scale = ctx.canvas.width / BASE;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, BASE, BASE);
     const boxes = plateBoxes(info);
     for (const seat of info.acting!) {
@@ -417,7 +432,7 @@ class Table3D implements TableScene, SceneSink {
   private renderPixelRatio(): number {
     const native = globalThis.devicePixelRatio || 1;
     if (!this.lowSpec) return Math.min(2, Math.max(native, this.clearWinReveal ? 1.5 : 1));
-    if (!this.isPhoneLandscape()) return 1;
+    if (!this.isPhoneLandscape() || this.motionResolution) return 1;
     const budgetRatio = Math.sqrt(LOW_SPEC_PHONE_PIXEL_BUDGET / (this.width * this.height));
     return Math.max(1, Math.min(native, LOW_SPEC_PHONE_MAX_RATIO, budgetRatio));
   }
@@ -448,6 +463,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   setLatestDiscard(id: number | null): void {
+    if (id === this.latestDiscard) return;
     this.latestDiscard = id;
     this.applyMark();
     this.applyLatest(1);
@@ -513,6 +529,7 @@ class Table3D implements TableScene, SceneSink {
   private snapLayout(layout: Map<string, Slot>): void {
     this.clearWinReveal?.();
     this.epoch++;
+    this.dealing = false;
     this.tweens.finishAll();
     this.applyLayout(layout);
   }
@@ -526,7 +543,7 @@ class Table3D implements TableScene, SceneSink {
     for (const [key, slot] of layout) {
       const mesh = this.meshes.get(key) ?? this.addMesh(key, slot);
       this.setPose(mesh, this.pose(slot));
-      this.styleFace(mesh, slot);
+      if (slot.tile !== null) this.styleFace(mesh, slot);
     }
     this.applyOwnHandVisibility(layout);
     this.applyMark();
@@ -554,9 +571,8 @@ class Table3D implements TableScene, SceneSink {
    * the riichi tile is tinted blue but keeps its face readable. Other tiles are plain.
    */
   private styleFace(mesh: Mesh, slot: Slot): void {
-    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const material of list) {
-      if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+    const material = this.tiles.printedFace(mesh);
+    if (material?.map) {
       material.color.set(slot.riichiMark ? RIVER_TINT.riichi : slot.dim ? RIVER_TINT.tsumogiri : "#ffffff");
       material.roughness = slot.dim && !slot.riichiMark ? 1 : 0.5;
     }
@@ -636,8 +652,9 @@ class Table3D implements TableScene, SceneSink {
   private setPose(mesh: Mesh, p: Pose): void {
     mesh.position.set(p.x, p.y, p.z);
     mesh.scale.setScalar(p.s);
-    mesh.rotation.order = "YXZ";
-    mesh.rotation.set(p.rx, p.ry, 0);
+    if (mesh.rotation.x !== p.rx || mesh.rotation.y !== p.ry || mesh.rotation.z !== 0 || mesh.rotation.order !== "YXZ") {
+      mesh.rotation.set(p.rx, p.ry, 0, "YXZ");
+    }
   }
 
   private readPose(mesh: Mesh): Pose {
@@ -666,7 +683,8 @@ class Table3D implements TableScene, SceneSink {
     const alive = () => !this.disposed && epoch === this.epoch;
     const { kind } = step;
     this.ownHandHidden = kind !== "deal";
-    if (kind === "deal") this.applyLayout(step.from);
+    this.dealing = kind === "deal";
+    if (this.dealing) this.applyLayout(step.from);
     const moves = this.plan(step.from, step.to);
     this.applyOwnHandVisibility(step.to);
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
@@ -698,8 +716,10 @@ class Table3D implements TableScene, SceneSink {
     };
     const fly = (ms: number, arc: number, perTile: number, ease: Ease = easeOutCubic) => run(ms, k => {
       for (const m of moves) {
+        const elapsed = k * ms - m.delay;
+        if (elapsed < 0) continue;
         const span = Math.max(1, ms - m.delay);
-        const kk = Math.min(1, Math.max(0, (k * ms - m.delay) / Math.min(perTile, span)));
+        const kk = Math.min(1, elapsed / Math.min(perTile, span));
         const e = ease(kk);
         // Only the played piece leaves the felt. Sorting the rest of a hand is a slide.
         const lifted = discard ? m.key === discard : stick ? m.key === stick
@@ -780,6 +800,7 @@ class Table3D implements TableScene, SceneSink {
         break;
     }
     if (alive()) {
+      this.dealing = false;
       this.ownHandHidden = true;
       this.applyLayout(step.to, true);
     }
@@ -788,7 +809,7 @@ class Table3D implements TableScene, SceneSink {
   /**
    * The wall is broken where the dice said: the stack that is dealt first (w0, w1) and the stack
    * before it (the last two dead-wall tiles) slide apart along the wall and settle back. Skipped for
-   * reduced motion and low-spec.
+   * reduced motion.
    */
   private async breakWall(
     from: Map<string, Slot>,
@@ -829,15 +850,14 @@ class Table3D implements TableScene, SceneSink {
   private plan(from: Map<string, Slot>, to: Map<string, Slot>): Move[] {
     const removed = [...from.keys()].filter(k => !to.has(k));
     const added = [...to.keys()].filter(k => !from.has(k));
+    // Order each source group once. Wall slots advance, concealed hands lose the last slot first.
+    const index = (key: string) => Number(key.slice(key.startsWith("h") ? 3 : 1));
+    removed.sort((a, b) => a[0] === b[0] ? (index(a) - index(b)) * (a[0] === "h" ? -1 : 1) : a[0] < b[0] ? -1 : 1);
     const takeSource = (seat: number, key: string): Mesh | null => {
       const prefixes = key.startsWith("s") ? [] : [`h${seat}-`, "w", "d"];
       for (const prefix of prefixes) {
-        const candidates = removed.filter(k => k.startsWith(prefix)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-        const pick = prefix.startsWith("h") ? candidates[candidates.length - 1] : candidates[0];
-        if (pick !== undefined) {
-          removed.splice(removed.indexOf(pick), 1);
-          return this.meshes.get(pick) ?? null;
-        }
+        const at = removed.findIndex(k => k.startsWith(prefix));
+        if (at >= 0) return this.meshes.get(removed.splice(at, 1)[0]) ?? null;
       }
       return null;
     };
@@ -956,10 +976,11 @@ class Table3D implements TableScene, SceneSink {
       }
       const flop = (k: number) => {
         if (!active || this.disposed) return;
+        this.invalidate();
+        const grow = 0.1 * k;
+        const tilt = k * Math.PI / 2;
         for (const { mesh, pose, centerX, centerZ } of meshes) {
-          const grow = 0.1 * k;
           const scale = pose.s * (1 + grow);
-          const tilt = k * Math.PI / 2;
           const forward = Math.sin(tilt) * TILE_H * scale / 2;
           this.setPose(mesh, {
             ...pose, rx: -tilt, s: scale,
@@ -976,7 +997,8 @@ class Table3D implements TableScene, SceneSink {
       if (!active) return;
       active = false;
       this.clearWinReveal = undefined;
-      this.applyPixelRatio();
+      this.invalidate();
+      if (!this.lowSpec) this.applyPixelRatio();
       clearTimeout(start);
       for (const { mesh, visible } of own) mesh.visible = visible;
       for (const { mesh, original, visible } of meshes) {
@@ -986,7 +1008,8 @@ class Table3D implements TableScene, SceneSink {
       }
     };
     this.clearWinReveal = cleanup;
-    this.applyPixelRatio();
+    this.invalidate();
+    if (!this.lowSpec) this.applyPixelRatio();
     return cleanup;
   }
 
@@ -1003,6 +1026,9 @@ class Table3D implements TableScene, SceneSink {
     if (tier >= 3 && !this.lowSpec) this.winSparks(tier);
     const effect = (ms: number) => {
       if (this.disposed || epoch !== this.epoch) return;
+      const holding = this.lowSpec && ms >= 650 && (tier < 4 || ms <= duration - 350);
+      if (holding && this.winHolding) return;
+      this.winHolding = holding;
       const shake = (tier >= 4 ? 0.9 : 0.3) * Math.max(0, 1 - ms / 650);
       this.camera.position.x = cameraX + shake * Math.sin(ms / 24);
       if (tier >= 4) {
@@ -1035,6 +1061,8 @@ class Table3D implements TableScene, SceneSink {
       if (slowMs) await play(0, slowMs, 0.5);
       if (epoch === this.epoch && !this.disposed) await play(slowMs, duration - slowMs, 1);
     } finally {
+      this.winHolding = false;
+      this.invalidate();
       this.tweens.speed = speed;
       this.camera.position.x = cameraX;
       this.camera.zoom = zoom;
@@ -1116,6 +1144,7 @@ class Table3D implements TableScene, SceneSink {
     this.diceEpoch++;
     this.diceTweens.finishAll();
     this.epoch++;
+    this.dealing = false;
     this.tweens.finishAll();
   }
 
@@ -1168,7 +1197,10 @@ class Table3D implements TableScene, SceneSink {
         pose(1);
         rig.setLabel(`${roll[0]} + ${roll[1]} = ${roll[0] + roll[1]}`);
         rig.label.visible = true;
+        this.diceHolding = true;
+        this.invalidate();
         await run(calm ? STEP_MS.diceCalm : rolls.length > 1 ? STEP_MS.diceHoldTwo : STEP_MS.diceHoldOne, () => undefined);
+        this.diceHolding = false;
       }
       if (alive() && !calm) {
         await run(STEP_MS.diceFade, k => {
@@ -1177,7 +1209,9 @@ class Table3D implements TableScene, SceneSink {
         });
       }
     } finally {
-        rig.group.visible = false;
+      this.diceHolding = false;
+      this.invalidate();
+      rig.group.visible = false;
       this.scene.remove(rig.group);
     }
   }
@@ -1201,15 +1235,15 @@ class Table3D implements TableScene, SceneSink {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
       const id = mesh.userData.tile as number | null;
-      const kindMatch = this.markedKind !== null && id !== null
+      if (id === null) continue;
+      const kindMatch = this.markedKind !== null
         && (slot.zone === "river" || slot.zone === "meld")
         && tileKind(id) === this.markedKind;
-      const match = kindMatch || (id !== null && this.markedIds?.has(id) === true);
+      const match = kindMatch || this.markedIds?.has(id) === true;
       mesh.position.y = slot.pos[1] + (match ? CALL_HIGHLIGHT.lift : 0);
       setCallOutline(mesh, match);
-      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const material of list) {
-        if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+      const material = this.tiles.printedFace(mesh);
+      if (material?.map) {
         material.emissive.set(match ? CALL_HIGHLIGHT.light : 0x000000);
         material.emissiveIntensity = match ? CALL_HIGHLIGHT.intensity : 0;
       }
@@ -1225,9 +1259,8 @@ class Table3D implements TableScene, SceneSink {
     if (slot?.zone !== "river" || !mesh || mesh.userData.tile !== this.latestDiscard) return;
     mesh.position.y = slot.pos[1] + CALL_HIGHLIGHT.lift;
     setCallOutline(mesh, true);
-    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const material of list) {
-      if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+    const material = this.tiles.printedFace(mesh);
+    if (material?.map) {
       material.emissive.set(CALL_HIGHLIGHT.light);
       material.emissiveIntensity = CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse * pulse;
     }
@@ -1290,7 +1323,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   tick(nowMs: number): void {
-    const moving = this.tweens.active || this.diceTweens.active;
+    const moving = (this.tweens.active && !this.winHolding) || (this.diceTweens.active && !this.diceHolding);
     this.tweens.update(nowMs);
     this.diceTweens.update(nowMs);
     if (!this.canvas.isConnected || this.canvas.clientWidth === 0) {
@@ -1308,7 +1341,15 @@ class Table3D implements TableScene, SceneSink {
     const cache = this.lowSpec && this.isPhoneLandscape();
     if ((this.flight || this.handDraw) && (!cache || this.diceTweens.active || this.clearWinReveal)) this.endFlight();
     this.flight?.update(this.camera, this.width, this.height);
-    const animating = (moving && !this.flight && !this.handDraw) || !!this.clearWinReveal;
+    // Reduce fill only for full-board motion. Restore sharp faces during holds and at rest.
+    const motion = cache && (this.dealing || (this.diceTweens.active && !this.diceHolding)
+      || (!!this.clearWinReveal && this.tweens.active && !this.winHolding));
+    if (motion !== this.motionResolution) {
+      this.motionResolution = motion;
+      this.applyPixelRatio();
+      this.invalidate();
+    }
+    const animating = moving && !this.flight && !this.handDraw;
     if (cache && !animating && !this.dirty) return;
     this.dirty = animating; // One extra frame for cleanup after the tween resolves.
     const pulse = cache ? 0.75 : 0.5 + 0.5 * Math.sin(nowMs / 180);

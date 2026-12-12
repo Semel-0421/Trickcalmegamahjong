@@ -180,6 +180,7 @@ function getStage(): Stage | null {
       scene.setCosmetics({ tileBack, tableMat });
     }
     stage = scene ? { canvas, scene, sfx } : null;
+    if (scene && typeof requestIdleCallback !== "undefined") requestIdleCallback(() => sfx.prepare());
     // Layout checks (browser tests) read tile rectangles through this hook.
     if (scene && new URLSearchParams(location.search).has("debug")) {
       (window as unknown as { __tableScene?: typeof scene }).__tableScene = scene;

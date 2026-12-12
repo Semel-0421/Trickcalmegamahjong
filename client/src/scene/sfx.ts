@@ -140,18 +140,29 @@ export class Sfx {
     }
   }
 
-  private click(ctx: Ctx, at: number, freq: number, dur: number, vol: number): void {
+  /** Prepare the first deal without starting any sound. */
+  prepare(): void {
+    if (this.muted()) return;
+    const ctx = this.context();
+    if (ctx && ctx.state !== "closed") this.noiseBuffer(ctx);
+  }
+
+  private noiseBuffer(ctx: Ctx): AudioBuffer {
     if (!this.noise) {
       const n = Math.floor(ctx.sampleRate * 0.1);
       this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
     }
+    return this.noise;
+  }
+
+  private click(ctx: Ctx, at: number, freq: number, dur: number, vol: number): void {
     const th = THEME_PARAMS[this.theme];
     freq *= th.pitch;
     vol *= th.gain;
     const src = ctx.createBufferSource();
-    src.buffer = this.noise;
+    src.buffer = this.noiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
     filter.frequency.value = freq;
