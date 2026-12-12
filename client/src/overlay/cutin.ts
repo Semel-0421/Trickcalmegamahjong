@@ -1,3 +1,4 @@
+import { reducedMotionOn } from "../ui/settings";
 import { ABILITY_NOTICE_MS } from "../profile-motion";
 import type { Seat } from "../protocol/Seat";
 import type { OverlaySink } from "../scene/director";
@@ -19,7 +20,6 @@ export const clipLabels: Record<ClipAction, string> = {
   loss: "패배", ability: "능력 발동",
 };
 const calls = new Set<ClipAction>(["chi", "pon", "kan"]);
-const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 export function makeCutIn(
   host: () => HTMLElement | null,
@@ -37,7 +37,7 @@ export function makeCutIn(
       const clip = clipFor(apostle?.name, clipAction);
       if (!stage || (!clip && (calls.has(clipAction) || clipAction === "exhaustive"))) return Promise.resolve();
       const rect = stage.getBoundingClientRect();
-      const reduced = reducedMotion();
+      const reduced = reducedMotionOn();
       const duration = reduced ? 200 : clip?.ms ?? CUTIN_MS[kind];
       const ms = kind === "ability"
         ? Math.min(duration, notice ? notice.expires - Date.now() : ABILITY_NOTICE_MS)
@@ -46,6 +46,7 @@ export function makeCutIn(
       const node = document.createElement("div");
       node.className = "table-cutin";
       node.dataset.action = clipAction;
+      if (clipAction === "riichi" || clipAction === "ability") node.classList.add("cutin-notice");
       if (clipAction === "ability") node.setAttribute("role", "status");
       node.dataset.side = ["bottom", "right", "top", "left"][rel];
       node.style.left = `${rect.left}px`;
@@ -57,7 +58,7 @@ export function makeCutIn(
       frame.className = "cutin-frame";
       const image = new Image(352, 352);
       image.alt = "";
-      const portrait = kind === "win" && apostle ? portraitFile(apostle.name) : undefined;
+      const portrait = apostle && portraitFile(apostle.name);
       const still = portrait ? `${import.meta.env.BASE_URL}apostles/portraits/${portrait}.webp` : art.still;
       image.onerror = () => {
         if (image.getAttribute("src") === art.still) {
@@ -77,7 +78,7 @@ export function makeCutIn(
           : !clip && (clipAction === "ron" || clipAction === "tsumo_win") ? "화료"
           : clipLabels[clipAction];
         caption.textContent = label;
-        if (isAbility && !clip) {
+        if (isAbility && !clip && !portrait) {
           const icon = new Image(256, 256);
           icon.className = "cutin-icon";
           icon.src = art.icon;

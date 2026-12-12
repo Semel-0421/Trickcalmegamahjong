@@ -4,7 +4,7 @@ import { WIN_TILE_IMPACT_MS, type OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
 import { winFxPlan } from "../scene/winFxTier";
-import { lowSpecOn } from "../ui/settings";
+import { lowSpecOn, reducedMotionOn } from "../ui/settings";
 import { playWinTierFx, preloadWinFx, resolveWinFx } from "./winTierFx";
 import { resultStamp } from "./resultStamp";
 import { artFor } from "./art";
@@ -89,8 +89,7 @@ export const SCORE_COUNT_MS = 900;
 /** Rolls each delta up from 0 and each score from its old value to the new one, then flashes gains and losses. */
 function countUpScores(table: HTMLElement, counters: ScoreCounter[]): void {
   if (!counters.some(c => c.delta !== 0)) return;
-  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced || typeof requestAnimationFrame !== "function") {
+  if (reducedMotionOn() || typeof requestAnimationFrame !== "function") {
     table.classList.add("is-settled");
     return;
   }
@@ -381,7 +380,7 @@ export function makeWinScreen(
     const fxRun = fx && tiers
       ? playWinTierFx({
         host: layer, tile: anchor, plan: fx, tiers,
-        lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+        lowGraphics: lowSpecOn(), reducedMotion: reducedMotionOn(),
       })
       : null;
     const skip = fx && stage && !plan ? new AbortController() : null;
@@ -415,7 +414,7 @@ export function makeWinScreen(
         ? (fxRun?.done ?? Promise.resolve()).then(() => wait(LEAD_MS)).then(() => playYakuman(layer, plan, {
           clip: clip!,
           hybrid: hybrid!,
-          reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+          reducedMotion: reducedMotionOn(),
           art: () => yakumanArt(win.winner, apostleOf(win.winner)),
           hand: () => {
             const row = handRow(win.hand);
