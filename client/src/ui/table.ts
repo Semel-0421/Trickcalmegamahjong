@@ -23,7 +23,7 @@ import {
   currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, waitYaku, yakuSummary, type PreviewFn, type WaitsFn,
 } from "./hints";
 import { closeActionPicker, ownActions } from "./actions";
-import { hud3d } from "./hud3d";
+import { hud3d, matchPanel } from "./hud3d";
 import { directions, meldTiles, relative } from "./meld";
 import { domOverlay } from "./overlay";
 import { profilePortrait, showProfileAbility } from "./profile";
@@ -119,7 +119,11 @@ function clock(turnMs: number, reserveMs: number, numeric = false): HTMLElement 
     const reserve = Math.max(0, reserveMs - Math.max(0, elapsed - turnMs));
     write(turn, reserve);
     if (!numeric) bar.value = turn + reserve;
-    if (element.isConnected && turn + reserve > 0) requestAnimationFrame(tick);
+    if (element.isConnected && turn + reserve > 0) {
+      // Numeric clocks change at second boundaries. The progress bar needs finer steps.
+      const nextSecond = (turn || reserve) % 1000 || 1000;
+      setTimeout(tick, numeric ? nextSecond : Math.min(100, nextSecond));
+    }
   };
   bar.value = total;
   write(turnMs, reserveMs);
@@ -306,7 +310,7 @@ registerLowSpec({
   },
 });
 
-/** The table screen is rebuilt on every update; this keeps its quick toggles and the stage in step with the options window. */
+/** Keep persistent quick toggles and the current action bar in step with the options window. */
 let quickChanged: ((key: string | undefined) => void) | undefined;
 subscribeSettings((change, key) => {
   stage?.sfx.setVolume(liveOptions().sfxVolume / 100);
@@ -436,20 +440,9 @@ function orderOwnHand(view: PlayerView, roomCode: string | undefined, autoSort: 
   return tiles;
 }
 
-export function tableScreen(real: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean): HTMLElement {
-  // `?debug=riichi` shows every seat as riichi so the badges and sticks can be checked by eye.
-  const view = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "riichi"
-    ? { ...real, riichi: [true, true, true, true] as PlayerView["riichi"] }
-    : real;
-  const screen = document.createElement("section");
-  screen.className = "table-screen";
-  // The Director owns this: no hand, hint, buttons or clock until the deal has landed (re-renders keep it).
-  const dealt = () => director?.isDealing() !== true;
+function fallbackBoard(view: PlayerView, state: AppState, equippedCosmetics: ReturnType<typeof getEquippedCosmetics>): HTMLElement {
   const board = document.createElement("div");
   board.className = "board";
-  const gl = getStage();
-  const equippedCosmetics = getEquippedCosmetics();
-  gl?.scene.setCosmetics({ tileBack: equippedCosmetics.tileBack, tableMat: equippedCosmetics.tableMat });
   const center = document.createElement("section");
   center.className = "table-center";
   const round = document.createElement("h1");
@@ -494,11 +487,94 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     }
     showProfileAbility(row, state.profiles.abilities.find(notice => notice.seat === seat));
     scores.append(row);
-    if (!gl) board.append(seatArea(view, seat));
+    board.append(seatArea(view, seat));
   }
   center.append(round, counts, dora, scores);
+  board.append(center);
+  return board;
+}
+
+type TableShell = {
+  wrap?: HTMLElement;
+  catalog: AppState["catalog"];
+  send: (msg: ClientMsg) => boolean;
+  dynamic: HTMLElement[];
+  panelKey?: string;
+  idleCards: Map<number, { key: string; card: HTMLElement }>;
+  scheduled?: ReturnType<typeof setTimeout>;
+};
+const shells = new WeakMap<HTMLElement, TableShell>();
+
+function addControls(screen: HTMLElement, shell: TableShell, settings: QuickSettings): void {
+  const playBar = quickBar(settings, playLabels, "대국 자동 설정");
+  playBar.classList.add("quick-play");
+  const sidebar = document.createElement("aside");
+  sidebar.className = "quick-sidebar";
+  const sidebarToggle = document.createElement("button");
+  sidebarToggle.type = "button";
+  sidebarToggle.dataset.sidebarToggle = "";
+  sidebarToggle.setAttribute("aria-controls", "quick-sidebar-controls");
+  playBar.id = "quick-sidebar-controls";
+  const syncSidebar = () => {
+    const open = sidebarOpen();
+    playBar.hidden = !open;
+    sidebarToggle.setAttribute("aria-expanded", String(open));
+    sidebarToggle.setAttribute("aria-label", open ? "자동 설정 닫기" : "자동 설정 열기");
+    sidebarToggle.textContent = open ? "◀" : "▸";
+  };
+  sidebarToggle.addEventListener("click", () => {
+    setSidebarOpen(!sidebarOpen());
+    syncSidebar();
+  });
+  sidebar.addEventListener("keydown", event => {
+    if (event.key === "Escape" && sidebarOpen()) {
+      setSidebarOpen(false);
+      syncSidebar();
+      sidebarToggle.focus();
+    }
+  });
+  sidebar.append(sidebarToggle, playBar);
+  syncSidebar();
+  (screen.querySelector(".table-stage") ?? screen).append(sidebar, emoteControls(message => shell.send(message)));
+  const settingsRow = document.createElement("div");
+  settingsRow.className = "table-settings";
+  const bar = quickBar(settings, optionLabels, "표시 및 입력 설정");
+  const menu = document.createElement("details");
+  menu.className = "stage-menu";
+  const summary = document.createElement("summary");
+  summary.textContent = "메뉴";
+  if (shell.catalog.length) {
+    bar.append(codexButton("apostles", () => shell.catalog));
+  }
+  menu.append(summary, bar);
+  settingsRow.append(menu);
+  if (!shell.wrap) settingsRow.append(optionsButton({ compact: true }));
+  screen.append(settingsRow);
+}
+
+export function tableScreen(real: PlayerView, state: AppState, send: (msg: ClientMsg) => boolean, previous?: HTMLElement): HTMLElement {
+  // `?debug=riichi` shows every seat as riichi so the badges and sticks can be checked by eye.
+  const debug = new URLSearchParams(location.search).get("debug") ?? "";
+  const view = debug === "riichi"
+    ? { ...real, riichi: [true, true, true, true] as PlayerView["riichi"] }
+    : real;
+  const gl = getStage();
+  const cached = previous && shells.get(previous);
+  const reuse = gl && cached?.wrap && cached.catalog === state.catalog && !debug.match(/^(cutin|draw|win[1-5])$/);
+  const screen = reuse ? previous! : document.createElement("section");
+  const shell: TableShell = reuse ? cached : { send, catalog: state.catalog, dynamic: [], idleCards: new Map() };
+  shell.send = send;
+  if (cached) clearTimeout(cached.scheduled);
+  const previousHand = shell.wrap?.querySelector(".own-hand");
+  for (const node of shell.dynamic) node.remove();
+  shell.dynamic = [];
+  if (!reuse) screen.className = "table-screen";
+  // The Director owns this: no hand, hint, buttons or clock until the deal has landed (re-renders keep it).
+  const dealt = () => director?.isDealing() !== true;
+  const equippedCosmetics = getEquippedCosmetics();
+  if (!reuse) gl?.scene.setCosmetics({ tileBack: equippedCosmetics.tileBack, tableMat: equippedCosmetics.tableMat });
   const ownMelds = view.melds[view.seat].map(meld => meldTiles(meld, view.seat));
-  const settings = currentQuick();
+  const settings = reuse ? liveQuick() : currentQuick();
   const mine = state.catalog.find(entry => entry.name === state.room?.seats[view.seat].apostle);
   const preview = (kind: number | null, tiles: number[] | null = null) => {
     const marked = tiles ? new Set(tiles) : null;
@@ -514,7 +590,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   const actions = ownActions(view, state.pending, send, gl ? [] : ownMelds, preview, mine && {
     name: mine.ability_name, effect: mine.effect, trigger: mine.trigger,
   }, settings, () => orderOwnHand(view, state.room?.code, settings.autoSort), tenpaiDiscards(view, engineWaits),
-  tile => riichiCheck(view, tile, engineWaits, engineShanten));
+  tile => riichiCheck(view, tile, engineWaits, engineShanten), previousHand);
   // --- M7 ability prompt (Task 6): the choice panel replaces the plain ability buttons ---
   const prompt = abilityPrompt(view, state.pending, send);
   const dropPlainAbility = () => actions.querySelectorAll('[data-action="UseAbility"]').forEach(node => node.remove());
@@ -531,9 +607,19 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
   // --- end M7 ability prompt ---
   if (gl) {
     screen.classList.add("is3d");
-    const wrap = document.createElement("div");
-    wrap.className = "table-stage";
-    wrap.append(gl.canvas, ...hud3d(view, state, clock));
+    const wrap = shell.wrap ??= document.createElement("div");
+    if (!reuse) {
+      wrap.className = "table-stage";
+      wrap.append(gl.canvas);
+    }
+    const panelKey = [state.room?.length, view.deposits, view.honba, ...view.dora_indicators].join(":");
+    if (shell.panelKey !== panelKey) {
+      wrap.querySelector(".hud-info")?.remove();
+      wrap.append(matchPanel(view, state));
+      shell.panelKey = panelKey;
+    }
+    const hud = hud3d(view, state, clock, shell.idleCards);
+    wrap.append(...hud);
     const row = document.createElement("div");
     row.className = "hand-row";
     const hand = actions.querySelector(".own-hand");
@@ -563,9 +649,11 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       const abilitySlot = actions.querySelector(".ability-slot");
       if (abilitySlot) row.append(abilitySlot);
       const waits = currentWaits(view, engineWaits);
-      const yaku = waitYaku(view, waits.map(w => w.kind), enginePreview);
-      const hans = new Map(yaku.map(w => [w.kind, (w.ron ?? w.tsumo)?.han ?? null] as [number, number | null]));
-      const hint = waitHint(waits, waits.length ? yakuSummary(view, yaku) : "", hans);
+      const hint = waitHint(waits, () => {
+        const yaku = waitYaku(view, waits.map(w => w.kind), enginePreview);
+        const hans = new Map(yaku.map(w => [w.kind, (w.ron ?? w.tsumo)?.han ?? null] as const));
+        return { summary: yakuSummary(view, yaku), hans };
+      });
       if (hint) row.append(hint);
       const furiten = furitenBadge(view, waits);
       if (furiten) row.append(furiten);
@@ -573,14 +661,19 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
     const openMelds = document.createElement("div");
     openMelds.className = "open-melds";
     openMelds.append(...ownMelds);
-    const rotate = document.createElement("p");
-    rotate.className = "rotate-prompt";
-    rotate.setAttribute("role", "status");
-    rotate.textContent = "가로 화면으로 돌려 주세요";
-    wrap.append(actions, openMelds, rotate);
-    // Own floating panel: the narrow own-actions column hid the choices behind the dora panel and profile card.
+    wrap.append(actions, openMelds);
     if (prompt) wrap.append(prompt);
-    screen.append(optionsButton({ compact: true }));
+    shell.dynamic = [...hud, actions, openMelds];
+    if (prompt) shell.dynamic.push(prompt);
+    if (!reuse) {
+      const rotate = document.createElement("p");
+      rotate.className = "rotate-prompt";
+      rotate.setAttribute("role", "status");
+      rotate.textContent = "가로 화면으로 돌려 주세요";
+      wrap.append(rotate);
+      screen.append(optionsButton({ compact: true }), wrap);
+      shells.set(screen, shell);
+    }
     if (!director) feedStage({ view, events: [] }, state);
     screen.classList.toggle("dealing", !dealt());
     let latest: number | null = null;
@@ -665,7 +758,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       const id = gl.scene.pick(event.clientX - rect.left, event.clientY - rect.top);
       if (id !== null && dealt()) screen.querySelector<HTMLButtonElement>(`button.hand-tile[data-tile="${id}"]`)?.click();
     };
-    if (typeof ResizeObserver !== "undefined") {
+    if (!reuse && typeof ResizeObserver !== "undefined") {
       gl.observer ??= new ResizeObserver(() => {
         requestAnimationFrame(() => {
           if (stage !== gl || !gl.canvas.clientWidth) return;
@@ -676,72 +769,25 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       gl.observer.disconnect();
       gl.observer.observe(wrap);
     }
-    screen.append(wrap);
   } else {
-    board.append(center);
-    screen.append(board, actions);
+    screen.append(fallbackBoard(view, state, equippedCosmetics), actions);
     screen.classList.toggle("dealing", !dealt());
   }
-  let scheduled: ReturnType<typeof setTimeout> | undefined;
   const autoPlay = () => {
-    clearTimeout(scheduled);
+    clearTimeout(shell.scheduled);
     const action = autoActionFor(view, settings);
-    if (!dealt()) { scheduled = setTimeout(() => { if (screen.isConnected) autoPlay(); }, 200); return; }
+    if (!dealt()) { shell.scheduled = setTimeout(() => { if (screen.isConnected) autoPlay(); }, 200); return; }
     if (!action || state.pending) return;
     // Let the draw show briefly. main.ts rejects actions from an older view.
-    scheduled = setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
+    shell.scheduled = setTimeout(() => { if (screen.isConnected) send({ type: "act", action }); }, 350);
   };
   quickChanged = key => {
     if (key === "autoSort") actions.refresh();
     else autoPlay();
   };
-  const playBar = quickBar(settings, playLabels, "대국 자동 설정");
-  playBar.classList.add("quick-play");
-  const sidebar = document.createElement("aside");
-  sidebar.className = "quick-sidebar";
-  const sidebarToggle = document.createElement("button");
-  sidebarToggle.type = "button";
-  sidebarToggle.dataset.sidebarToggle = "";
-  sidebarToggle.setAttribute("aria-controls", "quick-sidebar-controls");
-  playBar.id = "quick-sidebar-controls";
-  const syncSidebar = () => {
-    const open = sidebarOpen();
-    playBar.hidden = !open;
-    sidebarToggle.setAttribute("aria-expanded", String(open));
-    sidebarToggle.setAttribute("aria-label", open ? "자동 설정 닫기" : "자동 설정 열기");
-    sidebarToggle.textContent = open ? "◀" : "▸";
-  };
-  sidebarToggle.addEventListener("click", () => {
-    setSidebarOpen(!sidebarOpen());
-    syncSidebar();
-  });
-  sidebar.addEventListener("keydown", event => {
-    if (event.key === "Escape" && sidebarOpen()) {
-      setSidebarOpen(false);
-      syncSidebar();
-      sidebarToggle.focus();
-    }
-  });
-  sidebar.append(sidebarToggle, playBar);
-  syncSidebar();
-  (screen.querySelector(".table-stage") ?? screen).append(sidebar, emoteControls(send));
+  if (!reuse) addControls(screen, shell, settings);
   syncSeatEmotes(screen, state.lastEmote);
-  const settingsRow = document.createElement("div");
-  settingsRow.className = "table-settings";
-  const bar = quickBar(settings, optionLabels, "표시 및 입력 설정");
-  const menu = document.createElement("details");
-  menu.className = "stage-menu";
-  const summary = document.createElement("summary");
-  summary.textContent = "메뉴";
-  if (state.catalog.length) {
-    bar.append(codexButton("apostles", () => state.catalog));
-  }
-  menu.append(summary, bar);
-  settingsRow.append(menu);
-  if (!gl) settingsRow.append(optionsButton({ compact: true }));
-  screen.append(settingsRow);
   autoPlay();
-  const debug = new URLSearchParams(location.search).get("debug") ?? "";
   if (debug === "cutin") screen.append(debugCutIns(view, state));
   if (debug === "draw" || /^win[1-5]$/.test(debug)) screen.append(debugPresentation(debug, view, state));
   return screen;

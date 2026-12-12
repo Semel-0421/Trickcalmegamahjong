@@ -15,6 +15,16 @@ export function render(
     previousLobby.refresh(state.board, state.catalog);
     return;
   }
+  // Keep the live canvas mounted. Result and reconnect screens still get a fresh root.
+  if (state.screen === "table" && state.view && !ready && !state.handResult && root.dataset.screen === "table") {
+    const previous = root.querySelector<HTMLElement>("main.table-main:not([inert]) > .table-screen.is3d");
+    if (previous && !previous.querySelector(".reconnect-ready")) {
+      const next = tableScreen(state.view, state, send, previous);
+      if (next !== previous) previous.replaceWith(next);
+      root.dataset.render = String(++renders);
+      return;
+    }
+  }
   const main = document.createElement("main");
   let reopenPicker: HTMLDialogElement | null = null;
   let pickerFocus: HTMLElement | null = null;
