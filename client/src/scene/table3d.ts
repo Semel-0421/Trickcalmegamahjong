@@ -77,6 +77,8 @@ export interface TableScene {
   readonly backdrop: string;
   /** Tile under a point given in CSS pixels relative to the canvas, or null. */
   pick(x: number, y: number): TileId | null;
+  /** Supplied by the canvas ResizeObserver when available. */
+  observedVisible?: boolean;
   resize(width: number, height: number): void;
   setLowSpec(lowSpec: boolean): void;
   /** Redraws the table's center score panel (round, wall count, honba, sticks, scores per seat). */
@@ -203,6 +205,7 @@ class Table3D implements TableScene, SceneSink {
   private width: number;
   private height: number;
   private frame = 0;
+  observedVisible?: boolean;
   private wasHidden = false;
   private dirty = true;
   private dealing = false;
@@ -1326,7 +1329,7 @@ class Table3D implements TableScene, SceneSink {
     const moving = (this.tweens.active && !this.winHolding) || (this.diceTweens.active && !this.diceHolding);
     this.tweens.update(nowMs);
     this.diceTweens.update(nowMs);
-    if (!this.canvas.isConnected || this.canvas.clientWidth === 0) {
+    if (!this.canvas.isConnected || !(this.observedVisible ?? (this.canvas.clientWidth > 0))) {
       this.wasHidden = true;
       return;
     }

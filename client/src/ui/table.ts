@@ -760,15 +760,18 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       if (id !== null && dealt()) screen.querySelector<HTMLButtonElement>(`button.hand-tile[data-tile="${id}"]`)?.click();
     };
     if (!reuse && typeof ResizeObserver !== "undefined") {
-      gl.observer ??= new ResizeObserver(() => {
+      gl.observer ??= new ResizeObserver(([entry]) => {
+        const { width, height } = entry.contentRect;
+        gl.scene.observedVisible = width > 0 && height > 0;
+        if (!gl.scene.observedVisible) return;
         requestAnimationFrame(() => {
-          if (stage !== gl || !gl.canvas.clientWidth) return;
-          gl.scene.resize(gl.canvas.clientWidth, gl.canvas.clientHeight);
+          if (stage !== gl || !gl.canvas.isConnected || !gl.scene.observedVisible) return;
+          gl.scene.resize(Math.round(width), Math.round(height));
           placeAcross?.();
         });
       });
       gl.observer.disconnect();
-      gl.observer.observe(wrap);
+      gl.observer.observe(gl.canvas);
     }
   } else {
     screen.append(fallbackBoard(view, state, equippedCosmetics), actions);

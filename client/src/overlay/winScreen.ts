@@ -81,7 +81,7 @@ function scoreTable(state: AppState, name: (seat: number) => string, deltas: num
   return table;
 }
 
-type ScoreCounter = { deltaCell: HTMLElement; scoreCell: HTMLElement; delta: number; after: number };
+type ScoreCounter = { shown?: number; deltaCell: HTMLElement; scoreCell: HTMLElement; delta: number; after: number };
 
 export const SCORE_COUNT_DELAY_MS = 350;
 export const SCORE_COUNT_MS = 900;
@@ -96,6 +96,8 @@ function countUpScores(table: HTMLElement, counters: ScoreCounter[]): void {
   const paint = (t: number) => {
     for (const c of counters) {
       const shown = Math.round(c.delta * t);
+      if (c.delta === 0 || c.shown === shown) continue;
+      c.shown = shown;
       c.deltaCell.textContent = signed(shown);
       c.scoreCell.textContent = `${(c.after - c.delta + shown).toLocaleString("ko-KR")}점`;
     }
@@ -103,6 +105,7 @@ function countUpScores(table: HTMLElement, counters: ScoreCounter[]): void {
   // The DOM holds the final values until the first frame, so readers and tests see the settled numbers.
   let start: number | undefined;
   const step = (now: number) => {
+    if (!table.isConnected) return;
     if (start === undefined) {
       start = now + SCORE_COUNT_DELAY_MS;
       table.classList.add("is-counting");
@@ -314,7 +317,7 @@ export function makeWinScreen(
     if (win) title.dataset.side = sideOf(win.winner, mySeat());
     const reveal = document.createElement("div");
     reveal.className = "presentation-reveal";
-    if (win) {
+    if (!tableReveal && win) {
       const hand = handRow(win.hand);
       const tile = hand.querySelectorAll(".tile")[win.hand.lastIndexOf(win.win_tile)];
       tile?.classList.add("winning-tile");
@@ -322,7 +325,7 @@ export function makeWinScreen(
       const score = document.createElement("strong");
       score.textContent = `${nameFor(win.winner)} · ${win.deltas[win.winner].toLocaleString("ko-KR")}점`;
       reveal.append(hand, score);
-    } else if ("Draw" in event) {
+    } else if (!tableReveal && "Draw" in event) {
       for (const [seat, tenpai] of event.Draw.tenpai.entries()) {
         if (!tenpai) continue;
         const hand = handRow(event.Draw.hands[seat], `${nameFor(seat)} · 텐파이`);
@@ -335,14 +338,15 @@ export function makeWinScreen(
     layer.append(title);
     if (!tableReveal) layer.append(reveal);
     const stage = host();
-    if (stage) {
-      const rect = stage.getBoundingClientRect();
+    // Read the board before inserting either overlay. Both use the same viewport box.
+    const rect = stage?.getBoundingClientRect();
+    const anchor = win && stage ? DOMRect.fromRect(winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile)) : null;
+    if (rect) {
       Object.assign(layer.style, {
         top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px`,
       });
       document.body.append(layer);
     }
-    const anchor = win && stage ? DOMRect.fromRect(winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile)) : null;
     const impact = win && anchor ? document.createElement("div") : null;
     let revealTimer: ReturnType<typeof setTimeout> | undefined;
     let impactFrame = 0;
@@ -381,7 +385,7 @@ export function makeWinScreen(
     const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
     const fxRun = fx && tiers
       ? playWinTierFx({
-        host: layer, tile: anchor, plan: fx, tiers,
+        host: layer, hostRect: rect, tile: anchor, plan: fx, tiers,
         lowGraphics: lowSpecOn(), reducedMotion: reducedMotionOn(),
       })
       : null;

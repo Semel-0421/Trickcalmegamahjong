@@ -147,6 +147,27 @@ describe("table3d", () => {
     }
   });
 
+  it("uses observed visibility without flushing layout during a frame", () => {
+    const canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    const renderer = fakeRenderer();
+    const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false })!;
+    const width = vi.spyOn(canvas, "clientWidth", "get");
+    try {
+      scene.observedVisible = false;
+      scene.tick(0);
+      scene.observedVisible = true;
+      scene.tick(16);
+      expect(renderer.renders).toBe(0);
+      scene.tick(32);
+      expect(renderer.renders).toBe(1);
+      expect(width).not.toHaveBeenCalled();
+    } finally {
+      scene.dispose();
+      canvas.remove();
+    }
+  });
+
   it("lets the HUD paint before resuming a hidden table", () => {
     const canvas = document.createElement("canvas");
     const renderer = fakeRenderer();

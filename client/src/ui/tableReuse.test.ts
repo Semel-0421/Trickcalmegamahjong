@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { dealtView } from "../scene/fixtures";
+import { dealtView, winEvent } from "../scene/fixtures";
 import { initialState } from "../state";
 import { render } from "./render";
 import { resetStage } from "./table";
@@ -53,6 +53,21 @@ test("opponent updates preserve the board but use current rivers, indicators and
     expect(send).toHaveBeenCalledWith({ type: "act", action: "Ron" });
     paint({ ...next, legal_actions: [{ Discard: 0 }] });
     expect(find('.hand-tile[data-tile="0"]')).not.toBe(tile);
+
+    const event = winEvent(0);
+    if (!("Win" in event)) throw new Error("expected win fixture");
+    const ready = vi.fn();
+    const handResult = { event, after: event.Win.scores_after };
+    render({ ...initialState, screen: "table", view, handResult }, root, send, "test", () => {}, undefined, ready);
+    expect(find(".table-stage")).toBe(stage);
+    expect(find("main").inert).toBe(true);
+    expect(document.activeElement).toBe(find(".hand-result button"));
+    find(".hand-result button").click();
+    expect(ready).toHaveBeenCalledOnce();
+    paint();
+    expect(find(".result-layer")).toBeNull();
+    expect(find("main").inert).toBe(false);
+    expect(find(".table-stage")).toBe(stage);
   } finally {
     vi.unstubAllGlobals();
     resetStage();

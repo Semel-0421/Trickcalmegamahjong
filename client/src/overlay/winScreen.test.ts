@@ -182,3 +182,17 @@ test.each([null, 1])("win tile impact precedes hand reveal (from %s)", async fro
   await done;
   expect(layer.isConnected).toBe(false);
 });
+
+test("a 3D reveal skips the duplicate hand and measures before inserting the overlay", async () => {
+  vi.useFakeTimers();
+  const name = vi.fn(() => "winner");
+  const locate = vi.fn(() => new DOMRect(10, 20, 24, 32));
+  const screen = makeWinScreen(() => document.body, async () => {}, () => 1, name, undefined, locate);
+  const append = vi.spyOn(document.body, "append");
+  const done = screen(winEvent(0), 1, 0, undefined, true);
+  expect(locate.mock.invocationCallOrder[0]).toBeLessThan(append.mock.invocationCallOrder[0]);
+  expect(name).not.toHaveBeenCalled();
+  expect(document.querySelector(".win-impact-tile")).not.toBeNull();
+  await vi.runAllTimersAsync();
+  await done;
+});

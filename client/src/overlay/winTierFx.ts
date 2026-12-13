@@ -163,6 +163,7 @@ export function setWinFxSound(s: WinFxSound | null): void { sound = s; }
 
 export interface PlayOptions {
   host: HTMLElement;
+  hostRect?: DOMRect;
   /** Winning tile in viewport coordinates; null centres the effect on the host. */
   tile: DOMRect | null;
   plan: WinFxPlan;
@@ -188,7 +189,7 @@ export function playWinTierFx(o: PlayOptions): FxRun {
   const impactAt = STAMP_AT[tierKey];
   let rose = false;
   let hit = false;
-  const hostRect = o.host.getBoundingClientRect();
+  const hostRect = o.hostRect ?? o.host.getBoundingClientRect();
   const width = Math.max(1, hostRect.width);
   const height = Math.max(1, hostRect.height);
   const dpr = o.lowGraphics ? 1 : Math.min(globalThis.devicePixelRatio || 1, 2);

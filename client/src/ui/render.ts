@@ -15,12 +15,24 @@ export function render(
     previousLobby.refresh(state.board, state.catalog);
     return;
   }
-  // Keep the live canvas mounted. Result and reconnect screens still get a fresh root.
-  if (state.screen === "table" && state.view && !ready && !state.handResult && root.dataset.screen === "table") {
-    const previous = root.querySelector<HTMLElement>("main.table-main:not([inert]) > .table-screen.is3d");
-    if (previous && !previous.querySelector(".reconnect-ready")) {
+  function showResult(main: HTMLElement) {
+    if (state.handResult && ready) {
+      const overlay = handOverlay(state.handResult, state, ready);
+      main.inert = true;
+      root.append(overlay);
+      overlay.querySelector("button")!.focus({ preventScroll: true });
+    }
+  }
+  // Keep the table mounted under round results. Reconnect still needs its own ready button.
+  if (state.screen === "table" && state.view && !!ready === !!state.handResult && root.dataset.screen === "table") {
+    const board = root.querySelector<HTMLElement>("main.table-main");
+    const previous = board?.querySelector<HTMLElement>(":scope > .table-screen.is3d");
+    if (board && previous && !previous.querySelector(".reconnect-ready")) {
+      root.querySelector(":scope > .result-layer")?.remove();
+      if (!ready) board.inert = false;
       const next = tableScreen(state.view, state, send, previous);
       if (next !== previous) previous.replaceWith(next);
+      showResult(board);
       root.dataset.render = String(++renders);
       return;
     }
@@ -75,12 +87,7 @@ export function render(
       footer.textContent = `엔진 버전 ${version} · ${FOOTER_EPID_NOTICE}`;
       root.append(footer);
     }
-    if (state.handResult && ready) {
-      const overlay = handOverlay(state.handResult, state, ready);
-      main.inert = true;
-      root.append(overlay);
-      overlay.querySelector("button")!.focus({ preventScroll: true });
-    }
+    showResult(main);
   };
   const previous = root.dataset.screen;
   root.dataset.screen = state.screen;
