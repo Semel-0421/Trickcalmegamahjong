@@ -151,7 +151,12 @@ test.each([
     await vi.advanceTimersByTimeAsync(100);
     expect(drawImage).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(64);
-    expect(drawImage.mock.calls.length).toBeGreaterThan(1);
+    if (lowGraphics) {
+      expect(drawImage).not.toHaveBeenCalled();
+      const canvas = document.querySelector<HTMLCanvasElement>(".win-tier-fx")!;
+      expect(Number(canvas.style.opacity)).toBeGreaterThan(0);
+      expect(Number(canvas.style.opacity)).toBeLessThan(1);
+    } else expect(drawImage.mock.calls.length).toBeGreaterThan(1);
     expect(ctx.fillRect).not.toHaveBeenCalled();
   } finally {
     run.skip();

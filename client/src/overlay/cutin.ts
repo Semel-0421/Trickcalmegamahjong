@@ -1,4 +1,4 @@
-import { reducedMotionOn } from "../ui/settings";
+import { lowSpecOn, reducedMotionOn } from "../ui/settings";
 import { ABILITY_NOTICE_MS } from "../profile-motion";
 import type { Seat } from "../protocol/Seat";
 import type { OverlaySink } from "../scene/director";
@@ -95,6 +95,7 @@ export function makeCutIn(
       const node = document.createElement("div");
       node.className = "table-cutin";
       node.dataset.action = clipAction;
+      if (lowSpecOn()) node.classList.add("compact-cutin");
       if (clipAction === "riichi" || clipAction === "ability") node.classList.add("cutin-notice");
       if (clipAction === "ability") node.setAttribute("role", "status");
       node.dataset.side = ["bottom", "right", "top", "left"][rel];
@@ -107,6 +108,7 @@ export function makeCutIn(
       frame.className = "cutin-frame";
       const image = new Image(352, 352);
       image.alt = "";
+      image.decoding = "async";
       const portrait = apostle && portraitFile(apostle.name);
       const still = portrait ? `${import.meta.env.BASE_URL}apostles/portraits/${portrait}.webp` : art.still;
       image.onerror = () => {

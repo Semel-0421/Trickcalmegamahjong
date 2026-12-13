@@ -663,7 +663,7 @@ it("stops redrawing the held win pose and restores the normal frame on flush", a
   }
 });
 
-it("composites phone win shake without resizing and still paints the tile flip", async () => {
+it.each([2, 5] as const)("composites tier %i phone wins without resizing and still paints the tile flip", async tier => {
   vi.useFakeTimers();
   vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
   const canvas = document.createElement("canvas");
@@ -679,14 +679,16 @@ it("composites phone win shake without resizing and still paints the tile flip",
     if (!("Win" in event)) throw new Error("Expected win");
     Object.assign(event.Win, { from: null, hand: [...base().my_hand, 13], win_tile: 13 });
     const cleanup = scene.revealWin!(event.Win)!;
+    const initialScale = canvas.style.scale;
     const initial = canvas.style.translate;
     renderer.setPixelRatio.mockClear();
-    const win = scene.animate({ kind: "win", event, tier: 2, index: 0 });
+    const win = scene.animate({ kind: "win", event, tier, index: 0 });
     scene.tick(0);
     const count = renderer.renders;
     scene.tick(100);
     expect(renderer.renders).toBe(count);
     expect(canvas.style.translate).not.toBe(initial);
+    if (tier === 5) expect(Number(canvas.style.scale)).toBeGreaterThan(1);
     await vi.advanceTimersByTimeAsync(450);
     scene.tick(450);
     scene.tick(550);
@@ -695,6 +697,7 @@ it("composites phone win shake without resizing and still paints the tile flip",
     await win;
     cleanup();
     expect(canvas.style.translate).toBe(initial);
+    expect(canvas.style.scale).toBe(initialScale);
     expect(renderer.setPixelRatio).not.toHaveBeenCalled();
   } finally {
     scene.dispose();

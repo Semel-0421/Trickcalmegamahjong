@@ -7,6 +7,7 @@
   const send = fixtureSocket.send.bind(fixtureSocket);
   let ready = 0, phase, last, dealt;
   const intervals = {};
+  const trace = window.roundTrace = [];
   window.roundBoundaries = [];
   window.roundResources = [];
   const stalls = window.roundStalls = [];
@@ -135,15 +136,48 @@
       throw Error("Stale presentation after deal");
     }
   };
-  window.runRounds = async ({ cycles, tiers }) => {
+  window.runRounds = async ({ cycles, tiers, cold }) => {
+    if (tiers) {
+      const origin = performance.now();
+      // Videos preload off-DOM, so document capture misses readiness events.
+      const load = HTMLVideoElement.prototype.load;
+      const watched = new WeakSet();
+      HTMLVideoElement.prototype.load = function () {
+        if (!watched.has(this)) {
+          watched.add(this);
+          const start = performance.now();
+          for (const event of ["loadstart", "loadeddata", "canplay", "error", "emptied"]) {
+            this.addEventListener(event, () => {
+              trace.push([phase, event, Math.round(start - origin), Math.round(performance.now() - start), 0]);
+            });
+          }
+        }
+        return load.call(this);
+      };
+      for (const key of ["useModels", "useAtlas", "tick"]) {
+        const original = scene[key].bind(scene);
+        scene[key] = (...args) => {
+          const start = performance.now();
+          const bytes = soak.transfers;
+          const result = original(...args);
+          const ms = performance.now() - start;
+          const mib = (soak.transfers - bytes) / 2 ** 20;
+          if (key !== "tick" || ms > 20 || mib > 3) {
+            trace.push([phase, key, Math.round(start - origin), Math.round(ms), +mib.toFixed(2)]);
+          }
+          return result;
+        };
+      }
+    }
     await document.fonts.ready;
     await frame();
     await frame();
     for (let i = 0; i < cycles; i++) {
-      if (tiers) {
+      if (cold) await run(true, grades[0], true);
+      else if (tiers) {
         for (const grade of grades) await run(true, grade, true);
       } else await run(true);
-      await run(false, undefined, tiers);
+      if (!cold) await run(false, undefined, tiers);
       roundBoundaries.push(Object.fromEntries(Object.entries(intervals).map(([key, gaps]) => [key, gaps.length])));
     }
     return intervals;

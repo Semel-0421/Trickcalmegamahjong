@@ -1053,10 +1053,11 @@ class Table3D implements TableScene, SceneSink {
     const cameraX = this.camera.position.x;
     const zoom = this.camera.zoom;
     const filter = this.canvas.style.filter;
-    // No zoom below tier 4. Move the existing canvas instead of resizing its
-    // backing buffer twice. The tile flip still invalidates each of its frames.
+    // Composite phone shake and zoom on the cached board. The tile flip
+    // still invalidates each of its frames.
+    const scale = this.canvas.style.scale;
     const translate = this.canvas.style.translate;
-    const composite = this.lowSpec && this.isPhoneLandscape() && tier < 4 && !!this.clearWinReveal;
+    const composite = this.lowSpec && this.isPhoneLandscape() && !!this.clearWinReveal;
     this.compositeWin = composite;
     const speed = this.tweens.speed;
     if (tier >= 3 && !this.lowSpec) this.winSparks(tier);
@@ -1071,8 +1072,12 @@ class Table3D implements TableScene, SceneSink {
       else this.camera.position.x = cameraX + offset;
       if (tier >= 4) {
         const emphasis = Math.min(ms / 350, 1, Math.max(0, (duration - ms) / 350));
-        this.camera.zoom = zoom * (1 + 0.14 * emphasis);
-        this.camera.updateProjectionMatrix();
+        const factor = 1 + 0.14 * emphasis;
+        if (composite) this.canvas.style.scale = String(factor);
+        else {
+          this.camera.zoom = zoom * factor;
+          this.camera.updateProjectionMatrix();
+        }
         this.canvas.style.filter = `brightness(${1 - 0.32 * emphasis})`;
       }
       if (tier >= 3 && ms <= 500) {
@@ -1103,7 +1108,10 @@ class Table3D implements TableScene, SceneSink {
     } finally {
       this.winHolding = false;
       this.compositeWin = false;
-      if (composite) this.canvas.style.translate = translate;
+      if (composite) {
+        this.canvas.style.translate = translate;
+        this.canvas.style.scale = scale;
+      }
       this.invalidate();
       this.tweens.speed = speed;
       this.camera.position.x = cameraX;

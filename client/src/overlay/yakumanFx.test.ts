@@ -1,8 +1,9 @@
 import { readFileSync, statSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
 import { daichiseiWin, daisangenWin, daisharinWin, doubleYakumanWin, kokushiWin, yakumanWin } from "../scene/fixtures";
+import * as settings from "../ui/settings";
 import * as tierFx from "./winTierFx";
 import { makeWinScreen, yakuName } from "./winScreen";
 import {
@@ -232,12 +233,19 @@ describe("playYakuman", () => {
     expect(css).toMatch(/\.yakuman-title \.presentation-hand \{[^}]*max-width: 90vw/);
   });
 
-  it("shows the winner's pose art in the generic band for a real apostle", async () => {
+  it.each([false, true])("shows winner art in the generic band with low spec %s", async compact => {
+    const mode = vi.spyOn(settings, "lowSpecOn").mockReturnValue(compact);
+    onTestFinished(() => { mode.mockRestore(); });
     vi.useFakeTimers();
     const screen = makeWinScreen(() => document.body, async () => {}, () => 0, undefined, () => "디아나(왕년)");
     const done = screen(daisangenWin, 5, 0);
     await vi.advanceTimersByTimeAsync(LEAD_MS + 100);
-    expect(document.querySelector<HTMLElement>(".yakuman-pose")?.style.backgroundImage).toContain("poses/diana-prime.webp");
+    if (compact) {
+      expect(document.querySelector(".compact-yakuman .yakuman-art img")?.getAttribute("src")).toContain("portraits/diana-prime.webp");
+      expect(document.querySelector(".yakuman-pose")).toBeNull();
+    } else {
+      expect(document.querySelector<HTMLElement>(".yakuman-pose")?.style.backgroundImage).toContain("poses/diana-prime.webp");
+    }
     await vi.advanceTimersByTimeAsync(7000);
     await done;
   });

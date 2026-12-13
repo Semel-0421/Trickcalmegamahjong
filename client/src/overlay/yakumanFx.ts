@@ -126,10 +126,13 @@ export function loadThemeClip(clip: ThemeClip | null): Promise<HTMLVideoElement 
   video.defaultMuted = true;
   video.playsInline = true;
   video.preload = "auto";
-  video.poster = clip.poster;
+  // The low-spec video stays detached until ready. Avoid a competing poster
+  // download during the one-second decoder startup window.
+  const compact = lowSpecOn();
+  if (!compact) video.poster = clip.poster;
   video.setAttribute("aria-hidden", "true");
   const sources = [[clip.webm, "video/webm"], [clip.mp4, "video/mp4"]];
-  if (lowSpecOn()) sources.reverse();
+  if (compact) sources.reverse();
   for (const [url, type] of sources) {
     const source = document.createElement("source");
     source.src = url;

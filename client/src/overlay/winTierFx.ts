@@ -46,9 +46,9 @@ function loadManifest(): Promise<FxManifest | null> {
   return manifest;
 }
 
-const inFlight = new Map<string, Promise<HTMLImageElement>>();
+const inFlight = new Map<string, Promise<CanvasImageSource>>();
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+function loadImage(url: string): Promise<CanvasImageSource> {
   const pending = inFlight.get(url);
   if (pending) return pending;
   const request = decodeSheet(url).finally(() => inFlight.delete(url));
@@ -56,7 +56,17 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   return request;
 }
 
-function decodeSheet(url: string): Promise<HTMLImageElement> {
+async function decodeSheet(url: string): Promise<CanvasImageSource> {
+  // HTMLImageElement.decode() still allows a lazy WebP decode in the first
+  // canvas commit. Give the rasterizer ready pixels on budget devices.
+  if (url.startsWith(BASE + "mobile/") && typeof createImageBitmap === "function") {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return await createImageBitmap(await response.blob());
+    } catch {
+      // Keep the image path for browsers without WebP bitmap support.
+    }
+  }
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.decoding = "async";
@@ -306,9 +316,13 @@ export function playWinTierFx(o: PlayOptions): FxRun {
         changed = true;
       }
     }
-    if (!changed && (t <= total || !frames.size)) return;
+    // Fade the composited mobile canvas, keeping the last stamp cached during
+    // the handoff to the yakuman video instead of repainting it every tick.
+    const alpha = Math.min(1, (total + 0.3 - t) / 0.3);
+    if (o.lowGraphics && t > total) canvas.style.opacity = String(alpha);
+    if (!changed && (o.lowGraphics || t <= total || !frames.size)) return;
     ctx.clearRect(0, 0, width, height);
-    ctx.globalAlpha = Math.min(1, (total + 0.3 - t) / 0.3);
+    if (!o.lowGraphics) ctx.globalAlpha = alpha;
     for (const layer of particles) {
       const f = frames.get(layer);
       const image = images.get(layer.sheet);

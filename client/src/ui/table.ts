@@ -148,7 +148,9 @@ function locateWinTile(winner: number, from: number | null): DOMRect | null {
   if (!anchor) return null;
   const hit = projectAnchor(anchor, world => stage!.scene.project(world));
   const canvas = stage.canvas.getBoundingClientRect();
-  return new DOMRect(canvas.left + hit.x, canvas.top + hit.y, hit.width, hit.height);
+  // The canvas rect already includes the compositor translation and zoom.
+  const scale = Number(stage.canvas.style.scale) || 1;
+  return new DOMRect(canvas.left + hit.x * scale, canvas.top + hit.y * scale, hit.width * scale, hit.height * scale);
 }
 const overlayHost = () => document.querySelector<HTMLElement>(".table-stage, .table-screen .board");
 const overlay = domOverlay(overlayHost, seat => {

@@ -1,5 +1,6 @@
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import { ABILITY_NOTICE_MS, profileFrame, type AbilityNotice, type ProfileMotion } from "../profile-motion";
+import { lowSpecOn } from "./settings";
 import { portrait, portraitFile } from "./apostle";
 
 const loadedAtlases = new Map<string, Promise<boolean>>();
@@ -17,25 +18,34 @@ function loadAtlas(url: string): Promise<boolean> {
 export function profilePortrait(apostle: ApostleInfo, queue: readonly ProfileMotion[] = [], labelled = false): HTMLElement {
   const mark = portrait(apostle, labelled);
   const file = portraitFile(apostle.name);
+  // Small HUD portraits already have a dedicated thumbnail. Avoid decoding
+  // a 2048-square pose sheet alongside the win sprites on budget devices.
   if (!file) return mark;
+  const compact = lowSpecOn();
   const url = import.meta.env.BASE_URL + "apostles/poses/" + file + ".webp";
   const blinkOffset = file.charCodeAt(0) * 191;
-  const frame = document.createElement("span");
-  frame.className = "profile-frame";
-  frame.hidden = true;
-  frame.setAttribute("aria-hidden", "true");
-  frame.style.backgroundImage = 'url("' + url + '")';
   mark.classList.add("profile-portrait");
-  mark.append(frame);
+  const frame = compact ? null : document.createElement("span");
+  if (frame) {
+    frame.className = "profile-frame";
+    frame.hidden = true;
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.backgroundImage = 'url("' + url + '")';
+    mark.append(frame);
+  } else {
+    mark.querySelector("img")?.classList.add("profile-thumbnail");
+  }
 
   function refresh(): void {
     const now = Date.now();
     const current = profileFrame(queue, now);
-    frame.dataset.pose = String(current.pose + 1);
-    frame.style.backgroundPosition = (current.pose % 4 * 100 / 3) + "% " + (Math.floor(current.pose / 4) * 100 / 3) + "%";
+    if (frame) {
+      frame.dataset.pose = String(current.pose + 1);
+      frame.style.backgroundPosition = (current.pose % 4 * 100 / 3) + "% " + (Math.floor(current.pose / 4) * 100 / 3) + "%";
+    }
     mark.dataset.motion = current.move ?? "idle";
     mark.style.setProperty("--motion-delay", "-" + (now - (current.start ?? now)) + "ms");
-    if (!current.move) {
+    if (frame && !current.move) {
       const phase = (now + blinkOffset) % 6_000;
       mark.style.setProperty("--blink-delay", "-" + phase + "ms");
     }
@@ -45,7 +55,7 @@ export function profilePortrait(apostle: ApostleInfo, queue: readonly ProfileMot
   }
 
   refresh();
-  if (typeof Image.prototype.decode === "function") {
+  if (frame && typeof Image.prototype.decode === "function") {
     void loadAtlas(url).then(ready => {
       if (ready) {
         frame.hidden = false;

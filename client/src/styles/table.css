@@ -377,6 +377,9 @@
   border-radius: 50%;
   background: linear-gradient(transparent, color-mix(in srgb, var(--ink) 71%, transparent) 54%, transparent);
 }
+/* Keep the moving portrait on its own layer without blended gradient masks. */
+.compact-cutin .cutin-frame::before, .compact-cutin .cutin-frame::after { display: none; }
+.compact-cutin .cutin-frame img { will-change: transform; }
 .cutin-caption {
   position: relative;
   max-width: 85%;
@@ -507,6 +510,9 @@
   overflow: hidden;
   container-type: size;
 }
+.compact-yakuman .yakuman-fx { background: color-mix(in srgb, var(--yakuman-color) 18%, var(--ink)); }
+.compact-yakuman .yakuman-art img { filter: none; }
+.compact-yakuman .yakuman-clip { transform: translateZ(0); }
 .yakuman-stage { position: absolute; inset: 0; display: grid; place-items: center; }
 .yakuman-stage:is([data-mode="clip"], [data-mode="poster"]) {
   width: min(100cqw, 177.7778cqh);
@@ -942,6 +948,12 @@ body:has(> .round-presentation[data-win]) .table-screen .own-hand { visibility: 
   opacity: .6;
   transform: scale(.42);
 }
+.win-impact-tile.compact-impact::before {
+  background: none;
+  border: .22rem solid var(--gold-soft);
+  box-sizing: border-box;
+}
+.win-impact-tile.compact-impact::after { display: none; }
 .win-impact-tile::after {
   opacity: 0;
   background: url("/art/tile-sparks.svg") center / contain no-repeat;

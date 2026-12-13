@@ -155,6 +155,7 @@ function winnerArt(state: AppState, seat: number, label: string): HTMLElement {
 export function buildResultDialog(result: HandResult, state: AppState, next: () => void): HTMLElement {
   const layer = document.createElement("div");
   layer.className = "result-layer";
+  if (lowSpecOn()) layer.classList.add("compact-result");
   const panel = document.createElement("section");
   panel.className = "panel hand-result";
   panel.setAttribute("role", "dialog");
@@ -279,6 +280,14 @@ function yakumanArt(seat: Seat, apostle: string | undefined): HTMLElement {
   art.className = "yakuman-art";
   const file = apostle ? portraitFile(apostle) : undefined;
   if (file) {
+    if (lowSpecOn()) {
+      const image = new Image();
+      image.alt = apostle!;
+      image.decoding = "async";
+      image.src = import.meta.env.BASE_URL + "apostles/portraits/" + file + ".webp";
+      art.append(image);
+      return art;
+    }
     // First cell of the 4x4 pose sheet is the idle pose (512 px), sharper than the 128 px portrait.
     const pose = document.createElement("div");
     pose.className = "yakuman-pose";
@@ -317,7 +326,10 @@ export function makeWinScreen(
     const layer = document.createElement("section");
     layer.className = "round-presentation";
     layer.dataset.tier = String(tier);
-    if (plan) layer.dataset.yakuman = plan.theme.id;
+    if (plan) {
+      layer.dataset.yakuman = plan.theme.id;
+      if (lowSpecOn()) layer.classList.add("compact-yakuman");
+    }
     layer.setAttribute("aria-live", "polite");
     layer.style.setProperty("--presentation-ms", `${PRESENTATION_MS[tier]}ms`);
     const title = document.createElement("h2");
@@ -361,6 +373,7 @@ export function makeWinScreen(
     if (impact && anchor && win) {
       if (tsumo && !tableReveal) impact.append(tileFace(win.win_tile));
       impact.classList.add("win-impact-tile");
+      if (lowSpecOn()) impact.classList.add("compact-impact");
       impact.setAttribute("aria-hidden", "true");
       const placeImpact = (rect: DOMRect) => {
         // Share the moving projection with the sprite player during the camera move.
@@ -374,7 +387,8 @@ export function makeWinScreen(
       if (locateWinTile) {
         const followTile = () => {
           const rect = locateWinTile(win.winner, win.from);
-          if (rect && rect.width > 0) placeImpact(rect);
+          if (rect && rect.width > 0 && (rect.x !== anchor.x || rect.y !== anchor.y
+              || rect.width !== anchor.width || rect.height !== anchor.height)) placeImpact(rect);
           impactFrame = requestAnimationFrame(followTile);
         };
         impactFrame = requestAnimationFrame(followTile);
