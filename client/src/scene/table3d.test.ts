@@ -121,6 +121,13 @@ describe("table3d", () => {
         scores: [25000, 25000, 25000, 25000], winds: ["동", "남", "서", "북"], riichi: [true, false, false, false], acting: [1] });
       scene.tick(180);
       expect(map.version).toBe(version);
+      for (const wallRemaining of [68, 67, 66]) {
+        scene.setPanel({ round: "E1", wallRemaining, honba: 0, sticks: 1, dealer: 0, me: 0,
+          scores: [25000, 25000, 25000, 25000], winds: ["E", "S", "W", "N"], riichi: [true, false, false, false], acting: [2] });
+      }
+      expect(map.version).toBe(version);
+      scene.tick(190);
+      expect(map.version).toBe(version + 1);
       scene.snap(new Map());
       scene.tick(200);
       expect(batch.count).toBe(0);
@@ -716,6 +723,35 @@ function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): 
   }
   return { kind, event, from: fromLayout, to: layout(to) } as Step;
 }
+
+it("restores phone resolution when a call lands or is interrupted", async () => {
+  vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+  const canvas = document.createElement("canvas");
+  document.body.append(canvas);
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  const setPixelRatio = vi.fn();
+  const scene = createTableScene(canvas, { renderer: { ...fakeRenderer(), setPixelRatio },
+    lowSpec: true, autoRun: false, sfx: { play: vi.fn() } })!;
+  const step = stepFor("call", { Called: { seat: 1, meld: { Pon: { tiles: [13, 20, 21], called: 13, from: 0 } } } });
+  if (!("from" in step)) throw new Error("Expected a call");
+  try {
+    scene.resize(568, 320);
+    for (const start of [0, 1000]) {
+      scene.snap(step.from);
+      const done = scene.animate(step);
+      scene.tick(start);
+      expect(setPixelRatio).toHaveBeenLastCalledWith(1);
+      if (start) scene.snap(step.to);
+      else scene.tick(start + STEP_MS.call + 1);
+      await done;
+      scene.tick(start + 500);
+      expect(setPixelRatio).toHaveBeenLastCalledWith(1.5);
+    }
+  } finally {
+    scene.dispose();
+    canvas.remove();
+  }
+});
 
 const cases: [Parameters<typeof stepFor>[0], Event, number][] = [
   ["deal", dealtEvent, STEP_MS.deal + STEP_MS.wallBreak],

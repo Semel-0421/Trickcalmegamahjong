@@ -20,7 +20,7 @@ import { sidewaysFlags } from "../scene/riverSideways";
 import { drawSlotAnchor, lastDiscardAnchor, projectAnchor } from "../scene/tableCoords";
 import * as wasm from "../wasm/engine_wasm.js";
 import {
-  currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, waitYaku, yakuSummary, type PreviewFn, type WaitsFn,
+  currentWaits, furitenBadge, riichiCheck, tenpaiDiscards, waitHint, waitYaku, yakuSummary, type PreviewFn,
 } from "./hints";
 import { closeActionPicker, ownActions } from "./actions";
 import { hud3d, matchPanel } from "./hud3d";
@@ -402,13 +402,18 @@ function setSidebarOpen(open: boolean): void {
 let ownHandOrder: { hand: string; tiles: TileId[] } | undefined;
 
 /** Engine wait finder; tests that stub the wasm module without it get no hints. */
-const engineWaits: WaitsFn = (tiles, meldCount) => {
+function engineWaits(tiles: TileId[], meldCount: number, shell?: TableShell): number[] {
+  // Only the current hand uses this slot. Discard previews must not evict it.
+  const key = shell && `${meldCount}:${tiles.join(",")}`;
+  if (shell?.waits && shell.waits.key === key) return shell.waits.kinds;
   try {
-    return Array.from(wasm.hand_waits(Uint8Array.from(tiles), meldCount));
+    const kinds = Array.from(wasm.hand_waits(Uint8Array.from(tiles), meldCount));
+    if (shell && key) shell.waits = { key, kinds };
+    return kinds;
   } catch {
     return [];
   }
-};
+}
 
 function engineShanten(tiles: TileId[], meldCount: number): number | undefined {
   try {
@@ -501,6 +506,7 @@ type TableShell = {
   send: (msg: ClientMsg) => boolean;
   dynamic: HTMLElement[];
   panelKey?: string;
+  waits?: { key: string; kinds: number[] };
   idleCards: Map<number, { key: string; card: HTMLElement }>;
   scheduled?: ReturnType<typeof setTimeout>;
 };
@@ -619,7 +625,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       wrap.append(matchPanel(view, state));
       shell.panelKey = panelKey;
     }
-    const hud = hud3d(view, state, clock, shell.idleCards);
+    const hud = hud3d(view, state, clock, shell.idleCards, equippedCosmetics.title);
     wrap.append(...hud);
     const row = document.createElement("div");
     row.className = "hand-row";
@@ -649,7 +655,7 @@ export function tableScreen(real: PlayerView, state: AppState, send: (msg: Clien
       if (profile) row.append(profile);
       const abilitySlot = actions.querySelector(".ability-slot");
       if (abilitySlot) row.append(abilitySlot);
-      const waits = currentWaits(view, engineWaits);
+      const waits = currentWaits(view, (tiles, melds) => engineWaits(tiles, melds, shell));
       const hint = waitHint(waits, () => {
         const yaku = waitYaku(view, waits.map(w => w.kind), enginePreview);
         const hans = new Map(yaku.map(w => [w.kind, (w.ron ?? w.tsumo)?.han ?? null] as const));

@@ -1,8 +1,12 @@
 import { expect, test, vi } from "vitest";
 import { dealtView, winEvent } from "../scene/fixtures";
 import { initialState } from "../state";
+import * as progression from "../progression";
+import { hand_waits } from "../wasm/engine_wasm.js";
 import { render } from "./render";
 import { resetStage } from "./table";
+
+vi.mock("../wasm/engine_wasm.js", () => ({ hand_waits: vi.fn(() => new Uint8Array()) }));
 
 vi.mock("../scene/table3d", () => ({
   createTableScene: () => ({
@@ -11,6 +15,53 @@ vi.mock("../scene/table3d", () => ({
     highlightKind: vi.fn(), highlightTiles: vi.fn(),
   }),
 }));
+
+test("idle paints retain successful wait kinds and local cards while counts, titles and seats change", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const root = document.createElement("div");
+  document.body.append(root);
+  const view = dealtView({ my_draw: null });
+  const paint = () => render({ ...initialState, screen: "table", view }, root, () => true, "test", () => {});
+  const local = () => root.querySelector<HTMLElement>(".seat-card.me")!;
+  const left = () => {
+    root.querySelector<HTMLButtonElement>(".wait-hint-toggle")!.click();
+    return root.querySelector(".wait-hint-left")!.textContent;
+  };
+  const cosmetics = vi.spyOn(progression, "getEquippedCosmetics");
+  const waits = vi.mocked(hand_waits).mockReset()
+    .mockImplementationOnce(() => { throw new Error("engine not ready"); })
+    .mockReturnValueOnce(Uint8Array.of(7));
+  try {
+    paint();
+    const card = local();
+    expect(root.querySelector(".wait-hint")).toBeNull();
+    paint();
+    expect(left()).toBe("4");
+    view.rivers[1].push({ tile: 28, called_by: null, tsumogiri: true, riichi_declare: false });
+    paint();
+    expect(left()).toBe("3");
+    expect(local()).toBe(card);
+    expect(waits).toHaveBeenCalledTimes(2);
+    cosmetics.mockReturnValue({ title: "대국왕", tileBack: null, tableMat: null });
+    view.my_hand[0] = 60;
+    paint();
+    expect(local()).not.toBe(card);
+    expect(local().querySelector(".seat-title")?.textContent).toBe("«대국왕»");
+    expect(root.querySelector(".wait-hint")).toBeNull();
+    view.seat = 1;
+    paint();
+    expect(local().dataset.seat).toBe("1");
+    expect(local().dataset.slot).toBe("bottom");
+    expect(root.querySelectorAll(".seat-title")).toHaveLength(1);
+    expect(waits).toHaveBeenCalledTimes(3);
+  } finally {
+    cosmetics.mockRestore();
+    waits.mockReset();
+    vi.unstubAllGlobals();
+    resetStage();
+    root.remove();
+  }
+});
 
 test("opponent updates preserve the board but use current rivers, indicators and actions", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));

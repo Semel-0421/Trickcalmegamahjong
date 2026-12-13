@@ -188,6 +188,8 @@ class Table3D implements TableScene, SceneSink {
   private markedKind: number | null = null;
   private markedIds: Set<number> | null = null;
   private panelInfo: PanelInfo | null = null;
+  private panelPending = false;
+  private haloPending = false;
   private resizeRatio = 0;
   private latestDiscard: number | null = null;
   private tableModel: Object3D | null = null;
@@ -208,7 +210,7 @@ class Table3D implements TableScene, SceneSink {
   observedVisible?: boolean;
   private wasHidden = false;
   private dirty = true;
-  private dealing = false;
+  private groupMotion = false;
   private diceHolding = false;
   private winHolding = false;
   private motionResolution = false;
@@ -392,9 +394,15 @@ class Table3D implements TableScene, SceneSink {
     if (sameHalo && prev.round === info.round && prev.honba === info.honba
         && prev.wallRemaining === info.wallRemaining && prev.sticks === info.sticks
         && prev.scores.every((v, i) => v === info.scores[i])) return;
+    // Server updates may arrive in bursts. Paint only the state submitted to WebGL.
     this.panelInfo = info;
-    this.paintPanel();
-    if (sameHalo) return;
+    this.panelPending = true;
+    if (!sameHalo) this.haloPending = true;
+    this.invalidate();
+  }
+
+  private paintHalo(info: PanelInfo): void {
+    this.haloPending = false;
     // Only the halo pulses. Scores, winds and text stay on the static plate texture.
     this.turnGlow.visible = !!info.acting?.length;
     if (!this.turnGlow.visible) return;
@@ -420,6 +428,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   private paintPanel(): void {
+    this.panelPending = false;
     this.invalidate();
     if (!this.panelInfo) return;
     const panelRatio = this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1);
@@ -532,7 +541,7 @@ class Table3D implements TableScene, SceneSink {
   private snapLayout(layout: Map<string, Slot>): void {
     this.clearWinReveal?.();
     this.epoch++;
-    this.dealing = false;
+    this.groupMotion = false;
     this.tweens.finishAll();
     this.applyLayout(layout);
   }
@@ -686,8 +695,8 @@ class Table3D implements TableScene, SceneSink {
     const alive = () => !this.disposed && epoch === this.epoch;
     const { kind } = step;
     this.ownHandHidden = kind !== "deal";
-    this.dealing = kind === "deal";
-    if (this.dealing) this.applyLayout(step.from);
+    this.groupMotion = kind === "deal" || kind === "call";
+    if (kind === "deal") this.applyLayout(step.from);
     const moves = this.plan(step.from, step.to);
     this.applyOwnHandVisibility(step.to);
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
@@ -803,7 +812,7 @@ class Table3D implements TableScene, SceneSink {
         break;
     }
     if (alive()) {
-      this.dealing = false;
+      this.groupMotion = false;
       this.ownHandHidden = true;
       this.applyLayout(step.to, true);
     }
@@ -886,10 +895,10 @@ class Table3D implements TableScene, SceneSink {
       const mesh = this.meshes.get(key);
       if (!mesh) continue;
       const target = this.pose(slot);
-      const start = this.readPose(mesh);
-      if (Math.abs(start.x - target.x) + Math.abs(start.y - target.y) + Math.abs(start.z - target.z)
-        + Math.abs(start.rx - target.rx) + Math.abs(start.ry - target.ry) > 1e-4) {
-        moves.push({ key, mesh, from: start, to: target, delay: 0 });
+      const { position, rotation } = mesh;
+      if (Math.abs(position.x - target.x) + Math.abs(position.y - target.y) + Math.abs(position.z - target.z)
+        + Math.abs(rotation.x - target.rx) + Math.abs(rotation.y - target.ry) > 1e-4) {
+        moves.push({ key, mesh, from: this.readPose(mesh), to: target, delay: 0 });
       }
     }
     return moves;
@@ -1147,7 +1156,7 @@ class Table3D implements TableScene, SceneSink {
     this.diceEpoch++;
     this.diceTweens.finishAll();
     this.epoch++;
-    this.dealing = false;
+    this.groupMotion = false;
     this.tweens.finishAll();
   }
 
@@ -1345,7 +1354,7 @@ class Table3D implements TableScene, SceneSink {
     if ((this.flight || this.handDraw) && (!cache || this.diceTweens.active || this.clearWinReveal)) this.endFlight();
     this.flight?.update(this.camera, this.width, this.height);
     // Reduce fill only for full-board motion. Restore sharp faces during holds and at rest.
-    const motion = cache && (this.dealing || (this.diceTweens.active && !this.diceHolding)
+    const motion = cache && (this.groupMotion || (this.diceTweens.active && !this.diceHolding)
       || (!!this.clearWinReveal && this.tweens.active && !this.winHolding));
     if (motion !== this.motionResolution) {
       this.motionResolution = motion;
@@ -1354,6 +1363,8 @@ class Table3D implements TableScene, SceneSink {
     }
     const animating = moving && !this.flight && !this.handDraw;
     if (cache && !animating && !this.dirty) return;
+    if (this.panelPending) this.paintPanel();
+    if (this.haloPending && this.panelInfo) this.paintHalo(this.panelInfo);
     this.dirty = animating; // One extra frame for cleanup after the tween resolves.
     const pulse = cache ? 0.75 : 0.5 + 0.5 * Math.sin(nowMs / 180);
     if (this.turnGlow.visible) this.turnGlow.material.opacity = pulse;

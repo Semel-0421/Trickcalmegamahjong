@@ -122,17 +122,19 @@ export function matchMetaText(state: AppState): string {
 export function hud3d(
   view: PlayerView, state: AppState, clock: (turnMs: number, reserveMs: number) => HTMLElement,
   idleCards?: Map<number, { key: string; card: HTMLElement }>,
+  localTitle = getEquippedCosmetics().title,
 ): HTMLElement[] {
   const out: HTMLElement[] = [];
   for (let seat = 0; seat < 4; seat++) {
     const notice = state.profiles.abilities.find(entry => entry.seat === seat);
     const nickname = seatName(state.room, seat);
     const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
-    // Timers, pose queues and ability notices need fresh lifetimes. Cache only idle opponents.
-    const idle = idleCards && seat !== view.seat && !notice && !state.profiles.motions[seat]?.length
+    const equippedTitle = seat === view.seat ? localTitle : null;
+    // Timers, pose queues and ability notices need fresh lifetimes.
+    const idle = idleCards && !notice && !state.profiles.motions[seat]?.length
       && !state.timer?.acting.includes(seat);
     const key = idle && JSON.stringify([view.seat, view.dealer, view.riichi[seat], nickname,
-      apostle?.name, view.sp[seat], view.uses_left[seat]]);
+      apostle?.name, view.sp[seat], view.uses_left[seat], equippedTitle]);
     const cached = idleCards?.get(seat);
     if (cached && key === cached.key) {
       out.push(cached.card);
@@ -150,14 +152,11 @@ export function hud3d(
     label.setAttribute("aria-hidden", "true");
     label.title = nickname;
     card.append(label);
-    if (seat === view.seat) {
-      const equippedTitle = getEquippedCosmetics().title;
-      if (equippedTitle) {
-        const titleBadge = el("span", "seat-title", `«${equippedTitle}»`);
-        titleBadge.setAttribute("aria-hidden", "true");
-        titleBadge.title = equippedTitle;
-        card.append(titleBadge);
-      }
+    if (equippedTitle) {
+      const titleBadge = el("span", "seat-title", `«${equippedTitle}»`);
+      titleBadge.setAttribute("aria-hidden", "true");
+      titleBadge.title = equippedTitle;
+      card.append(titleBadge);
     }
     const name = nickname + (seat === view.seat ? " (나)" : "");
     card.tabIndex = 0;
