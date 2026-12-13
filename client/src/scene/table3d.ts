@@ -1,15 +1,16 @@
 import {
   AmbientLight, BoxGeometry, BufferGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Camera, CanvasTexture, Color, DirectionalLight, Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Quaternion, Raycaster, Scene, SRGBColorSpace, Texture,
-  Vector2, Vector3, WebGLRenderer,
+  InstancedMesh, Vector2, Vector3, WebGLRenderer,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { TileId } from "../protocol/TileId";
 import { WIN_TILE_IMPACT_MS, type SceneSink, type Step } from "./director";
 import { cameraFor, lerp, slotPose, TABLE_CAMERA, type Pose, type Slot } from "./layout";
-import { drawPanel, panelTextureSize, type PanelInfo } from "./panel";
+import { BASE, drawPanel, panelTextureSize, plateBoxes, type PanelInfo } from "./panel";
 import { loadModels, type ModelLoader, type Models } from "./models";
 import { Sfx, type SfxKind } from "./sfx";
+import { tileFlight } from "./tileFlight";
 import { tileKind } from "../tiles";
 import { createAtlas, loadFaceAtlas, TILE_H, TILE_T, TileFactory } from "./tileMesh";
 import { DICE_REST_Y, DiceRig, restingQuaternion, topFaceValue } from "./dice3d";
@@ -73,8 +74,11 @@ export interface RendererLike {
 }
 
 export interface TableScene {
+  readonly backdrop: string;
   /** Tile under a point given in CSS pixels relative to the canvas, or null. */
   pick(x: number, y: number): TileId | null;
+  /** Supplied by the canvas ResizeObserver when available. */
+  observedVisible?: boolean;
   resize(width: number, height: number): void;
   setLowSpec(lowSpec: boolean): void;
   /** Redraws the table's center score panel (round, wall count, honba, sticks, scores per seat). */
@@ -134,19 +138,21 @@ type Options = {
   sfx?: Pick<Sfx, "play">;
   /** Tests drive `tick` themselves. Default true: run on requestAnimationFrame. */
   autoRun?: boolean;
-  /** Measure the first 3s and turn low-spec on when frames average slower than 40ms. */
+  /** Sample frame time in 3s windows until the quality is chosen. */
   watchPerf?: boolean;
   /** Fired once when that measurement turns low-spec on. */
   onAutoLowSpec?: () => void;
 };
 
-/** Frames slower than this, averaged over the first window, turn low-spec on. */
+/** Desktop frame budget. Landscape phones target 30 fps. */
 export const LOW_SPEC_FRAME_MS = 40;
 export const LOW_SPEC_WINDOW_MS = 3000;
 
-function makeRenderer(canvas: HTMLCanvasElement, lowSpec: boolean): RendererLike | null {
+function makeRenderer(canvas: HTMLCanvasElement, opts: Options): RendererLike | null {
   try {
-    return new WebGLRenderer({ canvas, alpha: true, antialias: !lowSpec });
+    // MSAA cannot be turned off when auto quality drops after context creation.
+    const autoPhone = opts.watchPerf && globalThis.matchMedia?.("(max-height: 520px) and (orientation: landscape)").matches;
+    return new WebGLRenderer({ canvas, alpha: true, antialias: !opts.lowSpec && !autoPhone });
   } catch {
     return null;
   }
@@ -155,7 +161,7 @@ function makeRenderer(canvas: HTMLCanvasElement, lowSpec: boolean): RendererLike
 export function createTableScene(
   canvas: HTMLCanvasElement, opts: Options,
 ): (TableScene & SceneSink) | null {
-  const renderer = opts.renderer ?? makeRenderer(canvas, opts.lowSpec);
+  const renderer = opts.renderer ?? makeRenderer(canvas, opts);
   if (!renderer) return null;
   return new Table3D(
     canvas, renderer, opts.lowSpec, opts.models ?? loadModels, opts.faces ?? loadFaceAtlas,
@@ -163,7 +169,7 @@ export function createTableScene(
   );
 }
 
-type Move = { mesh: Mesh; from: Pose; to: Pose; delay: number };
+type Move = { key: string; mesh: Mesh; from: Pose; to: Pose; delay: number };
 
 export const DEFAULT_TABLE_MAT_COLOR = "#194a3f";
 
@@ -173,6 +179,8 @@ class Table3D implements TableScene, SceneSink {
   private tweens = new Tweens();
   private panelTexture: CanvasTexture;
   private panelMesh: Mesh;
+  private turnGlow: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  private backs?: InstancedMesh;
   private atlas: Texture | null;
   private tiles: TileFactory;
   private models: Models = {};
@@ -180,6 +188,9 @@ class Table3D implements TableScene, SceneSink {
   private markedKind: number | null = null;
   private markedIds: Set<number> | null = null;
   private panelInfo: PanelInfo | null = null;
+  private panelPending = false;
+  private haloPending = false;
+  private resizeRatio = 0;
   private latestDiscard: number | null = null;
   private tableModel: Object3D | null = null;
   private meshes = new Map<string, Mesh>();
@@ -196,7 +207,20 @@ class Table3D implements TableScene, SceneSink {
   private width: number;
   private height: number;
   private frame = 0;
+  private drawFrame = 0;
+  observedVisible?: boolean;
   private wasHidden = false;
+  private dirty = true;
+  private groupMotion = false;
+  private diceBacksReady = false;
+  private diceHolding = false;
+  private winHolding = false;
+  private compositeWin = false;
+  private motionResolution = false;
+  private flight?: ReturnType<typeof tileFlight>;
+  private landed?: ReturnType<typeof tileFlight>;
+  private handDraw = false;
+  private readonly invalidate = () => { this.dirty = true; };
   private disposed = false;
   private sparks: Points<BufferGeometry, PointsMaterial> | null = null;
   private burst: Points<BufferGeometry, PointsMaterial> | null = null;
@@ -215,7 +239,7 @@ class Table3D implements TableScene, SceneSink {
 
   constructor(
     private canvas: HTMLCanvasElement, private renderer: RendererLike, private lowSpec: boolean,
-    loader: ModelLoader, faces: () => Promise<Texture | null>, private sfx: Pick<Sfx, "play">, autoRun: boolean,
+    loader: ModelLoader, faces: () => Promise<Texture | null>, private sfx: Pick<Sfx, "play">, private autoRun: boolean,
     private watchPerf: boolean, private onAutoLowSpec?: () => void,
   ) {
     this.width = canvas.clientWidth || canvas.width || 640;
@@ -230,6 +254,7 @@ class Table3D implements TableScene, SceneSink {
       this.useAtlas(atlas);
     }).catch(() => undefined);
     canvas.setAttribute("aria-label", "마작 탁");
+    canvas.addEventListener("webglcontextrestored", this.invalidate);
     const hour = new Date().getHours();
     this.receptionPeriod = hour < 11 ? "morning" : hour < 17 ? "noon" : "evening";
     const daylight = {
@@ -263,6 +288,15 @@ class Table3D implements TableScene, SceneSink {
     this.panelMesh.rotation.x = -Math.PI / 2;
     this.panelMesh.position.y = 0.1;
     this.scene.add(this.panelMesh);
+    const glow = new CanvasTexture(canvas.ownerDocument.createElement("canvas"));
+    glow.colorSpace = SRGBColorSpace;
+    // The halo contains only a soft gradient. Keep the text plate at full resolution.
+    glow.image.width = glow.image.height = lowSpec ? BASE / 4 : BASE;
+    this.turnGlow = new Mesh(this.panelMesh.geometry as PlaneGeometry,
+      new MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false }));
+    this.turnGlow.visible = false;
+    this.turnGlow.renderOrder = 1;
+    this.panelMesh.add(this.turnGlow);
     // steep, tight view like Mahjong Soul / Tenhou: walls fill the screen, my hand is large at the bottom
     // Closer and steeper than before so rivers and melds read larger (public test).
     this.camera.position.set(...TABLE_CAMERA.position);
@@ -272,14 +306,16 @@ class Table3D implements TableScene, SceneSink {
     if (import.meta.env.DEV) (globalThis as { __scene3d?: unknown }).__scene3d = this;
     this.allowSettle = true;
     this.resize(this.width, this.height);
-    if (autoRun) this.loop();
+    canvas.ownerDocument.addEventListener("visibilitychange", this.onVisibilityChange);
+    if (autoRun && !canvas.ownerDocument.hidden) this.loop();
     // Blender assets arrive later; if they fail the procedural table and tiles stay
     loader().then(models => this.useModels(models), () => undefined);
   }
 
   private useAtlas(atlas: Texture): void {
-    for (const mesh of this.meshes.values()) this.scene.remove(mesh);
-    this.meshes.clear();
+    this.clearWinReveal?.();
+    this.clearBacks();
+    this.clearTiles();
     const keepModel = this.models.tile !== undefined;
     this.tiles.dispose(!keepModel);
     this.atlas?.dispose();
@@ -290,6 +326,7 @@ class Table3D implements TableScene, SceneSink {
 
   private useModels(models: Models): void {
     if (this.disposed) return;
+    this.invalidate();
     this.models = models;
     if (models.table) {
       this.scene.remove(this.felt);
@@ -319,9 +356,10 @@ class Table3D implements TableScene, SceneSink {
       this.scene.add(models.table);
     }
     if (models.tile) {
-      for (const mesh of this.meshes.values()) this.scene.remove(mesh);
-      this.meshes.clear();
+      this.clearWinReveal?.();
+      this.clearTiles();
       this.tiles.dispose();
+      this.clearBacks();
       this.tiles = new TileFactory(this.atlas, models.tile, this.cosmeticTileBack);
       this.stickGeometry = null;
       this.applyLayout(this.lastLayout);
@@ -329,6 +367,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   setCosmetics(c: { tileBack?: string | null; tableMat?: string | null }): void {
+    this.invalidate();
     if (c.tileBack !== undefined) {
       this.cosmeticTileBack = c.tileBack;
       this.tiles.setBackColor(c.tileBack);
@@ -352,15 +391,53 @@ class Table3D implements TableScene, SceneSink {
   }
 
   setPanel(info: PanelInfo): void {
+    const prev = this.panelInfo;
+    const sameHalo = prev && prev.me === info.me && prev.dealer === info.dealer
+      && String(prev.acting) === String(info.acting)
+      && prev.riichi.every((v, i) => v === info.riichi[i] && prev.winds[i] === info.winds[i]);
+    if (sameHalo && prev.round === info.round && prev.honba === info.honba
+        && prev.wallRemaining === info.wallRemaining && prev.sticks === info.sticks
+        && prev.scores.every((v, i) => v === info.scores[i])) return;
+    // Server updates may arrive in bursts. Paint only the state submitted to WebGL.
     this.panelInfo = info;
-    this.paintPanel(info.acting?.length ? 1 : 0);
+    this.panelPending = true;
+    if (!sameHalo) this.haloPending = true;
+    this.invalidate();
   }
 
-  private paintPanel(glow: number): void {
+  private paintHalo(info: PanelInfo): void {
+    this.haloPending = false;
+    // Only the halo pulses. Scores, winds and text stay on the static plate texture.
+    this.turnGlow.visible = !!info.acting?.length;
+    if (!this.turnGlow.visible) return;
+    const map = this.turnGlow.material.map!;
+    const ctx = (map.image as HTMLCanvasElement).getContext("2d");
+    if (!ctx) return;
+    const scale = ctx.canvas.width / BASE;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, BASE, BASE);
+    const boxes = plateBoxes(info);
+    for (const seat of info.acting!) {
+      const box = boxes.find(b => b.id === `wind${seat}`);
+      if (!box) continue;
+      const x = box.x + box.w / 2, y = box.y + box.h / 2;
+      const ring = ctx.createRadialGradient(x, y, box.w / 2 - 2, x, y, box.w);
+      ring.addColorStop(0, "transparent");
+      ring.addColorStop(.15, "#fff1a88c");
+      ring.addColorStop(1, "transparent");
+      ctx.fillStyle = ring;
+      ctx.fillRect(x - box.w, y - box.w, 2 * box.w, 2 * box.w);
+    }
+    map.needsUpdate = true;
+  }
+
+  private paintPanel(): void {
+    this.panelPending = false;
+    this.invalidate();
     if (!this.panelInfo) return;
     const panelRatio = this.lowSpec ? 1 : Math.min(2, globalThis.devicePixelRatio || 1);
     const { size } = panelTextureSize(this.panelScreenPx(), panelRatio, this.lowSpec);
-    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow, size });
+    drawPanel(this.panelTexture.image as HTMLCanvasElement, { ...this.panelInfo, glow: .45, size });
     this.panelTexture.needsUpdate = true;
   }
 
@@ -371,7 +448,7 @@ class Table3D implements TableScene, SceneSink {
   private renderPixelRatio(): number {
     const native = globalThis.devicePixelRatio || 1;
     if (!this.lowSpec) return Math.min(2, Math.max(native, this.clearWinReveal ? 1.5 : 1));
-    if (!this.isPhoneLandscape()) return 1;
+    if (!this.isPhoneLandscape() || this.motionResolution) return 1;
     const budgetRatio = Math.sqrt(LOW_SPEC_PHONE_PIXEL_BUDGET / (this.width * this.height));
     return Math.max(1, Math.min(native, LOW_SPEC_PHONE_MAX_RATIO, budgetRatio));
   }
@@ -402,6 +479,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   setLatestDiscard(id: number | null): void {
+    if (id === this.latestDiscard) return;
     this.latestDiscard = id;
     this.applyMark();
     this.applyLatest(1);
@@ -423,28 +501,35 @@ class Table3D implements TableScene, SceneSink {
     for (const mesh of this.meshes.values()) mesh.castShadow = !lowSpec;
     this.applyPixelRatio();
     if (lowSpec) this.clearSparks();
-    this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
+    this.paintPanel();
   }
 
   private applyPixelRatio(): void {
     this.renderer.setPixelRatio?.(this.renderPixelRatio());
   }
 
+  get backdrop(): string {
+    const name = `${this.isPhoneLandscape() ? "mobile" : "desktop"}-${this.receptionPeriod}`;
+    return `#e6dfd0 url("${import.meta.env.BASE_URL}art/reception/${name}.webp") center / 100% 100% no-repeat`;
+  }
+
   resize(width: number, height: number): void {
+    // Reattaching the same canvas on a state update also fires ResizeObserver.
+    const ratio = globalThis.devicePixelRatio || 1;
+    if (width === this.width && height === this.height && ratio === this.resizeRatio) return;
+    this.resizeRatio = ratio;
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.applyPixelRatio();
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
-    const backdrop = `${this.isPhoneLandscape() ? "mobile" : "desktop"}-${this.receptionPeriod}`;
-    this.canvas.style.background = `#e6dfd0 url("${import.meta.env.BASE_URL}art/reception/${backdrop}.webp") center / 100% 100% no-repeat`;
     // keep the whole table in view on narrow canvases
     const view = cameraFor(this.width, this.height);
     this.camera.fov = view.fov;
     this.camera.position.set(...view.position);
     this.camera.lookAt(...view.lookAt);
     this.camera.updateProjectionMatrix();
-    this.paintPanel(this.panelInfo?.acting?.length ? 1 : 0);
+    this.paintPanel();
   }
 
   // ---- layout ----------------------------------------------------------------------------
@@ -460,22 +545,22 @@ class Table3D implements TableScene, SceneSink {
   private snapLayout(layout: Map<string, Slot>): void {
     this.clearWinReveal?.();
     this.epoch++;
+    this.groupMotion = false;
     this.tweens.finishAll();
     this.applyLayout(layout);
   }
 
-  private applyLayout(layout: Map<string, Slot>): void {
+  private applyLayout(layout: Map<string, Slot>, landed = false): void {
+    this.diceBacksReady = false;
+    this.endFlight(landed);
     this.lastLayout = layout;
-    for (const [key, mesh] of this.meshes) {
-      if (!layout.has(key)) {
-        this.scene.remove(mesh);
-        this.meshes.delete(key);
-      }
+    for (const key of this.meshes.keys()) {
+      if (!layout.has(key)) this.removeTile(key);
     }
     for (const [key, slot] of layout) {
       const mesh = this.meshes.get(key) ?? this.addMesh(key, slot);
       this.setPose(mesh, this.pose(slot));
-      this.styleFace(mesh, slot);
+      if (slot.tile !== null) this.styleFace(mesh, slot);
     }
     this.applyOwnHandVisibility(layout);
     this.applyMark();
@@ -503,9 +588,8 @@ class Table3D implements TableScene, SceneSink {
    * the riichi tile is tinted blue but keeps its face readable. Other tiles are plain.
    */
   private styleFace(mesh: Mesh, slot: Slot): void {
-    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const material of list) {
-      if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+    const material = this.tiles.printedFace(mesh);
+    if (material?.map) {
       material.color.set(slot.riichiMark ? RIVER_TINT.riichi : slot.dim ? RIVER_TINT.tsumogiri : "#ffffff");
       material.roughness = slot.dim && !slot.riichiMark ? 1 : 0.5;
     }
@@ -531,8 +615,51 @@ class Table3D implements TableScene, SceneSink {
     const mesh = key.startsWith("s") ? this.makeStick() : this.tiles.create(slot.tile, slot.dim);
     mesh.castShadow = !this.lowSpec;
     this.meshes.set(key, mesh);
-    this.scene.add(mesh);
+    if (slot.tile === null && slot.zone !== "stick") {
+      // Keep individual poses for the director, but submit identical face-down tiles together.
+      if (!this.backs) {
+        this.backs = new InstancedMesh(mesh.geometry, mesh.material, 136);
+        this.backs.frustumCulled = false;
+        this.scene.add(this.backs);
+      }
+    } else this.scene.add(mesh);
     return mesh;
+  }
+
+  private removeTile(key: string): void {
+    const mesh = this.meshes.get(key);
+    if (!mesh) return;
+    this.meshes.delete(key);
+    this.scene.remove(mesh);
+    const line = mesh.children.find(child => child.name === "callOutline") as LineSegments | undefined;
+    if (line) {
+      line.geometry.dispose();
+      (line.material as LineBasicMaterial).dispose();
+    }
+    this.tiles.release(mesh);
+  }
+
+  private clearTiles(): void {
+    for (const key of this.meshes.keys()) this.removeTile(key);
+  }
+
+  private clearBacks(): void {
+    this.backs?.removeFromParent();
+    this.backs?.dispose();
+    this.backs = undefined;
+  }
+
+  private syncBacks(): void {
+    const batch = this.backs;
+    if (!batch) return;
+    batch.castShadow = !this.lowSpec;
+    batch.count = 0;
+    for (const mesh of this.meshes.values()) {
+      if (mesh.parent || !mesh.visible) continue;
+      mesh.updateMatrix();
+      batch.setMatrixAt(batch.count++, mesh.matrix);
+    }
+    batch.instanceMatrix.needsUpdate = true;
   }
 
   private pose(slot: Slot): Pose {
@@ -542,8 +669,9 @@ class Table3D implements TableScene, SceneSink {
   private setPose(mesh: Mesh, p: Pose): void {
     mesh.position.set(p.x, p.y, p.z);
     mesh.scale.setScalar(p.s);
-    mesh.rotation.order = "YXZ";
-    mesh.rotation.set(p.rx, p.ry, 0);
+    if (mesh.rotation.x !== p.rx || mesh.rotation.y !== p.ry || mesh.rotation.z !== 0 || mesh.rotation.order !== "YXZ") {
+      mesh.rotation.set(p.rx, p.ry, 0, "YXZ");
+    }
   }
 
   private readPose(mesh: Mesh): Pose {
@@ -555,35 +683,84 @@ class Table3D implements TableScene, SceneSink {
 
   // ---- animation -------------------------------------------------------------------------
 
+  private endFlight(landed = false): void {
+    this.landed?.remove();
+    // After normal completion the cached board still lacks this tile until the next paint.
+    this.landed = landed ? this.flight : undefined;
+    if (!landed) this.flight?.remove();
+    this.flight = undefined;
+    this.handDraw = false;
+    this.invalidate();
+  }
+
   async animate(step: Step): Promise<void> {
+    if (this.canvas.ownerDocument.hidden) {
+      if ("to" in step) {
+        this.ownHandHidden = true;
+        this.applyLayout(step.to);
+      }
+      return;
+    }
     if (step.kind === "win") return this.animateWin(step.tier);
     if (!("to" in step)) return;
     const epoch = this.epoch;
     const alive = () => !this.disposed && epoch === this.epoch;
     const { kind } = step;
     this.ownHandHidden = kind !== "deal";
-    if (kind === "deal") this.applyLayout(step.from);
+    this.groupMotion = kind === "deal" || kind === "call";
+    if (kind === "deal" && step.from !== this.lastLayout) this.applyLayout(step.from);
     const moves = this.plan(step.from, step.to);
     this.applyOwnHandVisibility(step.to);
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
       ? `t${step.event.Drew.tile}` : null;
+    const calm = reducedMotionOn();
+    if (this.lowSpec && this.isPhoneLandscape() && !calm && this.canvas.isConnected &&
+        (kind === "draw" || kind === "discard" || kind === "tsumogiri" || kind === "riichi") &&
+        !this.tweens.active && !this.diceTweens.active && !this.clearWinReveal) {
+      // The latest discard may also be lifted by an outline. Its river slot hasn't moved.
+      const visible = moves.filter(m => m.mesh.visible &&
+        !(step.from.get(m.key)?.zone === "river" && step.to.get(m.key)?.zone === "river"));
+      if (visible.length === 1) {
+        this.flight = tileFlight(this.canvas, visible[0].mesh);
+        this.invalidate();
+      } else if (!visible.length && myDraw) {
+        // The local hand already animates in the HUD. Only the wall changes in WebGL.
+        this.handDraw = true;
+        this.invalidate();
+      }
+    }
+    const discard = "Discarded" in step.event ? `t${step.event.Discarded.tile}` : null;
+    const stick = "RiichiAccepted" in step.event ? `s${step.event.RiichiAccepted.seat}` : null;
 
     // Frames stop in a background tab. A watchdog finishes the tween anyway, so the Director's queue
     // never stalls behind an animation that nobody is drawing.
     const run = (ms: number, apply: (k: number) => void, ease: Ease = easeOutCubic) => {
+      // A multi-stage move may have gone into the background between awaits.
+      if (this.canvas.ownerDocument.hidden) {
+        apply(1);
+        return Promise.resolve();
+      }
       const guard = setTimeout(() => this.tweens.finishAll(), ms * 2 + 500);
       return this.tweens.add(ms, apply, ease).finally(() => clearTimeout(guard));
     };
     const fly = (ms: number, arc: number, perTile: number, ease: Ease = easeOutCubic) => run(ms, k => {
       for (const m of moves) {
+        const elapsed = k * ms - m.delay;
+        if (elapsed < 0) continue;
         const span = Math.max(1, ms - m.delay);
-        const kk = Math.min(1, Math.max(0, (k * ms - m.delay) / Math.min(perTile, span)));
+        const kk = Math.min(1, elapsed / Math.min(perTile, span));
         const e = ease(kk);
+        // Only the played piece leaves the felt. Sorting the rest of a hand is a slide.
+        const lifted = discard ? m.key === discard : stick ? m.key === stick
+          : kind !== "draw" || step.to.get(m.key)?.zone === "draw";
+        const height = !lifted || calm ? 0 : (discard || stick || kind === "draw"
+          ? 4 * kk * (1 - kk) : Math.sin(Math.PI * kk)) * arc;
         this.setPose(m.mesh, {
-          x: lerp(m.from.x, m.to.x, e), y: lerp(m.from.y, m.to.y, e) + Math.sin(Math.PI * kk) * arc,
+          x: lerp(m.from.x, m.to.x, e), y: lerp(m.from.y, m.to.y, e) + height,
           z: lerp(m.from.z, m.to.z, e), rx: lerp(m.from.rx, m.to.rx, e), ry: lerp(m.from.ry, m.to.ry, e),
           s: lerp(m.from.s, m.to.s, e),
         });
+        if (m.key === stick) m.mesh.rotation.y += height * .26;
       }
     }, (t) => t);
 
@@ -598,41 +775,55 @@ class Table3D implements TableScene, SceneSink {
         await fly(STEP_MS.deal, 0.8, 400);
         break;
       }
-      case "draw":
-        await fly(STEP_MS.draw, 0, STEP_MS.draw);
+      case "draw": {
+        if (myDraw && !calm && this.canvas.isConnected) this.drawFrame = requestAnimationFrame(() => {
+          if (!alive()) return;
+          // The local 3D copy is hidden. Move only the face, keeping its touch target fixed.
+          this.canvas.closest(".table-screen")?.querySelector(`.drawn-tile[data-tile="${myDraw.slice(1)}"] .tile-face`)
+            ?.animate?.([
+              { transform: "translate(8%, -13%) rotate(4deg)" },
+              { transform: "none", offset: STEP_MS.draw / STEP_MS.drawMine },
+              { transform: "translateY(-3%)", offset: .86 },
+              { transform: "none" },
+            ], { duration: STEP_MS.drawMine / this.tweens.speed });
+        });
+        await fly(STEP_MS.draw, 1.05, STEP_MS.draw, easeInOutQuad);
         play("draw");
-        if (myDraw && alive()) {
-          // my own draw hops a little when it lands
-          const hop = moves.find(m => m.mesh === this.meshes.get(myDraw));
-          if (hop) await run(STEP_MS.drawMine - STEP_MS.draw, k => {
-            hop.mesh.position.y = hop.to.y + Math.sin(Math.PI * k) * 0.6;
-          }, (t) => t);
-        }
+        if (myDraw && alive() && !calm) await run(STEP_MS.drawMine - STEP_MS.draw, () => {});
         break;
+      }
       case "discard":
       case "riichi":
-        await fly(220, 1.6, 220);
+        await fly(220, kind === "riichi" ? 1.55 : 1.15, 220, easeInOutQuad);
         if (alive()) {
           play(kind === "riichi" ? "riichi" : "discard");
-          await this.shake(moves, 60);
+          const landed = moves.find(m => m.key === discard);
+          if (landed && !calm) await run(STEP_MS.discard - 220, k => {
+            landed.mesh.position.y = landed.to.y + .085 * 4 * k * (1 - k);
+          }, t => t);
         }
         break;
       case "tsumogiri":
-        await fly(STEP_MS.tsumogiri, 0, STEP_MS.tsumogiri);
+        await fly(STEP_MS.tsumogiri, .48, STEP_MS.tsumogiri);
         play("tsumogiri");
         break;
       case "riichiStick":
-        await fly(STEP_MS.riichiStick, 0, STEP_MS.riichiStick, easeInOutQuad);
+        await fly(STEP_MS.riichiStick, 1.3, STEP_MS.riichiStick, easeInOutQuad);
         play("stick");
         // The stick has reached the center panel: a 1 s light burst there, not awaited so the queue keeps going.
         {
-          const stick = "RiichiAccepted" in step.event ? step.to.get(`s${step.event.RiichiAccepted.seat}`) : undefined;
-          if (alive() && stick) void this.riichiBurst({ x: stick.pos[0], y: stick.pos[1], z: stick.pos[2] }, epoch);
+          const tray = stick && step.to.get(stick);
+          if (alive() && tray && !calm && !this.canvas.ownerDocument.hidden) {
+            void this.riichiBurst({ x: tray.pos[0], y: tray.pos[1], z: tray.pos[2] }, epoch);
+          }
         }
         break;
       case "call":
         await fly(STEP_MS.call, 1.2, STEP_MS.call, easeInOutQuad);
-        play("call");
+        if ("Called" in step.event) {
+          const { meld } = step.event.Called;
+          play("Chi" in meld ? "chi" : "Pon" in meld ? "pon" : "kan");
+        }
         break;
       case "dora":
         await fly(STEP_MS.dora, 1.4, STEP_MS.dora, easeInOutQuad);
@@ -640,15 +831,16 @@ class Table3D implements TableScene, SceneSink {
         break;
     }
     if (alive()) {
+      this.groupMotion = false;
       this.ownHandHidden = true;
-      this.applyLayout(step.to);
+      this.applyLayout(step.to, true);
     }
   }
 
   /**
    * The wall is broken where the dice said: the stack that is dealt first (w0, w1) and the stack
    * before it (the last two dead-wall tiles) slide apart along the wall and settle back. Skipped for
-   * reduced motion and low-spec.
+   * reduced motion.
    */
   private async breakWall(
     from: Map<string, Slot>,
@@ -682,15 +874,6 @@ class Table3D implements TableScene, SceneSink {
     base.forEach(t => { t.mesh.position.x = t.x; t.mesh.position.z = t.z; });
   }
 
-  /** Tiny jitter of the landed tiles: the "tap" of a discard. */
-  private shake(moves: Move[], ms: number): Promise<void> {
-    const guard = setTimeout(() => this.tweens.finishAll(), ms * 2 + 500);
-    return this.tweens.add(ms, k => {
-      const jitter = Math.sin(k * Math.PI * 4) * 0.07 * (1 - k);
-      for (const m of moves) m.mesh.position.x = m.to.x + jitter;
-    }).finally(() => clearTimeout(guard));
-  }
-
   /**
    * Pair the keys that appear with the ones that vanish (a hidden hand tile becomes a river tile,
    * a wall tile becomes a hand tile, a dead-wall tile flips into a dora) and return every mesh that has to move.
@@ -698,32 +881,28 @@ class Table3D implements TableScene, SceneSink {
   private plan(from: Map<string, Slot>, to: Map<string, Slot>): Move[] {
     const removed = [...from.keys()].filter(k => !to.has(k));
     const added = [...to.keys()].filter(k => !from.has(k));
+    // Order each source group once. Wall slots advance, concealed hands lose the last slot first.
+    const index = (key: string) => Number(key.slice(key.startsWith("h") ? 3 : 1));
+    removed.sort((a, b) => a[0] === b[0] ? (index(a) - index(b)) * (a[0] === "h" ? -1 : 1) : a[0] < b[0] ? -1 : 1);
     const takeSource = (seat: number, key: string): Mesh | null => {
       const prefixes = key.startsWith("s") ? [] : [`h${seat}-`, "w", "d"];
       for (const prefix of prefixes) {
-        const candidates = removed.filter(k => k.startsWith(prefix)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-        const pick = prefix.startsWith("h") ? candidates[candidates.length - 1] : candidates[0];
-        if (pick !== undefined) {
-          removed.splice(removed.indexOf(pick), 1);
-          return this.meshes.get(pick) ?? null;
-        }
+        const at = removed.findIndex(k => k.startsWith(prefix));
+        if (at >= 0) return this.meshes.get(removed.splice(at, 1)[0]) ?? null;
       }
       return null;
     };
     const moves: Move[] = [];
     const sources = new Map<string, Mesh | null>();
     for (const key of added) sources.set(key, takeSource(to.get(key)!.seat, key));
-    for (const key of removed) {
-      const mesh = this.meshes.get(key);
-      if (mesh) this.scene.remove(mesh);
-      this.meshes.delete(key);
-    }
+    for (const key of removed) this.removeTile(key);
     for (const [key, source] of sources) {
       const slot = to.get(key)!;
       const mesh = this.addMesh(key, slot);
       const target = this.pose(slot);
       if (source) {
         this.setPose(mesh, this.readPose(source));
+        source.visible = false;
         this.scene.remove(source);
       } else if (key.startsWith("s")) {
         this.setPose(mesh, { ...target, x: target.x * 2.6, z: target.z * 2.6 });
@@ -735,10 +914,10 @@ class Table3D implements TableScene, SceneSink {
       const mesh = this.meshes.get(key);
       if (!mesh) continue;
       const target = this.pose(slot);
-      const start = this.readPose(mesh);
-      if (Math.abs(start.x - target.x) + Math.abs(start.y - target.y) + Math.abs(start.z - target.z)
-        + Math.abs(start.rx - target.rx) + Math.abs(start.ry - target.ry) > 1e-4) {
-        moves.push({ mesh, from: start, to: target, delay: 0 });
+      const { position, rotation } = mesh;
+      if (Math.abs(position.x - target.x) + Math.abs(position.y - target.y) + Math.abs(position.z - target.z)
+        + Math.abs(rotation.x - target.rx) + Math.abs(rotation.y - target.ry) > 1e-4) {
+        moves.push({ key, mesh, from: this.readPose(mesh), to: target, delay: 0 });
       }
     }
     return moves;
@@ -828,10 +1007,11 @@ class Table3D implements TableScene, SceneSink {
       }
       const flop = (k: number) => {
         if (!active || this.disposed) return;
+        this.invalidate();
+        const grow = 0.1 * k;
+        const tilt = k * Math.PI / 2;
         for (const { mesh, pose, centerX, centerZ } of meshes) {
-          const grow = 0.1 * k;
           const scale = pose.s * (1 + grow);
-          const tilt = k * Math.PI / 2;
           const forward = Math.sin(tilt) * TILE_H * scale / 2;
           this.setPose(mesh, {
             ...pose, rx: -tilt, s: scale,
@@ -841,23 +1021,26 @@ class Table3D implements TableScene, SceneSink {
           });
         }
       };
-      if (reducedMotionOn()) flop(1);
+      if (this.canvas.ownerDocument.hidden || reducedMotionOn()) flop(1);
       else void this.tweens.add(280, flop, easeOutCubic);
     }, WIN_TILE_IMPACT_MS);
     const cleanup = () => {
       if (!active) return;
       active = false;
       this.clearWinReveal = undefined;
-      this.applyPixelRatio();
+      this.invalidate();
+      if (!this.lowSpec) this.applyPixelRatio();
       clearTimeout(start);
       for (const { mesh, visible } of own) mesh.visible = visible;
       for (const { mesh, original, visible } of meshes) {
         this.scene.remove(mesh);
+        this.tiles.release(mesh);
         if (original) original.visible = visible;
       }
     };
     this.clearWinReveal = cleanup;
-    this.applyPixelRatio();
+    this.invalidate();
+    if (!this.lowSpec) this.applyPixelRatio();
     return cleanup;
   }
 
@@ -870,16 +1053,31 @@ class Table3D implements TableScene, SceneSink {
     const cameraX = this.camera.position.x;
     const zoom = this.camera.zoom;
     const filter = this.canvas.style.filter;
+    // Composite phone shake and zoom on the cached board. The tile flip
+    // still invalidates each of its frames.
+    const scale = this.canvas.style.scale;
+    const translate = this.canvas.style.translate;
+    const composite = this.lowSpec && this.isPhoneLandscape() && !!this.clearWinReveal;
+    this.compositeWin = composite;
     const speed = this.tweens.speed;
     if (tier >= 3 && !this.lowSpec) this.winSparks(tier);
     const effect = (ms: number) => {
       if (this.disposed || epoch !== this.epoch) return;
+      const holding = this.lowSpec && ms >= 650 && (tier < 4 || ms <= duration - 350);
+      if (holding && this.winHolding) return;
+      this.winHolding = holding;
       const shake = (tier >= 4 ? 0.9 : 0.3) * Math.max(0, 1 - ms / 650);
-      this.camera.position.x = cameraX + shake * Math.sin(ms / 24);
+      const offset = shake * Math.sin(ms / 24);
+      if (composite) this.canvas.style.translate = offset ? `${-offset * this.width / 40}px` : translate;
+      else this.camera.position.x = cameraX + offset;
       if (tier >= 4) {
         const emphasis = Math.min(ms / 350, 1, Math.max(0, (duration - ms) / 350));
-        this.camera.zoom = zoom * (1 + 0.14 * emphasis);
-        this.camera.updateProjectionMatrix();
+        const factor = 1 + 0.14 * emphasis;
+        if (composite) this.canvas.style.scale = String(factor);
+        else {
+          this.camera.zoom = zoom * factor;
+          this.camera.updateProjectionMatrix();
+        }
         this.canvas.style.filter = `brightness(${1 - 0.32 * emphasis})`;
       }
       if (tier >= 3 && ms <= 500) {
@@ -904,8 +1102,17 @@ class Table3D implements TableScene, SceneSink {
     };
     try {
       if (slowMs) await play(0, slowMs, 0.5);
-      if (epoch === this.epoch && !this.disposed) await play(slowMs, duration - slowMs, 1);
+      if (epoch === this.epoch && !this.disposed && !this.canvas.ownerDocument.hidden) {
+        await play(slowMs, duration - slowMs, 1);
+      }
     } finally {
+      this.winHolding = false;
+      this.compositeWin = false;
+      if (composite) {
+        this.canvas.style.translate = translate;
+        this.canvas.style.scale = scale;
+      }
+      this.invalidate();
       this.tweens.speed = speed;
       this.camera.position.x = cameraX;
       this.camera.zoom = zoom;
@@ -983,9 +1190,11 @@ class Table3D implements TableScene, SceneSink {
   }
 
   flush(): void {
+    this.endFlight();
     this.diceEpoch++;
     this.diceTweens.finishAll();
     this.epoch++;
+    this.groupMotion = false;
     this.tweens.finishAll();
   }
 
@@ -995,9 +1204,10 @@ class Table3D implements TableScene, SceneSink {
    * orientation is exact: the rolled values end on top. Reduced motion skips the tumble.
    */
   async rollDice(rolls: [number, number][]): Promise<void> {
-    if (!rolls.length || this.disposed) return;
+    if (!rolls.length || this.disposed || this.canvas.ownerDocument.hidden) return;
+    this.diceBacksReady = false;
     const epoch = this.diceEpoch;
-    const alive = () => !this.disposed && epoch === this.diceEpoch;
+    const alive = () => !this.disposed && epoch === this.diceEpoch && !this.canvas.ownerDocument.hidden;
     const calm = reducedMotionOn();
     const rig = (this.diceRig ??= new DiceRig(this.canvas.ownerDocument));
     const run = (ms: number, apply: (k: number) => void, ease: Ease = t => t) => {
@@ -1038,7 +1248,10 @@ class Table3D implements TableScene, SceneSink {
         pose(1);
         rig.setLabel(`${roll[0]} + ${roll[1]} = ${roll[0] + roll[1]}`);
         rig.label.visible = true;
+        this.diceHolding = true;
+        this.invalidate();
         await run(calm ? STEP_MS.diceCalm : rolls.length > 1 ? STEP_MS.diceHoldTwo : STEP_MS.diceHoldOne, () => undefined);
+        this.diceHolding = false;
       }
       if (alive() && !calm) {
         await run(STEP_MS.diceFade, k => {
@@ -1047,7 +1260,9 @@ class Table3D implements TableScene, SceneSink {
         });
       }
     } finally {
-        rig.group.visible = false;
+      this.diceHolding = false;
+      this.invalidate();
+      rig.group.visible = false;
       this.scene.remove(rig.group);
     }
   }
@@ -1066,20 +1281,20 @@ class Table3D implements TableScene, SceneSink {
 
   /** Pale lift and outline on discarded and called tiles that match the pre-selected hand tile. */
   private applyMark(): void {
+    this.invalidate();
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
       const id = mesh.userData.tile as number | null;
-      const kindMatch = this.markedKind !== null && id !== null
+      if (id === null) continue;
+      const kindMatch = this.markedKind !== null
         && (slot.zone === "river" || slot.zone === "meld")
         && tileKind(id) === this.markedKind;
-      const match = kindMatch || (id !== null && this.markedIds?.has(id) === true);
+      const match = kindMatch || this.markedIds?.has(id) === true;
       mesh.position.y = slot.pos[1] + (match ? CALL_HIGHLIGHT.lift : 0);
-      mesh.userData.kindMatch = match;
       setCallOutline(mesh, match);
-      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const material of list) {
-        if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
+      const material = this.tiles.printedFace(mesh);
+      if (material?.map) {
         material.emissive.set(match ? CALL_HIGHLIGHT.light : 0x000000);
         material.emissiveIntensity = match ? CALL_HIGHLIGHT.intensity : 0;
       }
@@ -1088,21 +1303,17 @@ class Table3D implements TableScene, SceneSink {
 
   /** Soft pulse and outline on the newest river tile, drawn after the kind highlight. */
   private applyLatest(pulse: number): void {
-    for (const [key, mesh] of this.meshes) {
-      const slot = this.lastLayout.get(key);
-      if (!slot || slot.zone !== "river") continue;
-      const id = mesh.userData.tile as number | null;
-      const on = id !== null && id === this.latestDiscard;
-      if (!on && !mesh.userData.kindMatch) continue;
-      if (!on) continue;
-      mesh.position.y = slot.pos[1] + CALL_HIGHLIGHT.lift;
-      setCallOutline(mesh, true);
-      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const material of list) {
-        if (!(material instanceof MeshStandardMaterial) || !material.map) continue;
-        material.emissive.set(CALL_HIGHLIGHT.light);
-        material.emissiveIntensity = CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse * pulse;
-      }
+    if (this.latestDiscard === null) return;
+    const key = `t${this.latestDiscard}`;
+    const slot = this.lastLayout.get(key);
+    const mesh = this.meshes.get(key);
+    if (slot?.zone !== "river" || !mesh || mesh.userData.tile !== this.latestDiscard) return;
+    mesh.position.y = slot.pos[1] + CALL_HIGHLIGHT.lift;
+    setCallOutline(mesh, true);
+    const material = this.tiles.printedFace(mesh);
+    if (material?.map) {
+      material.emissive.set(CALL_HIGHLIGHT.light);
+      material.emissiveIntensity = CALL_HIGHLIGHT.intensity + CALL_HIGHLIGHT.pulse * pulse;
     }
   }
 
@@ -1125,18 +1336,21 @@ class Table3D implements TableScene, SceneSink {
 
   tileRects(): { zone: string; seat: number; tile: TileId | null; x: number; y: number; width: number; height: number }[] {
     const out: { zone: string; seat: number; tile: TileId | null; x: number; y: number; width: number; height: number }[] = [];
+    this.camera.updateMatrixWorld();
+    const corner = new Vector3();
     for (const [key, mesh] of this.meshes) {
       const slot = this.lastLayout.get(key);
       if (!slot) continue;
       mesh.updateMatrixWorld();
       const geometry = mesh.geometry as BufferGeometry;
-      geometry.computeBoundingBox?.();
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
       const box = geometry.boundingBox;
       if (!box) continue;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) {
-        const p = this.project(new Vector3(cx, cy, cz).applyMatrix4(mesh.matrixWorld));
-        x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+        corner.set(cx, cy, cz).applyMatrix4(mesh.matrixWorld).project(this.camera);
+        const x = (corner.x + 1) * this.width / 2, y = (1 - corner.y) * this.height / 2;
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
       }
       out.push({ zone: slot.zone, seat: slot.seat, tile: slot.tile, x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
     }
@@ -1160,25 +1374,58 @@ class Table3D implements TableScene, SceneSink {
   }
 
   tick(nowMs: number): void {
+    if (this.canvas.ownerDocument.hidden) return;
+    // Include the final tween frame even when update() completes the motion.
+    const diceOnly = this.diceTweens.active && !this.tweens.active && !this.clearWinReveal && !this.groupMotion;
+    const moving = (this.tweens.active && !this.winHolding && !this.compositeWin) || (this.diceTweens.active && !this.diceHolding);
     this.tweens.update(nowMs);
     this.diceTweens.update(nowMs);
-    if (!this.canvas.isConnected || this.canvas.clientWidth === 0) {
+    if (!this.canvas.isConnected || !(this.observedVisible ?? (this.canvas.clientWidth > 0))) {
       this.wasHidden = true;
       return;
     }
     // Let the hand and HUD paint before resuming WebGL after the rotate gate.
     if (this.wasHidden) {
       this.wasHidden = false;
+      this.invalidate();
       return;
     }
     this.sampleFrame(nowMs);
-    const pulse = 0.5 + 0.5 * Math.sin(nowMs / 180);
-    if (this.panelInfo?.acting?.length) this.paintPanel(0.45 + 0.55 * pulse);
+    // Keep the last frame on budget phones. The DOM portrait still animates while waiting.
+    const cache = this.lowSpec && this.isPhoneLandscape();
+    if ((this.flight || this.handDraw) && (!cache || this.diceTweens.active || this.clearWinReveal)) this.endFlight();
+    this.flight?.update(this.camera, this.width, this.height);
+    // Reduce fill only for full-board motion. Restore sharp faces during holds and at rest.
+    const motion = cache && (this.groupMotion || (this.diceTweens.active && !this.diceHolding)
+      || (!!this.clearWinReveal && this.tweens.active && !this.winHolding && !this.compositeWin));
+    if (motion !== this.motionResolution) {
+      this.motionResolution = motion;
+      this.applyPixelRatio();
+      this.invalidate();
+    }
+    const animating = moving && !this.flight && !this.handDraw;
+    if (cache && !animating && !this.dirty) return;
+    if (this.panelPending) this.paintPanel();
+    if (this.haloPending && this.panelInfo) this.paintHalo(this.panelInfo);
+    this.dirty = animating; // One extra frame for cleanup after the tween resolves.
+    const pulse = cache ? 0.75 : 0.5 + 0.5 * Math.sin(nowMs / 180);
+    if (this.turnGlow.visible) this.turnGlow.material.opacity = pulse;
     if (this.latestDiscard !== null) this.applyLatest(pulse);
-    this.renderer.render(this.scene, this.camera);
+    const flying = this.flight?.mesh;
+    if (flying) flying.visible = false;
+    try {
+      // The preview wall is stationary throughout a roll, including the result hold.
+      if (!diceOnly || !this.diceBacksReady) this.syncBacks();
+      this.diceBacksReady = diceOnly;
+      this.renderer.render(this.scene, this.camera);
+      this.landed?.remove();
+      this.landed = undefined;
+    } finally {
+      if (flying) flying.visible = true;
+    }
   }
 
-  /** Average frame time over the first 3s. Gaps of 250ms or more are tab sleeps, not load. */
+  /** Recheck phones after startup: the first window may precede model loading. */
   private sampleFrame(nowMs: number): void {
     if (!this.watchPerf || this.perfSettled || this.lowSpec) return;
     if (this.perfOrigin === null) {
@@ -1193,12 +1440,33 @@ class Table3D implements TableScene, SceneSink {
       this.perfFrames += 1;
     }
     if (nowMs - this.perfOrigin < LOW_SPEC_WINDOW_MS) return;
-    this.perfSettled = true;
-    if (this.perfFrames > 0 && this.perfSum / this.perfFrames > LOW_SPEC_FRAME_MS) {
+    const phone = this.isPhoneLandscape();
+    const limit = phone ? 1000 / 30 : LOW_SPEC_FRAME_MS;
+    if (this.perfFrames > 0 && this.perfSum / this.perfFrames > limit) {
       this.setLowSpec(true);
       this.onAutoLowSpec?.();
+    } else if (phone) {
+      this.perfOrigin = nowMs;
+      this.perfFrames = this.perfSum = 0;
+    } else {
+      this.perfSettled = true;
     }
   }
+
+  private onVisibilityChange = (): void => {
+    cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.drawFrame);
+    this.invalidate();
+    this.diceBacksReady = false;
+    this.perfOrigin = this.lastFrame = null;
+    this.perfFrames = this.perfSum = 0;
+    if (this.canvas.ownerDocument.hidden) {
+      // Finish the current step without cancelling the Director's target layout.
+      this.endFlight();
+      this.tweens.finishAll();
+      this.diceTweens.finishAll();
+    } else if (this.autoRun) this.loop();
+  };
 
   private loop = (): void => {
     if (this.disposed) return;
@@ -1211,17 +1479,24 @@ class Table3D implements TableScene, SceneSink {
   dispose(): void {
     this.clearWinReveal?.();
     this.disposed = true;
+    this.endFlight();
+    this.canvas.removeEventListener("webglcontextrestored", this.invalidate);
+    this.canvas.ownerDocument.removeEventListener("visibilitychange", this.onVisibilityChange);
+    cancelAnimationFrame(this.drawFrame);
     cancelAnimationFrame(this.frame);
     this.light.shadow.dispose();
+    this.clearTiles();
     this.tiles.dispose();
     this.atlas?.dispose();
     this.panelTexture.dispose();
+    this.turnGlow.material.map?.dispose();
+    this.turnGlow.material.dispose();
+    this.clearBacks();
     this.panelMesh.geometry.dispose();
     (this.panelMesh.material as MeshBasicMaterial).dispose();
     this.felt.geometry.dispose();
     (this.felt.material as MeshStandardMaterial).dispose();
     this.diceRig?.dispose();
-    this.meshes.clear();
     this.renderer.dispose();
   }
 }

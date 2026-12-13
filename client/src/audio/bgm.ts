@@ -92,7 +92,8 @@ export function creditLine(manifest: Manifest | null | undefined): string {
 }
 
 /** Web Audio player: track gain → master gain → destination. */
-class Player {
+export class BgmPlayer {
+  private pending: Play | null = null;
   private ctx = new AudioContext();
   private master = this.ctx.createGain();
   private buffers = new Map<string, Promise<{ buf: AudioBuffer; info: TrackInfo } | null>>();
@@ -101,11 +102,19 @@ class Player {
 
   constructor(private baseUrl: string) {
     this.master.connect(this.ctx.destination);
+    this.ctx.onstatechange = () => this.resumePending();
     const resume = () => { if (this.ctx.state === "suspended") void this.ctx.resume(); };
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, resume, { capture: true });
   }
 
-  setVolume(v: number): void { this.master.gain.value = clampVolume(v); }
+  setVolume(v: number): void {
+    this.master.gain.value = clampVolume(v);
+    this.resumePending();
+  }
+
+  private resumePending(): void {
+    if (this.pending && this.ctx.state === "running" && this.master.gain.value > 0) void this.play(this.pending);
+  }
 
   private load(id: string) {
     let p = this.buffers.get(id);
@@ -122,13 +131,19 @@ class Player {
           return null;
         }
       })();
+      // A full decoded track is much larger than the compressed file. Keep only two recent tracks.
+      if (this.buffers.size >= 2) this.buffers.delete(this.buffers.keys().next().value!);
       this.buffers.set(id, p);
     }
     return p;
   }
 
   async play(p: Play): Promise<void> {
+    this.pending = p;
+    if (this.master.gain.value === 0 || this.ctx.state !== "running") return;
     const loaded = await this.load(p.track);
+    if (this.pending !== p || this.master.gain.value === 0 || this.ctx.state !== "running") return;
+    this.pending = null;
     if (!loaded) return; // missing file: keep what is playing
     if (this.playing?.id === p.track && !p.restart) return;
     const now = this.ctx.currentTime;
@@ -181,7 +196,7 @@ export async function resolveBgmBase(dev: boolean = import.meta.env.DEV): Promis
 export function createBgm(enabled: boolean = true): Bgm {
   if (!enabled || typeof AudioContext === "undefined") return noop;
   let director: BgmDirector | null = null;
-  let player: Player | null = null;
+  let player: BgmPlayer | null = null;
   const wanted = () => { const o = liveOptions(); return masterGainFor(o.bgmVolume, o.bgmMuted); };
   currentOptions(); // read the saved options once at start
   let volume = wanted();
@@ -199,7 +214,7 @@ export function createBgm(enabled: boolean = true): Bgm {
   void resolveBgmBase(import.meta.env.DEV)
     .then(({ base, manifest }) => {
       director = new BgmDirector(manifest);
-      player = new Player(base);
+      player = new BgmPlayer(base);
       player.setVolume(volume);
       for (const f of queued.splice(0)) run(f);
     })

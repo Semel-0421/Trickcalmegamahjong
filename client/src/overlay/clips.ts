@@ -1,3 +1,5 @@
+import { lowSpecOn } from "../ui/settings";
+
 export const clipActions = [
   "idle", "draw", "discard", "chi", "pon", "kan", "riichi", "ron",
   "tsumo_win", "victory", "exhaustive", "loss", "ability",
@@ -28,7 +30,14 @@ async function loadClips(folder: string): Promise<void> {
         || entry.milliseconds <= 0 || typeof entry.loop !== "boolean") continue;
       const url = base + entry.file;
       loaded.set(action, { url, ms: entry.milliseconds, loop: entry.loop });
-      new Image().src = url;
+      // Mobile browsers can fetch the rest on demand. Avoid racing the first board
+      // upload with all thirteen animated clips.
+      if (!lowSpecOn() || action === "idle" || action === "ron" || action === "tsumo_win") {
+        const image = new Image();
+        image.decoding = "async";
+        image.fetchPriority = "low";
+        image.src = url;
+      }
     }
     clips.set(folder, loaded);
   } catch {

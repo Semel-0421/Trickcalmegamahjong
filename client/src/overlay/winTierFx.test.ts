@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { layerFrame, playWinTierFx, visibleLayers, type FxLayer, type FxTierDef } from "./winTierFx";
+import { layerFrame, mobileTier, playWinTierFx, visibleLayers, type FxLayer, type FxTierDef } from "./winTierFx";
 
 const layer = (p: Partial<FxLayer>): FxLayer => ({
   id: "back", sheet: "a.webp", frames: 10, cols: 8, fps: 10, blend: "add", start: 0, w: 512, h: 512, ...p,
@@ -10,6 +10,14 @@ const def: FxTierDef = {
 };
 
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
+
+test("mobile tiers preserve frame grids and variant timing without changing desktop sheets", () => {
+  const mobile = mobileTier(def);
+  const stamp = visibleLayers(mobile, "baiman", true)[1];
+  expect(stamp).toEqual({ ...def.layers[3], sheet: "mobile/a.webp", w: 256, h: 256 });
+  expect(mobile.layers.some(l => l.id === "front")).toBe(false);
+  expect(def.layers[3].w).toBe(512);
+});
 
 test("variant picks the stamp sheet, low graphics drops front", () => {
   expect(visibleLayers(def, "haneman", false).map(l => l.id)).toEqual(["back", "front", "stamp"]);
@@ -104,4 +112,75 @@ test("sound fires once each; reducedMotion removes shake", async () => {
   expect(winFx.mock.calls.filter(c => c[0] === "rise")).toHaveLength(1);
   expect(winFx.mock.calls.filter(c => c[0] === "impact")).toHaveLength(1);
   setWinFxSound(null);
+});
+
+test.each([
+  ["haneman", false, false, 3, 192],
+  ["baiman", false, false, 3, 234.24],
+  ["baiman", true, false, 2, 234.24],
+  ["haneman", false, true, 1, 192],
+] as const)("draws %s layers at the moving tile, low=%s reduced=%s", async (variant, lowGraphics, reducedMotion, count, size) => {
+  vi.useFakeTimers();
+  const host = document.createElement("div");
+  host.getBoundingClientRect = () => new DOMRect(0, 0, 640, 360);
+  const tile = new DOMRect(100, 64, 24, 32);
+  const drawImage = vi.fn();
+  const ctx = { drawImage, clearRect() {}, setTransform() {}, fillRect: vi.fn(),
+    createRadialGradient: () => ({ addColorStop() {} }) };
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  const run = playWinTierFx({
+    host, tile, plan: { tier: "t2", variant }, lowGraphics, reducedMotion,
+    tiers: { def, images: new Map([["a.webp", new Image()]]) },
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(480);
+    tile.x = 20;
+    if (!reducedMotion) drawImage.mockClear();
+    ctx.fillRect.mockClear();
+    await vi.advanceTimersByTimeAsync(16);
+    expect(drawImage).toHaveBeenCalledTimes(count);
+    expect(ctx.fillRect).toHaveBeenCalledTimes(reducedMotion ? 0 : 1);
+    const frame = drawImage.mock.calls[0];
+    expect(frame[7]).toBeCloseTo(size);
+    if (reducedMotion) expect(frame[1]).toBe(512); // Held final frame 9, column 1.
+    else expect(frame[5] + frame[7] / 2).toBeCloseTo(32);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    drawImage.mockClear();
+    ctx.fillRect.mockClear();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(drawImage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(64);
+    if (lowGraphics) {
+      expect(drawImage).not.toHaveBeenCalled();
+      const canvas = document.querySelector<HTMLCanvasElement>(".win-tier-fx")!;
+      expect(Number(canvas.style.opacity)).toBeGreaterThan(0);
+      expect(Number(canvas.style.opacity)).toBeLessThan(1);
+    } else expect(drawImage.mock.calls.length).toBeGreaterThan(1);
+    expect(ctx.fillRect).not.toHaveBeenCalled();
+  } finally {
+    run.skip();
+    spy.mockRestore();
+  }
+});
+
+test("hiding the document releases a pending tier animation without another frame", async () => {
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const host = document.createElement("div");
+  document.body.append(host);
+  try {
+    const run = playWinTierFx({
+      host, tile: null, plan: { tier: "t1" }, tiers: { def, images: new Map([["a.webp", new Image()]]) },
+      lowGraphics: true, reducedMotion: false,
+    });
+    expect(document.querySelector(".win-tier-fx")).not.toBeNull();
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await run.done;
+    expect(document.querySelector(".win-tier-fx")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    hidden.mockRestore();
+  }
 });

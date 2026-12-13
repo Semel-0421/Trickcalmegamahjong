@@ -24,6 +24,7 @@ export function makeCallPopup(host: () => HTMLElement | null, mySeat: () => Seat
     const anchor = SIDE_ANCHOR[side];
     const node = document.createElement("div");
     node.className = "table-popup popup-call";
+    node.dataset.call = text;
     node.dataset.side = side;
     node.textContent = text;
     node.style.setProperty("--popup-scale", text === "깡" ? "1.3" : "1");

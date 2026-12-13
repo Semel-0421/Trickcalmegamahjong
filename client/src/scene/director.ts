@@ -85,8 +85,12 @@ export class Director {
   private queue: Item[] = [];
   private view: PlayerView | undefined;
 
+  // Adjacent steps share the same immutable snapshot at their boundary.
+  private lastLayout?: { view: PlayerView; slots: Layout };
+
   private lay(view: PlayerView) {
-    return layoutAt(view);
+    if (this.lastLayout?.view !== view) this.lastLayout = { view, slots: layoutAt(view) };
+    return this.lastLayout.slots;
   }
   private current: Item | null = null;
   private running = false;

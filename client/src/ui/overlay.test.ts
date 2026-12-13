@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { liveOptions } from "./settings";
 import { artFor } from "../overlay/art";
 import { clipFor, preloadClips } from "../overlay/clips";
 import { domOverlay } from "./overlay";
@@ -19,6 +20,7 @@ test("call popup lives on body, survives the stage being rebuilt and removes its
   const done = overlay.callPopup(1, "깡");
   const popup = document.body.querySelector<HTMLElement>(".table-popup")!;
   expect(popup.textContent).toBe("깡");
+  expect(popup.dataset.call).toBe("깡");
   expect(popup.style.getPropertyValue("--popup-scale")).toBe("1.3");
   stage.remove(); // a re-render drops the old screen
   expect(popup.isConnected).toBe(true);
@@ -41,6 +43,48 @@ test("cutIn removes itself after resolve", async () => {
   await vi.advanceTimersByTimeAsync(1);
   await done;
   expect(cutin?.isConnected).toBe(false);
+});
+
+test.each(["riichi", "ability"] as const)("%s uses the acting apostle portrait and recovers if it is missing", async kind => {
+  vi.useFakeTimers();
+  const overlay = domOverlay(() => document.body, () => ({ name: "요미" }));
+  const done = overlay.cutIn(1, kind);
+  const image = document.querySelector<HTMLImageElement>(".cutin-frame img")!;
+  expect(image.parentElement?.dataset.motif).toBe(kind === "ability" ? "moon" : undefined);
+  expect(image.src).toContain("/apostles/portraits/yomi.webp");
+  image.dispatchEvent(new Event("error"));
+  expect(image.getAttribute("src")).toBe(artFor(1, "요미").still);
+  await vi.advanceTimersByTimeAsync(1400);
+  await done;
+  expect(image.isConnected).toBe(false);
+});
+
+test("the saved reduced motion setting shortens a cut-in without hiding its label", async () => {
+  vi.useFakeTimers();
+  const options = liveOptions();
+  const saved = options.reducedMotion;
+  try {
+    options.reducedMotion = true;
+    const done = domOverlay(() => document.body).cutIn(0, "riichi");
+    expect(document.querySelector(".cutin-notice")?.textContent).toBe("리치");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(document.querySelector(".cutin-notice")).toBeNull();
+    await done;
+  } finally {
+    options.reducedMotion = saved;
+  }
+});
+
+test("ability notices use the acting apostle's catalog type unless a named motif applies", async () => {
+  vi.useFakeTimers();
+  const overlay = domOverlay(() => document.body, () => ({ name: "가비아", kind: "방어" }));
+  for (const [apostle, motif] of [["가비아", "shield"], ["다야", "gem"], ["미등록", "tiles"]]) {
+    const notice = { seat: 0, apostle, ability: "능력", target: null, expires: Date.now() + 1400 } as const;
+    const done = overlay.cutIn(0, "ability", undefined, undefined, notice);
+    expect(document.querySelector(`[data-motif="${motif}"] svg[aria-hidden="true"]`)).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1400);
+    await done;
+  }
 });
 
 test("artFor is stable per seat and per apostle name", () => {

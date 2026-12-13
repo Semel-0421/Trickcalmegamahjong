@@ -17,7 +17,7 @@ export function seatName(room: RoomInfo | undefined, seat: Seat): string {
 }
 
 export function roomScreen(
-  room: RoomInfo, seat: Seat | undefined, send: (msg: ClientMsg) => void, catalog: ApostleInfo[] = [], back?: () => void,
+  room: RoomInfo, seat: Seat | undefined, send: (msg: ClientMsg) => boolean | void, catalog: ApostleInfo[] = [], back?: () => void,
 ): HTMLElement {
   const screen = document.createElement("section");
   screen.className = "panel room";
@@ -26,8 +26,7 @@ export function roomScreen(
     <div class="room-code"><strong></strong><button type="button">코드 복사</button></div>
     <ol class="room-seats" aria-label="좌석"></ol>
     <p class="room-settings"></p>
-    <div class="room-start"></div>
-    <div class="room-picker"></div>`;
+    <div class="room-start"></div>`;
   screen.querySelector("strong")!.textContent = room.code;
   screen.querySelector("button")!.addEventListener("click", async () => {
     try {
@@ -37,11 +36,13 @@ export function roomScreen(
       showToast("방 코드를 복사할 수 없습니다.");
     }
   });
-  screen.querySelector(".room-head")!.append(optionsButton());
+  screen.querySelector(".room-head")!.append(screen.querySelector(".room-code")!, optionsButton());
+  const mode = `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"}`;
   screen.querySelector(".room-settings")!.textContent =
-    `${room.length === "Tonpuu" ? "동풍전" : "반장전"} · ${room.public ? "공개 방" : "비공개 방"}${
+    `${mode}${
       room.settings ? ` · ${settingsLabel(room.settings)}` : ""} · 빈자리는 시작할 때 봇이 채웁니다.`;
   const seats = screen.querySelector("ol")!;
+  const canChoose = seat !== undefined && !room.locked && !room.started && catalog.length > 0;
   room.seats.forEach((info, index) => {
     // Waiting room: four illustration slots left to right; "?" until an apostle is chosen (public test).
     const item = document.createElement("li");
@@ -67,7 +68,20 @@ export function roomScreen(
     const name = document.createElement("p");
     name.className = "room-seat-name";
     name.textContent = seatName(room, index) + (index === room.host ? " · 방장" : "");
-    item.append(art, name);
+    if (index === seat && canChoose) {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "room-apostle-trigger";
+      open.dataset.openRoomApostle = "";
+      open.setAttribute("aria-haspopup", "dialog");
+      open.setAttribute("aria-label", apostle ? `내 사도 변경 · ${apostle.name}` : "내 사도 선택");
+      const label = document.createElement("span");
+      label.textContent = apostle ? "사도 변경" : "사도 선택";
+      open.append(art, label);
+      item.append(open, name);
+    } else {
+      item.append(art, name);
+    }
     if (apostle) {
       const title = document.createElement("p");
       title.className = "seat-apostle";
@@ -102,6 +116,11 @@ export function roomScreen(
         ? `모든 참가자가 사도를 골라야 합니다. ${names.join(", ")}`
         : `공명 사도의 성격을 골라 주세요. ${names.join(", ")}`;
       start.append(reason);
+    } else if (!room.locked) {
+      const summary = document.createElement("p");
+      summary.className = "ready-summary";
+      summary.textContent = `${mode} · 빈자리는 봇이 채웁니다.`;
+      start.append(summary);
     }
   } else if (!room.started) {
     start.textContent = "방장이 시작하기를 기다리는 중";
@@ -124,12 +143,34 @@ export function roomScreen(
     });
     screen.querySelector(".room-code")!.append(exit);
   }
-  if (seat === room.host && !room.started && !room.locked) screen.append(...roomSettingsControls(room, send));
-  const picker = screen.querySelector(".room-picker")!;
+  if (seat === room.host && !room.started && !room.locked) {
+    const [settingsButton, settingsDialog] = roomSettingsControls(room, send);
+    screen.querySelector(".room-head")!.append(settingsButton);
+    screen.append(settingsDialog);
+  }
   if (room.locked) {
-    picker.textContent = "탁이 찼습니다. 사도를 바꿀 수 없습니다.";
-  } else if (seat !== undefined && catalog.length) {
-    picker.append(apostlePicker(catalog, choice => send({ type: "choose_apostle", ...choice })));
+    const notice = document.createElement("p");
+    notice.textContent = "탁이 찼습니다. 사도를 바꿀 수 없습니다.";
+    start.append(notice);
+  } else if (canChoose) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "panel room-picker";
+    dialog.setAttribute("aria-label", "내 사도 선택");
+    dialog.innerHTML = `
+      <button type="button" data-close-room-apostle>닫기</button>`;
+    const open = screen.querySelector<HTMLButtonElement>("[data-open-room-apostle]")!;
+    const close = dialog.querySelector<HTMLButtonElement>("[data-close-room-apostle]")!;
+    const picker = apostlePicker(catalog, choice => {
+      if (send({ type: "choose_apostle", ...choice }) !== false) {
+        const current = picker.closest("dialog");
+        if (current?.open) current.close();
+      }
+    });
+    dialog.append(picker);
+    open.addEventListener("click", () => dialog.showModal());
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => open.focus({ preventScroll: true }));
+    screen.append(dialog);
   }
   return screen;
 }

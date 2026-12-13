@@ -3,6 +3,7 @@ import { Net, savedSession, SESSION_KEY } from "./net";
 import { initialState, reduce, verifyReveal } from "./state";
 import type { AppState, HandResult } from "./state";
 import { showToast } from "./toast";
+import { passiveUpdate, scheduleDraw } from "./scheduleDraw";
 import { render } from "./ui/render";
 import { feedStage, resetStage } from "./ui/table";
 import { showNicknameModal } from "./ui/nickname-modal";
@@ -48,6 +49,7 @@ let offer: { result?: HandResult } | undefined;
 let readyTimer: ReturnType<typeof setTimeout> | undefined;
 /** How long the hand result stays before readying by itself (public test: 4 s was too short to read). */
 const RESULT_READ_MS = 15_000;
+const draw = scheduleDraw(renderCurrent);
 const net = new Net(msg => {
   const source = connection;
   incoming = incoming.then(async () => {
@@ -89,7 +91,8 @@ const net = new Net(msg => {
       bgm.update(msg.view, msg.events); // BGM (dev only)
     }
     if (state.error && (msg.type === "error" || state.error !== previous.error)) showToast(state.error);
-    if (["board", "catalog", "joined", "room", "started", "update", "game_over"].includes(msg.type)
+    if (msg.type === "update") draw(passiveUpdate(previous, state, msg.events));
+    else if (["board", "catalog", "joined", "room", "started", "game_over"].includes(msg.type)
       || (msg.type === "error" && state.screen === "table")) draw();
   });
 });
@@ -155,7 +158,7 @@ function back(): void {
   net.connect(url.href);
   draw();
 }
-function draw(): void {
+function renderCurrent(): void {
   bgm.screen(state.screen); // BGM (dev only)
   const snapshot = state.view;
   const active = offer;

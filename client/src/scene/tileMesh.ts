@@ -95,12 +95,15 @@ export class TileFactory {
   private back = new MeshStandardMaterial({ color: DEFAULT_TILE_BACK_COLOR, roughness: 0.4 });
   private blank = new MeshStandardMaterial({ color: "#f1e6c8", roughness: 0.6 });
   private faces = new Map<number, Texture>();
-  private owned: Material[] = [];
+  private owned = new Set<Material>();
 
   /** `model` is the Blender tile (groups: face, ivory, back); without it a rounded box stands in. The atlas is owned by the caller. */
   constructor(private atlas: Texture | null, model?: BufferGeometry, backColor: string | null = null) {
     this.fromModel = model !== undefined;
     this.geometry = model ?? new RoundedBoxGeometry(TILE_W, TILE_H, TILE_T, 1, 0.08);
+    // Cloning a texture marks its shared source dirty. Build all UV views before
+    // the first upload so a newly drawn face never re-uploads the entire atlas.
+    if (atlas) for (let cell = 0; cell < CELLS; cell++) this.cellTexture(cell);
     this.setBackColor(backColor);
   }
 
@@ -139,7 +142,7 @@ export class TileFactory {
     if (tile !== null) {
       const map = this.cellTexture(atlasCell(tile));
       const own = new MeshStandardMaterial({ map, color: new Color(dim ? "#a8a8a8" : "#ffffff"), roughness: 0.5 });
-      this.owned.push(own);
+      this.owned.add(own);
       face = own;
     }
     const materials = this.fromModel
@@ -151,9 +154,24 @@ export class TileFactory {
     return mesh;
   }
 
+  /** Tint only the individual print, never the textured back shared by all tiles. */
+  printedFace(mesh: Mesh): MeshStandardMaterial | undefined {
+    if (mesh.userData.tile == null || !Array.isArray(mesh.material)) return;
+    return mesh.material[this.fromModel ? 0 : 4] as MeshStandardMaterial;
+  }
+
+  /** Only the mutable printed face belongs to this mesh. Atlas cells and backs stay shared. */
+  release(mesh: Mesh): void {
+    if (!Array.isArray(mesh.material)) return;
+    for (const material of mesh.material) {
+      if (this.owned.delete(material)) material.dispose();
+    }
+  }
+
   dispose(disposeGeometry = true): void {
     if (disposeGeometry) this.geometry.dispose();
     for (const m of [this.side, this.back, this.blank, ...this.owned]) m.dispose();
+    this.owned.clear();
     for (const t of this.faces.values()) t.dispose();
   }
 }

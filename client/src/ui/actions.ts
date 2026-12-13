@@ -117,6 +117,7 @@ export function ownActions(
   tenpaiMarks: ReadonlySet<number> = new Set(),
   /** Riichi preview for a tile: waits after discarding it and the furiten risk. */
   riichiInfo?: (tile: number) => { waits: number[]; furiten: boolean; shanten?: number },
+  previousHand?: Element | null,
 ) {
   const section = document.createElement("section");
   section.className = "own-actions";
@@ -168,6 +169,11 @@ export function ownActions(
     }
     onPreview(null, visible.map(tile => tile.tile));
   };
+  // Inspect-only tiles have no per-view listeners. Always read the current river.
+  hand.addEventListener("click", event => {
+    const control = event.target instanceof Element && event.target.closest<HTMLButtonElement>("button[data-inspect]");
+    if (control && hand.contains(control)) inspect(Number(control.dataset.tile), control);
+  });
   const abilities = () => view.legal_actions.filter(isUse);
   const callOptions = (key: "Chi" | "Pon" | "Kan"): Action[] => {
     if (key === "Pon") return view.legal_actions.filter(action => typeof action === "object" && "Pon" in action);
@@ -242,10 +248,19 @@ export function ownActions(
       : undefined;
     const concealed = handOrder();
     const ids = view.my_draw === null ? concealed : [...concealed, view.my_draw];
-    hand.replaceChildren(...ids.map(id => {
+    const inspectOnly = !choosing && !pending && !tileActions.size;
+    const old = inspectOnly && previousHand ? Array.from(previousHand.children) : [];
+    previousHand = null;
+    hand.replaceChildren(...ids.map((id, index) => {
+      const prior = old[index];
+      if (prior instanceof HTMLButtonElement && prior.hasAttribute("data-inspect")
+          && prior.dataset.tile === String(id) && prior.classList.contains("drawn-tile") === (id === view.my_draw)
+          && prior.classList.contains("tenpai-discard") === tenpaiMarks.has(id)) {
+        prior.setAttribute("aria-pressed", "false");
+        return prior;
+      }
       const face = tileFace(id);
       const action = tileActions.get(id);
-      const inspectOnly = !choosing && !pending && !tileActions.size;
       const control = document.createElement(action || inspectOnly ? "button" : "span");
       control.className = "hand-tile";
       control.setAttribute("role", "listitem");
@@ -298,7 +313,6 @@ export function ownActions(
         control.setAttribute("aria-pressed", "false");
         control.setAttribute("role", "button");
         control.setAttribute("aria-label", `${spoken} 강에 있는 장수 확인`);
-        control.addEventListener("click", () => inspect(id, control));
       } else {
         control.setAttribute("aria-disabled", "true");
       }
