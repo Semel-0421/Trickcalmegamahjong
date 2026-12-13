@@ -107,11 +107,14 @@ test("opponent updates preserve the board but use current rivers, indicators and
 
     const event = winEvent(0);
     if (!("Win" in event)) throw new Error("expected win fixture");
+    paint();
+    const actions = find(".own-actions");
     const ready = vi.fn();
     const handResult = { event, after: event.Win.scores_after };
     render({ ...initialState, screen: "table", view, handResult }, root, send, "test", () => {}, undefined, ready);
     expect(find(".table-stage")).toBe(stage);
     expect(find("main").inert).toBe(true);
+    expect(find(".own-actions")).toBe(actions);
     expect(document.activeElement).toBe(find(".hand-result button"));
     find(".hand-result button").click();
     expect(ready).toHaveBeenCalledOnce();

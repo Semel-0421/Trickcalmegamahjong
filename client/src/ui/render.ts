@@ -6,6 +6,9 @@ import { roomScreen } from "./room";
 import { tableScreen } from "./table";
 import { gameOver, handOverlay } from "./result";
 
+// Showing a result on the same immutable server view only changes the modal.
+const boardViews = new WeakMap<HTMLElement, AppState["view"]>();
+
 export function render(
   state: AppState, root: HTMLElement, send: (msg: ClientMsg) => boolean,
   version: string, back: () => void, practice?: (msg: ClientMsg) => void, ready?: () => void,
@@ -20,7 +23,16 @@ export function render(
       const overlay = handOverlay(state.handResult, state, ready);
       main.inert = true;
       root.append(overlay);
-      overlay.querySelector("button")!.focus({ preventScroll: true });
+      const button = overlay.querySelector("button")!;
+      // Focus after initial layout without forcing a synchronous layout of the entire result.
+      if (typeof ResizeObserver === "undefined") button.focus({ preventScroll: true });
+      else {
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          if (button.isConnected && document.activeElement === document.body) button.focus({ preventScroll: true });
+        });
+        observer.observe(button);
+      }
     }
   }
   // Keep the table mounted under round results. Reconnect still needs its own ready button.
@@ -30,8 +42,11 @@ export function render(
     if (board && previous && !previous.querySelector(".reconnect-ready")) {
       root.querySelector(":scope > .result-layer")?.remove();
       if (!ready) board.inert = false;
-      const next = tableScreen(state.view, state, send, previous);
-      if (next !== previous) previous.replaceWith(next);
+      if (!ready || boardViews.get(board) !== state.view) {
+        const next = tableScreen(state.view, state, send, previous);
+        if (next !== previous) previous.replaceWith(next);
+        boardViews.set(board, state.view);
+      }
       showResult(board);
       root.dataset.render = String(++renders);
       return;
@@ -55,6 +70,7 @@ export function render(
   } else if (state.screen === "table" && state.view) {
     main.className = "table-main";
     const screen = tableScreen(state.view, state, send);
+    boardViews.set(main, state.view);
     if (ready && !state.handResult) {
       const button = document.createElement("button");
       button.type = "button";

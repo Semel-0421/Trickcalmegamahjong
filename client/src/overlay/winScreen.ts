@@ -41,9 +41,11 @@ function text<K extends keyof HTMLElementTagNameMap>(tag: K, value: string): HTM
   return element;
 }
 
+const scoreFormat = new Intl.NumberFormat("ko-KR");
+
 function signed(value: number): string {
   const sign = value < 0 ? "−" : value > 0 ? "+" : "";
-  return sign + Math.abs(value).toLocaleString("ko-KR");
+  return sign + scoreFormat.format(Math.abs(value));
 }
 
 function tileRow(ids: number[]): HTMLElement {
@@ -70,7 +72,7 @@ function scoreTable(state: AppState, name: (seat: number) => string, deltas: num
     if (apostle) who.prepend(profilePortrait(apostle, state.profiles.motions[seat], true), " ");
     showProfileAbility(who, state.profiles.abilities.find(notice => notice.seat === seat));
     const deltaCell = text("td", signed(delta));
-    const scoreCell = text("td", `${scores[seat].toLocaleString("ko-KR")}점`);
+    const scoreCell = text("td", `${scoreFormat.format(scores[seat])}점`);
     if (delta !== 0) row.classList.add(delta > 0 ? "is-gain" : "is-loss");
     row.append(who, deltaCell, scoreCell);
     body.append(row);
@@ -98,12 +100,15 @@ function countUpScores(table: HTMLElement, counters: ScoreCounter[]): void {
       const shown = Math.round(c.delta * t);
       if (c.delta === 0 || c.shown === shown) continue;
       c.shown = shown;
-      c.deltaCell.textContent = signed(shown);
-      c.scoreCell.textContent = `${(c.after - c.delta + shown).toLocaleString("ko-KR")}점`;
+      // Both cells start with one text node. Keep it throughout the count.
+      c.deltaCell.firstChild!.nodeValue = signed(shown);
+      c.scoreCell.firstChild!.nodeValue = `${scoreFormat.format(c.after - c.delta + shown)}점`;
     }
   };
   // The DOM holds the final values until the first frame, so readers and tests see the settled numbers.
   let start: number | undefined;
+  const fps = lowSpecOn() ? 30 : 0;
+  let lastFrame = -1;
   const step = (now: number) => {
     if (!table.isConnected) return;
     if (start === undefined) {
@@ -111,7 +116,9 @@ function countUpScores(table: HTMLElement, counters: ScoreCounter[]): void {
       table.classList.add("is-counting");
     }
     const t = Math.min(1, Math.max(0, (now - start) / SCORE_COUNT_MS));
-    paint(1 - (1 - t) ** 3);
+    const frame = Math.floor(t * SCORE_COUNT_MS * fps / 1000);
+    if (!fps || frame !== lastFrame || t === 1) paint(1 - (1 - t) ** 3);
+    lastFrame = frame;
     if (t < 1) requestAnimationFrame(step);
     else table.classList.replace("is-counting", "is-settled");
   };

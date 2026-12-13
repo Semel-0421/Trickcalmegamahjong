@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  BgmDirector, BGM_CREDIT_KO, clampVolume, createBgm, creditLine, FADE_RIICHI_RESTART, FADE_SCENE,
+  BgmDirector, BgmPlayer, BGM_CREDIT_KO, clampVolume, createBgm, creditLine, FADE_RIICHI_RESTART, FADE_SCENE,
 } from "./bgm";
 import type { Event } from "../protocol/Event";
 import type { PlayerView } from "../protocol/PlayerView";
@@ -91,4 +91,40 @@ describe("volume and production", () => {
     expect(creditLine(null)).toBe(BGM_CREDIT_KO);
     expect(creditLine({ title: "t", base: [], riichi: [], credits: { ko: "팬 편곡" } })).toBe("팬 편곡");
   });
+});
+
+it("loads only the latest suspended or muted track and bounds the decoded cache", async () => {
+  const start = vi.fn();
+  const decode = vi.fn(async () => ({ duration: 60 }));
+  const gain = { value: 1, cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() };
+  const ctx = {
+    state: "suspended", onstatechange: () => {}, decodeAudioData: decode,
+    createGain: () => ({ gain, connect: vi.fn() }),
+    createBufferSource: () => ({ start, stop: vi.fn(), connect: (node: unknown) => node }),
+  };
+  const fetch = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(1),
+    json: async () => ({ loopStart: 0, loopEnd: 30 }) }));
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("AudioContext", class { constructor() { return ctx; } });
+  const track = (name: string) => ({ track: name, restart: false, fade: 1 });
+  try {
+    const player = new BgmPlayer("/test/");
+    await player.play(track("title"));
+    player.setVolume(0);
+    ctx.state = "running";
+    ctx.onstatechange();
+    await player.play(track("game"));
+    expect(fetch).not.toHaveBeenCalled();
+    player.setVolume(1);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(fetch).toHaveBeenCalledWith("/test/game.ogg");
+    await player.play(track("second"));
+    await player.play(track("third"));
+    await player.play(track("second"));
+    expect(decode).toHaveBeenCalledTimes(3);
+    await player.play(track("game"));
+    expect(decode).toHaveBeenCalledTimes(4);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

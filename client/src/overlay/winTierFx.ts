@@ -1,3 +1,4 @@
+import { lowSpecOn } from "../ui/settings";
 import type { WinFxKey, WinFxPlan } from "../scene/winFxTier";
 
 /** 2D canvas player for the tile-anchored win effects of docs/design/27 (no three.js). */
@@ -25,8 +26,19 @@ export type FxManifest = Record<WinFxKey, FxTierDef>;
 export interface LoadedFxTier { def: FxTierDef; images: Map<string, CanvasImageSource> }
 
 const BASE = `${import.meta.env.BASE_URL}fx/win/`;
-const loaded = new Map<WinFxKey, LoadedFxTier>();
-const loading = new Map<WinFxKey, Promise<LoadedFxTier | null>>();
+const loaded = new Map<string, LoadedFxTier>();
+const loading = new Map<string, Promise<LoadedFxTier | null>>();
+
+// Mobile sheets keep the same grid and display size, with half-size cells on each axis.
+export function mobileTier(def: FxTierDef): FxTierDef {
+  return { ...def, layers: def.layers.filter(layer => layer.id !== "front").map(layer => ({
+    ...layer, sheet: "mobile/" + layer.sheet, w: layer.w / 2, h: layer.h / 2,
+  })) };
+}
+
+export function loadedWinFx(key: WinFxKey): LoadedFxTier | undefined {
+  return loaded.get(lowSpecOn() ? "mobile/" + key : key);
+}
 let manifest: Promise<FxManifest | null> | undefined;
 
 function loadManifest(): Promise<FxManifest | null> {
@@ -37,7 +49,12 @@ function loadManifest(): Promise<FxManifest | null> {
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onload = () => resolve(image);
+    image.decoding = "async";
+    image.onload = () => {
+      // Decode off the animation path. A failed decode can still fall back to drawImage.
+      if (url.startsWith(BASE + "mobile/") && image.decode) void image.decode().then(() => resolve(image), () => resolve(image));
+      else resolve(image);
+    };
     image.onerror = () => reject(new Error(url));
     image.src = url;
   });
@@ -45,18 +62,21 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 /** Loads one tier's sheets once. Resolves null on any failure so callers fall back. */
 export function loadWinFx(key: WinFxKey): Promise<LoadedFxTier | null> {
-  let pending = loading.get(key);
+  const mobile = lowSpecOn();
+  const cacheKey = mobile ? "mobile/" + key : key;
+  let pending = loading.get(cacheKey);
   if (!pending) {
     pending = loadManifest().then(async m => {
-      const def = m?.[key];
-      if (!def) return null;
+      const source = m?.[key];
+      if (!source) return null;
+      const def = mobile ? mobileTier(source) : source;
       const sheets = [...new Set(def.layers.filter(l => l.id.startsWith("stamp")).map(l => l.sheet))];
       const images = await Promise.all(sheets.map(sheet => loadImage(BASE + sheet)));
       const tier = { def, images: new Map(sheets.map((s, i) => [s, images[i]] as const)) };
-      loaded.set(key, tier);
+      loaded.set(cacheKey, tier);
       return tier;
-    }).catch(() => { loading.delete(key); return null; });
-    loading.set(key, pending);
+    }).catch(() => { loading.delete(cacheKey); return null; });
+    loading.set(cacheKey, pending);
   }
   return pending;
 }
@@ -72,10 +92,10 @@ export function preloadWinFx(): void {
 
 /** The tier's sheets when loaded, else t1's (and the missing tier starts loading); null when nothing is ready. */
 export function resolveWinFx(key: WinFxKey): LoadedFxTier | null {
-  const hit = loaded.get(key);
+  const hit = loadedWinFx(key);
   if (hit) return hit;
   void loadWinFx(key);
-  const fallback = loaded.get("t1");
+  const fallback = loadedWinFx("t1");
   // Never label a higher-scoring hand with the fallback mangan stamp.
   return fallback ? { ...fallback, def: { ...fallback.def, layers: fallback.def.layers.filter(l => !l.id.startsWith("stamp")) } } : null;
 }

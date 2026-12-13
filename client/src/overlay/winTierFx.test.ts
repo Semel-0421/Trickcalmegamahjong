@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { layerFrame, playWinTierFx, visibleLayers, type FxLayer, type FxTierDef } from "./winTierFx";
+import { layerFrame, mobileTier, playWinTierFx, visibleLayers, type FxLayer, type FxTierDef } from "./winTierFx";
 
 const layer = (p: Partial<FxLayer>): FxLayer => ({
   id: "back", sheet: "a.webp", frames: 10, cols: 8, fps: 10, blend: "add", start: 0, w: 512, h: 512, ...p,
@@ -10,6 +10,14 @@ const def: FxTierDef = {
 };
 
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
+
+test("mobile tiers preserve frame grids and variant timing without changing desktop sheets", () => {
+  const mobile = mobileTier(def);
+  const stamp = visibleLayers(mobile, "baiman", true)[1];
+  expect(stamp).toEqual({ ...def.layers[3], sheet: "mobile/a.webp", w: 256, h: 256 });
+  expect(mobile.layers.some(l => l.id === "front")).toBe(false);
+  expect(def.layers[3].w).toBe(512);
+});
 
 test("variant picks the stamp sheet, low graphics drops front", () => {
   expect(visibleLayers(def, "haneman", false).map(l => l.id)).toEqual(["back", "front", "stamp"]);

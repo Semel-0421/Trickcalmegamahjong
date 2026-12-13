@@ -11,7 +11,7 @@ import type { SceneSink } from "../scene/director";
 import { Director } from "../scene/director";
 import { winEvent } from "../scene/fixtures";
 import { Sfx } from "../scene/sfx";
-import { setWinFxSound } from "../overlay/winTierFx";
+import { preloadWinFx, setWinFxSound } from "../overlay/winTierFx";
 import { Vector3 } from "three";
 import { createTableScene, type TableScene } from "../scene/table3d";
 import { tileFace, tileKind, tileLabel, tileSvg } from "../tiles";
@@ -299,6 +299,7 @@ function applyLowSpec(on: boolean, persist: boolean): void {
   runtimeLowSpec = on;
   if (persist) saveLowSpec(on);
   if (stage) stage.scene.setLowSpec(on);
+  preloadWinFx();
   notifySettings("lowSpec");
 }
 
@@ -308,6 +309,7 @@ registerLowSpec({
   reset: () => {
     runtimeLowSpec = null;
     stage?.scene.setLowSpec(false);
+    preloadWinFx();
   },
 });
 

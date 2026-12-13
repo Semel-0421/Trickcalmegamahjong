@@ -68,7 +68,8 @@ test("score counting preserves unchanged cells, settles and stops when dismissed
     frames.shift()!(100);
     expect(gain.firstChild).toBe(zero);
     frames.shift()!(800);
-    expect(gain.firstChild).not.toBe(zero);
+    expect(gain.firstChild).toBe(zero);
+    expect(gain.textContent).not.toBe("0");
     expect(scores.querySelector("tbody tr td:nth-child(2)")!.firstChild).toBe(unchanged);
     frames.shift()!(1300);
     expect(scores.textContent).toBe(final);

@@ -211,8 +211,10 @@ class Table3D implements TableScene, SceneSink {
   private wasHidden = false;
   private dirty = true;
   private groupMotion = false;
+  private diceBacksReady = false;
   private diceHolding = false;
   private winHolding = false;
+  private compositeWin = false;
   private motionResolution = false;
   private flight?: ReturnType<typeof tileFlight>;
   private landed?: ReturnType<typeof tileFlight>;
@@ -547,6 +549,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   private applyLayout(layout: Map<string, Slot>, landed = false): void {
+    this.diceBacksReady = false;
     this.endFlight(landed);
     this.lastLayout = layout;
     for (const key of this.meshes.keys()) {
@@ -696,7 +699,7 @@ class Table3D implements TableScene, SceneSink {
     const { kind } = step;
     this.ownHandHidden = kind !== "deal";
     this.groupMotion = kind === "deal" || kind === "call";
-    if (kind === "deal") this.applyLayout(step.from);
+    if (kind === "deal" && step.from !== this.lastLayout) this.applyLayout(step.from);
     const moves = this.plan(step.from, step.to);
     this.applyOwnHandVisibility(step.to);
     const myDraw = "Drew" in step.event && step.to.get(`t${step.event.Drew.tile}`)?.zone === "draw"
@@ -1034,6 +1037,11 @@ class Table3D implements TableScene, SceneSink {
     const cameraX = this.camera.position.x;
     const zoom = this.camera.zoom;
     const filter = this.canvas.style.filter;
+    // No zoom below tier 4. Move the existing canvas instead of resizing its
+    // backing buffer twice. The tile flip still invalidates each of its frames.
+    const translate = this.canvas.style.translate;
+    const composite = this.lowSpec && this.isPhoneLandscape() && tier < 4 && !!this.clearWinReveal;
+    this.compositeWin = composite;
     const speed = this.tweens.speed;
     if (tier >= 3 && !this.lowSpec) this.winSparks(tier);
     const effect = (ms: number) => {
@@ -1042,7 +1050,9 @@ class Table3D implements TableScene, SceneSink {
       if (holding && this.winHolding) return;
       this.winHolding = holding;
       const shake = (tier >= 4 ? 0.9 : 0.3) * Math.max(0, 1 - ms / 650);
-      this.camera.position.x = cameraX + shake * Math.sin(ms / 24);
+      const offset = shake * Math.sin(ms / 24);
+      if (composite) this.canvas.style.translate = offset ? `${-offset * this.width / 40}px` : translate;
+      else this.camera.position.x = cameraX + offset;
       if (tier >= 4) {
         const emphasis = Math.min(ms / 350, 1, Math.max(0, (duration - ms) / 350));
         this.camera.zoom = zoom * (1 + 0.14 * emphasis);
@@ -1074,6 +1084,8 @@ class Table3D implements TableScene, SceneSink {
       if (epoch === this.epoch && !this.disposed) await play(slowMs, duration - slowMs, 1);
     } finally {
       this.winHolding = false;
+      this.compositeWin = false;
+      if (composite) this.canvas.style.translate = translate;
       this.invalidate();
       this.tweens.speed = speed;
       this.camera.position.x = cameraX;
@@ -1167,6 +1179,7 @@ class Table3D implements TableScene, SceneSink {
    */
   async rollDice(rolls: [number, number][]): Promise<void> {
     if (!rolls.length || this.disposed) return;
+    this.diceBacksReady = false;
     const epoch = this.diceEpoch;
     const alive = () => !this.disposed && epoch === this.diceEpoch;
     const calm = reducedMotionOn();
@@ -1335,7 +1348,9 @@ class Table3D implements TableScene, SceneSink {
   }
 
   tick(nowMs: number): void {
-    const moving = (this.tweens.active && !this.winHolding) || (this.diceTweens.active && !this.diceHolding);
+    // Include the final tween frame even when update() completes the motion.
+    const diceOnly = this.diceTweens.active && !this.tweens.active && !this.clearWinReveal && !this.groupMotion;
+    const moving = (this.tweens.active && !this.winHolding && !this.compositeWin) || (this.diceTweens.active && !this.diceHolding);
     this.tweens.update(nowMs);
     this.diceTweens.update(nowMs);
     if (!this.canvas.isConnected || !(this.observedVisible ?? (this.canvas.clientWidth > 0))) {
@@ -1355,7 +1370,7 @@ class Table3D implements TableScene, SceneSink {
     this.flight?.update(this.camera, this.width, this.height);
     // Reduce fill only for full-board motion. Restore sharp faces during holds and at rest.
     const motion = cache && (this.groupMotion || (this.diceTweens.active && !this.diceHolding)
-      || (!!this.clearWinReveal && this.tweens.active && !this.winHolding));
+      || (!!this.clearWinReveal && this.tweens.active && !this.winHolding && !this.compositeWin));
     if (motion !== this.motionResolution) {
       this.motionResolution = motion;
       this.applyPixelRatio();
@@ -1372,7 +1387,9 @@ class Table3D implements TableScene, SceneSink {
     const flying = this.flight?.mesh;
     if (flying) flying.visible = false;
     try {
-      this.syncBacks();
+      // The preview wall is stationary throughout a roll, including the result hold.
+      if (!diceOnly || !this.diceBacksReady) this.syncBacks();
+      this.diceBacksReady = diceOnly;
       this.renderer.render(this.scene, this.camera);
       this.landed?.remove();
       this.landed = undefined;

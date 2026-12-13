@@ -557,8 +557,15 @@ it("restores phone sharpness while the dice rest and after an interrupted deal",
     models: async () => ({}), faces: async () => null, sfx: { play: vi.fn() } })!;
   try {
     scene.resize(568, 320);
+    const wall = layout(base());
+    scene.snap(wall);
+    const render = vi.spyOn(renderer, "render");
     const roll = scene.rollDice([[2, 5]]);
     scene.tick(0);
+    const batch = render.mock.calls[0][0].children.find(c => c instanceof InstancedMesh)!;
+    const version = batch.instanceMatrix.version;
+    scene.tick(200);
+    expect(batch.instanceMatrix.version).toBe(version);
     expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
     scene.tick(STEP_MS.diceOnce);
     for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -576,6 +583,7 @@ it("restores phone sharpness while the dice rest and after an interrupted deal",
     expect(scene.diceState().visible).toBe(false);
     const deal = scene.animate(stepFor("deal", dealtEvent));
     scene.tick(1720);
+    expect(batch.instanceMatrix.version).toBeGreaterThan(version);
     expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
     scene.snap(layout(base()));
     await deal;
@@ -615,6 +623,46 @@ it("stops redrawing the held win pose and restores the normal frame on flush", a
   } finally {
     scene.dispose();
     canvas.remove();
+  }
+});
+
+it("composites phone win shake without resizing and still paints the tile flip", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  document.body.append(canvas);
+  const renderer = Object.assign(fakeRenderer(), { setPixelRatio: vi.fn() });
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false,
+    models: async () => ({}), faces: async () => null, sfx: { play: vi.fn() } })!;
+  try {
+    scene.resize(568, 320);
+    scene.snap(layout(base()));
+    const event = winEvent(0);
+    if (!("Win" in event)) throw new Error("Expected win");
+    Object.assign(event.Win, { from: null, hand: [...base().my_hand, 13], win_tile: 13 });
+    const cleanup = scene.revealWin!(event.Win)!;
+    const initial = canvas.style.translate;
+    renderer.setPixelRatio.mockClear();
+    const win = scene.animate({ kind: "win", event, tier: 2, index: 0 });
+    scene.tick(0);
+    const count = renderer.renders;
+    scene.tick(100);
+    expect(renderer.renders).toBe(count);
+    expect(canvas.style.translate).not.toBe(initial);
+    await vi.advanceTimersByTimeAsync(450);
+    scene.tick(450);
+    scene.tick(550);
+    expect(renderer.renders).toBeGreaterThan(count);
+    scene.flush();
+    await win;
+    cleanup();
+    expect(canvas.style.translate).toBe(initial);
+    expect(renderer.setPixelRatio).not.toHaveBeenCalled();
+  } finally {
+    scene.dispose();
+    canvas.remove();
+    vi.useRealTimers();
   }
 });
 

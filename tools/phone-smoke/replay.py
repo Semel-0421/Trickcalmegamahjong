@@ -10,11 +10,14 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("url")
 parser.add_argument("output", type=Path)
-parser.add_argument("--cycles", type=int, default=6)
+parser.add_argument("--cycles", type=int)
+parser.add_argument("--rounds", action="store_true", help="Replay a win and a draw through the next deal")
 args = parser.parse_args()
 url = urlparse(args.url)
 if url.scheme != "http" or url.hostname != "127.0.0.1" or url.port in (None, 5173, 8787, 8790, 3001):
     parser.error("Use an isolated local port")
+if args.cycles is None:
+    args.cycles = 1 if args.rounds else 6
 if args.cycles < 1:
     parser.error("Use a positive cycle count")
 
@@ -24,6 +27,7 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script("""
+        localStorage.setItem("trickcal.nickname", "Replay");
         localStorage.setItem("trickcal.notice.v1", "1");
         localStorage.setItem("trickcal.lowSpec", "1");
         localStorage.setItem("trickcal.quickSettings", JSON.stringify({soundOff:true}));
@@ -39,6 +43,8 @@ with sync_playwright() as p:
     page.wait_for_function("!!window.fixtureSocket?.onmessage")
     page.evaluate(Path(__file__).with_suffix(".js").read_text(encoding="utf8"))
     page.wait_for_selector(".table-canvas")
+    if args.rounds:
+        page.evaluate(Path(__file__).with_name("rounds.js").read_text(encoding="utf8"))
     page.evaluate(Path(__file__).with_name("soak.js").read_text(encoding="utf8"))
     cdp = page.context.new_cdp_session(page)
     cdp.send("Performance.enable")
@@ -52,13 +58,18 @@ with sync_playwright() as p:
         return dict(scene=scene, heap=metrics["JSHeapUsedSize"], task=metrics["TaskDuration"],
                     nodes=metrics["Nodes"], layouts=metrics["LayoutCount"])
 
-    page.evaluate("runSequence()")  # warm up the scene, fonts and effects
+    if not args.rounds:
+        page.evaluate("runSequence()")  # warm up the scene, fonts and effects
     before = sample()
-    for _ in range(args.cycles):
-        page.evaluate("runSequence()")
+    phases = {}
+    if args.rounds:
+        phases = page.evaluate("cycles => runRounds(cycles)", args.cycles)
+    else:
+        for _ in range(args.cycles):
+            page.evaluate("runSequence()")
     after = sample()
     scene = after["scene"]
-    gaps = sorted(scene["durations"])
+    gaps = sorted(t for values in phases.values() for t in values) if args.rounds else sorted(scene["durations"])
     if errors or not gaps or scene["contextsLost"] or scene["detached"] or not scene["lowSpec"]:
         raise RuntimeError((errors, scene["actions"], scene["gpu"]))
     if scene["skipped"] == before["scene"]["skipped"]:
@@ -68,6 +79,16 @@ with sync_playwright() as p:
                   worst=round(max(gaps), 1), task=round(after["task"]-before["task"], 3),
                   layouts=after["layouts"]-before["layouts"],
                   transferMiB=round((scene["transfers"]-before["scene"]["transfers"])/2**20, 2))
+    if args.rounds:
+        result["phases"] = {}
+        for key in ("win", "draw", "settlement", "dice", "deal"):
+            times = sorted(phases[key])
+            result["phases"][key] = dict(hz=round(1000*len(times)/sum(times), 2),
+                p95=round(times[math.ceil(.95*len(times))-1], 1), worst=round(max(times), 1),
+                late=sum(t > 100 for t in times), intervals=len(times))
     print(result)
-    args.output.write_text(json.dumps(dict(result=result, before=before, after=after), indent=2), encoding="utf8")
+    report = dict(result=result, before=before, after=after)
+    if args.rounds:
+        report.update(phases=phases, stalls=page.evaluate("roundStalls"), boundaries=page.evaluate("roundBoundaries"))
+    args.output.write_text(json.dumps(report, indent=2), encoding="utf8")
     browser.close()
