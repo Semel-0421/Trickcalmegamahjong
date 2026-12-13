@@ -1,8 +1,10 @@
 import { readFileSync, statSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
 import { daichiseiWin, daisangenWin, daisharinWin, doubleYakumanWin, kokushiWin, yakumanWin } from "../scene/fixtures";
+import * as settings from "../ui/settings";
+import * as tierFx from "./winTierFx";
 import { makeWinScreen, yakuName } from "./winScreen";
 import {
   CLIP_WAIT_MS, LEAD_MS, loadThemeClip, playYakuman, resolveYakuman, SKIP_AFTER_MS, THEMES, TITLE_MS,
@@ -91,6 +93,35 @@ describe("resolveYakuman", () => {
 });
 
 describe("loadThemeClip", () => {
+  it("releases sources on timeout and cancels the deadline on success", async () => {
+    vi.useFakeTimers();
+    const load = vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    const schedule = vi.spyOn(globalThis, "setTimeout");
+    const cancel = vi.spyOn(globalThis, "clearTimeout");
+    try {
+      const pending = loadThemeClip(clip);
+      const deadline = schedule.mock.calls.findIndex(([, ms]) => ms === CLIP_WAIT_MS);
+      expect(deadline).toBeGreaterThanOrEqual(0);
+      const v = load.mock.contexts[0] as HTMLVideoElement;
+      expect(v.querySelectorAll("source")).toHaveLength(2);
+      v.dispatchEvent(new Event("canplay"));
+      expect(await pending).toBe(v);
+      expect(cancel).toHaveBeenCalledWith(schedule.mock.results[deadline].value);
+      const late = loadThemeClip(clip);
+      const abandoned = load.mock.contexts[1] as HTMLVideoElement;
+      await vi.advanceTimersByTimeAsync(CLIP_WAIT_MS);
+      expect(await late).toBeNull();
+      expect(abandoned.querySelectorAll("source")).toHaveLength(0);
+      expect(pause).toHaveBeenCalledOnce();
+    } finally {
+      schedule.mockRestore();
+      cancel.mockRestore();
+      load.mockRestore();
+      pause.mockRestore();
+    }
+  });
+
   it("is null without a clip and when the clip is not ready within 1 s", async () => {
     vi.useFakeTimers();
     expect(await loadThemeClip(null)).toBeNull();
@@ -202,12 +233,19 @@ describe("playYakuman", () => {
     expect(css).toMatch(/\.yakuman-title \.presentation-hand \{[^}]*max-width: 90vw/);
   });
 
-  it("shows the winner's pose art in the generic band for a real apostle", async () => {
+  it.each([false, true])("shows winner art in the generic band with low spec %s", async compact => {
+    const mode = vi.spyOn(settings, "lowSpecOn").mockReturnValue(compact);
+    onTestFinished(() => { mode.mockRestore(); });
     vi.useFakeTimers();
     const screen = makeWinScreen(() => document.body, async () => {}, () => 0, undefined, () => "디아나(왕년)");
     const done = screen(daisangenWin, 5, 0);
     await vi.advanceTimersByTimeAsync(LEAD_MS + 100);
-    expect(document.querySelector<HTMLElement>(".yakuman-pose")?.style.backgroundImage).toContain("poses/diana-prime.webp");
+    if (compact) {
+      expect(document.querySelector(".compact-yakuman .yakuman-art img")?.getAttribute("src")).toContain("portraits/diana-prime.webp");
+      expect(document.querySelector(".yakuman-pose")).toBeNull();
+    } else {
+      expect(document.querySelector<HTMLElement>(".yakuman-pose")?.style.backgroundImage).toContain("poses/diana-prime.webp");
+    }
     await vi.advanceTimersByTimeAsync(7000);
     await done;
   });
@@ -239,6 +277,26 @@ describe("win screen wiring", () => {
     const screen = makeWinScreen(() => document.body, cutIn, () => 0);
     return { cutIn, done: screen(event, 5, 0) };
   };
+
+  it("starts the scene as the tier fade ends without repeating the cut-in delay", async () => {
+    vi.useFakeTimers();
+    const loaded = vi.spyOn(tierFx, "resolveWinFx").mockReturnValue({
+      def: { duration: 2.4, layers: [] }, images: new Map(),
+    });
+    try {
+      const screen = makeWinScreen(() => document.body, async () => {}, () => 0);
+      const done = screen(daisangenWin, 5, 0, { tier: "t4" });
+      await vi.advanceTimersByTimeAsync(2690);
+      expect(fx()).toBeNull();
+      await vi.advanceTimersByTimeAsync(32);
+      expect(fx()).not.toBeNull();
+      expect(document.querySelector(".win-tier-fx")).toBeNull();
+      await vi.advanceTimersByTimeAsync(7000);
+      await done;
+    } finally {
+      loaded.mockRestore();
+    }
+  });
 
   it("plays the generic layer for a yakuman without a clip: band, then the 3 s title card, 8 s total", async () => {
     vi.useFakeTimers();
@@ -304,7 +362,7 @@ describe("win screen wiring", () => {
   it("plays the T01 clip for kokushi, allows skip from 3 s, then the 3 s title card with the real hand", async () => {
     vi.useFakeTimers();
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
-      queueMicrotask(() => this.dispatchEvent(new Event("canplaythrough")));
+      queueMicrotask(() => this.dispatchEvent(new Event("canplay")));
     });
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     const { done } = run(kokushiWin);

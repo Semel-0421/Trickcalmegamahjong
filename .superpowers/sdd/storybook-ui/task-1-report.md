@@ -1,0 +1,9 @@
+# Storybook mahjong UI
+
+Builder: Codex, codex/room-picker, based on a5d5922. Requested as a local UI-wide pass with before/after evidence. No game rule, camera, tile position or effect changes.
+
+- DESIGN.md base colors, illustrated lobby, clubroom and results scenes, original sprout tile, mode-specific circle tiles, common controls, codex and profile styles. Distinguish the local seat, public/private mode and start action. Share fixed filters, independently scrolling list/details and reachable confirmation across roster dialogs.
+- HUD keeps the table clear, highlights current player and round, frames remaining time and distinguishes score direction. The phone harness now opens the seat picker, confirms host exit, measures nested scroll depth per touch path and checks the landscape-only gate at launch as well as during play.
+- 518 client tests and production build passed. Spelling and whitespace checks passed. 667×375 no-scroll run reached all six checkpoints including hand result and game over. Browser captures at 568×320 and 667×375 showed 14 hand tiles. 1280×720 lobby, codex and room checked. Five viewport checks verified non-nested vertical scrolling, stationary details, no roster card overflow and visible 44px confirmation controls.
+- Evidence: D:/Trickcalmegamahjong/asset-work/storybook-20261212/comparison-portable.html (eight pairs, same session with baseline styles restored for each before shot, new ready text suppressed). Navigation, image loading and zoom checked. The turn timer can advance between captures.
+- Limits: initial five-device run used obsolete portrait and scroll assumptions. Rechecked the roster separately across five sizes and rotation on WebKit SE. The short emulated FPS sample missed C16. Anonymous sessions showed HTTP 401. No physical device, signed-in account testing or performance tuning. tools/check.py stopped at existing Rust formatting in step 4. Awaiting review, merge and release decision.

@@ -1,3 +1,4 @@
+import { lowSpecOn } from "../ui/settings";
 import type { WinFxKey, WinFxPlan } from "../scene/winFxTier";
 
 /** 2D canvas player for the tile-anchored win effects of docs/design/27 (no three.js). */
@@ -25,8 +26,19 @@ export type FxManifest = Record<WinFxKey, FxTierDef>;
 export interface LoadedFxTier { def: FxTierDef; images: Map<string, CanvasImageSource> }
 
 const BASE = `${import.meta.env.BASE_URL}fx/win/`;
-const loaded = new Map<WinFxKey, LoadedFxTier>();
-const loading = new Map<WinFxKey, Promise<LoadedFxTier | null>>();
+const loaded = new Map<string, LoadedFxTier>();
+const loading = new Map<string, Promise<LoadedFxTier | null>>();
+
+// Mobile sheets keep the same grid and display size, with half-size cells on each axis.
+export function mobileTier(def: FxTierDef): FxTierDef {
+  return { ...def, layers: def.layers.filter(layer => layer.id !== "front").map(layer => ({
+    ...layer, sheet: "mobile/" + layer.sheet, w: layer.w / 2, h: layer.h / 2,
+  })) };
+}
+
+export function loadedWinFx(key: WinFxKey): LoadedFxTier | undefined {
+  return loaded.get(lowSpecOn() ? "mobile/" + key : key);
+}
 let manifest: Promise<FxManifest | null> | undefined;
 
 function loadManifest(): Promise<FxManifest | null> {
@@ -34,10 +46,35 @@ function loadManifest(): Promise<FxManifest | null> {
   return manifest;
 }
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+const inFlight = new Map<string, Promise<CanvasImageSource>>();
+
+function loadImage(url: string): Promise<CanvasImageSource> {
+  const pending = inFlight.get(url);
+  if (pending) return pending;
+  const request = decodeSheet(url).finally(() => inFlight.delete(url));
+  inFlight.set(url, request);
+  return request;
+}
+
+async function decodeSheet(url: string): Promise<CanvasImageSource> {
+  // HTMLImageElement.decode() still allows a lazy WebP decode in the first
+  // canvas commit. Give the rasterizer ready pixels on budget devices.
+  if (url.startsWith(BASE + "mobile/") && typeof createImageBitmap === "function") {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return await createImageBitmap(await response.blob());
+    } catch {
+      // Keep the image path for browsers without WebP bitmap support.
+    }
+  }
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onload = () => resolve(image);
+    image.decoding = "async";
+    image.onload = () => {
+      // Decode off the animation path. A failed decode can still fall back to drawImage.
+      if (url.startsWith(BASE + "mobile/") && image.decode) void image.decode().then(() => resolve(image), () => resolve(image));
+      else resolve(image);
+    };
     image.onerror = () => reject(new Error(url));
     image.src = url;
   });
@@ -45,37 +82,60 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 /** Loads one tier's sheets once. Resolves null on any failure so callers fall back. */
 export function loadWinFx(key: WinFxKey): Promise<LoadedFxTier | null> {
-  let pending = loading.get(key);
+  const mobile = lowSpecOn();
+  const cacheKey = mobile ? "mobile/" + key : key;
+  let pending = loading.get(cacheKey);
   if (!pending) {
     pending = loadManifest().then(async m => {
-      const def = m?.[key];
-      if (!def) return null;
+      const source = m?.[key];
+      if (!source) return null;
+      const def = mobile ? mobileTier(source) : source;
       const sheets = [...new Set(def.layers.filter(l => l.id.startsWith("stamp")).map(l => l.sheet))];
       const images = await Promise.all(sheets.map(sheet => loadImage(BASE + sheet)));
       const tier = { def, images: new Map(sheets.map((s, i) => [s, images[i]] as const)) };
-      loaded.set(key, tier);
+      loaded.set(cacheKey, tier);
       return tier;
-    }).catch(() => { loading.delete(key); return null; });
-    loading.set(key, pending);
+    }).catch(() => { loading.delete(cacheKey); return null; });
+    loading.set(cacheKey, pending);
   }
   return pending;
 }
 
-/** t1 and t2 right away (table start); t3 and t4 in the background once those are in. */
+// Keep only the common mobile back sheet (~6.6 MiB). Other particle sheets expire with the win.
+function warmCommonBack(tier: LoadedFxTier | null): void {
+  if (!tier || !lowSpecOn() || typeof requestIdleCallback !== "function") return;
+  const sheet = tier.def.layers.find(l => l.id === "back")?.sheet;
+  if (!sheet?.startsWith("mobile/") || tier.images.has(sheet)) return;
+  requestIdleCallback(() => {
+    if (document.hidden || !lowSpecOn() || tier.images.has(sheet)) return;
+    void loadImage(BASE + sheet).then(image => tier.images.set(sheet, image)).catch(() => {});
+  });
+}
+
+/** Prepare common stamps first and stagger less frequent decodes on budget devices. */
 export function preloadWinFx(): void {
   if (typeof Image === "undefined" || typeof fetch === "undefined") return;
-  void Promise.all([loadWinFx("t1"), loadWinFx("t2")]).then(() => {
-    void loadWinFx("t3");
-    void loadWinFx("t4");
-  });
+  if (lowSpecOn()) {
+    void loadWinFx("t1").then(tier => {
+      warmCommonBack(tier);
+      return loadWinFx("t2");
+    }).then(() => loadWinFx("t3")).then(() => loadWinFx("t4"));
+  } else {
+    void Promise.all([loadWinFx("t1"), loadWinFx("t2")]).then(() => {
+      void loadWinFx("t3");
+      void loadWinFx("t4");
+    });
+  }
 }
 
 /** The tier's sheets when loaded, else t1's (and the missing tier starts loading); null when nothing is ready. */
 export function resolveWinFx(key: WinFxKey): LoadedFxTier | null {
-  const hit = loaded.get(key);
+  const hit = loadedWinFx(key);
   if (hit) return hit;
   void loadWinFx(key);
-  return loaded.get("t1") ?? null;
+  const fallback = loadedWinFx("t1");
+  // Never label a higher-scoring hand with the fallback mangan stamp.
+  return fallback ? { ...fallback, def: { ...fallback.def, layers: fallback.def.layers.filter(l => !l.id.startsWith("stamp")) } } : null;
 }
 
 /** Layers to draw: matching variant only, and no 'front' in low-graphics mode. */
@@ -161,6 +221,7 @@ export function setWinFxSound(s: WinFxSound | null): void { sound = s; }
 
 export interface PlayOptions {
   host: HTMLElement;
+  hostRect?: DOMRect;
   /** Winning tile in viewport coordinates; null centres the effect on the host. */
   tile: DOMRect | null;
   plan: WinFxPlan;
@@ -170,20 +231,26 @@ export interface PlayOptions {
 }
 export interface FxRun { done: Promise<void>; skip(): void }
 
-/** Plays the tier stamp; the tile-centred light is rendered separately by the win screen. */
+/** Keep the large particle sheets local to this win so four decoded tiers never stay pinned. */
 export function playWinTierFx(o: PlayOptions): FxRun {
   const { def } = o.tiers;
   const tierKey = o.plan.tier;
   const layers = visibleLayers(def, o.plan.variant, o.lowGraphics)
-    .filter(l => l.id.startsWith("stamp"))
+    .filter(l => !o.reducedMotion || l.id.startsWith("stamp"))
     .map(l => layerWithTiming(l, tierKey));
+  const images = new Map(o.tiers.images);
+  for (const layer of layers) {
+    if (!images.has(layer.sheet)) {
+      void loadImage(BASE + layer.sheet).then(image => images.set(layer.sheet, image)).catch(() => {});
+    }
+  }
   const impactAt = STAMP_AT[tierKey];
   let rose = false;
   let hit = false;
-  const hostRect = o.host.getBoundingClientRect();
+  const hostRect = o.hostRect ?? o.host.getBoundingClientRect();
   const width = Math.max(1, hostRect.width);
   const height = Math.max(1, hostRect.height);
-  const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+  const dpr = o.lowGraphics ? 1 : Math.min(globalThis.devicePixelRatio || 1, 2);
   const canvas = document.createElement("canvas");
   canvas.className = "win-tier-fx";
   canvas.width = Math.round(width * dpr);
@@ -200,11 +267,12 @@ export function playWinTierFx(o: PlayOptions): FxRun {
   const tile = o.tile
     ? { x: o.tile.left - hostRect.left + o.tile.width / 2, y: o.tile.top - hostRect.top + o.tile.height / 2, w: o.tile.width }
     : { x: width / 2, y: height * 0.6, w: width / 20 };
-  if (o.tile) {
-    const shifted = clampAnchor(tile.x, tile.y, fxBounds(layers, tile.w, Math.min(width, height * 1.2) * 0.28), width, height);
-    tile.x = shifted.x;
-    tile.y = shifted.y;
-  }
+  const minWidth = Math.min(width, height * 1.2) * 0.28;
+  const stamps = layers.filter(l => l.id.startsWith("stamp"));
+  const particles = layers.filter(l => !l.id.startsWith("stamp"));
+  const stamp = { ...tile, ...clampAnchor(tile.x, tile.y, fxBounds(stamps, tile.w, minWidth), width, height) };
+  const scale = o.plan.variant === "baiman" ? 1.22 : 1;
+  const light = { ...tile, w: tile.w * scale };
   const total = def.duration;
   const originalTransform = o.host.style.transform;
   let finish!: () => void;
@@ -212,13 +280,71 @@ export function playWinTierFx(o: PlayOptions): FxRun {
   let frameId = 0;
   let ended = false;
   const start = performance.now();
+  const onVisibility = () => { if (document.hidden) end(); };
   const end = () => {
     if (ended) return;
     ended = true;
+    document.removeEventListener("visibilitychange", onVisibility);
     cancelAnimationFrame(frameId);
     canvas.remove();
     o.host.style.transform = originalTransform;
     finish();
+  };
+  const frames = new Map<FxLayer, number>();
+  let shaking = false;
+  ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const render = (t: number) => {
+    if (!ctx) return;
+    let changed = false;
+    let hasParticles = false;
+    for (const layer of layers) {
+      const frame = !images.has(layer.sheet) ? null
+        : o.reducedMotion ? (t >= impactAt ? layer.frames - 1 : null) : layerFrame(layer, t);
+      if (frame !== (frames.get(layer) ?? null)) {
+        if (frame === null) frames.delete(layer);
+        else frames.set(layer, frame);
+        changed = true;
+      }
+      if (frame !== null && !layer.id.startsWith("stamp")) hasParticles = true;
+    }
+    if (hasParticles && o.tile) {
+      const x = o.tile.left - hostRect.left + o.tile.width / 2;
+      const y = o.tile.top - hostRect.top + o.tile.height / 2;
+      const w = o.tile.width * scale;
+      if (x !== light.x || y !== light.y || w !== light.w) {
+        Object.assign(light, { x, y, w });
+        changed = true;
+      }
+    }
+    // Fade the composited mobile canvas, keeping the last stamp cached during
+    // the handoff to the yakuman video instead of repainting it every tick.
+    const alpha = Math.min(1, (total + 0.3 - t) / 0.3);
+    if (o.lowGraphics && t > total) canvas.style.opacity = String(alpha);
+    if (!changed && (o.lowGraphics || t <= total || !frames.size)) return;
+    ctx.clearRect(0, 0, width, height);
+    if (!o.lowGraphics) ctx.globalAlpha = alpha;
+    for (const layer of particles) {
+      const f = frames.get(layer);
+      const image = images.get(layer.sheet);
+      if (f != null && image) drawLayer(ctx, image, layer, f, light, minWidth * scale);
+    }
+    // Feather the square sprite boundary before drawing the independently positioned stamp.
+    if (hasParticles) {
+      const size = Math.max(light.w * (particles[0].scale ?? 8), minWidth * scale);
+      const y = light.y - size * ((particles[0].anchor?.[1] ?? .7) - .5);
+      const fade = ctx.createRadialGradient(light.x, y, size * .34, light.x, y, size * .5);
+      fade.addColorStop(0, "black");
+      fade.addColorStop(1, "transparent");
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.fillStyle = fade;
+      ctx.fillRect(light.x - size / 2, y - size / 2, size, size);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    for (const layer of stamps) {
+      const f = frames.get(layer);
+      const image = images.get(layer.sheet);
+      if (f != null && image) drawLayer(ctx, image, layer, f, stamp, minWidth);
+    }
   };
   const tick = (now: number) => {
     if (ended) return;
@@ -226,24 +352,20 @@ export function playWinTierFx(o: PlayOptions): FxRun {
     if (t >= total + 0.3) return end();
     if (!rose) { rose = true; sound?.winFx("rise", tierKey, impactAt); }
     if (!hit && t >= impactAt) { hit = true; sound?.winFx("impact", tierKey); }
-    if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
-      for (const layer of layers) {
-        const f = layerFrame(layer, t);
-        const image = o.tiers.images.get(layer.sheet);
-        if (f !== null && image) drawLayer(ctx, image, layer, f, tile, Math.min(width, height * 1.2) * 0.28);
-      }
-    }
+    render(t);
     const amp = o.reducedMotion ? 0 : shakeAmplitude(tierKey, t);
     if (amp > 0) {
+      shaking = true;
       o.host.style.transform = `translate(${(Math.random() - 0.5) * 2 * amp}px, ${(Math.random() - 0.5) * 2 * amp}px)`;
-    } else {
+    } else if (shaking) {
+      shaking = false;
       o.host.style.transform = originalTransform;
     }
     frameId = requestAnimationFrame(tick);
   };
   canvas.addEventListener("pointerdown", end);
-  frameId = requestAnimationFrame(tick);
+  document.addEventListener("visibilitychange", onVisibility);
+  if (document.hidden) end();
+  else frameId = requestAnimationFrame(tick);
   return { done, skip: end };
 }

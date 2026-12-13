@@ -1,0 +1,54 @@
+.cutin-notice .cutin-frame[data-motif] {
+  box-shadow: 0 0 0 3px var(--motif), 0 5px 0 var(--cocoa), 0 0 1rem var(--motif);
+}
+.cutin-frame[data-motif] svg {
+  position: absolute;
+  left: -10%;
+  bottom: -7%;
+  width: 42%;
+  box-sizing: border-box;
+  padding: 5%;
+  border-radius: 50%;
+  background: var(--motif);
+  box-shadow: 0 0 0 2px var(--cocoa), 0 3px 0 var(--cocoa);
+  stroke: var(--cocoa);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.cutin-frame[data-motif] svg + svg {
+  left: -22%;
+  bottom: 75%;
+  width: 24%;
+  padding: 0;
+  stroke: var(--motif);
+  stroke-width: 3;
+  background: none;
+  box-shadow: none;
+}
+.cutin-frame[data-motif] svg:last-child {
+  left: 62%;
+  bottom: 104%;
+  width: 19%;
+  animation-delay: 100ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduce"]) .cutin-frame[data-motif] svg:first-of-type {
+    animation: motif-stamp 280ms ease-out both;
+  }
+  html:not([data-motion="reduce"]) .cutin-frame[data-motif] svg + svg {
+    animation-name: motif-rise;
+    animation-duration: min(900ms, var(--cutin-ms));
+    animation-fill-mode: both;
+  }
+  @keyframes motif-stamp {
+    from { transform: rotate(-24deg) scale(.5); }
+    65% { transform: rotate(6deg) scale(1.12); }
+  }
+  @keyframes motif-rise {
+    from { transform: translateY(50%) scale(.5); opacity: 0; }
+    30%, 70% { opacity: 1; }
+    to { transform: translateY(-60%) rotate(18deg); opacity: 0; }
+  }
+}

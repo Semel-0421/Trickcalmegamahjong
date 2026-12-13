@@ -72,6 +72,20 @@ function chain(n: number) {
 }
 
 describe("director", () => {
+  it("shares the boundary layout and recomputes it on a new snapshot", async () => {
+    const { director, sink } = setup();
+    const [first, second] = chain(2);
+    director.push(first, { reconnect: true });
+    const before = sink.current;
+    director.push(second);
+    await director.idle();
+    const step = sink.steps[0];
+    if (!("from" in step)) throw Error("expected draw");
+    expect(step.from).toBe(before);
+    expect(step.to).not.toBe(before);
+    expect(step.to).toEqual(layout(second.view));
+  });
+
   it("caps the non-win overlay wait without cutting the scene animation short", async () => {
     vi.useFakeTimers();
     try {

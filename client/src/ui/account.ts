@@ -181,7 +181,7 @@ export function accountDialog(account: Account): HTMLDialogElement {
  * Home-screen account strip. Logged out: provider login links (only for configured providers) beside the
  * unchanged guest start. Logged in: nickname, record summary and a menu. Always: the privacy notice link.
  */
-export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
+export function accountPanel(lobbyTools?: HTMLElement) {
   const root = document.createElement("div");
   root.className = "home-account";
   const progression = document.createElement("span");
@@ -282,22 +282,27 @@ export function accountPanel(lobbyTools?: HTMLElement): HTMLElement {
   render(getAccount(), getProgress());
   maybePrompt(getAccount());
   if (getAccount()) void refreshProgress();
-  let seen = false;
+  let disposed = false;
   const unsubscribe = subscribeAccount(account => {
-    seen ||= root.isConnected;
-    if (seen && !root.isConnected) { unsubscribe(); unsubProg(); return; }
     if (account) void refreshProgress();
     else setProgress(null);
     render(account, getProgress());
     maybePrompt(account);
   });
   const unsubProg = subscribeProgress(progress => {
-    seen ||= root.isConnected;
-    if (seen && !root.isConnected) { unsubscribe(); unsubProg(); return; }
     render(getAccount(), progress);
   });
-  void fetchProviders().then(found => { providers = found; render(getAccount(), getProgress()); });
-  return root;
+  void fetchProviders().then(found => {
+    if (disposed) return;
+    providers = found;
+    render(getAccount(), getProgress());
+  });
+  function dispose() {
+    disposed = true;
+    unsubscribe();
+    unsubProg();
+  }
+  return Object.assign(root, { dispose });
 }
 
 /** Test hook: the first-login prompt shows once per page load. */

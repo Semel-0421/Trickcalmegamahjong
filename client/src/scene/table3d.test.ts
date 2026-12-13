@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from "three";
+import { BoxGeometry, Group, InstancedMesh, LineSegments, type Material, Mesh, MeshStandardMaterial, Scene, Texture, Vector3 } from "three";
 import { dealtView, winEvent } from "./fixtures";
 import { layout } from "./layout";
 import { CALL_HIGHLIGHT, createTableScene, type RendererLike } from "./table3d";
@@ -34,6 +34,36 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 const pickKey = [...layout(dealtView())].find(([, v]) => v.zone === "dora")![0];
 const pickTile = Number(pickKey.slice(1));
 
+it("releases discarded face and outline resources across repeated table resets", () => {
+  const render = vi.fn<(world: Scene) => void>();
+  const canvas = document.createElement("canvas");
+  document.body.append(canvas);
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  const scene = createTableScene(canvas, {
+    renderer: { ...fakeRenderer(), render }, lowSpec: true, autoRun: false,
+  })!;
+  const slots = layout(dealtView());
+  scene.highlightTiles([pickTile]);
+  for (let i = 0; i < 5; i++) {
+    scene.snap(slots);
+    scene.tick(i * 16);
+    const mesh = render.mock.calls[0][0].children.find(c => c.userData.tile === pickTile) as Mesh;
+    const line = mesh.children.find(c => c.name === "callOutline") as LineSegments;
+    const edges = vi.spyOn(line.geometry, "dispose");
+    const stroke = vi.spyOn(line.material as Material, "dispose");
+    const materials = mesh.material as Material[];
+    const face = vi.spyOn(materials[4], "dispose");
+    const back = vi.spyOn(materials[5], "dispose");
+    scene.snap(new Map());
+    expect(edges).toHaveBeenCalledOnce();
+    expect(stroke).toHaveBeenCalledOnce();
+    expect(face).toHaveBeenCalledOnce();
+    expect(back).not.toHaveBeenCalled();
+  }
+  scene.dispose();
+  canvas.remove();
+});
+
 describe("table3d", () => {
   it("keeps small high-density phone tiles sharper within the low-spec pixel budget", () => {
     const ratio = vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
@@ -66,6 +96,119 @@ describe("table3d", () => {
       expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
     } finally {
       scene.dispose();
+    }
+  });
+
+  it("batches only hidden faces and leaves the plate texture unchanged between pulses", () => {
+    const canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+    const render = vi.fn<(scene: Scene) => void>();
+    const scene = createTableScene(canvas, { renderer: { ...fakeRenderer(), render }, lowSpec: true, autoRun: false })!;
+    try {
+      const slots = layout(dealtView({ riichi: [true, false, false, false] }));
+      scene.snap(slots);
+      scene.setPanel({ round: "동1국", wallRemaining: 69, honba: 0, sticks: 1, dealer: 0, me: 0,
+        scores: [25000, 25000, 25000, 25000], winds: ["동", "남", "서", "북"], riichi: [true, false, false, false], acting: [1] });
+      scene.tick(0);
+      const children = render.mock.calls[0][0].children;
+      const batch = children.find(c => c instanceof InstancedMesh)!;
+      expect(batch.count).toBe([...slots.values()].filter(s => s.tile === null && s.zone !== "stick").length);
+      const plate = children.find(c => c instanceof Mesh && c.material.map?.isCanvasTexture) as Mesh;
+      const map = (plate.material as MeshStandardMaterial).map!;
+      const version = map.version;
+      scene.setPanel({ round: "동1국", wallRemaining: 69, honba: 0, sticks: 1, dealer: 0, me: 0,
+        scores: [25000, 25000, 25000, 25000], winds: ["동", "남", "서", "북"], riichi: [true, false, false, false], acting: [1] });
+      scene.tick(180);
+      expect(map.version).toBe(version);
+      for (const wallRemaining of [68, 67, 66]) {
+        scene.setPanel({ round: "E1", wallRemaining, honba: 0, sticks: 1, dealer: 0, me: 0,
+          scores: [25000, 25000, 25000, 25000], winds: ["E", "S", "W", "N"], riichi: [true, false, false, false], acting: [2] });
+      }
+      expect(map.version).toBe(version);
+      scene.tick(190);
+      expect(map.version).toBe(version + 1);
+      scene.snap(new Map());
+      scene.tick(200);
+      expect(batch.count).toBe(0);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+    }
+  });
+
+  it("ignores duplicate canvas sizes but reacts to display density changes", () => {
+    const renderer = { ...fakeRenderer(), setSize: vi.fn() };
+    const scene = createTableScene(document.createElement("canvas"), { renderer, lowSpec: true, autoRun: false })!;
+    try {
+      renderer.setSize.mockClear();
+      scene.resize(568, 320);
+      scene.resize(568, 320);
+      expect(renderer.setSize).toHaveBeenCalledTimes(1);
+      vi.stubGlobal("devicePixelRatio", 3);
+      scene.resize(568, 320);
+      expect(renderer.setSize).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      scene.dispose();
+    }
+  });
+
+  it("uses observed visibility without flushing layout during a frame", () => {
+    const canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    const renderer = fakeRenderer();
+    const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false })!;
+    const width = vi.spyOn(canvas, "clientWidth", "get");
+    try {
+      scene.observedVisible = false;
+      scene.tick(0);
+      scene.observedVisible = true;
+      scene.tick(16);
+      expect(renderer.renders).toBe(0);
+      scene.tick(32);
+      expect(renderer.renders).toBe(1);
+      expect(width).not.toHaveBeenCalled();
+    } finally {
+      scene.dispose();
+      canvas.remove();
+    }
+  });
+
+  it("finishes hidden moves and dice without timers and repaints the cached board on return", async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    const renderer = fakeRenderer();
+    const scene = createTableScene(canvas, { renderer, lowSpec: true, sfx: { play: vi.fn() },
+      models: async () => ({}), faces: async () => null })!;
+    try {
+      scene.observedVisible = true;
+      scene.resize(568, 320);
+      const step = stepFor("deal", dealtEvent);
+      if (!("from" in step)) throw new Error("Missing deal layout");
+      scene.snap(step.from);
+      vi.advanceTimersByTime(16);
+      const deal = scene.animate(step);
+      const dice = scene.rollDice([[1, 2], [3, 4]]);
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.all([deal, dice]);
+      expect(scene.diceState().visible).toBe(false);
+      await scene.animate(stepFor("draw", { DrewHidden: { seat: 1 } }));
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(4000);
+      expect(renderer.renders).toBe(1);
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(32);
+      expect(renderer.renders).toBe(2);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+      hidden.mockRestore();
+      vi.useRealTimers();
     }
   });
 
@@ -125,7 +268,9 @@ describe("table3d", () => {
       expect(tiles[13].userData.tile).toBe(13);
       expect(tiles[0].scale.x).toBeCloseTo(width * 1.1);
       expect(tiles[1].position.distanceTo(tiles[0].position)).toBeCloseTo(spacing * 1.1);
+      const face = vi.spyOn(((tiles[0] as Mesh).material as Material[])[4], "dispose");
       cleanup();
+      expect(face).toHaveBeenCalledOnce();
       expect(setPixelRatio).toHaveBeenLastCalledWith(1);
       expect(rendered!.children.some(item => item.name === "win-reveal-tile")).toBe(false);
       expect(scene.meshVisible("t0")).toBe(false);
@@ -387,7 +532,34 @@ describe("table3d", () => {
     canvas.remove();
   });
 
-  it("keeps shadows when the first 3s stay at 40ms or faster", () => {
+  it("rechecks mobile load after a fast first window and respects a manual override", () => {
+    const canvas = document.createElement("canvas");
+    vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+    document.body.append(canvas);
+    const onAutoLowSpec = vi.fn();
+    const scene = createTableScene(canvas, {
+      renderer: fakeRenderer(), lowSpec: false, autoRun: false, watchPerf: true, onAutoLowSpec,
+    })!;
+    try {
+      scene.resize(568, 320);
+      for (let t = 0; t <= 3000; t += 20) scene.tick(t);
+      expect(onAutoLowSpec).not.toHaveBeenCalled();
+      for (let t = 3050; t <= 6000; t += 50) scene.tick(t);
+      expect(onAutoLowSpec).toHaveBeenCalledTimes(1);
+      scene.setLowSpec(false);
+      for (let t = 6050; t <= 9100; t += 50) scene.tick(t);
+      expect(onAutoLowSpec).toHaveBeenCalledTimes(1);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+    }
+  });
+
+  it.each([
+    [1280, 720, 40, true],
+    [568, 320, 33, true],
+    [568, 320, 34, false],
+  ] as const)("selects shadows for %dx%d at %d ms per frame", (width, height, ms, shadows) => {
     const renderer = { ...fakeRenderer(), shadowMap: { enabled: true } };
     const canvas = document.createElement("canvas");
     vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
@@ -395,9 +567,9 @@ describe("table3d", () => {
     const scene = createTableScene(canvas, {
       renderer, lowSpec: false, autoRun: false, watchPerf: true,
     })!;
-    scene.tick(0);
-    for (let t = 40; t <= 3040; t += 40) scene.tick(t);
-    expect(renderer.shadowMap.enabled).toBe(true);
+    scene.resize(width, height);
+    for (let t = 0; t <= 3040; t += ms) scene.tick(t);
+    expect(renderer.shadowMap.enabled).toBe(shadows);
     scene.dispose();
     canvas.remove();
   });
@@ -412,6 +584,222 @@ import type { Step } from "./director";
 
 const base = () => dealtView({ my_draw: 13, legal_actions: [] });
 
+it("restores phone sharpness while the dice rest and after an interrupted deal", async () => {
+  vi.stubGlobal("devicePixelRatio", 2);
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  document.body.append(canvas);
+  const renderer = Object.assign(fakeRenderer(), { setPixelRatio: vi.fn() });
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false,
+    models: async () => ({}), faces: async () => null, sfx: { play: vi.fn() } })!;
+  try {
+    scene.resize(568, 320);
+    const wall = layout(base());
+    scene.snap(wall);
+    const render = vi.spyOn(renderer, "render");
+    const roll = scene.rollDice([[2, 5]]);
+    scene.tick(0);
+    const batch = render.mock.calls[0][0].children.find(c => c instanceof InstancedMesh)!;
+    const version = batch.instanceMatrix.version;
+    scene.tick(200);
+    expect(batch.instanceMatrix.version).toBe(version);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+    scene.tick(STEP_MS.diceOnce);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    scene.tick(850);
+    expect(scene.diceState().tops).toEqual([2, 5]);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1.5);
+    const count = renderer.renders;
+    scene.tick(960);
+    expect(renderer.renders).toBe(count);
+    scene.tick(1400);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    scene.tick(1650);
+    await roll;
+    scene.tick(1700);
+    expect(scene.diceState().visible).toBe(false);
+    const deal = scene.animate(stepFor("deal", dealtEvent));
+    scene.tick(1720);
+    expect(batch.instanceMatrix.version).toBeGreaterThan(version);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1);
+    scene.snap(layout(base()));
+    await deal;
+    scene.tick(1740);
+    expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(1.5);
+    expect(scene.meshCount()).toBe(136);
+  } finally {
+    scene.dispose();
+    canvas.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("stops redrawing the held win pose and restores the normal frame on flush", async () => {
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  document.body.append(canvas);
+  const renderer = fakeRenderer();
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false, sfx: { play: vi.fn() } })!;
+  try {
+    scene.resize(568, 320);
+    scene.snap(layout(base()));
+    const win = scene.animate({ kind: "win", event: winEvent(0), tier: 4, index: 0 });
+    scene.tick(0);
+    scene.tick(500);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    scene.tick(800);
+    scene.tick(850);
+    const count = renderer.renders;
+    scene.tick(1000);
+    expect(renderer.renders).toBe(count);
+    scene.flush();
+    await win;
+    scene.tick(1100);
+    expect(renderer.renders).toBeGreaterThan(count);
+    expect(canvas.style.filter).toBe("");
+  } finally {
+    scene.dispose();
+    canvas.remove();
+  }
+});
+
+it.each([2, 5] as const)("composites tier %i phone wins without resizing and still paints the tile flip", async tier => {
+  vi.useFakeTimers();
+  vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  document.body.append(canvas);
+  const renderer = Object.assign(fakeRenderer(), { setPixelRatio: vi.fn() });
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false,
+    models: async () => ({}), faces: async () => null, sfx: { play: vi.fn() } })!;
+  try {
+    scene.resize(568, 320);
+    scene.snap(layout(base()));
+    const event = winEvent(0);
+    if (!("Win" in event)) throw new Error("Expected win");
+    Object.assign(event.Win, { from: null, hand: [...base().my_hand, 13], win_tile: 13 });
+    const cleanup = scene.revealWin!(event.Win)!;
+    const initialScale = canvas.style.scale;
+    const initial = canvas.style.translate;
+    renderer.setPixelRatio.mockClear();
+    const win = scene.animate({ kind: "win", event, tier, index: 0 });
+    scene.tick(0);
+    const count = renderer.renders;
+    scene.tick(100);
+    expect(renderer.renders).toBe(count);
+    expect(canvas.style.translate).not.toBe(initial);
+    if (tier === 5) expect(Number(canvas.style.scale)).toBeGreaterThan(1);
+    await vi.advanceTimersByTimeAsync(450);
+    scene.tick(450);
+    scene.tick(550);
+    expect(renderer.renders).toBeGreaterThan(count);
+    scene.flush();
+    await win;
+    cleanup();
+    expect(canvas.style.translate).toBe(initial);
+    expect(canvas.style.scale).toBe(initialScale);
+    expect(renderer.setPixelRatio).not.toHaveBeenCalled();
+  } finally {
+    scene.dispose();
+    canvas.remove();
+    vi.useRealTimers();
+  }
+});
+
+it("reuses the idle phone frame without delaying input or a moving tile", async () => {
+  const canvas = document.createElement("canvas");
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  document.body.append(canvas);
+  const renderer = fakeRenderer();
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false, sfx: { play: vi.fn() } })!;
+  try {
+    scene.resize(568, 320);
+    const step = stepFor("draw", { DrewHidden: { seat: 1 } });
+    if (!("from" in step)) throw new Error("Expected a tile move");
+    scene.snap(step.from);
+    scene.tick(0);
+    scene.tick(16);
+    expect(renderer.renders).toBe(1);
+    scene.highlightKind(3);
+    scene.tick(32);
+    expect(renderer.renders).toBe(2);
+    const done = scene.animate(step);
+    scene.tick(48);
+    scene.tick(64);
+    expect(renderer.renders).toBe(4);
+    scene.tick(400);
+    await done;
+    scene.tick(416);
+    expect(renderer.renders).toBe(6);
+    scene.tick(1400);
+    expect(renderer.renders).toBe(6);
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    scene.tick(1416);
+    expect(renderer.renders).toBe(7);
+  } finally {
+    scene.dispose();
+    canvas.remove();
+  }
+});
+
+it("moves a single projected discard over a cached board and drops stale flights on interruption", async () => {
+  const canvas = document.createElement("canvas");
+  const wrap = document.createElement("div");
+  wrap.append(canvas);
+  document.body.append(wrap);
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  const renderer = fakeRenderer();
+  const scene = createTableScene(canvas, { renderer, lowSpec: true, autoRun: false,
+    models: async () => ({}), faces: async () => null, sfx: { play: vi.fn() } })!;
+  const fill = vi.fn();
+  const ctx = { fill, setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    closePath() {}, save() {}, clip() {}, transform() {}, drawImage() {}, restore() {} };
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  try {
+    scene.resize(568, 320);
+    const step = stepFor("discard", { Discarded: { seat: 1, tile: 80, tsumogiri: false, riichi: false } });
+    if (!("from" in step)) throw new Error("Expected a tile move");
+    scene.snap(step.from);
+    const first = scene.animate(step);
+    scene.tick(0);
+    const layer = wrap.querySelector<HTMLElement>(".flight-tile")!;
+    const start = layer.style.transform;
+    scene.tick(80);
+    expect(layer.style.transform).not.toBe(start);
+    expect(fill).toHaveBeenCalled();
+    expect(renderer.renders).toBe(1);
+    scene.flush();
+    expect(wrap.querySelector(".flight-tile")).toBeNull();
+    scene.snap(step.from);
+    const second = scene.animate(step);
+    scene.tick(110);
+    await first;
+    expect(wrap.querySelectorAll(".flight-tile")).toHaveLength(1);
+    scene.tick(350);
+    await flush();
+    scene.tick(450);
+    await second;
+    expect(wrap.querySelector(".flight-tile")).not.toBeNull();
+    scene.tick(466);
+    expect(wrap.querySelector(".flight-tile")).toBeNull();
+    expect(scene.meshVisible("t80")).toBe(true);
+    const draw = stepFor("draw", { Drew: { seat: 0, tile: 50 } });
+    if (!("from" in draw)) throw new Error("Expected a draw");
+    scene.snap(draw.from);
+    const local = scene.animate(draw);
+    scene.tick(500);
+    const count = renderer.renders;
+    scene.tick(545);
+    expect(renderer.renders).toBe(count);
+    expect(wrap.querySelector(".flight-tile")).toBeNull();
+    scene.flush();
+    await local;
+  } finally {
+    scene.dispose();
+    wrap.remove();
+  }
+});
+
 function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): Step {
   let from = base();
   if (kind === "call") from = applyEvent(from, { Discarded: { seat: 0, tile: 13, tsumogiri: true, riichi: false } });
@@ -423,6 +811,35 @@ function stepFor(kind: Extract<Step, { from: unknown }>["kind"], event: Event): 
   }
   return { kind, event, from: fromLayout, to: layout(to) } as Step;
 }
+
+it("restores phone resolution when a call lands or is interrupted", async () => {
+  vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
+  const canvas = document.createElement("canvas");
+  document.body.append(canvas);
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(568);
+  const setPixelRatio = vi.fn();
+  const scene = createTableScene(canvas, { renderer: { ...fakeRenderer(), setPixelRatio },
+    lowSpec: true, autoRun: false, sfx: { play: vi.fn() } })!;
+  const step = stepFor("call", { Called: { seat: 1, meld: { Pon: { tiles: [13, 20, 21], called: 13, from: 0 } } } });
+  if (!("from" in step)) throw new Error("Expected a call");
+  try {
+    scene.resize(568, 320);
+    for (const start of [0, 1000]) {
+      scene.snap(step.from);
+      const done = scene.animate(step);
+      scene.tick(start);
+      expect(setPixelRatio).toHaveBeenLastCalledWith(1);
+      if (start) scene.snap(step.to);
+      else scene.tick(start + STEP_MS.call + 1);
+      await done;
+      scene.tick(start + 500);
+      expect(setPixelRatio).toHaveBeenLastCalledWith(1.5);
+    }
+  } finally {
+    scene.dispose();
+    canvas.remove();
+  }
+});
 
 const cases: [Parameters<typeof stepFor>[0], Event, number][] = [
   ["deal", dealtEvent, STEP_MS.deal + STEP_MS.wallBreak],
@@ -452,6 +869,30 @@ async function runToEnd(scene: ReturnType<typeof createTableScene> & object, p: 
 }
 
 describe("animations", () => {
+  it("lifts only the played tile, then sounds the hit before settling it", async () => {
+    const sfx = { play: vi.fn() };
+    const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false, sfx })!;
+    const step = stepFor("discard", { Discarded: { seat: 0, tile: 3, tsumogiri: false, riichi: false } });
+    if (!("from" in step)) throw new Error("Expected a tile move");
+    scene.snap(step.from);
+    const done = scene.animate(step);
+    scene.tick(0);
+    scene.tick(110);
+    expect(scene.meshPosition("t3")!.y).toBeGreaterThan(step.from.get("t3")!.pos[1]);
+    expect(scene.meshPosition("t4")!.y).toBeCloseTo(step.from.get("t4")!.pos[1]);
+    expect(sfx.play).not.toHaveBeenCalled();
+    scene.tick(220);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(sfx.play).toHaveBeenCalledExactlyOnceWith("discard");
+    const contact = scene.meshPosition("t3")!.y;
+    scene.tick(250);
+    expect(scene.meshPosition("t3")!.y).toBeGreaterThan(contact);
+    scene.tick(280);
+    await done;
+    expect(scene.meshPosition("t3")!.y).toBeCloseTo(contact);
+    scene.dispose();
+  });
+
   it.each(cases)("each Step.kind resolves within its duration at speed 1: %s %#", async (kind, event, ms) => {
     const sfx = { play: vi.fn() };
     const scene = createTableScene(document.createElement("canvas"), { renderer: fakeRenderer(), lowSpec: true, autoRun: false, sfx })!;
@@ -462,6 +903,7 @@ describe("animations", () => {
     expect(elapsed).toBeGreaterThan(0);
     if ("to" in step) expect(scene.meshCount()).toBe(step.to.size);
     expect(sfx.play).toHaveBeenCalledTimes(1);
+    if (kind === "call") expect(sfx.play).toHaveBeenCalledWith("pon");
     scene.dispose();
   });
 

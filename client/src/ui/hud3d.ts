@@ -121,31 +121,42 @@ export function matchMetaText(state: AppState): string {
  */
 export function hud3d(
   view: PlayerView, state: AppState, clock: (turnMs: number, reserveMs: number) => HTMLElement,
+  idleCards?: Map<number, { key: string; card: HTMLElement }>,
+  localTitle = getEquippedCosmetics().title,
 ): HTMLElement[] {
   const out: HTMLElement[] = [];
   for (let seat = 0; seat < 4; seat++) {
+    const notice = state.profiles.abilities.find(entry => entry.seat === seat);
+    const nickname = seatName(state.room, seat);
+    const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
+    const equippedTitle = seat === view.seat ? localTitle : null;
+    // Timers, pose queues and ability notices need fresh lifetimes.
+    const idle = idleCards && !notice && !state.profiles.motions[seat]?.length
+      && !state.timer?.acting.includes(seat);
+    const key = idle && JSON.stringify([view.seat, view.dealer, view.riichi[seat], nickname,
+      apostle?.name, view.sp[seat], view.uses_left[seat], equippedTitle]);
+    const cached = idleCards?.get(seat);
+    if (cached && key === cached.key) {
+      out.push(cached.card);
+      continue;
+    }
     const card = el("section", `seat-card seat-pos-${slots[rel(seat, view.seat)]}`);
     card.dataset.slot = slots[rel(seat, view.seat)];
     card.dataset.seat = String(seat);
     if (seat === view.seat) card.classList.add("me");
     if (seat === view.dealer) card.classList.add("dealer");
     if (view.riichi[seat]) card.classList.add("riichi");
-    const apostle = state.catalog.find(entry => entry.name === state.room?.seats[seat].apostle);
     card.append(apostle ? profilePortrait(apostle, state.profiles.motions[seat]) : el("span", "seat-empty"));
     if (apostle) card.append(seatGauge(view, seat));
-    const nickname = seatName(state.room, seat);
     const label = el("span", "seat-nickname", nickname);
     label.setAttribute("aria-hidden", "true");
     label.title = nickname;
     card.append(label);
-    if (seat === view.seat) {
-      const equippedTitle = getEquippedCosmetics().title;
-      if (equippedTitle) {
-        const titleBadge = el("span", "seat-title", `«${equippedTitle}»`);
-        titleBadge.setAttribute("aria-hidden", "true");
-        titleBadge.title = equippedTitle;
-        card.append(titleBadge);
-      }
+    if (equippedTitle) {
+      const titleBadge = el("span", "seat-title", `«${equippedTitle}»`);
+      titleBadge.setAttribute("aria-hidden", "true");
+      titleBadge.title = equippedTitle;
+      card.append(titleBadge);
     }
     const name = nickname + (seat === view.seat ? " (나)" : "");
     card.tabIndex = 0;
@@ -160,9 +171,17 @@ export function hud3d(
       // My countdown sits above the hand, not on the corner card.
       if (seat !== view.seat) card.append(clock(state.timer.turn_ms_left[seat], state.timer.reserve_ms_left[seat]));
     }
-    showProfileAbility(card, state.profiles.abilities.find(notice => notice.seat === seat));
+    showProfileAbility(card, notice);
+    if (key) idleCards?.set(seat, { key, card });
+    else idleCards?.delete(seat);
     out.push(card);
   }
+  if (!idleCards) out.push(matchPanel(view, state));
+  out.push(el("p", "table-hint", hintText(view)));
+  return out;
+}
+
+export function matchPanel(view: PlayerView, state: AppState): HTMLElement {
   const panel = el("section", "hud-info");
   panel.append(el("p", "hud-match-meta", matchMetaText(state)));
   const doraRow = el("div", "hud-dora");
@@ -176,6 +195,5 @@ export function hud3d(
     el("span", "hud-honba-count", `연장봉 × ${view.honba}`),
   );
   panel.append(doraRow, counts);
-  out.push(panel, el("p", "table-hint", hintText(view)));
-  return out;
+  return panel;
 }

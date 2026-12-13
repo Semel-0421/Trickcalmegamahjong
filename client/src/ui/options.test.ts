@@ -98,8 +98,12 @@ describe("volume wiring", () => {
       createOscillator: () => ({ ...node(), frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, start() {}, stop() {} }),
     };
     const sfx = new Sfx(() => false, () => ctx as unknown as AudioContext);
+    const buffers = vi.spyOn(ctx, "createBuffer");
+    sfx.prepare();
+    expect(gains).toHaveLength(0);
     sfx.setVolume(0.25);
     sfx.play("discard");
+    expect(buffers).toHaveBeenCalledOnce();
     const master = gains.find(g => g.to === destination)!;
     expect(master.gain.value).toBe(0.25);
     openOptions(null);

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" fill="#ffd677">
+  <defs>
+    <path id="star" d="M0-12Q1-2 9 0Q1 2 0 12Q-1 2-9 0Q-1-2 0-12Z"/>
+    <path id="leaf" d="M0 0Q-16-4-14-15Q-4-15 0 0"/>
+  </defs>
+  <use href="#star" x="14" y="38"/>
+  <use href="#star" x="104" y="61"/>
+  <use href="#star" transform="translate(41 11) scale(.58)" fill="#fffdf7"/>
+  <use href="#star" transform="translate(84 87) scale(.66)" fill="#fffdf7"/>
+  <use href="#leaf" transform="translate(35 29)"/>
+  <use href="#leaf" transform="translate(84 71) rotate(180)"/>
+  <path d="M89 30l14-17-7 16zm-58 39L13 85l10-16z" fill="#fffdf7"/>
+  <circle cx="12" cy="61" r="2.6"/><circle cx="107" cy="37" r="3"/>
+  <circle cx="66" cy="9" r="2" fill="#fffdf7"/><circle cx="51" cy="90" r="2"/>
+</svg>

@@ -50,7 +50,10 @@ export function tenpaiDiscards(view: PlayerView, waits: WaitsFn): Set<TileId> {
 }
 
 /** "대기" button on the right of the hand; opens the wait tiles with unseen counts. */
-export function waitHint(list: { kind: number; left: number }[], summary = "", hans: Map<number, number | null> = new Map()): HTMLElement | null {
+export function waitHint(
+  list: { kind: number; left: number }[],
+  details?: () => { summary: string; hans: Map<number, number | null> },
+): HTMLElement | null {
   if (!list.length) return null;
   const box = document.createElement("div");
   box.className = "wait-hint";
@@ -64,31 +67,35 @@ export function waitHint(list: { kind: number; left: number }[], summary = "", h
   panel.hidden = true;
   panel.setAttribute("role", "list");
   panel.setAttribute("aria-label", "화료 대기패");
-  for (const { kind, left } of list) {
-    const item = document.createElement("span");
-    item.className = "wait-hint-tile";
-    item.setAttribute("role", "listitem");
-    item.setAttribute("aria-label", `${tileLabel(kind)} 남은 ${left}장`);
-    if (left === 0) item.classList.add("is-dead");
-    const count = document.createElement("span");
-    count.className = "wait-hint-left";
-    count.textContent = `${left}`;
-    item.append(tileFace(kind * 4), count);
-    if (hans.has(kind)) {
-      const han = hans.get(kind);
-      const tag = document.createElement("span");
-      tag.className = "wait-hint-han";
-      tag.textContent = han === null || han === undefined ? "역없음" : `${han}판`;
-      item.append(tag);
+  // The WASM scoring previews and hidden tile nodes are only needed on first open.
+  toggle.addEventListener("click", () => {
+    const { summary, hans } = details?.() ?? {};
+    for (const { kind, left } of list) {
+      const item = document.createElement("span");
+      item.className = "wait-hint-tile";
+      item.setAttribute("role", "listitem");
+      item.setAttribute("aria-label", `${tileLabel(kind)} 남은 ${left}장`);
+      if (left === 0) item.classList.add("is-dead");
+      const count = document.createElement("span");
+      count.className = "wait-hint-left";
+      count.textContent = `${left}`;
+      item.append(tileFace(kind * 4), count);
+      if (hans?.has(kind)) {
+        const han = hans.get(kind);
+        const tag = document.createElement("span");
+        tag.className = "wait-hint-han";
+        tag.textContent = han === null || han === undefined ? "역없음" : `${han}판`;
+        item.append(tag);
+      }
+      panel.append(item);
     }
-    panel.append(item);
-  }
-  if (summary) {
-    const line = document.createElement("p");
-    line.className = "wait-hint-yaku";
-    line.textContent = summary;
-    panel.append(line);
-  }
+    if (summary) {
+      const line = document.createElement("p");
+      line.className = "wait-hint-yaku";
+      line.textContent = summary;
+      panel.append(line);
+    }
+  }, { once: true });
   toggle.addEventListener("click", () => {
     panel.hidden = !panel.hidden;
     toggle.setAttribute("aria-expanded", String(!panel.hidden));

@@ -51,6 +51,40 @@ test("win_overlay_shows_han_fu_points", () => {
   expect(next).toHaveBeenCalledOnce();
 });
 
+test("score counting preserves unchanged cells, settles and stops when dismissed", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("IntersectionObserver", undefined);
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => frames.push(fn));
+  const root = document.createElement("div");
+  document.body.append(root);
+  try {
+    root.append(handOverlay(win, initialState, vi.fn()));
+    const scores = root.querySelector(".result-scores")!;
+    const gain = scores.querySelector(".is-gain td:nth-child(2)")!;
+    const final = scores.textContent;
+    const unchanged = scores.querySelector("tbody tr td:nth-child(2)")!.firstChild;
+    frames.shift()!(0);
+    const zero = gain.firstChild;
+    frames.shift()!(100);
+    expect(gain.firstChild).toBe(zero);
+    frames.shift()!(800);
+    expect(gain.firstChild).toBe(zero);
+    expect(gain.textContent).not.toBe("0");
+    expect(scores.querySelector("tbody tr td:nth-child(2)")!.firstChild).toBe(unchanged);
+    frames.shift()!(1300);
+    expect(scores.textContent).toBe(final);
+    expect(scores.classList.contains("is-settled")).toBe(true);
+    root.replaceChildren(handOverlay(win, initialState, vi.fn()));
+    frames.shift()!(1400);
+    root.remove();
+    frames.shift()!(1500);
+    expect(frames).toHaveLength(0);
+  } finally {
+    root.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("deltas_from_server_event", () => {
   const result = handOverlay(win, initialState, vi.fn());
   expect(result.textContent).toContain("+1,234,500");

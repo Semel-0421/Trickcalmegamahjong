@@ -119,13 +119,14 @@ async function runSize(browser, w, h, fsPass) {
     await enterNickname(page);
     await page.waitForFunction(() => !document.querySelector("[data-create]").disabled, null, { timeout: 15000 });
     await page.click("[data-create]");
-    await page.waitForSelector(".room .apostle-picker", { timeout: 15000 });
+    await page.waitForSelector("[data-open-room-apostle]", { timeout: 15000 });
     await check(page, "room-picker-closed", w, h, fsPass);
     await page.locator("[data-room-settings]").click();
     await page.locator('.room-settings-dialog input[name="public"]').evaluate(input => { input.checked = false; });
     await page.locator('.room-settings-dialog input[name="대국 길이"][value="Tonpuu"]').evaluate(input => { input.checked = true; });
     await page.locator("[data-room-settings-ok]").click();
     await page.waitForFunction(() => document.querySelector(".room-settings")?.textContent.includes("비공개 방"));
+    await page.locator("[data-open-room-apostle]").click();
     await pickApostle(page);
     await check(page, "room-picker-open", w, h, fsPass);
     await page.locator(".room [data-select-apostle]:not([disabled])").click();

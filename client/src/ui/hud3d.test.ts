@@ -1,10 +1,11 @@
 import type { ApostleInfo } from "../protocol/ApostleInfo";
 import type { RoomInfo } from "../protocol/RoomInfo";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import type { PlayerView } from "../protocol/PlayerView";
 import { dealtView } from "../scene/fixtures";
 import { initialState, type AppState } from "../state";
 import { closeSeatPopover, hintText, hud3d, POPOVER_MS } from "./hud3d";
+import * as settings from "./settings";
 import { ownActions } from "./actions";
 
 const clock = () => document.createElement("div");
@@ -126,7 +127,9 @@ test("hint_follows_legal_actions", () => {
   expect(hintText(dealtView())).toContain("다른 사람");
 });
 
-test("selected apostle icon fills the seat profile", () => {
+test.each([false, true])("seat portrait selects the low-spec thumbnail only when requested (%s)", compact => {
+  const mode = vi.spyOn(settings, "lowSpecOn").mockReturnValue(compact);
+  onTestFinished(() => { mode.mockRestore(); });
   const yomi: ApostleInfo = {
     name: "요미", race: "미스틱", personality: "gloomy", eldain: true, starter: true,
     ability_name: "보름달", trigger: "", limit: "", effect: "", kind: "",
@@ -139,6 +142,8 @@ test("selected apostle icon fills the seat profile", () => {
   const cards = hud3d(dealtView(), { ...initialState, room, catalog: [yomi] }, clock);
   const icon = cards[0].querySelector(".apostle-portrait img");
   expect(icon?.getAttribute("src")).toBe("/apostles/portraits/yomi.webp");
+  expect(cards[0].querySelector("img.profile-thumbnail") !== null).toBe(compact);
+  expect(cards[0].querySelector("span.profile-frame") !== null).toBe(!compact);
   expect(cards[1].querySelector(".apostle-portrait")).toBeNull();
 });
 

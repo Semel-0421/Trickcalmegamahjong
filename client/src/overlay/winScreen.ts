@@ -4,7 +4,7 @@ import { WIN_TILE_IMPACT_MS, type OverlaySink } from "../scene/director";
 import { sideOf } from "./popup";
 import { PRESENTATION_MS } from "../scene/winTier";
 import { winFxPlan } from "../scene/winFxTier";
-import { lowSpecOn } from "../ui/settings";
+import { lowSpecOn, reducedMotionOn } from "../ui/settings";
 import { playWinTierFx, preloadWinFx, resolveWinFx } from "./winTierFx";
 import { resultStamp } from "./resultStamp";
 import { artFor } from "./art";
@@ -41,9 +41,11 @@ function text<K extends keyof HTMLElementTagNameMap>(tag: K, value: string): HTM
   return element;
 }
 
+const scoreFormat = new Intl.NumberFormat("ko-KR");
+
 function signed(value: number): string {
   const sign = value < 0 ? "−" : value > 0 ? "+" : "";
-  return sign + Math.abs(value).toLocaleString("ko-KR");
+  return sign + scoreFormat.format(Math.abs(value));
 }
 
 function tileRow(ids: number[]): HTMLElement {
@@ -70,7 +72,7 @@ function scoreTable(state: AppState, name: (seat: number) => string, deltas: num
     if (apostle) who.prepend(profilePortrait(apostle, state.profiles.motions[seat], true), " ");
     showProfileAbility(who, state.profiles.abilities.find(notice => notice.seat === seat));
     const deltaCell = text("td", signed(delta));
-    const scoreCell = text("td", `${scores[seat].toLocaleString("ko-KR")}점`);
+    const scoreCell = text("td", `${scoreFormat.format(scores[seat])}점`);
     if (delta !== 0) row.classList.add(delta > 0 ? "is-gain" : "is-loss");
     row.append(who, deltaCell, scoreCell);
     body.append(row);
@@ -81,7 +83,7 @@ function scoreTable(state: AppState, name: (seat: number) => string, deltas: num
   return table;
 }
 
-type ScoreCounter = { deltaCell: HTMLElement; scoreCell: HTMLElement; delta: number; after: number };
+type ScoreCounter = { shown?: number; deltaCell: HTMLElement; scoreCell: HTMLElement; delta: number; after: number };
 
 export const SCORE_COUNT_DELAY_MS = 350;
 export const SCORE_COUNT_MS = 900;
@@ -89,27 +91,34 @@ export const SCORE_COUNT_MS = 900;
 /** Rolls each delta up from 0 and each score from its old value to the new one, then flashes gains and losses. */
 function countUpScores(table: HTMLElement, counters: ScoreCounter[]): void {
   if (!counters.some(c => c.delta !== 0)) return;
-  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced || typeof requestAnimationFrame !== "function") {
+  if (reducedMotionOn() || typeof requestAnimationFrame !== "function") {
     table.classList.add("is-settled");
     return;
   }
   const paint = (t: number) => {
     for (const c of counters) {
       const shown = Math.round(c.delta * t);
-      c.deltaCell.textContent = signed(shown);
-      c.scoreCell.textContent = `${(c.after - c.delta + shown).toLocaleString("ko-KR")}점`;
+      if (c.delta === 0 || c.shown === shown) continue;
+      c.shown = shown;
+      // Both cells start with one text node. Keep it throughout the count.
+      c.deltaCell.firstChild!.nodeValue = signed(shown);
+      c.scoreCell.firstChild!.nodeValue = `${scoreFormat.format(c.after - c.delta + shown)}점`;
     }
   };
   // The DOM holds the final values until the first frame, so readers and tests see the settled numbers.
   let start: number | undefined;
+  const fps = lowSpecOn() ? 30 : 0;
+  let lastFrame = -1;
   const step = (now: number) => {
+    if (!table.isConnected) return;
     if (start === undefined) {
       start = now + SCORE_COUNT_DELAY_MS;
       table.classList.add("is-counting");
     }
     const t = Math.min(1, Math.max(0, (now - start) / SCORE_COUNT_MS));
-    paint(1 - (1 - t) ** 3);
+    const frame = Math.floor(t * SCORE_COUNT_MS * fps / 1000);
+    if (!fps || frame !== lastFrame || t === 1) paint(1 - (1 - t) ** 3);
+    lastFrame = frame;
     if (t < 1) requestAnimationFrame(step);
     else table.classList.replace("is-counting", "is-settled");
   };
@@ -146,6 +155,7 @@ function winnerArt(state: AppState, seat: number, label: string): HTMLElement {
 export function buildResultDialog(result: HandResult, state: AppState, next: () => void): HTMLElement {
   const layer = document.createElement("div");
   layer.className = "result-layer";
+  if (lowSpecOn()) layer.classList.add("compact-result");
   const panel = document.createElement("section");
   panel.className = "panel hand-result";
   panel.setAttribute("role", "dialog");
@@ -270,6 +280,14 @@ function yakumanArt(seat: Seat, apostle: string | undefined): HTMLElement {
   art.className = "yakuman-art";
   const file = apostle ? portraitFile(apostle) : undefined;
   if (file) {
+    if (lowSpecOn()) {
+      const image = new Image();
+      image.alt = apostle!;
+      image.decoding = "async";
+      image.src = import.meta.env.BASE_URL + "apostles/portraits/" + file + ".webp";
+      art.append(image);
+      return art;
+    }
     // First cell of the 4x4 pose sheet is the idle pose (512 px), sharper than the 128 px portrait.
     const pose = document.createElement("div");
     pose.className = "yakuman-pose";
@@ -301,13 +319,17 @@ export function makeWinScreen(
     const tsumo = win?.from === null;
     const plan = win && tier === 5 ? resolveYakuman(win.result, yakuName) : null;
     // Start loading the theme clip as soon as the yakuman win arrives (never at page load).
-    const hybrid = plan ? loadThemeShots(plan.theme) : null;
+    const reduced = reducedMotionOn();
+    const hybrid = plan && !reduced ? loadThemeShots(plan.theme) : Promise.resolve(null);
     // Video is the fallback when hybrid images are not ready (or video mode is forced).
-    const clip = plan ? hybrid!.then(shots => shots ? null : loadThemeClip(plan.theme.clip)) : null;
+    const clip = plan && !reduced ? hybrid.then(shots => shots ? null : loadThemeClip(plan.theme.clip)) : Promise.resolve(null);
     const layer = document.createElement("section");
     layer.className = "round-presentation";
     layer.dataset.tier = String(tier);
-    if (plan) layer.dataset.yakuman = plan.theme.id;
+    if (plan) {
+      layer.dataset.yakuman = plan.theme.id;
+      if (lowSpecOn()) layer.classList.add("compact-yakuman");
+    }
     layer.setAttribute("aria-live", "polite");
     layer.style.setProperty("--presentation-ms", `${PRESENTATION_MS[tier]}ms`);
     const title = document.createElement("h2");
@@ -315,7 +337,7 @@ export function makeWinScreen(
     if (win) title.dataset.side = sideOf(win.winner, mySeat());
     const reveal = document.createElement("div");
     reveal.className = "presentation-reveal";
-    if (win) {
+    if (!tableReveal && win) {
       const hand = handRow(win.hand);
       const tile = hand.querySelectorAll(".tile")[win.hand.lastIndexOf(win.win_tile)];
       tile?.classList.add("winning-tile");
@@ -323,7 +345,7 @@ export function makeWinScreen(
       const score = document.createElement("strong");
       score.textContent = `${nameFor(win.winner)} · ${win.deltas[win.winner].toLocaleString("ko-KR")}점`;
       reveal.append(hand, score);
-    } else if ("Draw" in event) {
+    } else if (!tableReveal && "Draw" in event) {
       for (const [seat, tenpai] of event.Draw.tenpai.entries()) {
         if (!tenpai) continue;
         const hand = handRow(event.Draw.hands[seat], `${nameFor(seat)} · 텐파이`);
@@ -336,22 +358,26 @@ export function makeWinScreen(
     layer.append(title);
     if (!tableReveal) layer.append(reveal);
     const stage = host();
-    if (stage) {
-      const rect = stage.getBoundingClientRect();
+    // Read the board before inserting either overlay. Both use the same viewport box.
+    const rect = stage?.getBoundingClientRect();
+    const anchor = win && stage ? DOMRect.fromRect(winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile)) : null;
+    if (rect) {
       Object.assign(layer.style, {
         top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px`,
       });
       document.body.append(layer);
     }
-    const anchor = win && stage ? winTileRect(win.winner, mySeat(), stage, win.from, win.win_tile, locateWinTile) : null;
     const impact = win && anchor ? document.createElement("div") : null;
     let revealTimer: ReturnType<typeof setTimeout> | undefined;
     let impactFrame = 0;
     if (impact && anchor && win) {
       if (tsumo && !tableReveal) impact.append(tileFace(win.win_tile));
       impact.classList.add("win-impact-tile");
+      if (lowSpecOn()) impact.classList.add("compact-impact");
       impact.setAttribute("aria-hidden", "true");
       const placeImpact = (rect: DOMRect) => {
+        // Share the moving projection with the sprite player during the camera move.
+        Object.assign(anchor, { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
         Object.assign(impact.style, {
           left: `${rect.left + rect.width / 2}px`, top: `${rect.top + rect.height / 2}px`,
           width: `${rect.width}px`,
@@ -361,7 +387,8 @@ export function makeWinScreen(
       if (locateWinTile) {
         const followTile = () => {
           const rect = locateWinTile(win.winner, win.from);
-          if (rect && rect.width > 0) placeImpact(rect);
+          if (rect && rect.width > 0 && (rect.x !== anchor.x || rect.y !== anchor.y
+              || rect.width !== anchor.width || rect.height !== anchor.height)) placeImpact(rect);
           impactFrame = requestAnimationFrame(followTile);
         };
         impactFrame = requestAnimationFrame(followTile);
@@ -380,8 +407,8 @@ export function makeWinScreen(
     const tiers = fx && win && stage ? resolveWinFx(fx.tier) : null;
     const fxRun = fx && tiers
       ? playWinTierFx({
-        host: layer, tile: anchor, plan: fx, tiers,
-        lowGraphics: lowSpecOn(), reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+        host: layer, hostRect: rect, tile: anchor, plan: fx, tiers,
+        lowGraphics: lowSpecOn(), reducedMotion: reduced,
       })
       : null;
     const skip = fx && stage && !plan ? new AbortController() : null;
@@ -412,10 +439,8 @@ export function makeWinScreen(
     }
     try {
       const duration = plan && stage && win
-        ? (fxRun?.done ?? Promise.resolve()).then(() => wait(LEAD_MS)).then(() => playYakuman(layer, plan, {
-          clip: clip!,
-          hybrid: hybrid!,
-          reducedMotion: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+        ? Promise.all([fxRun?.done, wait(LEAD_MS)]).then(() => playYakuman(layer, plan, {
+          clip, hybrid, reducedMotion: reduced,
           art: () => yakumanArt(win.winner, apostleOf(win.winner)),
           hand: () => {
             const row = handRow(win.hand);

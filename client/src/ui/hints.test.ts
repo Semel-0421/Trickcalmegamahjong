@@ -19,14 +19,23 @@ test("tenpai discards mark every tile of a kind whose discard leaves tenpai", ()
 });
 
 test("wait hint button toggles the wait panel", () => {
-  const hint = waitHint([{ kind: 13, left: 2 }, { kind: 16, left: 0 }])!;
+  let previews = 0;
+  const hint = waitHint([{ kind: 13, left: 2 }, { kind: 16, left: 0 }], () => {
+    previews++;
+    return { summary: "리치", hans: new Map([[13, 1]]) };
+  })!;
   const toggle = hint.querySelector<HTMLButtonElement>(".wait-hint-toggle")!;
   const panel = hint.querySelector<HTMLElement>(".wait-hint-panel")!;
   expect(panel.hidden).toBe(true);
+  expect(previews).toBe(0);
   toggle.click();
   expect(panel.hidden).toBe(false);
   expect(panel.querySelectorAll(".wait-hint-tile")).toHaveLength(2);
   expect(panel.querySelector(".is-dead")).not.toBeNull();
+  expect(panel.querySelector(".wait-hint-han")?.textContent).toBe("1판");
+  toggle.click();
+  toggle.click();
+  expect(previews).toBe(1);
   expect(waitHint([])).toBeNull();
 });
 

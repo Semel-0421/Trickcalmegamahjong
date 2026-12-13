@@ -140,11 +140,12 @@ button.hand-tile:not(:disabled):hover { background: var(--gold); }
   min-width: max(4.4rem, 9vw);
   min-height: max(2.75rem, 6vh);
   padding: .5rem .9rem;
-  border: 0;
-  border-radius: .4rem;
+  border: 2px solid var(--cocoa);
+  border-radius: var(--r-md) var(--r-md) .65rem .65rem;
+  box-shadow: inset 0 -4px color-mix(in srgb, var(--ink) 13%, transparent), 0 2px var(--cocoa);
   background: var(--gold);
   color: var(--ink);
-  font: 700 .95rem var(--font-body);
+  font: 400 1.1rem var(--font-display);
   cursor: pointer;
 }
 .is3d .action-bar button[data-action="Ron"],
@@ -183,6 +184,8 @@ button.hand-tile:not(:disabled):hover { background: var(--gold); }
   border-radius: 1rem 1rem 0 0;
   box-shadow: 0 -.6rem 2rem color-mix(in srgb, var(--ink) 35%, transparent);
 }
+.result-layer.compact-result { background: none; }
+.compact-result .hand-result { box-shadow: none; }
 .hand-result-content { grid-column: 1; grid-row: 1 / span 2; width: 100%; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .result-character {
   grid-column: 2; grid-row: 1; min-height: 0; display: flex; flex-direction: column;
@@ -288,7 +291,7 @@ button.hand-tile:not(:disabled):hover { background: var(--gold); }
 .profile-portrait[data-motion="idle"] .profile-frame {
   animation: profile-blink 6s step-end var(--blink-delay, 0ms) infinite;
 }
-.profile-portrait:not([data-motion="idle"]) .profile-frame {
+.profile-portrait:not([data-motion="idle"]) :is(.profile-frame, .profile-thumbnail) {
   animation: profile-gesture 320ms ease-out var(--motion-delay, 0ms) both;
 }
 .profile-portrait[data-motion="discard"] { --gesture-x: -8%; --gesture-y: 4%; }
@@ -331,7 +334,7 @@ button.hand-tile:not(:disabled):hover { background: var(--gold); }
 }
 .seat-card[data-slot="top"] .profile-ability-tag { top: calc(100% - .12rem); bottom: auto; }
 @media (prefers-reduced-motion: reduce) {
-  .profile-portrait[data-motion] .profile-frame, .profile-ability-active .profile-portrait { animation: none; }
+  .profile-portrait[data-motion] :is(.profile-frame, .profile-thumbnail), .profile-ability-active .profile-portrait { animation: none; }
 }
 .ability-card { padding: .55rem; background: var(--paper); border-radius: .4rem; }
 .ability-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .5rem; margin: .4rem 0 0; }

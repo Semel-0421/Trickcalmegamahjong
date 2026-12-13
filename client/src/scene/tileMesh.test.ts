@@ -100,6 +100,20 @@ describe("face atlas", () => {
     factory.dispose();
   });
 
+  it("keeps the shared image version stable as new faces appear", () => {
+    const atlas = new DataTexture();
+    const factory = new TileFactory(atlas);
+    const version = atlas.source.version;
+    for (let id = 0; id < 136; id++) {
+      const mesh = factory.create(id, false);
+      expect(factory.printedFace(mesh)).toBe((mesh.material as MeshStandardMaterial[])[4]);
+      expect(factory.printedFace(mesh)?.map?.source).toBe(atlas.source);
+      factory.release(mesh);
+    }
+    expect(atlas.source.version).toBe(version);
+    factory.dispose();
+  });
+
   it("prints one atlas cell on the tile face", () => {
     const factory = new TileFactory(new Texture());
     const mesh = factory.create(16, false);
