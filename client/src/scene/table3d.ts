@@ -207,6 +207,7 @@ class Table3D implements TableScene, SceneSink {
   private width: number;
   private height: number;
   private frame = 0;
+  private drawFrame = 0;
   observedVisible?: boolean;
   private wasHidden = false;
   private dirty = true;
@@ -238,7 +239,7 @@ class Table3D implements TableScene, SceneSink {
 
   constructor(
     private canvas: HTMLCanvasElement, private renderer: RendererLike, private lowSpec: boolean,
-    loader: ModelLoader, faces: () => Promise<Texture | null>, private sfx: Pick<Sfx, "play">, autoRun: boolean,
+    loader: ModelLoader, faces: () => Promise<Texture | null>, private sfx: Pick<Sfx, "play">, private autoRun: boolean,
     private watchPerf: boolean, private onAutoLowSpec?: () => void,
   ) {
     this.width = canvas.clientWidth || canvas.width || 640;
@@ -305,7 +306,8 @@ class Table3D implements TableScene, SceneSink {
     if (import.meta.env.DEV) (globalThis as { __scene3d?: unknown }).__scene3d = this;
     this.allowSettle = true;
     this.resize(this.width, this.height);
-    if (autoRun) this.loop();
+    canvas.ownerDocument.addEventListener("visibilitychange", this.onVisibilityChange);
+    if (autoRun && !canvas.ownerDocument.hidden) this.loop();
     // Blender assets arrive later; if they fail the procedural table and tiles stay
     loader().then(models => this.useModels(models), () => undefined);
   }
@@ -692,6 +694,13 @@ class Table3D implements TableScene, SceneSink {
   }
 
   async animate(step: Step): Promise<void> {
+    if (this.canvas.ownerDocument.hidden) {
+      if ("to" in step) {
+        this.ownHandHidden = true;
+        this.applyLayout(step.to);
+      }
+      return;
+    }
     if (step.kind === "win") return this.animateWin(step.tier);
     if (!("to" in step)) return;
     const epoch = this.epoch;
@@ -726,6 +735,11 @@ class Table3D implements TableScene, SceneSink {
     // Frames stop in a background tab. A watchdog finishes the tween anyway, so the Director's queue
     // never stalls behind an animation that nobody is drawing.
     const run = (ms: number, apply: (k: number) => void, ease: Ease = easeOutCubic) => {
+      // A multi-stage move may have gone into the background between awaits.
+      if (this.canvas.ownerDocument.hidden) {
+        apply(1);
+        return Promise.resolve();
+      }
       const guard = setTimeout(() => this.tweens.finishAll(), ms * 2 + 500);
       return this.tweens.add(ms, apply, ease).finally(() => clearTimeout(guard));
     };
@@ -762,7 +776,7 @@ class Table3D implements TableScene, SceneSink {
         break;
       }
       case "draw": {
-        if (myDraw && !calm && this.canvas.isConnected) requestAnimationFrame(() => {
+        if (myDraw && !calm && this.canvas.isConnected) this.drawFrame = requestAnimationFrame(() => {
           if (!alive()) return;
           // The local 3D copy is hidden. Move only the face, keeping its touch target fixed.
           this.canvas.closest(".table-screen")?.querySelector(`.drawn-tile[data-tile="${myDraw.slice(1)}"] .tile-face`)
@@ -799,7 +813,9 @@ class Table3D implements TableScene, SceneSink {
         // The stick has reached the center panel: a 1 s light burst there, not awaited so the queue keeps going.
         {
           const tray = stick && step.to.get(stick);
-          if (alive() && tray && !calm) void this.riichiBurst({ x: tray.pos[0], y: tray.pos[1], z: tray.pos[2] }, epoch);
+          if (alive() && tray && !calm && !this.canvas.ownerDocument.hidden) {
+            void this.riichiBurst({ x: tray.pos[0], y: tray.pos[1], z: tray.pos[2] }, epoch);
+          }
         }
         break;
       case "call":
@@ -1005,7 +1021,7 @@ class Table3D implements TableScene, SceneSink {
           });
         }
       };
-      if (reducedMotionOn()) flop(1);
+      if (this.canvas.ownerDocument.hidden || reducedMotionOn()) flop(1);
       else void this.tweens.add(280, flop, easeOutCubic);
     }, WIN_TILE_IMPACT_MS);
     const cleanup = () => {
@@ -1081,7 +1097,9 @@ class Table3D implements TableScene, SceneSink {
     };
     try {
       if (slowMs) await play(0, slowMs, 0.5);
-      if (epoch === this.epoch && !this.disposed) await play(slowMs, duration - slowMs, 1);
+      if (epoch === this.epoch && !this.disposed && !this.canvas.ownerDocument.hidden) {
+        await play(slowMs, duration - slowMs, 1);
+      }
     } finally {
       this.winHolding = false;
       this.compositeWin = false;
@@ -1178,10 +1196,10 @@ class Table3D implements TableScene, SceneSink {
    * orientation is exact: the rolled values end on top. Reduced motion skips the tumble.
    */
   async rollDice(rolls: [number, number][]): Promise<void> {
-    if (!rolls.length || this.disposed) return;
+    if (!rolls.length || this.disposed || this.canvas.ownerDocument.hidden) return;
     this.diceBacksReady = false;
     const epoch = this.diceEpoch;
-    const alive = () => !this.disposed && epoch === this.diceEpoch;
+    const alive = () => !this.disposed && epoch === this.diceEpoch && !this.canvas.ownerDocument.hidden;
     const calm = reducedMotionOn();
     const rig = (this.diceRig ??= new DiceRig(this.canvas.ownerDocument));
     const run = (ms: number, apply: (k: number) => void, ease: Ease = t => t) => {
@@ -1348,6 +1366,7 @@ class Table3D implements TableScene, SceneSink {
   }
 
   tick(nowMs: number): void {
+    if (this.canvas.ownerDocument.hidden) return;
     // Include the final tween frame even when update() completes the motion.
     const diceOnly = this.diceTweens.active && !this.tweens.active && !this.clearWinReveal && !this.groupMotion;
     const moving = (this.tweens.active && !this.winHolding && !this.compositeWin) || (this.diceTweens.active && !this.diceHolding);
@@ -1426,6 +1445,21 @@ class Table3D implements TableScene, SceneSink {
     }
   }
 
+  private onVisibilityChange = (): void => {
+    cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.drawFrame);
+    this.invalidate();
+    this.diceBacksReady = false;
+    this.perfOrigin = this.lastFrame = null;
+    this.perfFrames = this.perfSum = 0;
+    if (this.canvas.ownerDocument.hidden) {
+      // Finish the current step without cancelling the Director's target layout.
+      this.endFlight();
+      this.tweens.finishAll();
+      this.diceTweens.finishAll();
+    } else if (this.autoRun) this.loop();
+  };
+
   private loop = (): void => {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(now => {
@@ -1439,6 +1473,8 @@ class Table3D implements TableScene, SceneSink {
     this.disposed = true;
     this.endFlight();
     this.canvas.removeEventListener("webglcontextrestored", this.invalidate);
+    this.canvas.ownerDocument.removeEventListener("visibilitychange", this.onVisibilityChange);
+    cancelAnimationFrame(this.drawFrame);
     cancelAnimationFrame(this.frame);
     this.light.shadow.dispose();
     this.clearTiles();

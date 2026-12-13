@@ -1,3 +1,4 @@
+import { lowSpecOn } from "../ui/settings";
 import { yakumanMultiple } from "../scene/winFxTier";
 import type { WinResult } from "../protocol/WinResult";
 import type { Yaku } from "../protocol/Yaku";
@@ -127,18 +128,36 @@ export function loadThemeClip(clip: ThemeClip | null): Promise<HTMLVideoElement 
   video.preload = "auto";
   video.poster = clip.poster;
   video.setAttribute("aria-hidden", "true");
-  for (const [url, type] of [[clip.webm, "video/webm"], [clip.mp4, "video/mp4"]]) {
+  const sources = [[clip.webm, "video/webm"], [clip.mp4, "video/mp4"]];
+  if (lowSpecOn()) sources.reverse();
+  for (const [url, type] of sources) {
     const source = document.createElement("source");
     source.src = url;
     source.type = type;
     video.append(source);
   }
-  const ready = new Promise<HTMLVideoElement | null>(resolve => {
-    video.addEventListener("canplaythrough", () => resolve(video), { once: true });
-    video.addEventListener("error", () => resolve(null), { once: true });
+  return new Promise(resolve => {
+    const finish = (ready: boolean) => {
+      clearTimeout(timer);
+      video.removeEventListener("canplay", success);
+      video.removeEventListener("error", fail);
+      if (!ready) releaseClip(video);
+      resolve(ready ? video : null);
+    };
+    const success = () => finish(true);
+    const fail = () => finish(false);
+    const timer = setTimeout(fail, CLIP_WAIT_MS);
+    video.addEventListener("canplay", success);
+    video.addEventListener("error", fail);
+    video.load();
   });
+}
+
+function releaseClip(video: HTMLVideoElement): void {
+  video.pause();
+  video.removeAttribute("src");
+  video.replaceChildren();
   video.load();
-  return Promise.race([ready, wait(CLIP_WAIT_MS).then(() => null)]);
 }
 
 export type FxOptions = {
@@ -306,7 +325,7 @@ export async function playYakuman(host: HTMLElement, plan: YakumanPlan, options:
     stopShots();
   }
   if (clip && (stage.dataset.mode === "clip" || stage.dataset.mode === "poster")) {
-    video?.pause?.();
+    if (video) releaseClip(video);
     stage.replaceChildren(clipPoster(clip), clipTitle(plan, options.hand()));
   } else if (loaded && plan.theme.tileZone) {
     stage.dataset.frozen = "true";

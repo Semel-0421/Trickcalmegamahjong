@@ -46,7 +46,17 @@ function loadManifest(): Promise<FxManifest | null> {
   return manifest;
 }
 
+const inFlight = new Map<string, Promise<HTMLImageElement>>();
+
 function loadImage(url: string): Promise<HTMLImageElement> {
+  const pending = inFlight.get(url);
+  if (pending) return pending;
+  const request = decodeSheet(url).finally(() => inFlight.delete(url));
+  inFlight.set(url, request);
+  return request;
+}
+
+function decodeSheet(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.decoding = "async";
@@ -81,13 +91,31 @@ export function loadWinFx(key: WinFxKey): Promise<LoadedFxTier | null> {
   return pending;
 }
 
-/** t1 and t2 right away (table start); t3 and t4 in the background once those are in. */
+// Keep only the common mobile back sheet (~6.6 MiB). Other particle sheets expire with the win.
+function warmCommonBack(tier: LoadedFxTier | null): void {
+  if (!tier || !lowSpecOn() || typeof requestIdleCallback !== "function") return;
+  const sheet = tier.def.layers.find(l => l.id === "back")?.sheet;
+  if (!sheet?.startsWith("mobile/") || tier.images.has(sheet)) return;
+  requestIdleCallback(() => {
+    if (document.hidden || !lowSpecOn() || tier.images.has(sheet)) return;
+    void loadImage(BASE + sheet).then(image => tier.images.set(sheet, image)).catch(() => {});
+  });
+}
+
+/** Prepare common stamps first and stagger less frequent decodes on budget devices. */
 export function preloadWinFx(): void {
   if (typeof Image === "undefined" || typeof fetch === "undefined") return;
-  void Promise.all([loadWinFx("t1"), loadWinFx("t2")]).then(() => {
-    void loadWinFx("t3");
-    void loadWinFx("t4");
-  });
+  if (lowSpecOn()) {
+    void loadWinFx("t1").then(tier => {
+      warmCommonBack(tier);
+      return loadWinFx("t2");
+    }).then(() => loadWinFx("t3")).then(() => loadWinFx("t4"));
+  } else {
+    void Promise.all([loadWinFx("t1"), loadWinFx("t2")]).then(() => {
+      void loadWinFx("t3");
+      void loadWinFx("t4");
+    });
+  }
 }
 
 /** The tier's sheets when loaded, else t1's (and the missing tier starts loading); null when nothing is ready. */
@@ -242,9 +270,11 @@ export function playWinTierFx(o: PlayOptions): FxRun {
   let frameId = 0;
   let ended = false;
   const start = performance.now();
+  const onVisibility = () => { if (document.hidden) end(); };
   const end = () => {
     if (ended) return;
     ended = true;
+    document.removeEventListener("visibilitychange", onVisibility);
     cancelAnimationFrame(frameId);
     canvas.remove();
     o.host.style.transform = originalTransform;
@@ -320,6 +350,8 @@ export function playWinTierFx(o: PlayOptions): FxRun {
     frameId = requestAnimationFrame(tick);
   };
   canvas.addEventListener("pointerdown", end);
-  frameId = requestAnimationFrame(tick);
+  document.addEventListener("visibilitychange", onVisibility);
+  if (document.hidden) end();
+  else frameId = requestAnimationFrame(tick);
   return { done, skip: end };
 }

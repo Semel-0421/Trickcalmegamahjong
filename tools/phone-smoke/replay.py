@@ -12,7 +12,9 @@ parser.add_argument("url")
 parser.add_argument("output", type=Path)
 parser.add_argument("--cycles", type=int)
 parser.add_argument("--rounds", action="store_true", help="Replay a win and a draw through the next deal")
+parser.add_argument("--tiers", action="store_true", help="Run all five win grades with Daya, followed by a draw")
 args = parser.parse_args()
+args.rounds = args.rounds or args.tiers
 url = urlparse(args.url)
 if url.scheme != "http" or url.hostname != "127.0.0.1" or url.port in (None, 5173, 8787, 8790, 3001):
     parser.error("Use an isolated local port")
@@ -41,6 +43,16 @@ with sync_playwright() as p:
     """)
     page.goto(args.url.rstrip("/") + "/?debug", wait_until="domcontentloaded")
     page.wait_for_function("!!window.fixtureSocket?.onmessage")
+    if args.tiers:
+        page.evaluate("""() => {
+            const name = "다야(퓨어샤인)";
+            const deliver = msg => fixtureSocket.onmessage({data: JSON.stringify(msg)});
+            deliver({type:"catalog", apostles:[{name, race:"용족", personality:"mad", eldain:false,
+                ability_name:"매지컬☆샤인", trigger:"첫 쯔모", limit:"2", effect:"이번 국 내 백을 도라로 취급", kind:"도라"}]});
+            deliver({type:"room", code:"REPLAY", length:"Hanchan", host:0, started:true, public:false, locked:false,
+              seats:[0,1,2,3].map(i=>({nickname:"Seat "+i, kind:i?"bot":"human",
+                apostle:i===2?name:null, personality:i===2?"mad":null}))});
+        }""")
     page.evaluate(Path(__file__).with_suffix(".js").read_text(encoding="utf8"))
     page.wait_for_selector(".table-canvas")
     if args.rounds:
@@ -63,7 +75,7 @@ with sync_playwright() as p:
     before = sample()
     phases = {}
     if args.rounds:
-        phases = page.evaluate("cycles => runRounds(cycles)", args.cycles)
+        phases = page.evaluate("opts => runRounds(opts)", dict(cycles=args.cycles, tiers=args.tiers))
     else:
         for _ in range(args.cycles):
             page.evaluate("runSequence()")
@@ -81,7 +93,8 @@ with sync_playwright() as p:
                   transferMiB=round((scene["transfers"]-before["scene"]["transfers"])/2**20, 2))
     if args.rounds:
         result["phases"] = {}
-        for key in ("win", "draw", "settlement", "dice", "deal"):
+        wins = ["mangan", "haneman", "baiman", "sanbaiman", "yakuman"] if args.tiers else ["win"]
+        for key in [*wins, "draw", "settlement", "dice", "deal"]:
             times = sorted(phases[key])
             result["phases"][key] = dict(hz=round(1000*len(times)/sum(times), 2),
                 p95=round(times[math.ceil(.95*len(times))-1], 1), worst=round(max(times), 1),
@@ -89,6 +102,7 @@ with sync_playwright() as p:
     print(result)
     report = dict(result=result, before=before, after=after)
     if args.rounds:
-        report.update(phases=phases, stalls=page.evaluate("roundStalls"), boundaries=page.evaluate("roundBoundaries"))
+        report.update(phases=phases, stalls=page.evaluate("roundStalls"), boundaries=page.evaluate("roundBoundaries"),
+                      resources=page.evaluate("roundResources"), yakuman=page.evaluate("window.yakumanPlayback ?? null"))
     args.output.write_text(json.dumps(report, indent=2), encoding="utf8")
     browser.close()

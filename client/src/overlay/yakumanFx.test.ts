@@ -92,6 +92,35 @@ describe("resolveYakuman", () => {
 });
 
 describe("loadThemeClip", () => {
+  it("releases sources on timeout and cancels the deadline on success", async () => {
+    vi.useFakeTimers();
+    const load = vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    const schedule = vi.spyOn(globalThis, "setTimeout");
+    const cancel = vi.spyOn(globalThis, "clearTimeout");
+    try {
+      const pending = loadThemeClip(clip);
+      const deadline = schedule.mock.calls.findIndex(([, ms]) => ms === CLIP_WAIT_MS);
+      expect(deadline).toBeGreaterThanOrEqual(0);
+      const v = load.mock.contexts[0] as HTMLVideoElement;
+      expect(v.querySelectorAll("source")).toHaveLength(2);
+      v.dispatchEvent(new Event("canplay"));
+      expect(await pending).toBe(v);
+      expect(cancel).toHaveBeenCalledWith(schedule.mock.results[deadline].value);
+      const late = loadThemeClip(clip);
+      const abandoned = load.mock.contexts[1] as HTMLVideoElement;
+      await vi.advanceTimersByTimeAsync(CLIP_WAIT_MS);
+      expect(await late).toBeNull();
+      expect(abandoned.querySelectorAll("source")).toHaveLength(0);
+      expect(pause).toHaveBeenCalledOnce();
+    } finally {
+      schedule.mockRestore();
+      cancel.mockRestore();
+      load.mockRestore();
+      pause.mockRestore();
+    }
+  });
+
   it("is null without a clip and when the clip is not ready within 1 s", async () => {
     vi.useFakeTimers();
     expect(await loadThemeClip(null)).toBeNull();
@@ -325,7 +354,7 @@ describe("win screen wiring", () => {
   it("plays the T01 clip for kokushi, allows skip from 3 s, then the 3 s title card with the real hand", async () => {
     vi.useFakeTimers();
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
-      queueMicrotask(() => this.dispatchEvent(new Event("canplaythrough")));
+      queueMicrotask(() => this.dispatchEvent(new Event("canplay")));
     });
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     const { done } = run(kokushiWin);

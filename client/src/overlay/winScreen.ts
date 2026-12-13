@@ -310,9 +310,10 @@ export function makeWinScreen(
     const tsumo = win?.from === null;
     const plan = win && tier === 5 ? resolveYakuman(win.result, yakuName) : null;
     // Start loading the theme clip as soon as the yakuman win arrives (never at page load).
-    const hybrid = plan ? loadThemeShots(plan.theme) : null;
+    const reduced = reducedMotionOn();
+    const hybrid = plan && !reduced ? loadThemeShots(plan.theme) : Promise.resolve(null);
     // Video is the fallback when hybrid images are not ready (or video mode is forced).
-    const clip = plan ? hybrid!.then(shots => shots ? null : loadThemeClip(plan.theme.clip)) : null;
+    const clip = plan && !reduced ? hybrid.then(shots => shots ? null : loadThemeClip(plan.theme.clip)) : Promise.resolve(null);
     const layer = document.createElement("section");
     layer.className = "round-presentation";
     layer.dataset.tier = String(tier);
@@ -393,7 +394,7 @@ export function makeWinScreen(
     const fxRun = fx && tiers
       ? playWinTierFx({
         host: layer, hostRect: rect, tile: anchor, plan: fx, tiers,
-        lowGraphics: lowSpecOn(), reducedMotion: reducedMotionOn(),
+        lowGraphics: lowSpecOn(), reducedMotion: reduced,
       })
       : null;
     const skip = fx && stage && !plan ? new AbortController() : null;
@@ -425,9 +426,7 @@ export function makeWinScreen(
     try {
       const duration = plan && stage && win
         ? Promise.all([fxRun?.done, wait(LEAD_MS)]).then(() => playYakuman(layer, plan, {
-          clip: clip!,
-          hybrid: hybrid!,
-          reducedMotion: reducedMotionOn(),
+          clip, hybrid, reducedMotion: reduced,
           art: () => yakumanArt(win.winner, apostleOf(win.winner)),
           hand: () => {
             const row = handRow(win.hand);

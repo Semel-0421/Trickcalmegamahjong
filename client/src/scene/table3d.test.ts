@@ -175,6 +175,43 @@ describe("table3d", () => {
     }
   });
 
+  it("finishes hidden moves and dice without timers and repaints the cached board on return", async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const canvas = document.createElement("canvas");
+    document.body.append(canvas);
+    const renderer = fakeRenderer();
+    const scene = createTableScene(canvas, { renderer, lowSpec: true, sfx: { play: vi.fn() },
+      models: async () => ({}), faces: async () => null })!;
+    try {
+      scene.observedVisible = true;
+      scene.resize(568, 320);
+      const step = stepFor("deal", dealtEvent);
+      if (!("from" in step)) throw new Error("Missing deal layout");
+      scene.snap(step.from);
+      vi.advanceTimersByTime(16);
+      const deal = scene.animate(step);
+      const dice = scene.rollDice([[1, 2], [3, 4]]);
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.all([deal, dice]);
+      expect(scene.diceState().visible).toBe(false);
+      await scene.animate(stepFor("draw", { DrewHidden: { seat: 1 } }));
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(4000);
+      expect(renderer.renders).toBe(1);
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      vi.advanceTimersByTime(32);
+      expect(renderer.renders).toBe(2);
+    } finally {
+      scene.dispose();
+      canvas.remove();
+      hidden.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("lets the HUD paint before resuming a hidden table", () => {
     const canvas = document.createElement("canvas");
     const renderer = fakeRenderer();

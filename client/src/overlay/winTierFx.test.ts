@@ -158,3 +158,24 @@ test.each([
     spy.mockRestore();
   }
 });
+
+test("hiding the document releases a pending tier animation without another frame", async () => {
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const host = document.createElement("div");
+  document.body.append(host);
+  try {
+    const run = playWinTierFx({
+      host, tile: null, plan: { tier: "t1" }, tiers: { def, images: new Map([["a.webp", new Image()]]) },
+      lowGraphics: true, reducedMotion: false,
+    });
+    expect(document.querySelector(".win-tier-fx")).not.toBeNull();
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await run.done;
+    expect(document.querySelector(".win-tier-fx")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    hidden.mockRestore();
+  }
+});
